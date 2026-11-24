@@ -10,7 +10,7 @@
 - **存储卫生**（v1.1.2）：聊天照片/相册目录孤儿文件对账清理，防 200MB 本地配额被吃光。
 - **聊天时间条**（v1.1.0）：微信同款规则（>5 分钟插条、跨天日期、旧账本「更早」兼容）。
 - **聊天导出**（v1.0.9）：Markdown 文件转发（失败兜底剪贴板），消息带时间戳。
-- **实测体系**：`test/smoke.js` 51 项纯逻辑回归（utf8/memory/payload/config/store/backup/exporter/timeGroup/cleanup，`node test/smoke.js`）；微信开发者工具 + miniprogram-automator 用户视角实测（`test/automator.run.js`，secret 由 `test/with-test-secret.js` 临时注入本地 vLLM——测试不烧正式 key，注入测后即还原）。
+- **实测体系**：`test/smoke.js` 51 项纯逻辑回归（utf8/memory/payload/config/store/backup/exporter/timeGroup/cleanup，`node test/smoke.js`）；微信开发者工具 + miniprogram-automator 用户视角实测（`test/automator.run.js`，secret 由 `test/with-test-secret.js` 临时注入本地 vLLM——测试不烧正式 key，注入测后即还原）。已验证：编译→聊天流式回复→记忆提炼落库（含事实消息产出 add 条目、寒暄正确不记）→设置页对账→时间条。**automator 配方坑**：Node 24 spawn cli.bat 会 EINVAL，须 `execSync cli auto --trust-project` + `connect`（带 9420 重试，绕过 checkVersion 的 SDKVersion 兼容炸）；工具装在 `D:/Tencent/微信web开发者工具/`（静默安装 `/S`，registry 记 InstallLocation 为空）。`test/net.diag.js` 可单独诊断模拟器网络层。
 
 ### 历史功能（v1.0.5–v1.0.8）
 
@@ -25,8 +25,8 @@
 `miniprogram/utils/secret.js` 存 DeepSeek 的 apiBase/apiKey/model（**gitignore 不入库**；密钥只存在本机与自己的小程序后台，别提交到任何远程仓库）。换密钥改这个文件再重新上传即可；删掉它则回退到占位配置（无 key 不可聊）。
 
 - 接口：`https://api.deepseek.com/chat/completions`，模型 `deepseek-chat`（OpenAI 兼容）。
-- 开发者工具：`urlCheck: false` 已关域名校验，直接用。
-- 真机体验版：小程序后台把 `api.deepseek.com` 加入 request 合法域名，或真机打开调试模式。
+- 开发者工具：`urlCheck: false` 已关域名校验，直接用。**坑**：`libVersion: "latest"` 在 2.02 IDE 上有 urlCheck 回归（关了照样拦 `request:fail url not in domain list`），`project.config.json` 已钉 `3.8.12` 解决。
+- 真机体验版：小程序后台把 `api.deepseek.com` 加入 request 合法域名（**待办**：后台已填好但保存需管理员扫码，尚未完成；后台域名当前 4 个全是其他项目的），或真机打开调试模式。
 
 ## 上传与切体验版（共用 AppID 注意）
 
