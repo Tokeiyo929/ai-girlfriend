@@ -20,6 +20,33 @@
     </view>
   </view>
 
+  <view class="group-title">她记住的事</view>
+  <view class="card">
+    <view class="field column">
+      <view class="label">她眼中你的画像（每 8 轮聊天自动更新，可手改）</view>
+      <textarea
+        class="value textarea"
+        value="{{profileText}}"
+        bindinput="onProfileInput"
+        auto-height
+        maxlength="300"
+        placeholder="如：他工作忙但嘴上硬，烦的时候不想听道理，只想有人陪着。"
+      />
+    </view>
+    <view class="field column">
+      <view class="label">长期记忆（每行一条，聊天时会自动记新的，这里可以看/改/补）</view>
+      <textarea
+        class="value textarea memory-textarea"
+        value="{{memoryText}}"
+        bindinput="onMemoryInput"
+        auto-height
+        maxlength="-1"
+        placeholder="如：他在杭州做程序员{{'\n'}}他对花生过敏"
+      />
+      <view class="hint">聊天中每次回复后会自动提炼值得记的事；改名/换城市等变化，改这里或直接聊出来都会更新。</view>
+    </view>
+  </view>
+
   <view class="group-title">接口</view>
   <view class="card">
     <view class="field column">

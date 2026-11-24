@@ -1,6 +1,7 @@
 const config = require("../../utils/config");
 const store = require("../../utils/store");
 const ai = require("../../utils/ai");
+const memory = require("../../utils/memory");
 
 let msgSeq = 1;
 
@@ -92,7 +93,10 @@ Page({
       role: m.role === "user" ? "user" : "assistant",
       content: m.content
     }));
-    const payloadMessages = [{ role: "system", content: this.settings.personaPrompt }].concat(recent);
+    const payloadMessages = [{
+      role: "system",
+      content: this.settings.personaPrompt + memory.memoryBlock(memory.loadMemory(), memory.loadProfile())
+    }].concat(recent);
 
     // 打字机节流：AI 全文累积在 pending，每 120ms 刷一次 UI
     let pending = "";
@@ -120,6 +124,7 @@ Page({
       this.streamHandle = null;
       store.saveHistory(this.data.messages);
       this.scrollBottom(true);
+      if (!failed) this.consolidate();
     };
 
     this.streamHandle = ai.chatStream({
@@ -134,6 +139,29 @@ Page({
   updateAiBubble(index, content, scroll) {
     this.setData({ ["messages[" + index + "].content"]: content });
     if (scroll) this.scrollBottom(true);
+  },
+
+  // 每轮成功回复后，后台提炼长期记忆（静默、不阻塞、失败即弃）；每 8 轮刷新一次用户画像
+  consolidate() {
+    if (this.consolidating) return;
+    const usable = this.data.messages.filter((m) => !m.failed && m.content).slice(-6);
+    if (!usable.length) return;
+    const exchange = usable
+      .map((m) => (m.role === "user" ? "他：" : "小雅：") + m.content)
+      .join("\n");
+    this.consolidating = true;
+    const existing = memory.loadMemory();
+    memory.consolidate(this.settings, existing, exchange).then((ops) => {
+      this.consolidating = false;
+      if (!ops || (!ops.add.length && !ops.del.length)) return;
+      memory.saveMemory(memory.applyOps(existing, ops.add, ops.del));
+      this.consolidateCount = (this.consolidateCount || 0) + 1;
+      if (this.consolidateCount % 8 === 0) {
+        memory
+          .refreshProfile(this.settings, memory.loadProfile(), memory.loadMemory())
+          .then((p) => p && memory.saveProfile(p));
+      }
+    });
   },
 
   // 两个交替锚点：内容增长时即使 id 不变也能持续滚到底

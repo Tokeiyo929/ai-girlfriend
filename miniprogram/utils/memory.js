@@ -1,0 +1,205 @@
+// 长期记忆：每轮聊完由模型提炼稳定事实（增/删），存 storage；每轮注入系统提示词。
+// 参考成熟模式（ChatGPT memory / MemGPT 的 extract-and-consolidate）：模型只输出 JSON 变更，
+// 本地做去重/冲突删除，失败静默不影响聊天。
+const MEMORY_KEY = "aigf_memory";
+const MAX_ITEMS = 120;
+
+function loadMemory() {
+  return wx.getStorageSync(MEMORY_KEY) || [];
+}
+
+// 兼容传字符串数组或 {text} 对象数组
+function saveMemory(list) {
+  const clean = (list || [])
+    .map((m) => (typeof m === "string" ? { text: m } : m))
+    .filter((m) => m && m.text)
+    .slice(-MAX_ITEMS);
+  try {
+    wx.setStorageSync(MEMORY_KEY, clean);
+  } catch (e) {
+    // storage 异常静默
+  }
+}
+
+function clearMemory() {
+  wx.removeStorageSync(MEMORY_KEY);
+}
+
+// 归一化去重比较：去空白/标点，忽略大小写
+function normalize(s) {
+  return String(s).trim().toLowerCase().replace(/[\s，。！？!?,.、;；:："'`()（）\-—~～·]/g, "");
+}
+
+function applyOps(list, add, del) {
+  let next = list.slice();
+  for (let i = 0; i < (del || []).length; i += 1) {
+    const nd = normalize(del[i]);
+    if (!nd) continue;
+    let idx = next.findIndex((m) => normalize(m.text) === nd);
+    if (idx < 0) {
+      // 兜底：del 文本完全包含某条记忆（模型复述得更详细），才允许模糊删；
+      // 反向（短 del 词命中长条目）不删，防误伤
+      idx = next.findIndex((m) => {
+        const nm = normalize(m.text);
+        return nm.length >= 4 && nd.indexOf(nm) >= 0;
+      });
+    }
+    if (idx >= 0) next.splice(idx, 1);
+  }
+  for (let i = 0; i < (add || []).length; i += 1) {
+    const text = String(add[i] || "").trim();
+    if (!text) continue;
+    const na = normalize(text);
+    const dup = next.some((m) => {
+      const nm = normalize(m.text);
+      return nm === na || nm.indexOf(na) >= 0 || na.indexOf(nm) >= 0;
+    });
+    if (!dup) {
+      next.push({ id: "k" + Date.now() + "_" + Math.floor(Math.random() * 1000), text, ts: Date.now() });
+    }
+  }
+  return next.slice(-MAX_ITEMS);
+}
+
+// 从模型回复里抠 JSON（兼容 ```json 围栏、前后废话）
+function parseOps(content) {
+  let s = String(content || "").trim();
+  s = s.replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
+  const a = s.indexOf("{");
+  const b = s.lastIndexOf("}");
+  if (a < 0 || b <= a) return null;
+  try {
+    const j = JSON.parse(s.slice(a, b + 1));
+    return {
+      add: Array.isArray(j.add) ? j.add : [],
+      del: Array.isArray(j.del) ? j.del : []
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+// 提炼一轮对话 → {add, del}；失败返回 null（调用方静默跳过）
+function consolidate(settings, memoryList, exchange) {
+  return new Promise((resolve) => {
+    const lines = memoryList.map((m) => "- " + m.text).join("\n") || "（空）";
+    const prompt =
+      "你在维护女朋友「小雅」与男朋友之间的长期记忆库。\n" +
+      "当前记忆列表：\n" + lines + "\n\n" +
+      "最新对话：\n" + exchange + "\n\n" +
+      "对照列表输出变更，只输出 JSON：{\"add\":[\"新事实\"],\"del\":[\"要删的旧事实原文\"]}\n" +
+      "规则：只记稳定/重要的事（他的称呼或名字、工作学业、家人朋友、喜好厌恶、重要日子、约定、身体状况、情绪模式、他告诉你的事）；" +
+      "不记寒暄、玩笑和「小雅」自己说的话；一条一句、简洁，用「他」开头的第三人称，如「他在杭州做程序员」「他对花生过敏」；" +
+      "add 最多 3 条，没有值得记的就输出空数组；新信息与旧条目冲突/过时时，把旧条目原文放进 del。";
+    wx.request({
+      url: settings.apiBase,
+      method: "POST",
+      timeout: 60000,
+      header: {
+        "content-type": "application/json",
+        Authorization: "Bearer " + settings.apiKey
+      },
+      data: {
+        model: settings.model,
+        messages: [{ role: "user", content: prompt }],
+        stream: false,
+        temperature: 0.2
+      },
+      success(res) {
+        try {
+          resolve(parseOps(res.data.choices[0].message.content));
+        } catch (e) {
+          resolve(null);
+        }
+      },
+      fail() {
+        resolve(null);
+      }
+    });
+  });
+}
+
+// ---- 用户人格画像（MemoryBank 式：定期由记忆汇总，随交互迭代）----
+
+const PROFILE_KEY = "aigf_user_profile";
+
+function loadProfile() {
+  return wx.getStorageSync(PROFILE_KEY) || "";
+}
+
+function saveProfile(profile) {
+  try {
+    wx.setStorageSync(PROFILE_KEY, String(profile || "").slice(0, 300));
+  } catch (e) {
+    // storage 异常静默
+  }
+}
+
+// 每 8 次提炼刷新一次画像；失败返回 null（静默跳过）
+function refreshProfile(settings, profile, memoryList) {
+  return new Promise((resolve) => {
+    const lines = memoryList.slice(-40).map((m) => "- " + m.text).join("\n") || "（暂无）";
+    const prompt =
+      "你是「小雅」的内心。根据长期记忆更新你对他这个人的理解画像：120 字内、第三人称「他」，" +
+      "写性格脾气、相处方式、在意的事、雷点、最近的状况。只输出画像正文，不要任何解释。\n" +
+      "当前画像：" + (profile || "（空）") + "\n长期记忆：\n" + lines;
+    wx.request({
+      url: settings.apiBase,
+      method: "POST",
+      timeout: 60000,
+      header: {
+        "content-type": "application/json",
+        Authorization: "Bearer " + settings.apiKey
+      },
+      data: {
+        model: settings.model,
+        messages: [{ role: "user", content: prompt }],
+        stream: false,
+        temperature: 0.4
+      },
+      success(res) {
+        try {
+          const text = (res.data.choices[0].message.content || "").trim();
+          resolve(text || null);
+        } catch (e) {
+          resolve(null);
+        }
+      },
+      fail() {
+        resolve(null);
+      }
+    });
+  });
+}
+
+// 注入系统提示词的记忆块：画像 + 带记录时间的记忆（主模型自行权衡新旧）
+function memoryBlock(list, profile) {
+  let s = "";
+  if (profile) {
+    s += "\n\n你长期相处后了解到的他（画像，自然运用，别复述）：\n" + profile;
+  }
+  if (list && list.length) {
+    const fmt = (ts) => {
+      const d = new Date(ts);
+      return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+    };
+    s +=
+      "\n\n你们之间积累的长期记忆（括号是记录时间，久远的事当作过去来对待，自然运用、别逐条复述）：\n" +
+      list.map((m) => "- (" + fmt(m.ts || Date.now()) + ") " + m.text).join("\n");
+  }
+  return s;
+}
+
+module.exports = {
+  loadMemory,
+  saveMemory,
+  clearMemory,
+  applyOps,
+  consolidate,
+  parseOps,
+  loadProfile,
+  saveProfile,
+  refreshProfile,
+  memoryBlock,
+  MAX_ITEMS
+};

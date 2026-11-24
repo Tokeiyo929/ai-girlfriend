@@ -48,6 +48,10 @@
   box-sizing: border-box;
 }
 
+.memory-textarea {
+  min-height: 200rpx;
+}
+
 .hint,
 .foot-hint {
   font-size: 24rpx;

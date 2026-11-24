@@ -1,19 +1,34 @@
 const config = require("../../utils/config");
 const store = require("../../utils/store");
+const memory = require("../../utils/memory");
 
 Page({
   data: {
-    form: null
+    form: null,
+    memoryText: "",
+    profileText: ""
   },
 
   onLoad() {
-    this.setData({ form: config.loadSettings() });
+    this.setData({
+      form: config.loadSettings(),
+      memoryText: memory.loadMemory().map((m) => m.text).join("\n"),
+      profileText: memory.loadProfile()
+    });
   },
 
   // 通用字段绑定：data-field 指明写回哪个键
   onBind(e) {
     const field = e.currentTarget.dataset.field;
     this.setData({ ["form." + field]: e.detail.value });
+  },
+
+  onMemoryInput(e) {
+    this.setData({ memoryText: e.detail.value });
+  },
+
+  onProfileInput(e) {
+    this.setData({ profileText: e.detail.value });
   },
 
   resetPersona() {
@@ -31,6 +46,11 @@ Page({
       return;
     }
     config.saveSettings(form);
+    // 记忆/画像整表写回（自动提炼也写同一份，谁后保存谁生效）
+    memory.saveMemory(
+      this.data.memoryText.split("\n").map((s) => s.trim()).filter(Boolean)
+    );
+    memory.saveProfile(this.data.profileText.trim());
     wx.showToast({ title: "已保存", icon: "success" });
     setTimeout(() => wx.navigateBack(), 500);
   },
