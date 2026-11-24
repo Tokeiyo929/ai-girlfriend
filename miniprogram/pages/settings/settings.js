@@ -7,6 +7,7 @@ Page({
     form: null,
     memoryText: "",
     profileText: "",
+    maskedKey: "",
     stats: { historyCount: 0, memoryCount: 0, profileLen: 0, galleryCount: 0 }
   },
 
@@ -16,9 +17,13 @@ Page({
 
   onShow() {
     // 每次进来都刷新状态与记忆（含从聊天/相册返回）
+    const form = config.loadSettings();
+    const key = form.apiKey || "";
     this.setData({
+      form,
       memoryText: memory.loadMemory().map((m) => m.text).join("\n"),
       profileText: memory.loadProfile(),
+      maskedKey: key ? key.slice(0, 5) + "****" + key.slice(-4) : "（未内置）",
       stats: {
         historyCount: store.loadHistory().length,
         memoryCount: memory.loadMemory().length,

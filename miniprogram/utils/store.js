@@ -9,7 +9,9 @@ function loadHistory() {
 
 // 只存有内容的消息；失败/空的 AI 占位不进账本。
 function saveHistory(messages) {
-  const keep = (messages || []).filter((m) => m && m.content).slice(-MAX_KEEP);
+  const keep = (messages || [])
+    .filter((m) => m && m.content && !m.failed)
+    .slice(-MAX_KEEP);
   try {
     wx.setStorageSync(HISTORY_KEY, keep);
   } catch (e) {

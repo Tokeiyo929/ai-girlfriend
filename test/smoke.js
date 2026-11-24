@@ -1,0 +1,166 @@
+// 冒烟测试：纯逻辑回归（Node 直接跑 `node test/smoke.js`）。
+// 沿 photo-coach 约定：测试是项目代码，不入 Temp；wx 用最小 mock。
+"use strict";
+
+let pass = 0;
+let fail = 0;
+
+function eq(name, got, want) {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  if (ok) {
+    pass += 1;
+  } else {
+    fail += 1;
+    console.log(`FAIL ${name}\n  got:  ${JSON.stringify(got).slice(0, 220)}\n  want: ${JSON.stringify(want).slice(0, 220)}`);
+  }
+}
+
+function ok(name, cond) {
+  if (cond) {
+    pass += 1;
+  } else {
+    fail += 1;
+    console.log(`FAIL ${name}`);
+  }
+}
+
+// ---- wx mock（必须在 require 模块前）----
+const storage = {};
+global.wx = {
+  getStorageSync: (k) => (k in storage ? storage[k] : ""),
+  setStorageSync: (k, v) => { storage[k] = v; },
+  removeStorageSync: (k) => { delete storage[k]; }
+};
+
+const { createUtf8Decoder } = require("../miniprogram/utils/utf8");
+const memory = require("../miniprogram/utils/memory");
+const { buildApiMessages } = require("../miniprogram/utils/chatPayload");
+const config = require("../miniprogram/utils/config");
+const store = require("../miniprogram/utils/store");
+
+// ---- 1. utf8.js：多字节跨 chunk ----
+(function testUtf8() {
+  const s = "hi你好呀🌸今天好累aemotion📄末尾z";
+  const bytes = Buffer.from(s, "utf8");
+  for (const step of [1, 2, 3, 5, 7]) {
+    const dec = createUtf8Decoder();
+    let out = "";
+    for (let i = 0; i < bytes.length; i += step) {
+      const slice = bytes.slice(i, Math.min(i + step, bytes.length));
+      out += dec(slice.buffer.slice(slice.byteOffset, slice.byteOffset + slice.byteLength));
+    }
+    eq(`utf8.step${step}`, out, s);
+  }
+  // SSE 事件跨 chunk（汉字切在 data 行中间）
+  const dec = createUtf8Decoder();
+  const l1 = Buffer.from('data: {"a":"小', "utf8");
+  const l2 = Buffer.from('雅"}\ndata: [DONE]\n', "utf8");
+  let o = dec(l1.buffer.slice(l1.byteOffset, l1.byteOffset + l1.byteLength));
+  o += dec(l2.buffer.slice(l2.byteOffset, l2.byteOffset + l2.byteLength));
+  eq("utf8.sse-cross", o, 'data: {"a":"小雅"}\ndata: [DONE]\n');
+})();
+
+// ---- 2. memory.js ----
+(function testMemory() {
+  let list = memory.applyOps([{ text: "他在杭州做程序员" }], ["他叫小明", "他在杭州做程序员。", "他 在 杭州"], []);
+  eq("mem.dedupe", list.map((x) => x.text), ["他在杭州做程序员", "他叫小明"]);
+  list = memory.applyOps(list, ["他喜欢猫"], ["他叫小明", "他叫小明（人挺有意思）"]);
+  eq("mem.del", list.map((x) => x.text), ["他在杭州做程序员", "他喜欢猫"]);
+  list = memory.applyOps(list, [], ["程序员"]); // 短词反向不误删
+  eq("mem.no-false-del", list.map((x) => x.text), ["他在杭州做程序员", "他喜欢猫"]);
+  list = memory.applyOps(list, ["他搬到上海了"], ["他在杭州做程序员"]);
+  eq("mem.conflict", list.map((x) => x.text), ["他喜欢猫", "他搬到上海了"]);
+  eq("mem.json", memory.parseOps('{"add":["a"],"del":[]}'), { add: ["a"], del: [] });
+  eq("mem.json-fence", memory.parseOps("```json\n{\"add\":[],\"del\":[\"x\"]}\n```"), { add: [], del: ["x"] });
+  eq("mem.json-noise", memory.parseOps('好的：{"add":["b"]} 完毕'), { add: ["b"], del: [] });
+  eq("mem.json-bad", memory.parseOps("不是json"), null);
+  const ts = new Date("2026-03-15").getTime();
+  const block = memory.memoryBlock([{ text: "他养了只猫", ts }], "嘴硬心软");
+  ok("mem.block-ts", block.indexOf("(2026-03) 他养了只猫") >= 0);
+  ok("mem.block-profile", block.indexOf("嘴硬心软") >= 0 && block.indexOf("画像") >= 0);
+  eq("mem.block-empty", memory.memoryBlock([], ""), "");
+})();
+
+// ---- 3. chatPayload.js ----
+(async function testPayload() {
+  const reads = { a: "AAA", b: "" };
+  const out1 = await buildApiMessages(
+    [
+      { role: "user", imgPath: "a", content: "" },
+      { role: "ai", content: "好看呀" },
+      { role: "user", imgPath: "b", content: "" },
+      { role: "user", content: "今天也在" }
+    ],
+    async (p) => reads[p],
+    3
+  );
+  eq("pl.len", out1.length, 4);
+  eq("pl.photo-url", out1[0].content[1].image_url.url, "data:image/jpeg;base64,AAA");
+  eq("pl.photo-text", out1[0].content[0].text, "（发了一张照片给你看）");
+  eq("pl.ai", out1[1], { role: "assistant", content: "好看呀" });
+  eq("pl.read-fail", out1[2].content, "（发了一张照片，但没加载出来）");
+  eq("pl.text", out1[3], { role: "user", content: "今天也在" });
+
+  const out2 = await buildApiMessages(
+    [
+      { role: "user", imgPath: "p1", content: "最早" },
+      { role: "user", imgPath: "a", content: "中间" },
+      { role: "user", imgPath: "p3", content: "" }
+    ],
+    async (p) => reads[p] || "X",
+    2
+  );
+  eq("pl.quota-keep-caption", out2[0].content, "最早"); // 超配额有 caption 保 caption
+  ok("pl.quota-photo", Array.isArray(out2[1].content));
+  eq("pl.newest", out2[2].content[0].text, "");
+
+  const out2b = await buildApiMessages(
+    [
+      { role: "user", imgPath: "p1", content: "" },
+      { role: "user", imgPath: "a", content: "" },
+      { role: "user", imgPath: "p3", content: "" }
+    ],
+    async (p) => reads[p] || "X",
+    2
+  );
+  eq("pl.quota-no-caption", out2b[0].content, "[照片]"); // 超配额无 caption 才占位
+
+  const out3 = await buildApiMessages([{ role: "user", content: "hi" }], null, 3);
+  eq("pl.textonly", out3, [{ role: "user", content: "hi" }]);
+})();
+
+// ---- 4. config.js：接口三元组强制内置值 + 用户可调项保留 ----
+(function testConfig() {
+  storage.aigf_settings = { apiKey: "", apiBase: "https://old.example.com", model: "old-model", temperature: 0.5 };
+  const s = config.loadSettings();
+  eq("cfg.model-forced", s.model, config.DEFAULTS.model);
+  eq("cfg.base-forced", s.apiBase, config.DEFAULTS.apiBase);
+  eq("cfg.key-forced", s.apiKey, config.DEFAULTS.apiKey);
+  eq("cfg.saved-temp-kept", s.temperature, 0.5);
+})();
+
+// ---- 5. store.js：历史过滤/截断 + 相册 roundtrip ----
+(function testStore() {
+  store.saveHistory([
+    { role: "user", content: "在吗" },
+    { role: "ai", content: "" },          // 空占位不进账本
+    { role: "ai", content: "呜……", failed: true }, // 失败不进账本
+    { role: "ai", content: "嗯" }
+  ]);
+  const h = store.loadHistory();
+  eq("store.history-filter", h.map((m) => m.content), ["在吗", "嗯"]);
+
+  const many = [];
+  for (let i = 0; i < 520; i += 1) many.push({ role: "user", content: "m" + i });
+  store.saveHistory(many);
+  ok("store.history-cap", store.loadHistory().length <= 500);
+
+  store.saveGallery(["p1", "p2"]);
+  eq("store.gallery", store.loadGallery(), ["p1", "p2"]);
+})();
+
+(async () => {
+  // 等待异步用例（IIFE 已 await，这里只是收尾）
+  console.log(`\nsmoke: ${pass} pass, ${fail} fail`);
+  process.exit(fail ? 1 : 0);
+})();

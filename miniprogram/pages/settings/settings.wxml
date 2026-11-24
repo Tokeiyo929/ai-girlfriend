@@ -70,20 +70,20 @@
     </view>
   </view>
 
-  <view class="group-title">接口</view>
+  <view class="group-title">接口（内置，一个人用无需填写）</view>
   <view class="card">
     <view class="field column">
-      <view class="label">API 地址（OpenAI 兼容 /chat/completions）</view>
-      <input class="value" value="{{form.apiBase}}" data-field="apiBase" bindinput="onBind" placeholder="https://open.bigmodel.cn/api/paas/v4/chat/completions" />
+      <view class="label">API 地址</view>
+      <view class="value readonly">{{form.apiBase}}</view>
     </view>
     <view class="field">
       <view class="label">模型</view>
-      <input class="value" value="{{form.model}}" data-field="model" bindinput="onBind" placeholder="glm-4-flash" />
+      <view class="value readonly">{{form.model}}</view>
     </view>
     <view class="field column">
       <view class="label">API Key</view>
-      <input class="value" password value="{{form.apiKey}}" data-field="apiKey" bindinput="onBind" placeholder="粘贴你的 Key" />
-      <view class="hint">默认用智谱开放平台（open.bigmodel.cn），glm-4-flash 免费；换其他家只需改地址/模型/Key。</view>
+      <view class="value readonly">{{maskedKey}}</view>
+      <view class="hint">密钥写在 miniprogram/utils/secret.js（gitignore 不入库）；换接口/密钥改这个文件后重新上传即可。</view>
     </view>
     <view class="field column">
       <view class="label">语气温度：{{form.temperature}}</view>

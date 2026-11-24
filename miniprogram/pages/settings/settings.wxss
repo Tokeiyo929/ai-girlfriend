@@ -41,6 +41,11 @@
   color: #3d2b32;
 }
 
+.value.readonly {
+  color: #a3798a;
+  word-break: break-all;
+}
+
 .textarea {
   min-height: 160rpx;
   line-height: 1.6;

@@ -37,10 +37,11 @@ const DEFAULTS = Object.assign({}, BASE_DEFAULTS, secret);
 function loadSettings() {
   const saved = wx.getStorageSync(SETTINGS_KEY) || {};
   const s = Object.assign({}, DEFAULTS, saved);
-  // 空值不覆盖写死的密钥/接口（防旧存储里的空串顶掉 secret.js）
-  if (!s.apiKey) s.apiKey = DEFAULTS.apiKey;
-  if (!s.apiBase) s.apiBase = DEFAULTS.apiBase;
-  if (!s.model) s.model = DEFAULTS.model;
+  // 接口三元组一律以内置配置（secret.js 合并后）为准：
+  // 一个人用写死，防 storage 里的旧厂商配置（如换 key 前）顶掉新接口导致请求报错。
+  s.apiBase = DEFAULTS.apiBase;
+  s.apiKey = DEFAULTS.apiKey;
+  s.model = DEFAULTS.model;
   return s;
 }
 
