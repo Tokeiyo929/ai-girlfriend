@@ -1,12 +1,16 @@
 // 应用配置：默认值 + 本地持久化。
-// API 走 OpenAI 兼容的 /chat/completions，默认智谱 glm-4-flash（免费档，注册就有 key）。
+// 接口走 OpenAI 兼容 /chat/completions。
+// 密钥/接口在 utils/secret.js（gitignore 不入库，一个人用直接写死）；无 secret.js 时用下面的占位默认。
 
 const SETTINGS_KEY = "aigf_settings";
 
-const DEFAULTS = {
-  apiBase: "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+let secret = {};
+try { secret = require("./secret"); } catch (e) { secret = {}; }
+
+const BASE_DEFAULTS = {
+  apiBase: "https://api.deepseek.com/chat/completions",
   apiKey: "",
-  model: "glm-4-flash",
+  model: "deepseek-chat",
   personaName: "小雅",
   personaPrompt:
     "你叫小雅，是用户的女朋友。你温柔体贴、有点黏人，偶尔撒娇卖萌，也懂得在他低落时安静地陪着他。" +
@@ -16,9 +20,16 @@ const DEFAULTS = {
   contextLimit: 20
 };
 
+const DEFAULTS = Object.assign({}, BASE_DEFAULTS, secret);
+
 function loadSettings() {
   const saved = wx.getStorageSync(SETTINGS_KEY) || {};
-  return Object.assign({}, DEFAULTS, saved);
+  const s = Object.assign({}, DEFAULTS, saved);
+  // 空值不覆盖写死的密钥/接口（防旧存储里的空串顶掉 secret.js）
+  if (!s.apiKey) s.apiKey = DEFAULTS.apiKey;
+  if (!s.apiBase) s.apiBase = DEFAULTS.apiBase;
+  if (!s.model) s.model = DEFAULTS.model;
+  return s;
 }
 
 function saveSettings(settings) {

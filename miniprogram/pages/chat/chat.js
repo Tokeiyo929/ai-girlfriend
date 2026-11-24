@@ -44,6 +44,10 @@ Page({
     this.setData({ inputText: e.detail.value });
   },
 
+  goGallery() {
+    wx.navigateTo({ url: "/pages/gallery/gallery" });
+  },
+
   // 流式时按钮=停止，否则=发送
   onSendTap() {
     if (this.data.streaming) {

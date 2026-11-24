@@ -51,7 +51,8 @@
   </view>
 
   <view class="foot-hint">
-    真机上用体验版聊天，需要在小程序后台把 API 域名加入 request 合法域名（或打开调试模式）；
-    开发者工具里已默认关闭域名校验。
+    接口默认走 DeepSeek，密钥已内置（一个人用，无需填写）。
+    真机体验版需在小程序后台把 api.deepseek.com 加入 request 合法域名（或打开调试模式）；
+    开发者工具已默认关闭域名校验。
   </view>
 </view>

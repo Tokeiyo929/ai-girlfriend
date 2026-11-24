@@ -1,6 +1,7 @@
 {
   "pages": [
     "pages/chat/chat",
+    "pages/gallery/gallery",
     "pages/settings/settings"
   ],
   "window": {

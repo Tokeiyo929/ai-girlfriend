@@ -21,4 +21,20 @@ function clearHistory() {
   wx.removeStorageSync(HISTORY_KEY);
 }
 
-module.exports = { loadHistory, saveHistory, clearHistory };
+// ---- 心动相册：照片文件存用户目录，清单存 storage ----
+
+const GALLERY_KEY = "aigf_gallery";
+
+function loadGallery() {
+  return wx.getStorageSync(GALLERY_KEY) || [];
+}
+
+function saveGallery(list) {
+  try {
+    wx.setStorageSync(GALLERY_KEY, list);
+  } catch (e) {
+    // storage 异常静默，照片文件仍在用户目录
+  }
+}
+
+module.exports = { loadHistory, saveHistory, clearHistory, loadGallery, saveGallery };

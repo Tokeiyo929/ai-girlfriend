@@ -38,6 +38,7 @@
   </scroll-view>
 
   <view class="input-bar">
+    <view class="heart-btn" bindtap="goGallery">♥</view>
     <textarea
       class="input"
       value="{{inputText}}"

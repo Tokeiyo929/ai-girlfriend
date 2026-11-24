@@ -2,3 +2,4 @@ node_modules/
 ci/profiles/*.key
 ci/output/
 project.private.config.json
+miniprogram/utils/secret.js

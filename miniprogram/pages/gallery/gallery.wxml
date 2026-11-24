@@ -1,0 +1,25 @@
+<view class="page">
+  <view class="tip">只存在手机本地，不上传任何服务器 · 点开预览 · 长按删除</view>
+
+  <view class="grid">
+    <view
+      class="cell"
+      wx:for="{{photos}}"
+      wx:key="*this"
+      data-path="{{item}}"
+      bindtap="onPreview"
+      bindlongpress="onDelete"
+    >
+      <image class="img" src="{{item}}" mode="aspectFill" />
+    </view>
+    <view class="cell add" bindtap="onAdd">
+      <view class="plus">＋</view>
+      <view class="add-text">传照片</view>
+    </view>
+  </view>
+
+  <view wx:if="{{photos.length === 0}}" class="empty">
+    <view class="empty-emoji">💝</view>
+    <view class="empty-text">看到心动类型的照片，就存到这里</view>
+  </view>
+</view>

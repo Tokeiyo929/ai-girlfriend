@@ -147,6 +147,20 @@
   line-height: 1.5;
 }
 
+.heart-btn {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 50%;
+  margin-right: 14rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 40rpx;
+  color: #ff7e9d;
+  background: #ffe1e8;
+  flex-shrink: 0;
+}
+
 .send-btn {
   margin-left: 16rpx;
   width: 96rpx;
