@@ -2,7 +2,7 @@
   "compileType": "miniprogram",
   "appid": "wxd40973d90aa34b31",
   "projectname": "ai-girlfriend",
-  "libVersion": "latest",
+  "libVersion": "3.8.12",
   "setting": {
     "es6": true,
     "postcss": true,
@@ -18,5 +18,6 @@
   "editorSetting": {
     "tabIndent": "insertSpaces",
     "tabSize": 2
-  }
+  },
+  "isGameTourist": false
 }
