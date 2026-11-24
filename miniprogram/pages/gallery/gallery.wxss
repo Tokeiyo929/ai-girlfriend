@@ -69,3 +69,28 @@
   font-size: 28rpx;
   color: #7d5a66;
 }
+
+@media (prefers-color-scheme: dark) {
+  .page {
+    background: linear-gradient(180deg, #2a2230 0%, #231c28 320rpx, #231c28 100%);
+  }
+  .cell {
+    background: #332a3a;
+    box-shadow: 0 4rpx 14rpx rgba(0, 0, 0, 0.25);
+  }
+  .cell.add {
+    border-color: #5a4452;
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .tip,
+  .add-text,
+  .empty-text {
+    color: #8d7286;
+  }
+  .plus {
+    color: #ff9db4;
+  }
+  .empty-text {
+    color: #c2a2ad;
+  }
+}

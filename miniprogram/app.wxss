@@ -5,6 +5,13 @@ page {
   color: #3d2b32;
 }
 
+@media (prefers-color-scheme: dark) {
+  page {
+    background: #231c28;
+    color: #f0e6ee;
+  }
+}
+
 button {
   border-radius: 16rpx;
 }

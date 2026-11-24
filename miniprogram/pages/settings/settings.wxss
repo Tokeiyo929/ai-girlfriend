@@ -128,3 +128,39 @@
   color: #e0708c;
   border: 1rpx solid #ffc9d5;
 }
+
+@media (prefers-color-scheme: dark) {
+  .card {
+    background: #332a3a;
+    box-shadow: none;
+  }
+  .group-title,
+  .label,
+  .hint,
+  .foot-hint,
+  .stat-v {
+    color: #8d7286;
+  }
+  .value {
+    color: #f0e6ee;
+  }
+  .value.readonly {
+    color: #c2a2ad;
+  }
+  .stat-k {
+    color: #f0e6ee;
+  }
+  .field {
+    border-bottom-color: #3d3245;
+  }
+  .link {
+    color: #ff9db4;
+  }
+  .btn.danger {
+    background: #332a3a;
+    border-color: #5a4452;
+  }
+  .btn.primary {
+    background: linear-gradient(135deg, #b06a80, #9d5570);
+  }
+}

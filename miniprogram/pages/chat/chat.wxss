@@ -243,3 +243,58 @@
 .send-btn.idle {
   opacity: 0.55;
 }
+
+@media (prefers-color-scheme: dark) {
+  .page {
+    background: linear-gradient(180deg, #2a2230 0%, #231c28 240rpx, #231c28 100%);
+  }
+  .ai-bubble {
+    background: #332a3a;
+    color: #f0e6ee;
+    box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.2);
+  }
+  .user-bubble {
+    background: linear-gradient(135deg, #b06a80, #9d5570);
+    box-shadow: 0 6rpx 18rpx rgba(0, 0, 0, 0.25);
+  }
+  .img-bubble {
+    background: #332a3a;
+  }
+  .user-avatar {
+    background: #3a3042;
+    color: #c2a2ad;
+  }
+  .ai-avatar {
+    background: linear-gradient(135deg, #4a3a52, #5a4055);
+  }
+  .welcome-text {
+    color: #c2a2ad;
+  }
+  .welcome-sub,
+  .time-sep {
+    color: #8d7286;
+  }
+  .input-bar {
+    background: #2e2636;
+    border-top-color: #3d3245;
+  }
+  .input {
+    background: #3a3042;
+    color: #f0e6ee;
+  }
+  .bar-btn {
+    background: #3a3042;
+    color: #ff9db4;
+  }
+  .bar-btn.gear {
+    background: #352c3e;
+    color: #c2a2ad;
+  }
+  .send-btn.stop {
+    background: linear-gradient(135deg, #5a5258, #464045);
+  }
+  .to-bottom {
+    background: #3a3042;
+    color: #ff9db4;
+  }
+}
