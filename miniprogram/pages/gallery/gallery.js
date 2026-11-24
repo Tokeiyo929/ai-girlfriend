@@ -16,27 +16,7 @@ function ensureDir() {
   });
 }
 
-// 压缩后拷到用户目录；失败返回 ""（由调用方回退原图）。
-// compressedWidth 必须带上：部分 iOS 版本只传 quality 不生效。
-function compressTo(src, dest) {
-  return new Promise((resolve) => {
-    wx.compressImage({
-      src,
-      quality: 60,
-      compressedWidth: 1080,
-      success: (r) => {
-        fsm.copyFile({
-          srcPath: r.tempFilePath,
-          destPath: dest,
-          success: () => resolve(dest),
-          fail: () => resolve("")
-        });
-      },
-      fail: () => resolve("")
-    });
-  });
-}
-
+// 原图直存（不压缩，看的就是原图）；失败返回 ""。
 function copyOriginal(src, dest) {
   return new Promise((resolve) => {
     fsm.copyFile({
@@ -88,7 +68,7 @@ Page({
     });
   },
 
-  // 本地配额 200MB：压缩到 1080 宽（约 100-300KB/张）；>10MB 的原图直接拦下
+  // 原图直存（不压缩）；本地配额 200MB，>10MB 的单张拦下防配额提前爆掉
   async importFiles(tempPaths) {
     await ensureDir();
     const list = store.loadGallery();
@@ -101,8 +81,7 @@ Page({
         continue;
       }
       const dest = DIR + "/g" + Date.now() + "_" + i + ".jpg";
-      let saved = await compressTo(tempPaths[i], dest);
-      if (!saved) saved = await copyOriginal(tempPaths[i], dest);
+      const saved = await copyOriginal(tempPaths[i], dest);
       if (saved) {
         list.unshift(saved); // 新的在前
         ok += 1;
