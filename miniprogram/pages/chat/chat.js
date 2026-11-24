@@ -17,6 +17,7 @@ Page({
     streaming: false,
     scrollInto: "",
     scrollAnim: false,
+    follow: true,
     personaName: ""
   },
 
@@ -174,7 +175,7 @@ Page({
       }
       if (this.unloaded) return;
       const content = failed
-        ? (finalText || "呜……网络好像开小差了，稍后再试试？")
+        ? (finalText || "呜……网络好像开小差了，点我重试")
         : finalText;
       this.updateAiBubble(aiIndex, content, true);
       if (failed) {
@@ -246,12 +247,53 @@ Page({
     }
   },
 
-  // 两个交替锚点：内容增长时即使 id 不变也能持续滚到底
+  // 两个交替锚点：内容增长时即使 id 不变也能持续滚到底（仅跟随状态才滚）
   scrollBottom(animate) {
     this.anchorFlip = !this.anchorFlip;
+    if (!this.data.follow) return;
     this.setData({
       scrollInto: this.anchorFlip ? "anchor-a" : "anchor-b",
       scrollAnim: !!animate
     });
-  }
+  },
+
+  // chatgpt-web 模式：用户上滑取消跟随，下滑近底恢复；回到底部按钮随时可点
+  onChatScroll(e) {
+    const top = e.detail.scrollTop;
+    const last = this._lastTop === undefined ? top : this._lastTop;
+    const delta = top - last;
+    this._lastTop = top;
+    if (delta < -10) {
+      if (this.data.follow) this.setData({ follow: false });
+    } else if (delta > 10 && !this.data.follow) {
+      const dist = e.detail.scrollHeight - top - 520; // 520≈视口高(rpx→px 折算后的保守值)
+      if (dist < 80) this.setData({ follow: true });
+    }
+  },
+
+  onToBottom() {
+    this._lastTop = undefined;
+    this.setData({ follow: true });
+    this.scrollBottom(true);
+  },
+
+  // 失败气泡点击重试（chatgpt-web「重新生成」的 tap 版）
+  onAiBubbleTap(e) {
+    if (this.data.streaming) return;
+    const idx = e.currentTarget.dataset.index;
+    const msgs = this.data.messages;
+    const m = msgs[idx];
+    if (!m || m.role !== "ai" || !m.failed) return;
+    const history = msgs.slice(0, idx);
+    this.setData({ messages: history });
+    store.saveHistory(history);
+    this.requestAi(history);
+  },
+
+  // 长按复制消息
+  onCopyMsg(e) {
+    const m = this.data.messages[e.currentTarget.dataset.index];
+    if (!m || !m.content || m.failed) return;
+    wx.setClipboardData({ data: m.content });
+  },
 });

@@ -6,6 +6,7 @@
     scroll-with-animation="{{scrollAnim}}"
     enhanced
     show-scrollbar="{{false}}"
+    bindscroll="onChatScroll"
   >
     <view class="msg-list">
       <view wx:if="{{messages.length === 0}}" class="welcome">
@@ -16,7 +17,11 @@
 
       <block wx:for="{{messages}}" wx:key="id">
         <view wx:if="{{item.role === 'user'}}" class="row user-row">
-          <view class="bubble user-bubble {{item.imgPath ? 'img-bubble' : ''}}">
+          <view
+            class="bubble user-bubble {{item.imgPath ? 'img-bubble' : ''}}"
+            data-index="{{index}}"
+            bindlongpress="onCopyMsg"
+          >
             <image
               wx:if="{{item.imgPath}}"
               class="chat-img"
@@ -31,7 +36,12 @@
         </view>
         <view wx:else class="row ai-row">
           <view class="avatar ai-avatar">🌸</view>
-          <view class="bubble ai-bubble {{item.failed ? 'failed' : ''}} {{item.content === '' ? 'pending' : ''}}">
+          <view
+            class="bubble ai-bubble {{item.failed ? 'failed' : ''}} {{item.content === '' ? 'pending' : ''}}"
+            data-index="{{index}}"
+            bindtap="onAiBubbleTap"
+            bindlongpress="onCopyMsg"
+          >
             <block wx:if="{{item.content !== ''}}">{{item.content}}</block>
             <view wx:else class="dots">
               <view class="dot d1"></view>
@@ -46,6 +56,8 @@
       <view id="anchor-b" class="anchor"></view>
     </view>
   </scroll-view>
+
+  <view wx:if="{{!follow}}" class="to-bottom" bindtap="onToBottom">↓</view>
 
   <view class="input-bar">
     <view class="bar-btn" bindtap="goGallery">♥</view>
