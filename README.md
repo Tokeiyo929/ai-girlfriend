@@ -2,7 +2,17 @@
 
 **个人专用**（就一个人用）：AI 陪伴聊天 + 心动相册，DeepSeek 接口密钥已内置，装上即聊，无需任何填写。
 
-## 功能（v1.0.5）
+## 功能（v1.1.4）
+
+- **夜间模式**：微信官方 darkmode（theme.json + `prefers-color-scheme`），跟随系统深浅色，三页全部适配。
+- **她反应快慢**（v1.1.3）：deepseek effort 参数实测兼容（快/均衡/深想），后台提炼任务保持默认不掉质量。
+- **备份与恢复**（v1.1.1）：画像+记忆+设置一键导出 JSON 文件转发（绝不带密钥），换手机/清数据不丢。
+- **存储卫生**（v1.1.2）：聊天照片/相册目录孤儿文件对账清理，防 200MB 本地配额被吃光。
+- **聊天时间条**（v1.1.0）：微信同款规则（>5 分钟插条、跨天日期、旧账本「更早」兼容）。
+- **聊天导出**（v1.0.9）：Markdown 文件转发（失败兜底剪贴板），消息带时间戳。
+- **实测体系**：`test/smoke.js` 51 项纯逻辑回归（utf8/memory/payload/config/store/backup/exporter/timeGroup/cleanup，`node test/smoke.js`）；微信开发者工具 + miniprogram-automator 用户视角实测（`test/automator.run.js`，secret 由 `test/with-test-secret.js` 临时注入本地 vLLM——测试不烧正式 key，注入测后即还原）。
+
+### 历史功能（v1.0.5–v1.0.8）
 
 - **聊天页**：流式打字机对话（SSE + enableChunked + 自研增量 UTF-8 解码，汉字跨 chunk 不断字）、「正在输入」动效、随时停止、历史持久化（storage）、失败气泡可辨识（不进上下文）；**发照片给她看**（📷：deepseek-flash 原生视觉，OpenAI image_url 格式，窗口内最近 3 张带图、更早降级占位；气泡显示压缩持久化副本，原图不动）；输入栏 ♥=心动相册、⚙=设置。
 - **长期记忆**（对齐 mem0 v3 单次提取 + MemoryBank 画像模式）：每轮回复后后台用 LLM 提炼离散事实（ADD 为主、明确冲突才 DELETE，本地归一化去重防误删），条目带记录时间注入系统提示词（时间感知的低配替代——无 embeddings 基础设施，个人规模 ≤120 条全量注入）；每 8 轮把记忆汇总成「她眼中你的画像」一并注入，设置页均可查看/手改/清空。
