@@ -16,7 +16,17 @@
 
       <block wx:for="{{messages}}" wx:key="id">
         <view wx:if="{{item.role === 'user'}}" class="row user-row">
-          <view class="bubble user-bubble">{{item.content}}</view>
+          <view class="bubble user-bubble {{item.imgPath ? 'img-bubble' : ''}}">
+            <image
+              wx:if="{{item.imgPath}}"
+              class="chat-img"
+              src="{{item.imgPath}}"
+              mode="aspectFill"
+              data-path="{{item.imgPath}}"
+              bindtap="onPreviewImg"
+            />
+            <block wx:if="{{item.content}}">{{item.content}}</block>
+          </view>
           <view class="avatar user-avatar">我</view>
         </view>
         <view wx:else class="row ai-row">
@@ -38,7 +48,9 @@
   </scroll-view>
 
   <view class="input-bar">
-    <view class="heart-btn" bindtap="goGallery">♥</view>
+    <view class="bar-btn" bindtap="goGallery">♥</view>
+    <view class="bar-btn" bindtap="sendPhoto">📷</view>
+    <view class="bar-btn gear" bindtap="goSettings">⚙</view>
     <textarea
       class="input"
       value="{{inputText}}"

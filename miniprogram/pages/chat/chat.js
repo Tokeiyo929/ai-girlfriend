@@ -5,6 +5,10 @@ const memory = require("../../utils/memory");
 
 let msgSeq = 1;
 
+// 聊天照片持久化目录：压缩后拷进来（temp 路径会失效），气泡显示与发给模型同一份
+const fsm = wx.getFileSystemManager();
+const CHAT_PHOTO_DIR = wx.env.USER_DATA_PATH + "/aigf_chat";
+
 Page({
   data: {
     messages: [],
@@ -49,6 +53,63 @@ Page({
     wx.navigateTo({ url: "/pages/gallery/gallery" });
   },
 
+  goSettings() {
+    wx.navigateTo({ url: "/pages/settings/settings" });
+  },
+
+  // 发照片给她看：chooseMedia → 压缩(1280)持久化 → 带图消息 → 请求
+  sendPhoto() {
+    if (this.data.streaming) return;
+    wx.chooseMedia({
+      count: 1,
+      mediaType: ["image"],
+      sourceType: ["album", "camera"],
+      success: async (res) => {
+        const src = res.tempFiles[0].tempFilePath;
+        const saved = await this.persistChatPhoto(src);
+        if (!saved) {
+          wx.showToast({ title: "照片没存下来", icon: "none" });
+          return;
+        }
+        const userMsg = { id: "m" + msgSeq++, role: "user", imgPath: saved, content: "" };
+        const messages = this.data.messages.concat(userMsg);
+        this.setData({ messages });
+        store.saveHistory(messages);
+        this.scrollBottom(true);
+        this.requestAi(messages);
+      }
+    });
+  },
+
+  persistChatPhoto(src) {
+    return new Promise((resolve) => {
+      const save = (p) => {
+        fsm.mkdir({ dirPath: CHAT_PHOTO_DIR, recursive: true, success: () => {}, fail: () => {} });
+        const dest = CHAT_PHOTO_DIR + "/c" + Date.now() + ".jpg";
+        fsm.copyFile({ srcPath: p, destPath: dest, success: () => resolve(dest), fail: () => resolve("") });
+      };
+      // 发图看的是内容不是收藏：压到 1280 宽给请求和气泡都省事（原图仍在手机相册）
+      wx.compressImage({
+        src,
+        quality: 80,
+        compressedWidth: 1280,
+        success: (r) => save(r.tempFilePath),
+        fail: () => save(src)
+      });
+    });
+  },
+
+  readPhotoBase64(path) {
+    return new Promise((resolve) => {
+      fsm.readFile({ filePath: path, encoding: "base64", success: (r) => resolve(r.data), fail: () => resolve("") });
+    });
+  },
+
+  onPreviewImg(e) {
+    const path = e.currentTarget.dataset.path;
+    wx.previewImage({ urls: [path], current: path });
+  },
+
   // 流式时按钮=停止，否则=发送
   onSendTap() {
     if (this.data.streaming) {
@@ -80,23 +141,45 @@ Page({
     this.requestAi(messages);
   },
 
-  requestAi(history) {
+  async requestAi(history) {
     const aiMsg = { id: "m" + msgSeq++, role: "ai", content: "" };
     const aiIndex = this.data.messages.length;
     this.setData({ messages: this.data.messages.concat(aiMsg), streaming: true });
     this.scrollBottom(true);
 
-    // 系统人设 + 最近 N 条（失败占位不进上下文）
+    // 系统人设(含记忆/画像) + 最近 N 条；带图消息转 vision content 数组
     const limit = Math.max(2, this.settings.contextLimit || 20);
     const usable = history.filter((m) => !m.failed);
-    const recent = usable.slice(-limit).map((m) => ({
-      role: m.role === "user" ? "user" : "assistant",
-      content: m.content
-    }));
+    const recent = usable.slice(-limit);
+    let photoQuota = 3; // 只带窗口内最近 3 张图，更早的降级占位防 payload 膨胀
+    const apiRecent = [];
+    for (let i = recent.length - 1; i >= 0; i -= 1) {
+      const m = recent[i];
+      if (m.imgPath && photoQuota > 0) {
+        photoQuota -= 1;
+        const b64 = await this.readPhotoBase64(m.imgPath);
+        apiRecent.unshift(
+          b64
+            ? {
+                role: "user",
+                content: [
+                  { type: "text", text: m.content || "（发了一张照片给你看）" },
+                  { type: "image_url", image_url: { url: "data:image/jpeg;base64," + b64 } }
+                ]
+              }
+            : { role: "user", content: m.content || "（发了一张照片，但没加载出来）" }
+        );
+      } else {
+        apiRecent.unshift({
+          role: m.role === "user" ? "user" : "assistant",
+          content: m.imgPath ? (m.content || "[照片]") : m.content
+        });
+      }
+    }
     const payloadMessages = [{
       role: "system",
       content: this.settings.personaPrompt + memory.memoryBlock(memory.loadMemory(), memory.loadProfile())
-    }].concat(recent);
+    }].concat(apiRecent);
 
     // 打字机节流：AI 全文累积在 pending，每 120ms 刷一次 UI
     let pending = "";

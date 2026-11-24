@@ -72,6 +72,30 @@
   align-self: flex-start;
 }
 
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 18rpx 0;
+  border-bottom: 1rpx solid #f9edf0;
+}
+
+.stat-row:last-of-type {
+  border-bottom: none;
+}
+
+.stat-k {
+  font-size: 28rpx;
+  color: #3d2b32;
+  flex-shrink: 0;
+}
+
+.stat-v {
+  font-size: 24rpx;
+  color: #b98e9c;
+  text-align: right;
+}
+
 .actions {
   margin-top: 44rpx;
   display: flex;

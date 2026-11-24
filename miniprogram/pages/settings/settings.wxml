@@ -1,4 +1,27 @@
 <view class="wrap">
+  <view class="group-title">运行状态</view>
+  <view class="card">
+    <view class="stat-row">
+      <text class="stat-k">聊天记录</text>
+      <text class="stat-v">{{stats.historyCount}} 条 · 只存在手机</text>
+    </view>
+    <view class="stat-row">
+      <text class="stat-k">长期记忆</text>
+      <text class="stat-v">{{stats.memoryCount}} 条 · 每轮自动提炼 · 上限 120</text>
+    </view>
+    <view class="stat-row">
+      <text class="stat-k">你的画像</text>
+      <text class="stat-v">{{stats.profileLen}} 字 · 每 8 轮自动更新</text>
+    </view>
+    <view class="stat-row">
+      <text class="stat-k">心动相册</text>
+      <text class="stat-v">{{stats.galleryCount}} 张 · 只在手机本地</text>
+    </view>
+    <view class="hint">
+      她每轮能看到的：人设 + 画像 + 全部记忆 + 最近 {{form.contextLimit}} 条聊天；照片只带最近 3 张进上下文。
+    </view>
+  </view>
+
   <view class="group-title">她是谁</view>
   <view class="card">
     <view class="field">

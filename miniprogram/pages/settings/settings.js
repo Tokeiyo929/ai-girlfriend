@@ -6,14 +6,25 @@ Page({
   data: {
     form: null,
     memoryText: "",
-    profileText: ""
+    profileText: "",
+    stats: { historyCount: 0, memoryCount: 0, profileLen: 0, galleryCount: 0 }
   },
 
   onLoad() {
+    this.setData({ form: config.loadSettings() });
+  },
+
+  onShow() {
+    // 每次进来都刷新状态与记忆（含从聊天/相册返回）
     this.setData({
-      form: config.loadSettings(),
       memoryText: memory.loadMemory().map((m) => m.text).join("\n"),
-      profileText: memory.loadProfile()
+      profileText: memory.loadProfile(),
+      stats: {
+        historyCount: store.loadHistory().length,
+        memoryCount: memory.loadMemory().length,
+        profileLen: (memory.loadProfile() || "").length,
+        galleryCount: store.loadGallery().length
+      }
     });
   },
 
