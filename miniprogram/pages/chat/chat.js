@@ -2,6 +2,7 @@ const config = require("../../utils/config");
 const store = require("../../utils/store");
 const ai = require("../../utils/ai");
 const memory = require("../../utils/memory");
+const { buildApiMessages } = require("../../utils/chatPayload");
 
 let msgSeq = 1;
 
@@ -151,31 +152,7 @@ Page({
     const limit = Math.max(2, this.settings.contextLimit || 20);
     const usable = history.filter((m) => !m.failed);
     const recent = usable.slice(-limit);
-    let photoQuota = 3; // 只带窗口内最近 3 张图，更早的降级占位防 payload 膨胀
-    const apiRecent = [];
-    for (let i = recent.length - 1; i >= 0; i -= 1) {
-      const m = recent[i];
-      if (m.imgPath && photoQuota > 0) {
-        photoQuota -= 1;
-        const b64 = await this.readPhotoBase64(m.imgPath);
-        apiRecent.unshift(
-          b64
-            ? {
-                role: "user",
-                content: [
-                  { type: "text", text: m.content || "（发了一张照片给你看）" },
-                  { type: "image_url", image_url: { url: "data:image/jpeg;base64," + b64 } }
-                ]
-              }
-            : { role: "user", content: m.content || "（发了一张照片，但没加载出来）" }
-        );
-      } else {
-        apiRecent.unshift({
-          role: m.role === "user" ? "user" : "assistant",
-          content: m.imgPath ? (m.content || "[照片]") : m.content
-        });
-      }
-    }
+    const apiRecent = await buildApiMessages(recent, (p) => this.readPhotoBase64(p), 3);
     const payloadMessages = [{
       role: "system",
       content: this.settings.personaPrompt + memory.memoryBlock(memory.loadMemory(), memory.loadProfile())
@@ -224,18 +201,20 @@ Page({
     if (scroll) this.scrollBottom(true);
   },
 
-  // 每轮成功回复后，后台提炼长期记忆（静默、不阻塞、失败即弃）；每 8 轮刷新一次用户画像
-  consolidate() {
+  // 每轮成功回复后，后台提炼长期记忆（静默、不阻塞、失败即弃）；每 8 轮刷新一次用户画像。
+  // 照片轮：先让 vision 把照片说成一句话（写进气泡+账本），她才能跨会话记得你发过什么。
+  async consolidate() {
     if (this.consolidating) return;
-    const usable = this.data.messages.filter((m) => !m.failed && m.content).slice(-6);
-    if (!usable.length) return;
-    const exchange = usable
-      .map((m) => (m.role === "user" ? "他：" : "小雅：") + m.content)
-      .join("\n");
     this.consolidating = true;
-    const existing = memory.loadMemory();
-    memory.consolidate(this.settings, existing, exchange).then((ops) => {
-      this.consolidating = false;
+    try {
+      await this.describeLatestPhoto();
+      const usable = this.data.messages.filter((m) => !m.failed && m.content).slice(-6);
+      if (!usable.length) return;
+      const exchange = usable
+        .map((m) => (m.role === "user" ? "他：" : "小雅：") + m.content)
+        .join("\n");
+      const existing = memory.loadMemory();
+      const ops = await memory.consolidate(this.settings, existing, exchange);
       if (!ops || (!ops.add.length && !ops.del.length)) return;
       memory.saveMemory(memory.applyOps(existing, ops.add, ops.del));
       this.consolidateCount = (this.consolidateCount || 0) + 1;
@@ -244,7 +223,27 @@ Page({
           .refreshProfile(this.settings, memory.loadProfile(), memory.loadMemory())
           .then((p) => p && memory.saveProfile(p));
       }
-    });
+    } finally {
+      this.consolidating = false;
+    }
+  },
+
+  // 最近一张没描述过的照片 → 一句话描述写进消息 content（气泡显示+进上下文/记忆）
+  async describeLatestPhoto() {
+    const msgs = this.data.messages;
+    for (let i = msgs.length - 1; i >= 0; i -= 1) {
+      const m = msgs[i];
+      if (!m.imgPath) continue;
+      if (m.content || m.failed) return; // 已描述过/失败的不重复
+      const b64 = await this.readPhotoBase64(m.imgPath);
+      if (!b64) return;
+      const desc = await ai.describePhoto(this.settings, b64);
+      if (desc) {
+        this.setData({ ["messages[" + i + "].content"]: desc });
+        store.saveHistory(this.data.messages);
+      }
+      return;
+    }
   },
 
   // 两个交替锚点：内容增长时即使 id 不变也能持续滚到底

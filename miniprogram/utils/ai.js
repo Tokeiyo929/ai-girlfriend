@@ -152,4 +152,47 @@ function chatStream(opts) {
   };
 }
 
-module.exports = { chatStream };
+// 一句话描述照片（vision 调用，用于把照片沉成文字进记忆）；失败返回 null
+function describePhoto(settings, base64) {
+  return new Promise((resolve) => {
+    wx.request({
+      url: settings.apiBase,
+      method: "POST",
+      timeout: 60000,
+      header: {
+        "content-type": "application/json",
+        Authorization: "Bearer " + settings.apiKey
+      },
+      data: {
+        model: settings.model,
+        stream: false,
+        temperature: 0.2,
+        messages: [
+          {
+            role: "user",
+            content: [
+              {
+                type: "text",
+                text: "用一句话（30字内）第三人称描述这张照片：他在哪、在做什么、画面里有什么值得注意的。只输出描述句，不要任何前缀。"
+              },
+              { type: "image_url", image_url: { url: "data:image/jpeg;base64," + base64 } }
+            ]
+          }
+        ]
+      },
+      success(res) {
+        try {
+          const text = (res.data.choices[0].message.content || "").trim();
+          resolve(text || null);
+        } catch (e) {
+          resolve(null);
+        }
+      },
+      fail() {
+        resolve(null);
+      }
+    });
+  });
+}
+
+module.exports = { chatStream, describePhoto };
