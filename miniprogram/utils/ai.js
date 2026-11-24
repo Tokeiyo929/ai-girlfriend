@@ -48,7 +48,8 @@ function chatStream(opts) {
         model: settings.model,
         messages,
         stream: false,
-        temperature: settings.temperature
+        temperature: settings.temperature,
+        effort: settings.effort
       },
       success(res) {
         const body = res && res.data;
@@ -120,7 +121,8 @@ function chatStream(opts) {
         model: settings.model,
         messages,
         stream: true,
-        temperature: settings.temperature
+        temperature: settings.temperature,
+        effort: settings.effort
       },
       success() {
         // 流正常结束（或 [DONE] 后）也会走 success

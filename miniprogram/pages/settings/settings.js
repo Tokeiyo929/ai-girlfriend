@@ -5,12 +5,17 @@ const { buildChatMarkdown } = require("../../utils/exporter");
 const { buildBackup, parseBackup } = require("../../utils/backup");
 const { cleanDir } = require("../../utils/cleanup");
 
+const EFFORTS = ["low", "high", "max"];
+const EFFORT_LABELS = { low: "快", high: "均衡", max: "深想" };
+
 Page({
   data: {
     form: null,
     memoryText: "",
     profileText: "",
     maskedKey: "",
+    effortIndex: 1,
+    effortLabel: "均衡",
     stats: { historyCount: 0, memoryCount: 0, profileLen: 0, galleryCount: 0 }
   },
 
@@ -22,11 +27,14 @@ Page({
     // 每次进来都刷新状态与记忆（含从聊天/相册返回）
     const form = config.loadSettings();
     const key = form.apiKey || "";
+    const effortIdx = Math.max(0, EFFORTS.indexOf(form.effort || "high"));
     this.setData({
       form,
       memoryText: memory.loadMemory().map((m) => m.text).join("\n"),
       profileText: memory.loadProfile(),
       maskedKey: key ? key.slice(0, 5) + "****" + key.slice(-4) : "（未内置）",
+      effortIndex: effortIdx,
+      effortLabel: EFFORT_LABELS[EFFORTS[effortIdx]],
       stats: {
         historyCount: store.loadHistory().length,
         memoryCount: memory.loadMemory().length,
@@ -44,6 +52,11 @@ Page({
 
   onMemoryInput(e) {
     this.setData({ memoryText: e.detail.value });
+  },
+
+  onEffortChange(e) {
+    const v = EFFORTS[e.detail.value];
+    this.setData({ "form.effort": v, effortIndex: e.detail.value, effortLabel: EFFORT_LABELS[v] });
   },
 
   onProfileInput(e) {

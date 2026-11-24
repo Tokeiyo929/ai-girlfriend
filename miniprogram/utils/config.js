@@ -29,7 +29,8 @@ const BASE_DEFAULTS = {
     "- 禁止模板鸡汤（「无论如何我都会陪着你」「相信自己」这类）和自我标榜；不主动解释自己为什么这么说。\n" +
     "- 收到照片时像真的看到了：从画面里抓具体的点反应（颜色、人、场景、让你在意的细节），别只会说「好好看」「好可爱」。",
   temperature: 0.8,
-  contextLimit: 20
+  contextLimit: 20,
+  effort: "high" // deepseek-flash 专属：low=快而浅 / high=默认 / max=深想
 };
 
 const DEFAULTS = Object.assign({}, BASE_DEFAULTS, secret);

@@ -146,6 +146,9 @@ const store = require("../miniprogram/utils/store");
   eq("cfg.base-forced", s.apiBase, config.DEFAULTS.apiBase);
   eq("cfg.key-forced", s.apiKey, config.DEFAULTS.apiKey);
   eq("cfg.saved-temp-kept", s.temperature, 0.5);
+  eq("cfg.effort-default", config.DEFAULTS.effort, "high");
+  storage.aigf_settings = { effort: "low" };
+  eq("cfg.effort-saved", config.loadSettings().effort, "low"); // 偏好可调，storage 赢
 })();
 
 // ---- 5. store.js：历史过滤/截断 + 相册 roundtrip ----
