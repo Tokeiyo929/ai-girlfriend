@@ -1,6 +1,7 @@
 // 心动相册：照片压缩后拷进小程序用户目录（temp 路径会失效，必须落盘），清单存 storage。
 // 纯本地：不上传任何服务器。
 const store = require("../../utils/store");
+const { cleanDir } = require("../../utils/cleanup");
 
 const fsm = wx.getFileSystemManager();
 const DIR = wx.env.USER_DATA_PATH + "/aigf_gallery";
@@ -44,7 +45,10 @@ Page({
   },
 
   onShow() {
-    this.setData({ photos: store.loadGallery() });
+    const photos = store.loadGallery();
+    this.setData({ photos });
+    // 存储卫生：清单里已不存在的文件清掉（长按删除只删了记录或只删了文件的另一半）
+    cleanDir(DIR, new Set(photos));
   },
 
   onAdd() {

@@ -3,6 +3,7 @@ const store = require("../../utils/store");
 const memory = require("../../utils/memory");
 const { buildChatMarkdown } = require("../../utils/exporter");
 const { buildBackup, parseBackup } = require("../../utils/backup");
+const { cleanDir } = require("../../utils/cleanup");
 
 Page({
   data: {
@@ -176,6 +177,8 @@ Page({
       success: (res) => {
         if (res.confirm) {
           store.clearHistory();
+          // 聊天照片随账本一起清（keepSet 为空 = 全删）
+          cleanDir(wx.env.USER_DATA_PATH + "/aigf_chat", new Set());
           wx.showToast({ title: "已清空", icon: "success" });
         }
       }

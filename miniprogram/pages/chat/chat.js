@@ -4,6 +4,7 @@ const ai = require("../../utils/ai");
 const memory = require("../../utils/memory");
 const { buildApiMessages } = require("../../utils/chatPayload");
 const { buildChatView } = require("../../utils/timeGroup");
+const { cleanDir } = require("../../utils/cleanup");
 
 let msgSeq = 1;
 
@@ -32,6 +33,11 @@ Page({
     this.setData({ messages: history });
     this.rebuildView();
     this.scrollBottom(false);
+    // 存储卫生：账本里已不存在的聊天照片文件清掉（temp 拷贝只增不减会吃光 200MB 配额）
+    cleanDir(
+      CHAT_PHOTO_DIR,
+      new Set(history.filter((m) => m.imgPath).map((m) => m.imgPath))
+    );
   },
 
   // 结构变化后重建渲染列表（含时间条）与 msg→render 下标映射

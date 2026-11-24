@@ -26,10 +26,19 @@ function ok(name, cond) {
 
 // ---- wx mock（必须在 require 模块前）----
 const storage = {};
+const fsmCalls = { unlinked: [] };
 global.wx = {
   getStorageSync: (k) => (k in storage ? storage[k] : ""),
   setStorageSync: (k, v) => { storage[k] = v; },
-  removeStorageSync: (k) => { delete storage[k]; }
+  removeStorageSync: (k) => { delete storage[k]; },
+  env: { USER_DATA_PATH: "D:/u" },
+  getFileSystemManager: () => ({
+    readdir: ({ dirPath, success, fail }) => {
+      if (dirPath === "D:/u/aigf_chat") success({ files: ["a.jpg", "b.jpg"] });
+      else fail({});
+    },
+    unlink: ({ filePath }) => { fsmCalls.unlinked.push(filePath); }
+  })
 };
 
 const { createUtf8Decoder } = require("../miniprogram/utils/utf8");
@@ -236,6 +245,16 @@ const store = require("../miniprogram/utils/store");
   const partial = parseBackup('{"app":"ai-girlfriend","version":1,"memory":["a",{"text":"b"}]}');
   eq("bk.str-memory", partial.memory.map((m) => m.text), ["a", "b"]);
   eq("bk.empty-profile", partial.profile, "");
+})();
+
+// ---- 9. cleanup.js：孤儿文件对账 ----
+(async function testCleanup() {
+  const { cleanDir } = require("../miniprogram/utils/cleanup");
+  const n1 = await cleanDir("D:/u/aigf_chat", new Set(["D:/u/aigf_chat/b.jpg"]));
+  eq("clp.orphans", n1, 1);
+  eq("clp.unlinked", fsmCalls.unlinked, ["D:/u/aigf_chat/a.jpg"]);
+  const n2 = await cleanDir("D:/u/nothing", new Set());
+  eq("clp.missing-dir", n2, 0);
 })();
 
 (async () => {
