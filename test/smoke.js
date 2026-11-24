@@ -216,6 +216,28 @@ const store = require("../miniprogram/utils/store");
   eq("tg.earlier", v3.renderList[0].label, "更早");
 })();
 
+// ---- 8. backup.js：roundtrip + 校验 ----
+(function testBackup() {
+  const { buildBackup, parseBackup } = require("../miniprogram/utils/backup");
+  const json = buildBackup(
+    "他嘴硬心软",
+    [{ text: "他养了只猫", ts: 123 }, { text: "他在杭州", ts: 456 }],
+    { personaName: "小雅", personaPrompt: "p", temperature: 0.7, contextLimit: 30, apiBase: "x", apiKey: "k" }
+  );
+  const parsed = parseBackup(json);
+  ok("bk.roundtrip", !!parsed);
+  eq("bk.profile", parsed.profile, "他嘴硬心软");
+  eq("bk.memory", parsed.memory.map((m) => m.text), ["他养了只猫", "他在杭州"]);
+  eq("bk.temp", parsed.settings.temperature, 0.7);
+  // 安全：密钥/接口绝不进备份
+  ok("bk.no-secret", json.indexOf("sk-") < 0 && json.indexOf("apiBase") < 0);
+  eq("bk.bad", parseBackup("不是json"), null);
+  eq("bad.no-app", parseBackup('{"version":1,"memory":[]}'), null);
+  const partial = parseBackup('{"app":"ai-girlfriend","version":1,"memory":["a",{"text":"b"}]}');
+  eq("bk.str-memory", partial.memory.map((m) => m.text), ["a", "b"]);
+  eq("bk.empty-profile", partial.profile, "");
+})();
+
 (async () => {
   // 等待异步用例（IIFE 已 await，这里只是收尾）
   console.log(`\nsmoke: ${pass} pass, ${fail} fail`);

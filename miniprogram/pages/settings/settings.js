@@ -2,6 +2,7 @@ const config = require("../../utils/config");
 const store = require("../../utils/store");
 const memory = require("../../utils/memory");
 const { buildChatMarkdown } = require("../../utils/exporter");
+const { buildBackup, parseBackup } = require("../../utils/backup");
 
 Page({
   data: {
@@ -103,6 +104,67 @@ Page({
         });
       },
       fail: copyFallback
+    });
+  },
+
+  // 备份她的记忆：画像+记忆+可调设置 → JSON 文件转发（失败兜底剪贴板）
+  backupMemory() {
+    const json = buildBackup(memory.loadProfile(), memory.loadMemory(), config.loadSettings());
+    const d = new Date();
+    const two = (n) => (n < 10 ? "0" : "") + n;
+    const name = "小雅记忆备份-" + d.getFullYear() + two(d.getMonth() + 1) + two(d.getDate()) + ".json";
+    const path = wx.env.USER_DATA_PATH + "/" + name;
+    const copyFallback = () => {
+      wx.setClipboardData({
+        data: json,
+        success: () => wx.showToast({ title: "备份已复制到剪贴板", icon: "none" })
+      });
+    };
+    wx.getFileSystemManager().writeFile({
+      filePath: path,
+      data: json,
+      encoding: "utf8",
+      success: () => {
+        wx.shareFileMessage({ filePath: path, fileName: name, fail: copyFallback });
+      },
+      fail: copyFallback
+    });
+  },
+
+  // 从聊天记录选备份文件恢复（记忆整体替换，画像/设置按备份字段写回）
+  restoreBackup() {
+    wx.chooseMessageFile({
+      count: 1,
+      type: "file",
+      extension: ["json"],
+      success: (res) => {
+        const f = res.tempFiles && res.tempFiles[0];
+        if (!f) return;
+        wx.getFileSystemManager().readFile({
+          filePath: f.path,
+          encoding: "utf8",
+          success: (r) => {
+            const parsed = parseBackup(r.data);
+            if (!parsed) {
+              wx.showToast({ title: "不是有效的备份文件", icon: "none" });
+              return;
+            }
+            memory.saveMemory(parsed.memory);
+            memory.saveProfile(parsed.profile);
+            const cur = config.loadSettings();
+            const s = parsed.settings || {};
+            config.saveSettings({
+              personaName: s.personaName || cur.personaName,
+              personaPrompt: s.personaPrompt || cur.personaPrompt,
+              temperature: typeof s.temperature === "number" ? s.temperature : cur.temperature,
+              contextLimit: typeof s.contextLimit === "number" ? s.contextLimit : cur.contextLimit
+            });
+            this.onShow(); // 刷新本页展示
+            wx.showToast({ title: `已恢复 ${parsed.memory.length} 条记忆`, icon: "success" });
+          },
+          fail: () => wx.showToast({ title: "文件读取失败", icon: "none" })
+        });
+      }
     });
   },
 
