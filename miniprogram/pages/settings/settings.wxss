@@ -1,0 +1,97 @@
+.wrap {
+  padding: 28rpx 28rpx 80rpx;
+}
+
+.group-title {
+  font-size: 26rpx;
+  color: #b98e9c;
+  margin: 28rpx 8rpx 12rpx;
+}
+
+.card {
+  background: #ffffff;
+  border-radius: 24rpx;
+  padding: 8rpx 28rpx;
+  box-shadow: 0 4rpx 16rpx rgba(214, 130, 155, 0.1);
+}
+
+.field {
+  padding: 22rpx 0;
+  border-bottom: 1rpx solid #f9edf0;
+}
+
+.field:last-child {
+  border-bottom: none;
+}
+
+.field.column {
+  display: flex;
+  flex-direction: column;
+}
+
+.label {
+  font-size: 26rpx;
+  color: #a3798a;
+  margin-bottom: 8rpx;
+  flex-shrink: 0;
+}
+
+.value {
+  font-size: 30rpx;
+  color: #3d2b32;
+}
+
+.textarea {
+  min-height: 160rpx;
+  line-height: 1.6;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.hint,
+.foot-hint {
+  font-size: 24rpx;
+  color: #c2a2ad;
+  line-height: 1.6;
+  margin-top: 10rpx;
+}
+
+.foot-hint {
+  margin-top: 36rpx;
+  text-align: center;
+}
+
+.link {
+  font-size: 26rpx;
+  color: #ff7e9d;
+  margin-top: 14rpx;
+  align-self: flex-start;
+}
+
+.actions {
+  margin-top: 44rpx;
+  display: flex;
+  gap: 20rpx;
+}
+
+.btn {
+  flex: 1;
+  height: 88rpx;
+  border-radius: 44rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30rpx;
+}
+
+.btn.primary {
+  background: linear-gradient(135deg, #ff9db4, #ff7e9d);
+  color: #ffffff;
+  box-shadow: 0 6rpx 18rpx rgba(255, 126, 157, 0.32);
+}
+
+.btn.danger {
+  background: #ffffff;
+  color: #e0708c;
+  border: 1rpx solid #ffc9d5;
+}

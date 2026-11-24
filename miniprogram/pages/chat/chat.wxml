@@ -1,0 +1,56 @@
+<view class="page">
+  <scroll-view
+    class="chat-scroll"
+    scroll-y
+    scroll-into-view="{{scrollInto}}"
+    scroll-with-animation="{{scrollAnim}}"
+    enhanced
+    show-scrollbar="{{false}}"
+  >
+    <view class="msg-list">
+      <view wx:if="{{messages.length === 0}}" class="welcome">
+        <view class="welcome-emoji">🌸</view>
+        <view class="welcome-text">还没有聊天记录</view>
+        <view class="welcome-sub">打个招呼吧，比如「今天好累呀」</view>
+      </view>
+
+      <block wx:for="{{messages}}" wx:key="id">
+        <view wx:if="{{item.role === 'user'}}" class="row user-row">
+          <view class="bubble user-bubble">{{item.content}}</view>
+          <view class="avatar user-avatar">我</view>
+        </view>
+        <view wx:else class="row ai-row">
+          <view class="avatar ai-avatar">🌸</view>
+          <view class="bubble ai-bubble {{item.failed ? 'failed' : ''}} {{item.content === '' ? 'pending' : ''}}">
+            <block wx:if="{{item.content !== ''}}">{{item.content}}</block>
+            <view wx:else class="dots">
+              <view class="dot d1"></view>
+              <view class="dot d2"></view>
+              <view class="dot d3"></view>
+            </view>
+          </view>
+        </view>
+      </block>
+
+      <view id="anchor-a" class="anchor"></view>
+      <view id="anchor-b" class="anchor"></view>
+    </view>
+  </scroll-view>
+
+  <view class="input-bar">
+    <textarea
+      class="input"
+      value="{{inputText}}"
+      bindinput="onInput"
+      bindconfirm="onSendTap"
+      confirm-type="send"
+      auto-height
+      maxlength="500"
+      placeholder="说点什么…"
+      disable-default-padding
+    />
+    <view class="send-btn {{streaming ? 'stop' : ''}} {{inputText ? '' : 'idle'}}" bindtap="onSendTap">
+      {{streaming ? '停' : '发'}}
+    </view>
+  </view>
+</view>

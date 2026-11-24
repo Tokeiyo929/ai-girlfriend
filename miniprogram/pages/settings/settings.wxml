@@ -1,0 +1,57 @@
+<view class="wrap">
+  <view class="group-title">她是谁</view>
+  <view class="card">
+    <view class="field">
+      <view class="label">名字</view>
+      <input class="value" value="{{form.personaName}}" data-field="personaName" bindinput="onBind" placeholder="小雅" maxlength="12" />
+    </view>
+    <view class="field column">
+      <view class="label">人设提示词</view>
+      <textarea
+        class="value textarea"
+        value="{{form.personaPrompt}}"
+        data-field="personaPrompt"
+        bindinput="onBind"
+        auto-height
+        maxlength="2000"
+        placeholder="她是什么性格、怎么说话……"
+      />
+      <view class="link" bindtap="resetPersona">恢复默认人设</view>
+    </view>
+  </view>
+
+  <view class="group-title">接口</view>
+  <view class="card">
+    <view class="field column">
+      <view class="label">API 地址（OpenAI 兼容 /chat/completions）</view>
+      <input class="value" value="{{form.apiBase}}" data-field="apiBase" bindinput="onBind" placeholder="https://open.bigmodel.cn/api/paas/v4/chat/completions" />
+    </view>
+    <view class="field">
+      <view class="label">模型</view>
+      <input class="value" value="{{form.model}}" data-field="model" bindinput="onBind" placeholder="glm-4-flash" />
+    </view>
+    <view class="field column">
+      <view class="label">API Key</view>
+      <input class="value" password value="{{form.apiKey}}" data-field="apiKey" bindinput="onBind" placeholder="粘贴你的 Key" />
+      <view class="hint">默认用智谱开放平台（open.bigmodel.cn），glm-4-flash 免费；换其他家只需改地址/模型/Key。</view>
+    </view>
+    <view class="field column">
+      <view class="label">语气温度：{{form.temperature}}</view>
+      <slider min="0.1" max="1" step="0.05" value="{{form.temperature}}" data-field="temperature" bindchange="onBind" activeColor="#ff7e9d" />
+    </view>
+    <view class="field column">
+      <view class="label">她记住最近几条：{{form.contextLimit}}</view>
+      <slider min="4" max="50" step="2" value="{{form.contextLimit}}" data-field="contextLimit" bindchange="onBind" activeColor="#ff7e9d" />
+    </view>
+  </view>
+
+  <view class="actions">
+    <view class="btn primary" bindtap="save">保存</view>
+    <view class="btn danger" bindtap="clearChat">清空聊天记录</view>
+  </view>
+
+  <view class="foot-hint">
+    真机上用体验版聊天，需要在小程序后台把 API 域名加入 request 合法域名（或打开调试模式）；
+    开发者工具里已默认关闭域名校验。
+  </view>
+</view>
