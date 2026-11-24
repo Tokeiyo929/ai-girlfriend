@@ -3,6 +3,7 @@ const store = require("../../utils/store");
 const ai = require("../../utils/ai");
 const memory = require("../../utils/memory");
 const { buildApiMessages } = require("../../utils/chatPayload");
+const { buildChatView } = require("../../utils/timeGroup");
 
 let msgSeq = 1;
 
@@ -13,6 +14,7 @@ const CHAT_PHOTO_DIR = wx.env.USER_DATA_PATH + "/aigf_chat";
 Page({
   data: {
     messages: [],
+    renderList: [],
     inputText: "",
     streaming: false,
     scrollInto: "",
@@ -28,7 +30,15 @@ Page({
     const history = store.loadHistory().map((m, i) => Object.assign({}, m, { id: "m" + (i + 1) }));
     msgSeq = history.length + 1;
     this.setData({ messages: history });
+    this.rebuildView();
     this.scrollBottom(false);
+  },
+
+  // 结构变化后重建渲染列表（含时间条）与 msg→render 下标映射
+  rebuildView() {
+    const { renderList, indexById } = buildChatView(this.data.messages);
+    this._renderIndex = indexById;
+    this.setData({ renderList });
   },
 
   onShow() {
@@ -76,6 +86,7 @@ Page({
         const userMsg = { id: "m" + msgSeq++, role: "user", imgPath: saved, content: "", ts: Date.now() };
         const messages = this.data.messages.concat(userMsg);
         this.setData({ messages });
+        this.rebuildView();
         store.saveHistory(messages);
         this.scrollBottom(true);
         this.requestAi(messages);
@@ -138,6 +149,7 @@ Page({
     const userMsg = { id: "m" + msgSeq++, role: "user", content: text, ts: Date.now() };
     const messages = this.data.messages.concat(userMsg);
     this.setData({ messages, inputText: "" });
+    this.rebuildView();
     store.saveHistory(messages);
     this.scrollBottom(true);
     this.requestAi(messages);
@@ -147,6 +159,7 @@ Page({
     const aiMsg = { id: "m" + msgSeq++, role: "ai", content: "", ts: Date.now() };
     const aiIndex = this.data.messages.length;
     this.setData({ messages: this.data.messages.concat(aiMsg), streaming: true });
+    this.rebuildView();
     this.scrollBottom(true);
 
     // 系统人设(含记忆/画像) + 最近 N 条；带图消息转 vision content 数组
@@ -198,7 +211,13 @@ Page({
   },
 
   updateAiBubble(index, content, scroll) {
-    this.setData({ ["messages[" + index + "].content"]: content });
+    const m = this.data.messages[index];
+    const patch = { ["messages[" + index + "].content"]: content };
+    // 流式双路径同步：renderList 里的 msg 副本也要跟着走
+    if (this._renderIndex && m && this._renderIndex[m.id] !== undefined) {
+      patch["renderList[" + this._renderIndex[m.id] + "].msg.content"] = content;
+    }
+    this.setData(patch);
     if (scroll) this.scrollBottom(true);
   },
 
@@ -240,7 +259,7 @@ Page({
       if (!b64) return;
       const desc = await ai.describePhoto(this.settings, b64);
       if (desc) {
-        this.setData({ ["messages[" + i + "].content"]: desc });
+        this.updateAiBubble(i, desc, false);
         store.saveHistory(this.data.messages);
       }
       return;
@@ -280,19 +299,23 @@ Page({
   // 失败气泡点击重试（chatgpt-web「重新生成」的 tap 版）
   onAiBubbleTap(e) {
     if (this.data.streaming) return;
-    const idx = e.currentTarget.dataset.index;
+    const id = e.currentTarget.dataset.id;
+    const idx = this.data.messages.findIndex((m) => m.id === id);
+    if (idx < 0) return;
     const msgs = this.data.messages;
     const m = msgs[idx];
     if (!m || m.role !== "ai" || !m.failed) return;
     const history = msgs.slice(0, idx);
     this.setData({ messages: history });
+    this.rebuildView();
     store.saveHistory(history);
     this.requestAi(history);
   },
 
   // 长按复制消息
   onCopyMsg(e) {
-    const m = this.data.messages[e.currentTarget.dataset.index];
+    const id = e.currentTarget.dataset.id;
+    const m = this.data.messages.find((x) => x.id === id);
     if (!m || !m.content || m.failed) return;
     wx.setClipboardData({ data: m.content });
   },

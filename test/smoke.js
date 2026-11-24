@@ -184,6 +184,38 @@ const store = require("../miniprogram/utils/store");
   ok("exp.empty", buildChatMarkdown([], now).indexOf("导出时间") >= 0);
 })();
 
+// ---- 7. timeGroup.js：时间条规则 ----
+(function testTimeGroup() {
+  const { buildChatView, label } = require("../miniprogram/utils/timeGroup");
+  const now = new Date("2026-11-25T22:00:00").getTime();
+  const t = (s) => new Date(s).getTime();
+  eq("tg.today", label(t("2026-11-25T09:05:00"), now), "09:05");
+  eq("tg.yesterday", label(t("2026-11-24T23:50:00"), now), "昨天 23:50");
+  eq("tg.thisyear", label(t("2026-03-05T08:00:00"), now), "3月5日 08:00");
+  eq("tg.lastyear", label(t("2025-03-05T08:00:00"), now), "2025年3月5日 08:00");
+  const v1 = buildChatView(
+    [
+      { id: "a", content: "1", ts: t("2026-11-25T21:00:00") },
+      { id: "b", content: "2", ts: t("2026-11-25T21:05:00") },
+      { id: "c", content: "3", ts: t("2026-11-25T21:10:31") }
+    ],
+    now
+  );
+  eq("tg.gap", v1.renderList.map((x) => x.kind), ["time", "msg", "msg", "time", "msg"]);
+  eq("tg.idx", v1.indexById, { a: 1, b: 2, c: 4 });
+  const v2 = buildChatView(
+    [
+      { id: "a", content: "1", ts: t("2026-11-24T23:58:00") },
+      { id: "b", content: "2", ts: t("2026-11-25T00:02:00") }
+    ],
+    now
+  );
+  eq("tg.crossday", v2.renderList.map((x) => x.kind), ["time", "msg", "msg"]);
+  const v3 = buildChatView([{ id: "a", content: "1" }, { id: "b", content: "2", ts: now }], now);
+  eq("tg.no-ts", v3.renderList.map((x) => x.kind), ["time", "msg", "time", "msg"]);
+  eq("tg.earlier", v3.renderList[0].label, "更早");
+})();
+
 (async () => {
   // 等待异步用例（IIFE 已 await，这里只是收尾）
   console.log(`\nsmoke: ${pass} pass, ${fail} fail`);

@@ -1,0 +1,58 @@
+// 聊天时间条（微信同款规则，纯函数 Node 可测）：
+// 相邻消息间隔 > 5 分钟插居中时间条；今天只显时分、昨天带「昨天」、今年带月日、往年带年份。
+function two(n) {
+  return (n < 10 ? "0" : "") + n;
+}
+
+function toDate(x) {
+  return x instanceof Date ? x : new Date(x);
+}
+
+function sameDay(a, b) {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+
+function label(ts, now) {
+  const d = new Date(ts);
+  const nowD = toDate(now);
+  const hm = two(d.getHours()) + ":" + two(d.getMinutes());
+  if (sameDay(d, nowD)) return hm;
+  const yesterday = new Date(nowD.getTime() - 24 * 3600 * 1000);
+  if (sameDay(d, yesterday)) return "昨天 " + hm;
+  const y = d.getFullYear() === nowD.getFullYear() ? "" : d.getFullYear() + "年";
+  return y + (d.getMonth() + 1) + "月" + d.getDate() + "日 " + hm;
+}
+
+// 返回 {renderList, indexById}：
+// renderList 元素 = {kind:"time", label, key} | {kind:"msg", msg, key}
+// indexById: msg.id → renderList 下标（流式更新双路径用）
+function buildChatView(messages, nowTs, gapMs) {
+  const now = new Date(nowTs || Date.now());
+  const gap = gapMs || 5 * 60 * 1000;
+  const renderList = [];
+  const indexById = {};
+  let lastTs = 0;
+  let first = true;
+  for (const m of messages || []) {
+    const ts = m.ts || 0;
+    if (first) {
+      // 首条消息前永远有时间条（微信样式）；旧记录无 ts 显「更早」
+      renderList.push({ kind: "time", label: ts ? label(ts, now) : "更早", key: "t0" });
+      if (ts) lastTs = ts;
+      first = false;
+    } else if (ts && (!lastTs || ts - lastTs > gap)) {
+      renderList.push({ kind: "time", label: label(ts, now), key: "t" + renderList.length });
+      lastTs = ts;
+    }
+    const key = m.id || "k" + renderList.length;
+    indexById[m.id] = renderList.length;
+    renderList.push({ kind: "msg", msg: m, key });
+  }
+  return { renderList, indexById };
+}
+
+module.exports = { buildChatView, label };

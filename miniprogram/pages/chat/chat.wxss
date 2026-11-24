@@ -18,6 +18,13 @@
   height: 2rpx;
 }
 
+.time-sep {
+  text-align: center;
+  font-size: 22rpx;
+  color: #c2a2ad;
+  margin: 8rpx 0 24rpx;
+}
+
 .welcome {
   margin-top: 200rpx;
   text-align: center;
