@@ -159,6 +159,31 @@ const store = require("../miniprogram/utils/store");
   eq("store.gallery", store.loadGallery(), ["p1", "p2"]);
 })();
 
+// ---- 6. exporter.js：Markdown 导出 ----
+(function testExporter() {
+  const { buildChatMarkdown, fmtTime } = require("../miniprogram/utils/exporter");
+  const now = new Date("2026-11-25T08:05:00").getTime();
+  eq(
+    "exp.time",
+    fmtTime(new Date("2026-03-05T09:08:00").getTime()),
+    "2026-03-05 09:08"
+  );
+  eq("exp.time-empty", fmtTime(0), "");
+  const md = buildChatMarkdown(
+    [
+      { role: "user", content: "在吗", ts: new Date("2026-11-25T08:00:00").getTime() },
+      { role: "ai", content: "来啦～" },
+      { role: "user", imgPath: "x", content: "看这只猫", ts: now }
+    ],
+    now
+  );
+  ok("exp.header", md.indexOf("# 和小雅的聊天记录") >= 0);
+  ok("exp.user-ts", md.indexOf("**我** (2026-11-25 08:00)") >= 0);
+  ok("exp.ai-no-ts", md.indexOf("**小雅**\n来啦～") >= 0);
+  ok("exp.photo", md.indexOf("看这只猫（附照片）") >= 0);
+  ok("exp.empty", buildChatMarkdown([], now).indexOf("导出时间") >= 0);
+})();
+
 (async () => {
   // 等待异步用例（IIFE 已 await，这里只是收尾）
   console.log(`\nsmoke: ${pass} pass, ${fail} fail`);

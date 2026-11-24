@@ -73,7 +73,7 @@ Page({
           wx.showToast({ title: "照片没存下来", icon: "none" });
           return;
         }
-        const userMsg = { id: "m" + msgSeq++, role: "user", imgPath: saved, content: "" };
+        const userMsg = { id: "m" + msgSeq++, role: "user", imgPath: saved, content: "", ts: Date.now() };
         const messages = this.data.messages.concat(userMsg);
         this.setData({ messages });
         store.saveHistory(messages);
@@ -135,7 +135,7 @@ Page({
       });
       return;
     }
-    const userMsg = { id: "m" + msgSeq++, role: "user", content: text };
+    const userMsg = { id: "m" + msgSeq++, role: "user", content: text, ts: Date.now() };
     const messages = this.data.messages.concat(userMsg);
     this.setData({ messages, inputText: "" });
     store.saveHistory(messages);
@@ -144,7 +144,7 @@ Page({
   },
 
   async requestAi(history) {
-    const aiMsg = { id: "m" + msgSeq++, role: "ai", content: "" };
+    const aiMsg = { id: "m" + msgSeq++, role: "ai", content: "", ts: Date.now() };
     const aiIndex = this.data.messages.length;
     this.setData({ messages: this.data.messages.concat(aiMsg), streaming: true });
     this.scrollBottom(true);

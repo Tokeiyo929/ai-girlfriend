@@ -1,6 +1,7 @@
 const config = require("../../utils/config");
 const store = require("../../utils/store");
 const memory = require("../../utils/memory");
+const { buildChatMarkdown } = require("../../utils/exporter");
 
 Page({
   data: {
@@ -69,6 +70,40 @@ Page({
     memory.saveProfile(this.data.profileText.trim());
     wx.showToast({ title: "已保存", icon: "success" });
     setTimeout(() => wx.navigateBack(), 500);
+  },
+
+  // 导出聊天记录：写 Markdown 文件转发（失败兜底剪贴板全文）
+  exportChat() {
+    const list = store.loadHistory();
+    if (!list.length) {
+      wx.showToast({ title: "还没有聊天记录", icon: "none" });
+      return;
+    }
+    const md = buildChatMarkdown(list, Date.now());
+    const d = new Date();
+    const two = (n) => (n < 10 ? "0" : "") + n;
+    const name =
+      "聊天记录-" + d.getFullYear() + two(d.getMonth() + 1) + two(d.getDate()) + "-" + two(d.getHours()) + two(d.getMinutes()) + ".md";
+    const path = wx.env.USER_DATA_PATH + "/" + name;
+    const copyFallback = () => {
+      wx.setClipboardData({
+        data: md,
+        success: () => wx.showToast({ title: "已复制到剪贴板", icon: "none" })
+      });
+    };
+    wx.getFileSystemManager().writeFile({
+      filePath: path,
+      data: md,
+      encoding: "utf8",
+      success: () => {
+        wx.shareFileMessage({
+          filePath: path,
+          fileName: name,
+          fail: copyFallback
+        });
+      },
+      fail: copyFallback
+    });
   },
 
   clearChat() {
