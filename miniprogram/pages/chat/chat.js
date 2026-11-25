@@ -88,9 +88,11 @@ Page({
     const pending = mood.pendingQuestion(msgs);
     const tone = mood.greetTone(cur, gap.hours);
     const life = mood.latestLifeTopic(cur); // 她自己的小事：主动分享的素材
+    const gtopic = geo.openTopic(geo.loadGeo(), geo.loadWeather()); // 位置/愿望/天气素材（v1.4.7）
     const sysExtra =
       "（" + (pending ? "你们上次是你在等他回话，他一直没回。" : "") + tone +
-      (life ? "另外，" + life + "，想分享的话自然带一句。" : "") + "）";
+      (life ? "另外，" + life + "，想分享的话自然带一句。" : "") +
+      (gtopic ? "还有，" + gtopic + "，想说就自然提。" : "") + "）";
     this.requestAi(msgs, sysExtra);
   },
 

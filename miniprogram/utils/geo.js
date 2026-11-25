@@ -342,11 +342,33 @@ function geoMoodDelta(geo, weather, now) {
   return null;
 }
 
+// ---- v1.4.7 主动开话题素材（接 v1.1.6 先开口机制；优先级同 geoMoodDelta）----
+// 返回一句话素材或 ""：她的位置/愿望/天气都可以是她主动分享的理由——
+// 她的生活得有与他无关、但她想讲给他听的部分。
+function openTopic(geo, weather, now) {
+  const g = normalizeGeo(geo, now);
+  const now0 = now || Date.now();
+  if (g.mode === "traveling" && g.trip) {
+    return "你正在去" + g.trip.dest + "的路上";
+  }
+  if (g.mode === "visiting" && g.since && now0 - g.since < 48 * 3600 * 1000) {
+    return "你刚到" + g.herCity + "玩，正是新鲜劲";
+  }
+  if (g.wishes.length) {
+    return "你一直念着想去" + g.wishes[g.wishes.length - 1];
+  }
+  if (weather && weather.cond) {
+    if (weather.cond.indexOf("雪") >= 0) return "外面下雪了";
+    if (weather.cond.indexOf("雨") >= 0) return "外面在下雨";
+  }
+  return "";
+}
+
 module.exports = {
   GEO_KEY, MODES, PLACES, CITY_TABLE, TRAVEL_HOURS, WISH_INTENT, WEATHER_KEY, WEATHER_TTL,
   defaultGeo, normalizeGeo, loadGeo, saveGeo, resetGeo,
   sameRelation, sinceFuzzy, placeBlock, pickCityHits, cityBlock,
   userCityFromText, applyUserCity, startTrip, tickTravel, settleHome,
   wishFromText, addWish, weatherFromRes, weatherBlock, refreshWeather,
-  geoMoodDelta
+  geoMoodDelta, openTopic
 };

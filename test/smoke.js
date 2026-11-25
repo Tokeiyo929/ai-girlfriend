@@ -1085,6 +1085,25 @@ asyncTests.push(async function testWeather() {
   }
 })();
 
+// ---- 30. geo.js：主动开话题素材（v1.4.7，优先级同 geoMoodDelta）----
+(function testOpenTopic() {
+  const geo = require("../miniprogram/utils/geo");
+  const now = Date.now();
+  const H = 3600 * 1000;
+  const g0 = { herCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: now - 30 * 24 * H, wishes: [] };
+
+  // 在路上 > 刚到 > 愿望 > 天气 > 空
+  const gt = geo.startTrip(g0, "北京", now, 2);
+  eq("ot.travel", geo.openTopic(gt, { cond: "小雨", temp: 10 }, now + H), "你正在去北京的路上");
+  const gv = Object.assign({}, g0, { mode: "visiting", herCity: "北京", since: now - 10 * H });
+  eq("ot.visiting", geo.openTopic(gv, { cond: "小雨", temp: 10 }, now), "你刚到北京玩，正是新鲜劲");
+  eq("ot.wish", geo.openTopic(Object.assign({}, g0, { wishes: ["北京的烤鸭", "长沙的茶颜悦色"] }), null, now), "你一直念着想去长沙的茶颜悦色");
+  eq("ot.rain", geo.openTopic(g0, { cond: "小雨", temp: 15 }, now), "外面在下雨");
+  eq("ot.snow", geo.openTopic(g0, { cond: "小雪", temp: 0 }, now), "外面下雪了");
+  eq("ot.none", geo.openTopic(g0, { cond: "晴", temp: 22 }, now), "");
+  eq("ot.stale-visiting", geo.openTopic(Object.assign({}, gv, { since: now - 3 * 24 * H }), { cond: "晴", temp: 22 }, now), ""); // 玩了三天不再新鲜
+})();
+
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，
