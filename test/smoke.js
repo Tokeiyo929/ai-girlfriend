@@ -1960,6 +1960,41 @@ asyncTests.push(async function testRetrieval() {
   ok("audit.chat-pat-pending", cj.indexOf("_patPending") >= 0);
 })();
 
+// 页面审计·微信外壳（v1.9.0）：外围三页微信原生化后的 UI 契约——
+// 聊天页只留消息能力（特有功能入口外迁资料页）、custom 导航、颜色走 --wx token 不许硬编码。
+(function testWechatShellAudit() {
+  const fs = require("fs");
+  const read = (p) => {
+    try { return fs.readFileSync(p, "utf8"); } catch (e) { return ""; }
+  };
+  const cw = read("miniprogram/pages/chat/chat.wxml");
+  // 特有功能入口外迁：聊天页 wxml 不再有相册/设置直入（⊕ 面板只管消息能力）
+  ok("audit.chat-no-gallery-entry", cw.indexOf("goGallery") < 0);
+  ok("audit.chat-no-settings-entry", cw.indexOf("goSettings") < 0);
+  ok("audit.chat-no-welcome", cw.indexOf("welcome") < 0);
+  ok("audit.chat-plus-panel", cw.indexOf("togglePlus") >= 0 && cw.indexOf("onPlusPhoto") >= 0);
+  ok("audit.chat-photo-via-plus", cw.indexOf("bindtap=\"sendPhoto\"") < 0);
+  ok("audit.chat-custom-nav", read("miniprogram/pages/chat/chat.json").indexOf("navigationStyle") >= 0);
+  ok("audit.moments-custom-nav", read("miniprogram/pages/moments/moments.json").indexOf("navigationStyle") >= 0);
+  ok("audit.moments-scroll-nav", read("miniprogram/pages/moments/moments.js").indexOf("onPageScroll") >= 0);
+  // 特有功能新家：资料页承载朋友圈/心动相册/设置入口
+  const pw = read("miniprogram/pages/profile/profile.wxml");
+  ok("audit.profile-settings-entry", pw.indexOf("bindtap=\"goSettings\"") >= 0);
+  ok("audit.profile-moments-entry", pw.indexOf("bindtap=\"goMoments\"") >= 0);
+  ok("audit.profile-gallery-entry", pw.indexOf("bindtap=\"goGallery\"") >= 0);
+  // WeUI token 层在位 + 聊天页颜色一律 token（气泡绿不许硬编码）
+  const aw = read("miniprogram/app.wxss");
+  ok("audit.wx-token-layer", aw.indexOf("--wx-bubble-me") >= 0 && aw.indexOf("#95ec69") >= 0);
+  ok("audit.wx-token-dark", aw.indexOf("prefers-color-scheme") >= 0 && aw.indexOf("#111111") >= 0);
+  const cwx = read("miniprogram/pages/chat/chat.wxss");
+  ok("audit.chat-token-only", cwx.indexOf("var(--wx-bubble-me)") >= 0 && cwx.indexOf("#95ec69") < 0);
+  // 主题导航 token 供资料页/设置/相册三页引用
+  const tj = read("miniprogram/theme.json");
+  ok("audit.theme-nav-profile", tj.indexOf("navProfileBg") >= 0 && tj.indexOf("navProfileTxt") >= 0);
+  ["profile/profile.json", "settings/settings.json", "gallery/gallery.json"].forEach((p, i) =>
+    ok("audit.theme-ref-" + i, read("miniprogram/pages/" + p).indexOf("@navProfileBg") >= 0));
+})();
+
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，

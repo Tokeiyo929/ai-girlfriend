@@ -1,8 +1,46 @@
+/* 微信聊天页同构（v1.9.0）：#EDEDED 底、#95EC69 绿气泡、方角头像、⊕ 输入栏。
+   颜色一律走 app.wxss 的 --wx-* token（WeUI 官方取值），暗色自动跟随。 */
 .page {
   height: 100vh;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, #ffe9ee 0%, #fff6f7 240rpx, #fff6f7 100%);
+  background: var(--wx-bg);
+  position: relative;
+}
+
+/* 自绘导航：系统栏高度由 JS 注入，内容栏固定 44px（微信规格） */
+.nav {
+  background: var(--wx-bg);
+  flex-shrink: 0;
+}
+
+.nav-bar {
+  position: relative;
+  height: 44px;
+}
+
+.nav-title {
+  height: 44px;
+  line-height: 44px;
+  text-align: center;
+  font-size: 32rpx;
+  font-weight: 500;
+  color: var(--wx-fg);
+}
+
+.nav-more {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+  height: 34px;
+  line-height: 30px;
+  text-align: center;
+  font-size: 44rpx;
+  font-weight: 700;
+  letter-spacing: 2rpx;
+  color: var(--wx-fg);
 }
 
 .chat-scroll {
@@ -18,89 +56,74 @@
   height: 2rpx;
 }
 
+/* 时间条/拍一拍：微信原生的居中弱灰纯文字，无底色 */
 .time-sep {
   text-align: center;
-  font-size: 22rpx;
-  color: #c2a2ad;
+  font-size: 24rpx;
+  color: var(--wx-fg-weak);
   margin: 8rpx 0 24rpx;
 }
 
-/* 拍一拍系统行（v1.8.1，微信灰字同构）：比时间条稍大一点点的居中灰字 */
 .pat-line {
   text-align: center;
   font-size: 24rpx;
-  color: #c2a2ad;
+  color: var(--wx-fg-weak);
   margin: 4rpx 0 12rpx;
-}
-
-.welcome {
-  margin-top: 200rpx;
-  text-align: center;
-  color: #b98e9c;
-}
-
-.welcome-emoji {
-  font-size: 88rpx;
-}
-
-.welcome-text {
-  margin-top: 20rpx;
-  font-size: 32rpx;
-  color: #7d5a66;
-}
-
-.welcome-sub {
-  margin-top: 12rpx;
-  font-size: 26rpx;
 }
 
 .row {
   display: flex;
-  margin-bottom: 28rpx;
+  margin-bottom: 24rpx;
 }
 
 .user-row {
   justify-content: flex-end;
 }
 
+/* 微信头像：圆角方形（80rpx/8rpx），不裁圆 */
 .avatar {
-  width: 72rpx;
-  height: 72rpx;
-  border-radius: 50%;
+  width: 80rpx;
+  height: 80rpx;
+  border-radius: 8rpx;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 28rpx;
+  font-size: 40rpx;
   flex-shrink: 0;
 }
 
+.avatar-img {
+  width: 100%;
+  height: 100%;
+}
+
 .ai-avatar {
-  background: linear-gradient(135deg, #ffd9e2, #ffc2d1);
+  background: #ffe1ea;
   margin-right: 18rpx;
-  font-size: 40rpx;
 }
 
 .user-avatar {
-  background: #f0dde3;
-  color: #a87f8d;
+  background: #e2e2e2;
+  color: #8a8a8a;
+  font-size: 26rpx;
   margin-left: 18rpx;
 }
 
 .bubble {
-  max-width: 72%;
-  padding: 20rpx 28rpx;
-  border-radius: 24rpx;
-  line-height: 1.6;
+  max-width: 70%;
+  padding: 18rpx 24rpx;
+  border-radius: 10rpx;
+  line-height: 1.55;
   font-size: 30rpx;
   word-break: break-all;
   white-space: pre-wrap;
+  color: var(--wx-fg);
 }
 
 .ai-bubble {
-  background: #ffffff;
-  color: #3d2b32;
-  border-bottom-left-radius: 6rpx;
-  box-shadow: 0 4rpx 16rpx rgba(214, 130, 155, 0.12);
+  background: var(--wx-card);
+  border-top-left-radius: 6rpx;
 }
 
 .ai-bubble.failed {
@@ -112,10 +135,9 @@
 }
 
 .user-bubble {
-  background: linear-gradient(135deg, #ff9db4, #ff7e9d);
-  color: #ffffff;
-  border-bottom-right-radius: 6rpx;
-  box-shadow: 0 6rpx 18rpx rgba(255, 126, 157, 0.28);
+  background: var(--wx-bubble-me);
+  color: #000000;
+  border-top-right-radius: 6rpx;
 }
 
 .dots {
@@ -127,7 +149,7 @@
   width: 10rpx;
   height: 10rpx;
   border-radius: 50%;
-  background: #e08aa0;
+  background: var(--wx-fg-weak);
   animation: bounce 1.2s infinite;
 }
 
@@ -154,156 +176,167 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #ffffff;
-  color: #ff7e9d;
+  background: var(--wx-card);
+  color: var(--wx-fg-sub);
   font-size: 36rpx;
-  box-shadow: 0 6rpx 20rpx rgba(214, 130, 155, 0.3);
+  box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.12);
   z-index: 5;
-}
-
-.page {
-  position: relative;
 }
 
 .input-bar {
   display: flex;
   align-items: flex-end;
-  padding: 16rpx 20rpx calc(16rpx + env(safe-area-inset-bottom));
-  background: #ffffff;
-  border-top: 1rpx solid #f6dde4;
+  padding: 14rpx 20rpx calc(14rpx + env(safe-area-inset-bottom));
+  background: var(--wx-panel);
+  border-top: 1rpx solid var(--wx-line);
+  flex-shrink: 0;
 }
 
 .input {
   flex: 1;
   max-height: 200rpx;
-  background: #fff0f3;
-  border-radius: 32rpx;
-  padding: 16rpx 28rpx;
+  background: var(--wx-card);
+  border-radius: 10rpx;
+  padding: 14rpx 24rpx;
   font-size: 30rpx;
   line-height: 1.5;
+  color: var(--wx-fg);
 }
 
-.heart-btn {
-  width: 72rpx;
-  height: 72rpx;
+/* ⊕：微信同款线性圆圈加号（CSS 画，无图标库依赖） */
+.plus-btn {
+  margin-left: 16rpx;
+  width: 68rpx;
+  height: 68rpx;
   border-radius: 50%;
-  margin-right: 14rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 40rpx;
-  color: #ff7e9d;
-  background: #ffe1e8;
+  border: 3rpx solid var(--wx-fg-sub);
+  position: relative;
   flex-shrink: 0;
+  box-sizing: border-box;
 }
 
-.bar-btn {
-  width: 72rpx;
-  height: 72rpx;
-  border-radius: 50%;
-  margin-right: 12rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 38rpx;
-  color: #ff7e9d;
-  background: #ffe1e8;
-  flex-shrink: 0;
+.plus-btn::before,
+.plus-btn::after {
+  content: "";
+  position: absolute;
+  background: var(--wx-fg-sub);
+  top: 50%;
+  left: 50%;
 }
 
-.bar-btn.gear {
-  margin-right: 16rpx;
-  color: #b98e9c;
-  background: #f7e8ee;
-  font-size: 40rpx;
+.plus-btn::before {
+  width: 32rpx;
+  height: 3rpx;
+  transform: translate(-50%, -50%);
 }
 
-.img-bubble {
-  padding: 8rpx;
-  background: #ffffff;
-}
-
-.chat-img {
-  width: 340rpx;
-  height: 420rpx;
-  border-radius: 16rpx;
-  display: block;
+.plus-btn::after {
+  width: 3rpx;
+  height: 32rpx;
+  transform: translate(-50%, -50%);
 }
 
 .send-btn {
   margin-left: 16rpx;
-  width: 96rpx;
-  height: 72rpx;
-  border-radius: 36rpx;
+  min-width: 120rpx;
+  height: 68rpx;
+  padding: 0 24rpx;
+  border-radius: 10rpx;
   display: flex;
   align-items: center;
   justify-content: center;
   color: #ffffff;
   font-size: 30rpx;
-  background: linear-gradient(135deg, #ff9db4, #ff7e9d);
-  box-shadow: 0 6rpx 16rpx rgba(255, 126, 157, 0.32);
+  background: var(--wx-brand);
+  flex-shrink: 0;
 }
 
 .send-btn.stop {
-  background: linear-gradient(135deg, #c9c0c6, #a8a0a6);
+  background: #c6c7ca;
 }
 
-.send-btn.idle {
-  opacity: 0.55;
+.plus-mask {
+  position: fixed;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--wx-mask);
+  z-index: 10;
+}
+
+.plus-panel {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--wx-panel);
+  z-index: 11;
+  padding: 48rpx 32rpx calc(64rpx + env(safe-area-inset-bottom));
+  transform: translateY(100%);
+  transition: transform 0.25s ease;
+}
+
+.plus-panel.open {
+  transform: translateY(0);
+}
+
+.plus-grid {
+  display: flex;
+  gap: 48rpx;
+}
+
+.plus-cell {
+  width: 132rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.plus-icon {
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 24rpx;
+  background: var(--wx-card);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 56rpx;
+}
+
+.plus-label {
+  margin-top: 14rpx;
+  font-size: 24rpx;
+  color: var(--wx-fg-sub);
 }
 
 @media (prefers-color-scheme: dark) {
-  .page {
-    background: linear-gradient(180deg, #2a2230 0%, #231c28 240rpx, #231c28 100%);
-  }
-  .ai-bubble {
-    background: #332a3a;
-    color: #f0e6ee;
-    box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.2);
-  }
-  .user-bubble {
-    background: linear-gradient(135deg, #b06a80, #9d5570);
-    box-shadow: 0 6rpx 18rpx rgba(0, 0, 0, 0.25);
-  }
-  .img-bubble {
-    background: #332a3a;
+  .ai-avatar {
+    background: #3a3042;
   }
   .user-avatar {
-    background: #3a3042;
-    color: #c2a2ad;
-  }
-  .ai-avatar {
-    background: linear-gradient(135deg, #4a3a52, #5a4055);
-  }
-  .welcome-text {
-    color: #c2a2ad;
-  }
-  .welcome-sub,
-  .time-sep,
-  .pat-line {
-    color: #8d7286;
-  }
-  .input-bar {
-    background: #2e2636;
-    border-top-color: #3d3245;
-  }
-  .input {
-    background: #3a3042;
-    color: #f0e6ee;
-  }
-  .bar-btn {
-    background: #3a3042;
-    color: #ff9db4;
-  }
-  .bar-btn.gear {
-    background: #352c3e;
-    color: #c2a2ad;
+    background: #33333a;
+    color: #9a9aa2;
   }
   .send-btn.stop {
-    background: linear-gradient(135deg, #5a5258, #464045);
+    background: #3a3a3a;
   }
-  .to-bottom {
-    background: #3a3042;
-    color: #ff9db4;
-  }
+}
+
+/* 图片消息：微信同款无气泡底、纯圆角图（放最后以盖过气泡底色，两种模式都生效） */
+.img-bubble {
+  padding: 0;
+  background: transparent;
+  border-radius: 12rpx;
+}
+
+.img-bubble.chat-img {
+  border-radius: 12rpx;
+}
+
+.chat-img {
+  width: 340rpx;
+  height: 420rpx;
+  border-radius: 12rpx;
+  display: block;
 }

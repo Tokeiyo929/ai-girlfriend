@@ -14,7 +14,9 @@ Page({
     city: "",
     latestDiary: "",
     photoThumbs: [],
-    photoCount: 0
+    photoCount: 0,
+    // 头像图源：assets/avatar.png 存在即启用，加载失败回退 🌸（与聊天页/朋友圈同款兜底）
+    avatarSrc: "/assets/avatar.png"
   },
 
   onShow() {
@@ -31,7 +33,11 @@ Page({
       photoThumbs: photos.slice(0, 3),
       photoCount: photos.length
     });
-    wx.setNavigationBarTitle({ title: "详细资料" });
+  },
+
+  // 头像图加载失败 → 回退 emoji 色块
+  onAvatarErr() {
+    this.setData({ avatarSrc: "" });
   },
 
   goChat() {
@@ -44,5 +50,9 @@ Page({
 
   goGallery() {
     wx.navigateTo({ url: "/pages/gallery/gallery" });
+  },
+
+  goSettings() {
+    wx.navigateTo({ url: "/pages/settings/settings" });
   }
 });

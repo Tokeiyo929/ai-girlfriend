@@ -1,12 +1,33 @@
 <view class="page">
+  <!-- 微信朋友圈同款：透明导航压封面，滚过封面后标题+灰底浮现 -->
+  <view class="nav {{navSolid ? 'solid' : ''}}" style="padding-top: {{statusBarH}}px;">
+    <view class="nav-bar">
+      <view class="nav-back {{navSolid ? 'dark' : ''}}" bindtap="goBack">‹</view>
+      <view wx:if="{{navSolid}}" class="nav-title">朋友圈</view>
+    </view>
+  </view>
+
+  <!-- 封面：右下她头像+白字昵称，头像溢出封面下缘（微信原生排布） -->
+  <view class="cover">
+    <view class="cover-base">
+      <view class="cover-name">{{name}}</view>
+      <view class="cover-avatar">
+        <image wx:if="{{avatarSrc}}" class="avatar-img" src="{{avatarSrc}}" binderror="onAvatarErr" />
+        <block wx:else>🌸</block>
+      </view>
+    </view>
+  </view>
+
   <view wx:if="{{empty}}" class="empty">
-    <view class="empty-emoji">🌤</view>
     <view class="empty-text">还没有动态</view>
     <view class="empty-sub">她每天聊完天，会在这里留一句心里话</view>
   </view>
 
   <view wx:for="{{items}}" wx:key="key" class="post">
-    <view class="post-avatar">🌸</view>
+    <view class="post-avatar">
+      <image wx:if="{{avatarSrc}}" class="avatar-img" src="{{avatarSrc}}" binderror="onAvatarErr" />
+      <block wx:else>🌸</block>
+    </view>
     <view class="post-main">
       <view class="post-name">{{name}}</view>
       <view class="post-text">{{item.text}}</view>

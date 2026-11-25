@@ -1,40 +1,113 @@
-/* 朋友圈骨架：白底、头像左侧、名字蓝灰、正文深灰、时间浅灰——微信朋友圈经典层次 */
+/* 微信朋友圈同构（v1.9.0）：透明导航压封面、封面右下头像溢出下缘、
+   昵称 #576B95、无分隔线、方角头像。颜色走 app.wxss 的 --wx-* token，暗色自动跟随。 */
 .page {
   min-height: 100vh;
-  background: #fff;
-  padding: 24rpx 0 80rpx;
+  background: var(--wx-card);
 }
 
-.empty {
-  padding: 160rpx 0 0;
+/* 透明导航：初始融入封面，滚过封面后灰底+标题浮现 */
+.nav {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  background: transparent;
+}
+
+.nav.solid {
+  background: var(--wx-bg);
+}
+
+.nav-bar {
+  position: relative;
+  height: 44px;
+}
+
+.nav-back {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+  height: 34px;
+  line-height: 32px;
   text-align: center;
+  font-size: 56rpx;
+  font-weight: 700;
+  color: #ffffff;
 }
 
-.empty-emoji { font-size: 88rpx; }
-
-.empty-text {
-  margin-top: 24rpx;
-  font-size: 30rpx;
-  color: #333;
+.nav-back.dark {
+  color: var(--wx-fg);
 }
 
-.empty-sub {
-  margin-top: 12rpx;
-  font-size: 24rpx;
-  color: #999;
+.nav-title {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 44px;
+  line-height: 44px;
+  text-align: center;
+  font-size: 32rpx;
+  font-weight: 500;
+  color: var(--wx-fg);
 }
 
+/* 封面：CSS 暮色渐变（无需图片素材），右下她头像溢出封面下缘 */
+.cover {
+  height: 560rpx;
+  background: linear-gradient(165deg, #8ea5c8 0%, #b48fc2 42%, #e8a2a0 76%, #f3c8a6 100%);
+  position: relative;
+  margin-bottom: 130rpx; /* 给溢出的头像留视觉空间 */
+}
+
+.cover-name {
+  position: absolute;
+  right: 210rpx;
+  bottom: 34rpx;
+  color: #ffffff;
+  font-size: 34rpx;
+  font-weight: 500;
+  text-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.25);
+}
+
+/* 微信封面头像：140rpx 方角 + #ccc 描边，一半探出封面 */
+.cover-avatar {
+  position: absolute;
+  right: 40rpx;
+  bottom: -70rpx;
+  width: 140rpx;
+  height: 140rpx;
+  border-radius: 12rpx;
+  border: 4rpx solid #cccccc;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: #ffe1ea;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 60rpx;
+}
+
+.avatar-img {
+  width: 100%;
+  height: 100%;
+}
+
+/* 帖子：微信朋友圈无分隔线，靠留白分层 */
 .post {
   display: flex;
-  padding: 32rpx 32rpx 8rpx;
-  border-bottom: 1rpx solid #f2f2f2;
+  padding: 0 32rpx;
+  margin-bottom: 40rpx;
 }
 
 .post-avatar {
   width: 84rpx;
   height: 84rpx;
-  border-radius: 12rpx;
-  background: #f3e7ee;
+  border-radius: 8rpx;
+  overflow: hidden;
+  background: #ffe1ea;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -43,23 +116,52 @@
   flex-shrink: 0;
 }
 
-.post-main { flex: 1; }
+.post-main {
+  flex: 1;
+  min-width: 0;
+}
 
 .post-name {
   font-size: 30rpx;
-  color: #576b95;
+  color: var(--wx-link);
   font-weight: 500;
 }
 
 .post-text {
   margin-top: 10rpx;
   font-size: 30rpx;
-  color: #1a1a1a;
+  color: var(--wx-fg);
   line-height: 1.6;
+  word-break: break-all;
+  white-space: pre-wrap;
 }
 
 .post-time {
   margin-top: 14rpx;
   font-size: 24rpx;
-  color: #b2b2b2;
+  color: var(--wx-chev);
+}
+
+/* 空态：微信式居中弱灰纯文字 */
+.empty {
+  padding: 100rpx 60rpx 120rpx;
+  text-align: center;
+}
+
+.empty-text {
+  font-size: 30rpx;
+  color: var(--wx-fg-sub);
+}
+
+.empty-sub {
+  margin-top: 12rpx;
+  font-size: 24rpx;
+  color: var(--wx-fg-weak);
+}
+
+@media (prefers-color-scheme: dark) {
+  .post-avatar,
+  .cover-avatar {
+    background: #3a3042;
+  }
 }

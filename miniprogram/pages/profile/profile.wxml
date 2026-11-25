@@ -1,22 +1,17 @@
 <view class="page">
-  <!-- 名片区：头像 + 名字 + 心情（微信资料页头部同构） -->
+  <!-- 名片区：头像 + 名字 + 此刻心情（微信资料页头部同构） -->
   <view class="head">
-    <view class="avatar">🌸</view>
+    <view class="avatar">
+      <image wx:if="{{avatarSrc}}" class="avatar-img" src="{{avatarSrc}}" binderror="onAvatarErr" />
+      <block wx:else>🌸</block>
+    </view>
     <view class="head-main">
       <view class="name">{{profile.name}}</view>
       <view class="mood">此刻：{{moodName}}</view>
     </view>
   </view>
 
-  <!-- 资料行：label 灰 value 黑，微信资料页经典三栏 -->
-  <view class="cell">
-    <view class="row"><text class="label">个性签名</text><text class="value">{{profile.sign}}</text></view>
-    <view class="row"><text class="label">地区</text><text class="value">{{city}}</text></view>
-    <view class="row"><text class="label">职业</text><text class="value">{{profile.job}}</text></view>
-    <view class="row"><text class="label">生日</text><text class="value">{{profile.birth}}</text></view>
-  </view>
-
-  <!-- 朋友圈入口：预览最近一条动态 -->
+  <!-- 入口组：朋友圈 / 心动相册 / 她的设置（特有功能入口全部收在资料页） -->
   <view class="cell link" bindtap="goMoments">
     <view class="row">
       <text class="label">朋友圈</text>
@@ -27,10 +22,10 @@
     </view>
   </view>
 
-  <!-- 相册入口：前三张缩略图 + 计数 -->
+  <!-- 心动相册入口：前三张缩略图 + 计数 -->
   <view class="cell link" bindtap="goGallery">
     <view class="row">
-      <text class="label">相册</text>
+      <text class="label">心动相册</text>
       <view class="preview">
         <view class="thumbs">
           <view wx:for="{{photoThumbs}}" wx:key="*this" class="thumb">
@@ -42,6 +37,21 @@
         <text class="chevron">›</text>
       </view>
     </view>
+  </view>
+
+  <view class="cell link" bindtap="goSettings">
+    <view class="row">
+      <text class="label">她的设置</text>
+      <text class="chevron">›</text>
+    </view>
+  </view>
+
+  <!-- 更多信息：label 灰 value 黑，微信资料页经典两栏 -->
+  <view class="cell">
+    <view class="row"><text class="label">地区</text><text class="value">{{city}}</text></view>
+    <view class="row"><text class="label">职业</text><text class="value">{{profile.job}}</text></view>
+    <view class="row"><text class="label">生日</text><text class="value">{{profile.birth}}</text></view>
+    <view class="row"><text class="label">个性签名</text><text class="value sign">{{profile.sign}}</text></view>
   </view>
 
   <view class="chat-btn" bindtap="goChat">发消息</view>

@@ -22,10 +22,16 @@ Page({
     scrollInto: "",
     scrollAnim: false,
     follow: true,
-    personaName: ""
+    personaName: "",
+    statusBarH: 20,
+    plusOpen: false,
+    // 头像图源：assets/avatar.png 存在即启用，加载失败回退 🌸（换头像只需丢一张图进 assets）
+    avatarSrc: "/assets/avatar.png"
   },
 
   onLoad() {
+    const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
+    this.setData({ statusBarH: win.statusBarHeight || 20 });
     this.settings = config.loadSettings();
     this.applyPersona();
     // 引擎开屏：时间账+旅行落地+geo×mood+热点/天气刷新（编排层一手包办）
@@ -77,15 +83,25 @@ Page({
   applyPersona() {
     this.settings = config.loadSettings();
     this.setData({ personaName: this.settings.personaName || "小雅" });
-    wx.setNavigationBarTitle({ title: this.settings.personaName || "小雅" });
+  },
+
+  // 头像图加载失败 → 回退 emoji 色块
+  onAvatarErr() {
+    this.setData({ avatarSrc: "" });
   },
 
   onInput(e) {
     this.setData({ inputText: e.detail.value });
   },
 
-  goGallery() {
-    wx.navigateTo({ url: "/pages/gallery/gallery" });
+  // ⊕ 面板：微信同款半屏网格，只留消息能力（相册/拍摄）；特有功能都在资料页
+  togglePlus() {
+    this.setData({ plusOpen: !this.data.plusOpen });
+  },
+
+  onPlusPhoto(e) {
+    this.setData({ plusOpen: false });
+    this.sendPhoto(e.currentTarget.dataset.src === "camera" ? "camera" : "album");
   },
 
   goProfile() {
@@ -131,17 +147,13 @@ Page({
     this.scrollBottom(true);
   },
 
-  goSettings() {
-    wx.navigateTo({ url: "/pages/settings/settings" });
-  },
-
   // 发照片给她看：chooseMedia → 压缩(1280)持久化 → 带图消息 → 请求
-  sendPhoto() {
+  sendPhoto(sourceType) {
     if (this.data.streaming) return;
     wx.chooseMedia({
       count: 1,
       mediaType: ["image"],
-      sourceType: ["album", "camera"],
+      sourceType: [sourceType || "album"],
       success: async (res) => {
         const src = res.tempFiles[0].tempFilePath;
         const saved = await this.persistChatPhoto(src);

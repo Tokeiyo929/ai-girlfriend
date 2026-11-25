@@ -1,4 +1,7 @@
 {
   "navigationBarTitleText": "设置",
+  "navigationBarBackgroundColor": "@navProfileBg",
+  "navigationBarTextStyle": "@navProfileTxt",
+  "backgroundColor": "@navProfileBg",
   "usingComponents": {}
 }

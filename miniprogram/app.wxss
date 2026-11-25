@@ -1,3 +1,37 @@
+/* 微信原生 token（v1.9.0）：取值全部来自 WeUI 官方 CSS v2.6.26 变量
+   （#EDEDED 页面底 / #95EC69 自己气泡 / #576B95 链接 / #07C160 品牌绿 / 暗色 #111 等）。
+   外围三页（聊天/朋友圈/资料）专用；settings/gallery 粉色主题走各自硬编码不受影响。 */
+page {
+  --wx-bg: #ededed;
+  --wx-card: #ffffff;
+  --wx-panel: #f7f7f7;
+  --wx-bubble-me: #95ec69;
+  --wx-fg: rgba(0, 0, 0, 0.9);
+  --wx-fg-sub: rgba(0, 0, 0, 0.55);
+  --wx-fg-weak: rgba(0, 0, 0, 0.3);
+  --wx-link: #576b95;
+  --wx-brand: #07c160;
+  --wx-line: rgba(0, 0, 0, 0.1);
+  --wx-chev: #b2b2b2;
+  --wx-mask: rgba(0, 0, 0, 0.4);
+}
+
+@media (prefers-color-scheme: dark) {
+  page {
+    --wx-bg: #111111;
+    --wx-card: #191919;
+    --wx-panel: #1f1f1f;
+    --wx-bubble-me: #3eb575;
+    --wx-fg: rgba(255, 255, 255, 0.8);
+    --wx-fg-sub: rgba(255, 255, 255, 0.55);
+    --wx-fg-weak: rgba(255, 255, 255, 0.3);
+    --wx-link: #7d90a9;
+    --wx-line: rgba(255, 255, 255, 0.1);
+    --wx-chev: #5a5a5a;
+    --wx-mask: rgba(0, 0, 0, 0.6);
+  }
+}
+
 page {
   background: #fff6f7;
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;

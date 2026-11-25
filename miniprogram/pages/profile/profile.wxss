@@ -1,46 +1,58 @@
-/* 微信资料页同构：灰底白卡片、label 灰 value 黑、头像圆角矩形（微信不裁圆） */
+/* 微信资料页同构（v1.9.0）：#EDEDED 灰底、白卡片分组、组间灰隙行内 hairline、
+   label 灰 value 黑、头像圆角方形。颜色走 app.wxss 的 --wx-* token，暗色自动跟随。 */
 .page {
   min-height: 100vh;
-  background: #f7f7f7;
+  background: var(--wx-bg);
   padding-bottom: 60rpx;
 }
 
 .head {
   display: flex;
   align-items: center;
-  background: #fff;
+  background: var(--wx-card);
   padding: 40rpx 32rpx;
 }
 
 .avatar {
-  width: 140rpx;
-  height: 140rpx;
-  border-radius: 16rpx;
-  background: #f3e7ee;
+  width: 100rpx;
+  height: 100rpx;
+  border-radius: 10rpx;
+  overflow: hidden;
+  background: #ffe1ea;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 72rpx;
+  font-size: 56rpx;
   margin-right: 32rpx;
+  flex-shrink: 0;
 }
 
-.head-main { flex: 1; }
+.avatar-img {
+  width: 100%;
+  height: 100%;
+}
+
+.head-main {
+  flex: 1;
+  min-width: 0;
+}
 
 .name {
   font-size: 40rpx;
   font-weight: 600;
-  color: #333;
+  color: var(--wx-fg);
 }
 
 .mood {
   margin-top: 12rpx;
   font-size: 26rpx;
-  color: #b5897f;
+  color: var(--wx-fg-sub);
 }
 
+/* 白卡片分组：组间 16rpx 灰隙，行间 hairline */
 .cell {
   margin-top: 16rpx;
-  background: #fff;
+  background: var(--wx-card);
 }
 
 .cell .row {
@@ -50,23 +62,35 @@
   padding: 0 32rpx;
 }
 
-.cell .row + .row { border-top: 1rpx solid #f0f0f0; }
+.cell .row + .row {
+  border-top: 1rpx solid var(--wx-line);
+}
 
 .label {
   width: 160rpx;
   font-size: 28rpx;
-  color: #808080;
+  color: var(--wx-fg-sub);
   flex-shrink: 0;
 }
 
 .value {
   font-size: 28rpx;
-  color: #333;
+  color: var(--wx-fg);
+  flex: 1;
+  min-width: 0;
 }
 
-.cell.link .row { min-height: 104rpx; }
+.value.sign {
+  word-break: break-all;
+}
 
-.cell.link:active { background: #ececec; }
+.cell.link .row {
+  min-height: 104rpx;
+}
+
+.cell.link:active {
+  background: var(--wx-panel);
+}
 
 .preview {
   flex: 1;
@@ -78,7 +102,7 @@
 .diary-text {
   flex: 1;
   font-size: 26rpx;
-  color: #999;
+  color: var(--wx-fg-sub);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -95,37 +119,52 @@
   height: 72rpx;
   border-radius: 8rpx;
   overflow: hidden;
-  background: #f3e7ee;
+  background: var(--wx-panel);
 }
 
-.thumb image { width: 100%; height: 100%; }
+.thumb image {
+  width: 100%;
+  height: 100%;
+}
 
 .empty-hint {
   font-size: 26rpx;
-  color: #999;
+  color: var(--wx-fg-sub);
 }
 
 .count {
   font-size: 26rpx;
-  color: #999;
+  color: var(--wx-fg-sub);
   margin-left: 8rpx;
 }
 
 .chevron {
   margin-left: 12rpx;
-  color: #c8c8c8;
+  color: var(--wx-chev);
   font-size: 32rpx;
 }
 
+/* 发消息：微信绿主按钮 48px 高、8px 圆角 */
 .chat-btn {
   margin: 48rpx 32rpx 0;
-  height: 92rpx;
-  line-height: 92rpx;
+  height: 96rpx;
+  line-height: 96rpx;
   text-align: center;
-  background: #07c160;
-  color: #fff;
+  background: var(--wx-brand);
+  color: #ffffff;
   font-size: 32rpx;
-  border-radius: 12rpx;
+  border-radius: 16rpx;
 }
 
-.chat-btn:active { background: #06ad56; }
+.chat-btn:active {
+  background: #06ad56;
+}
+
+@media (prefers-color-scheme: dark) {
+  .avatar {
+    background: #3a3042;
+  }
+  .chat-btn:active {
+    background: #059a4c;
+  }
+}

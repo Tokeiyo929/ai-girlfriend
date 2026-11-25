@@ -1,5 +1,6 @@
 {
-  "navigationBarTitleText": "详细资料",
-  "navigationBarBackgroundColor": "#f7f7f7",
-  "navigationBarTextStyle": "black"
+  "navigationBarTitleText": "",
+  "navigationBarBackgroundColor": "@navProfileBg",
+  "navigationBarTextStyle": "@navProfileTxt",
+  "backgroundColor": "@navProfileBg"
 }

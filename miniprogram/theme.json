@@ -3,12 +3,18 @@
     "navBgColor": "#FFE9EE",
     "navTxtStyle": "black",
     "bgColor": "#FFF6F7",
-    "bgTxtStyle": "light"
+    "bgTxtStyle": "light",
+    "navProfileBg": "#EDEDED",
+    "navProfileTxt": "black",
+    "momentBg": "#FFFFFF"
   },
   "dark": {
     "navBgColor": "#2A2230",
     "navTxtStyle": "white",
     "bgColor": "#231C28",
-    "bgTxtStyle": "dark"
+    "bgTxtStyle": "dark",
+    "navProfileBg": "#111111",
+    "navProfileTxt": "white",
+    "momentBg": "#111111"
   }
 }
