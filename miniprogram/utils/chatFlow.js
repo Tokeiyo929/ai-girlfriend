@@ -7,6 +7,7 @@ const mood = require("./mood");
 const trending = require("./trending");
 const schedule = require("./schedule");
 const followup = require("./followup");
+const style = require("./style");
 const geo = require("./geo");
 const memory = require("./memory");
 const { buildApiMessages } = require("./chatPayload");
@@ -120,6 +121,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     nowBlock(new Date(now0)) +
     schedule.block(now0) +
     memory.memoryBlock(memory.loadMemory(), memory.loadProfile()) +
+    style.block(history) +
     followup.block(now0) +
     (sysExtra || "");
   return [{ role: "system", content: sys }].concat(apiRecent);

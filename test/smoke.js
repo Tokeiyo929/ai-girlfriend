@@ -1374,6 +1374,53 @@ asyncTests.push(async function testFollowup() {
   store.clearHistory();
 });
 
+// ---- 34. style.js：他的语言指纹（v1.5.4，MaiBot learn_style 零成本版：口头禅≥3/句式≥2/纯函数不落库）----
+asyncTests.push(async function testStyle() {
+  const style = require("../miniprogram/utils/style");
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const now = new Date("2026-11-26T20:00:00").getTime();
+  const u = (content, extra) => Object.assign({ role: "user", content: content, ts: now }, extra || {});
+  const a = (content) => ({ role: "ai", content: content, ts: now });
+
+  // 口头禅：≥3 次的短语；纯应答/数字/链接/AI 消息不算；样本 <6 条不开挖
+  const hist = [
+    u("笑死"), a("哈哈怎么了"), u("笑死"), u("绝了"), u("嗯嗯"), u("3点开会"), u("看这个 https://x.com/a"),
+    u("笑死"), u("绝了"), u("绝了"), u("又是加班的一天"), u("又是加班的一天"),
+    u("睡了吗"), u("晚安"), u("今天吃了火锅")
+  ];
+  eq("st.phrases", style.phrases(hist), ["笑死", "绝了"]);
+  eq("st.patterns", style.patterns(hist), ["又是加班的一天"]);
+  eq("st.min-msgs", style.phrases([u("笑死"), u("笑死"), u("笑死")]), []);
+  eq("st.empty", style.block([]), "");
+  eq("st.few", style.block([u("笑死"), u("笑死"), u("笑死")]), "");
+
+  const b = style.block(hist);
+  ok("st.block-head", b.indexOf("【他的语言习惯】") >= 0);
+  ok("st.block-phrase", b.indexOf("「笑死」") >= 0 && b.indexOf("「绝了」") >= 0);
+  ok("st.block-pattern", b.indexOf("又是加班的一天") >= 0);
+  ok("st.block-cap", b.indexOf("最多带一个") >= 0);
+  ok("st.block-no-digit", !/\d/.test(b));
+
+  // 编排层接线：buildPayload 带指纹块；历史干净时静默
+  const p1 = await chatFlow.buildPayload(
+    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    hist,
+    async () => "",
+    "",
+    now
+  );
+  ok("st.cf-payload", p1[0].content.indexOf("【他的语言习惯】") >= 0);
+  const p2 = await chatFlow.buildPayload(
+    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    [u("hi")],
+    async () => "",
+    "",
+    now
+  );
+  ok("st.cf-payload-silent", p2[0].content.indexOf("语言习惯") < 0);
+  store.clearHistory();
+});
+
 // 页面审计（v1.4.9 铁规）：chat.js 只许渲染+wx 胶水，引擎模块一律经 chatFlow——防逻辑又长回页面
 (function testPageAudit() {
   const fs = require("fs");
