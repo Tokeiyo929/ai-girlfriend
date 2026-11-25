@@ -2470,6 +2470,43 @@ asyncTests.push(async function testTight() {
   ok("audit.tg-wire", cf41.indexOf("require(\"./tight\")") >= 0 && cf41.indexOf("tight.note(history, now0)") >= 0);
 });
 
+// ---- 22v. moving.js：她接他搬家（v1.60.0，心疼累+接住盼+递具体方便，别催进度别否定选择）----
+asyncTests.push(async function testMoving() {
+  const moving = require("../miniprogram/utils/moving");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // moveHit：搬家词命中；搬砖/别人搬家/公司搬迁排除
+  eq("mv.hit-banjia", moving.moveHit("周末要搬家了"), true);
+  eq("mv.hit-shouli", moving.moveHit("在收拾行李，累死了"), true);
+  eq("mv.hit-xinjia", moving.moveHit("终于搬进新家了"), true);
+  eq("mv.hit-banxi", moving.moveHit("还在搬东西"), true);
+  eq("mv.no-banzhuan", moving.moveHit("搬砖了搬砖了"), false); // 上班自嘲不同域
+  eq("mv.no-third", moving.moveHit("他搬到上海去了"), false);
+  eq("mv.no-company", moving.moveHit("公司搬到新园区了"), false);
+  eq("mv.no-normal", moving.moveHit("我到家了"), false);
+  eq("mv.no-empty", moving.moveHit(""), false);
+
+  // moveCount：窗口 3 条 12h + 失败/过期不算
+  eq("mv.cnt-0", moving.moveCount([mk("我到家了", now - H)], now), 0);
+  eq("mv.cnt-1", moving.moveCount([mk("要搬家了", now - H)], now), 1);
+  eq("mv.cnt-2", moving.moveCount([mk("要搬家了", now - 3 * H), mk("还在收拾行李", now - H)], now), 2);
+  eq("mv.cnt-failed", moving.moveCount([mk("要搬家了", now - H, true)], now), 0);
+  eq("mv.cnt-empty", moving.moveCount([], now), 0);
+
+  // note：1 次=心疼累+接住盼+递具体方便；≥2 次=提醒吃饭+参与感
+  const m1 = moving.note([mk("这周末搬家，烦死了", now - H)], now);
+  ok("mv.note-1", m1.indexOf("【他搬家了】") >= 0 && m1.indexOf("新家") >= 0 && m1.indexOf("别催进度") >= 0);
+  const m2 = moving.note([mk("要搬家了", now - 3 * H), mk("还在搬东西累死了", now - H)], now);
+  ok("mv.note-2", m2.indexOf("吃口热的") >= 0 && m2.indexOf("拍张照") >= 0);
+  eq("mv.note-0", moving.note([mk("我到家了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他搬家了】软提示（纯软提示无硬门控）
+  const cf42 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.mv-wire", cf42.indexOf("require(\"./moving\")") >= 0 && cf42.indexOf("moving.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
