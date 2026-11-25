@@ -102,6 +102,7 @@ const charging = require("./charging");
 const wrist = require("./wrist");
 const eyelid = require("./eyelid");
 const toilet = require("./toilet");
+const pet = require("./pet");
 const alarm = require("./alarm");
 const residue = require("./residue");
 const diary = require("./diary");
@@ -426,6 +427,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     wrist.note(history, now0) +
     eyelid.note(history, now0) +
     toilet.note(history, now0) +
+    pet.note(history, now0) +
     alarm.note(history, now0) +
     fuBlock +
     pmBlock +

@@ -4774,6 +4774,46 @@ asyncTests.push(async function testToilet() {
   ok("audit.tl-wire", cf119.indexOf("require(\"./toilet\")") >= 0 && cf119.indexOf("toilet.note(history, now0)") >= 0);
 });
 
+// ---- 22n. pet.js：她接他宠物折腾（v1.120.0）----
+asyncTests.push(async function testPet() {
+  const pet = require("../miniprogram/utils/pet");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts: ts });
+  // 高置信正例
+  eq("pt.hit-1", pet.petHit("猫又拆家了"), true);
+  eq("pt.hit-2", pet.petHit("猫把沙发挠烂了"), true);
+  eq("pt.hit-3", pet.petHit("掉毛季满屋都是毛"), true);
+  eq("pt.hit-4", pet.petHit("它半夜跑酷把我吵醒"), true);
+  eq("pt.hit-5", pet.petHit("它蔫了不吃东西"), true);
+  eq("pt.hit-6", pet.petHit("下楼遛狗呢"), true);
+  eq("pt.hit-7", pet.petHit("粘毛器又用完了"), true);
+  eq("pt.hit-8", pet.petHit("它把花盆刨了"), true);
+  // 反例：人际归 fallout / 平息态 / 虐待语境 / 聊别人 / 掉毛蛋糕类
+  eq("pt.no-1", pet.petHit("猫不理我"), false);
+  eq("pt.no-2", pet.petHit("它又崩了"), false);
+  eq("pt.no-3", pet.petHit("不闹了乖了"), false);
+  eq("pt.no-4", pet.petHit("打过疫苗了"), false);
+  eq("pt.no-5", pet.petHit("别打它"), false);
+  eq("pt.no-6", pet.petHit("他家的狗拆家"), false);
+  eq("pt.no-7", pet.petHit("撒狗粮"), false);
+  eq("pt.no-8", pet.petHit("想吃掉毛蛋糕吗"), false);
+  // 过去时不排除（余威信号）
+  eq("pt.past", pet.petHit("昨晚它把花盆全刨了"), true);
+  // 窗口
+  const pt2 = [mk("猫又拆家了", now - 5 * 60000), mk("它还乱尿了", now - 60000)];
+  eq("pt.count-2", pet.petCount(pt2, now), 2);
+  eq("pt.count-0", pet.petCount([mk("到家了", now - 60000)], now), 0);
+  // note 分级
+  const pn1 = pet.note([mk("猫把沙发挠烂了", now)], now);
+  ok("pt.note-1", pn1.indexOf("【他宠物折腾】") >= 0 && pn1.indexOf("耐抓的罩子") >= 0 && pn1.indexOf("别劝弃养") >= 0 && pn1.indexOf("别笑话") >= 0);
+  const pn2 = pet.note([mk("猫又拆家了", now - 5 * 60000), mk("它还乱尿了", now - 60000)], now);
+  ok("pt.note-2", pn2.indexOf("【他宠物折腾】") >= 0 && pn2.indexOf("睡个整觉") >= 0);
+  eq("pt.note-0", pet.note([mk("到家了", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入【他宠物折腾】软提示（纯软提示无硬门控）
+  const cf120 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.pt-wire", cf120.indexOf("require(\"./pet\")") >= 0 && cf120.indexOf("pet.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
