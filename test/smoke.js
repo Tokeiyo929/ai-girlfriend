@@ -4141,6 +4141,48 @@ asyncTests.push(async function testPimple() {
   ok("audit.pmp-wire", cf103.indexOf("require(\"./pimple\")") >= 0 && cf103.indexOf("pimple.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testMotion() {
+  const motionsick = require("../miniprogram/utils/motionsick");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // motionHit：晕车命中；缓解态/聊别人/事故/单字排除
+  eq("ms.hit-yunche", motionsick.motionHit("坐大巴晕车想吐"), true);
+  eq("ms.hit-yao", motionsick.motionHit("晕车药吃了没用"), true);
+  eq("ms.hit-changtu", motionsick.motionHit("长途大巴坐了八个小时熬死"), true);
+  eq("ms.hit-panshan", motionsick.motionHit("盘山路坐车难受"), true);
+  eq("ms.hit-pa", motionsick.motionHit("等会儿要坐三小时高铁，怕晕"), true);
+  eq("ms.hit-chuan", motionsick.motionHit("晕船"), true);
+  eq("ms.no-relief", motionsick.motionHit("下车就好多了"), false); // 缓解态
+  eq("ms.no-relief2", motionsick.motionHit("今天好多了"), false); // 缓解态
+  eq("ms.no-third", motionsick.motionHit("我哥晕车"), false); // 聊别人
+  eq("ms.no-third2", motionsick.motionHit("爸妈晕车体质"), false); // 聊别人
+  eq("ms.no-chehuo", motionsick.motionHit("出车祸了"), false); // 事故语境
+  eq("ms.no-touyun", motionsick.motionHit("头晕"), false); // sick 域
+  eq("ms.no-maiche", motionsick.motionHit("买车了"), false); // 车语义杂
+  eq("ms.no-tu", motionsick.motionHit("吐了"), false); // 醉酒/食物域
+  eq("ms.no-empty", motionsick.motionHit(""), false);
+
+  // motionCount：窗口 3 条 12h + 失败/过期不算
+  eq("ms.cnt-0", motionsick.motionCount([mk("今天挺顺", now - H)], now), 0);
+  eq("ms.cnt-1", motionsick.motionCount([mk("晕车想吐", now - H)], now), 1);
+  eq("ms.cnt-2", motionsick.motionCount([mk("又晕车了", now - 3 * H), mk("晕车药没用", now - H)], now), 2);
+  eq("ms.cnt-failed", motionsick.motionCount([mk("晕车晕到没脾气", now - H, true)], now), 0);
+  eq("ms.cnt-empty", motionsick.motionCount([], now), 0);
+
+  // note：1 次=接生理没辙+实用防晕招+接预期焦虑；≥2 次=递终点
+  const n1 = motionsick.note([mk("坐大巴晕车想吐", now - H)], now);
+  ok("ms.note-1", n1.indexOf("【他晕车】") >= 0 && n1.indexOf("提前半小时") >= 0 && n1.indexOf("别说教") >= 0);
+  const n2 = motionsick.note([mk("又晕车了", now - 3 * H), mk("晕车药没用", now - H)], now);
+  ok("ms.note-2", n2.indexOf("【他晕透】") >= 0 && n2.indexOf("缓过来再吃饭") >= 0);
+  eq("ms.note-0", motionsick.note([mk("今天到家了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他晕车】软提示（纯软提示无硬门控）
+  const cf104 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.ms-wire", cf104.indexOf("require(\"./motionsick\")") >= 0 && cf104.indexOf("motionsick.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
