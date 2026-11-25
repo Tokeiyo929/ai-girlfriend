@@ -2891,6 +2891,43 @@ asyncTests.push(async function testInvest() {
   ok("audit.inv-wire", cf70.indexOf("require(\"./invest\")") >= 0 && cf70.indexOf("invest.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testFallout() {
+  const fallout = require("../miniprogram/utils/fallout");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // falloutHit：闹掰词命中；宠物误报/聊别人排除
+  eq("fr.hit-naobai", fallout.falloutHit("跟发小闹掰了"), true);
+  eq("fr.hit-buli", fallout.falloutHit("兄弟不理我了"), true);
+  eq("fr.hit-juejiao", fallout.falloutHit("差点就绝交了"), true);
+  eq("fr.hit-labei", fallout.falloutHit("他把我拉黑了"), true);
+  eq("fr.hit-pair", fallout.falloutHit("跟朋友吵翻了，冷战了"), true); // 称谓+吵翻组合
+  eq("fr.hit-pair2", fallout.falloutHit("和哥们决裂了"), true);
+  eq("fr.no-cat", fallout.falloutHit("猫不理我了"), false); // 宠物误报
+  eq("fr.no-third", fallout.falloutHit("他俩闹掰了"), false); // 聊别人
+  eq("fr.no-plain", fallout.falloutHit("今天有点烦"), false);
+  eq("fr.no-empty", fallout.falloutHit(""), false);
+
+  // falloutCount：窗口 3 条 12h + 失败/过期不算
+  eq("fr.cnt-0", fallout.falloutCount([mk("今天下班了", now - H)], now), 0);
+  eq("fr.cnt-1", fallout.falloutCount([mk("跟发小闹掰了", now - H)], now), 1);
+  eq("fr.cnt-2", fallout.falloutCount([mk("跟朋友冷战了", now - 3 * H), mk("兄弟不理我了", now - H)], now), 2);
+  eq("fr.cnt-failed", fallout.falloutCount([mk("闹掰了", now - H, true)], now), 0);
+  eq("fr.cnt-empty", fallout.falloutCount([], now), 0);
+
+  // note：1 次=站他这边听完别当裁判；≥2 次=陪倒憋着的话+陪权衡
+  const f1 = fallout.note([mk("跟发小闹掰了，唉", now - H)], now);
+  ok("fr.note-1", f1.indexOf("【他跟朋友闹掰了】") >= 0 && f1.indexOf("站他这边") >= 0 && f1.indexOf("别当裁判") >= 0);
+  const f2 = fallout.note([mk("跟朋友冷战了", now - 3 * H), mk("兄弟不理我了，唉", now - H)], now);
+  ok("fr.note-2", f2.indexOf("过不去") >= 0 && f2.indexOf("不替他拍板") >= 0);
+  eq("fr.note-0", fallout.note([mk("今天下班了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他跟朋友闹掰了】软提示（纯软提示无硬门控）
+  const cf71 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.fr-wire", cf71.indexOf("require(\"./fallout\")") >= 0 && cf71.indexOf("fallout.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
