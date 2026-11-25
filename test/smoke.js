@@ -2219,6 +2219,61 @@ asyncTests.push(async function testPetnamePayload() {
   store.clearHistory();
 });
 
+// ── v1.16.0 她记错会改口：correct 纠正原话账本 + chatFlow 双接线 ──
+(() => {
+  const fs4 = require("fs");
+  const read4 = (p) => fs4.readFileSync(p, "utf8");
+  const co = require("../miniprogram/utils/correct");
+  const t0 = new Date("2026-11-26T20:00:00").getTime();
+
+  // pickClause：明确纠错语才入账；修辞没有纠错语不入；太长/太短不入
+  eq("co.pick-hit", co.pickClause("你记错了，是阳朔不是桂林"), "你记错了，是阳朔不是桂林");
+  eq("co.pick-rhetoric", co.pickClause("不是我懒，是今天太累"), ""); // 无纠错语，修辞不入账
+  eq("co.pick-short", co.pickClause("记错了"), "");
+  eq("co.pick-long", co.pickClause(new Array(6).fill("你记错了吧这个地方到底是哪里呀").join("")), "");
+
+  // fromText：入账+去重刷新+容量上限（无纠错语的补充信息不入——宁缺毋滥铁律）
+  wx.setStorageSync(co.KEY, []);
+  eq("co.from-add", co.fromText("你记错了，是阳朔不是桂林。还有我们去的不是竹筏是电动船", t0), 1);
+  ok("co.from-shape", co.load().length === 1 && co.load()[0].text === "你记错了，是阳朔不是桂林" && co.load()[0].served === 0);
+  eq("co.from-dup", co.fromText("你记错了，是阳朔不是桂林", t0 + 1000), 0);
+  ok("co.from-dup-refresh", co.load().length === 1 && co.load()[0].at === t0 + 1000);
+  wx.setStorageSync(co.KEY, []);
+  const texts = ["上上上次说错了吧这次听好了", "你记错啦", "搞错了搞错了", "你说错话了喂", "又弄错了呢", "你听错了", "不对啦"].map((s) => s.slice(0, 30));
+  texts.forEach((s, i) => co.fromText(s, t0 + i));
+  ok("co.max-keep", co.load().length === co.MAX_KEEP);
+
+  // block：未注入全量带出+标记 served，下轮空；7 天过期销账
+  wx.setStorageSync(co.KEY, [{ text: "你记错了，是阳朔不是桂林", at: t0, served: 0 }]);
+  const b = co.block(t0 + 3600 * 1000);
+  ok("co.block-text", b.indexOf("【他纠正过你】") >= 0 && b.indexOf("你记错了，是阳朔不是桂林") >= 0 && b.indexOf("改口要无痕") >= 0);
+  ok("co.block-served", co.load()[0].served === t0 + 3600 * 1000 && co.block(t0 + 2 * 3600 * 1000) === "");
+  wx.setStorageSync(co.KEY, [{ text: "你记错了，是阳朔", at: t0 - 8 * 24 * 3600 * 1000, served: 0 }]);
+  eq("co.block-expired", co.block(t0), "");
+  eq("co.block-empty", co.block(t0), "");
+
+  // 双接线审计：onUserText 捕获 + buildPayload 注入
+  const cf5 = read4("miniprogram/utils/chatFlow.js");
+  ok("audit.chatflow-correct", cf5.indexOf("correct.fromText(text, now0)") >= 0 && cf5.indexOf("correct.block(now0)") >= 0 && cf5.indexOf("require(\"./correct\")") >= 0);
+})();
+
+asyncTests.push(async function testCorrectPayload() {
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const store = require("../miniprogram/utils/store");
+  const co = require("../miniprogram/utils/correct");
+  const now = new Date("2026-11-26T20:00:00").getTime();
+  const u = (ts) => ({ role: "user", content: "在吗", ts: ts });
+  wx.setStorageSync(co.KEY, [{ text: "你记错了，是阳朔不是桂林", at: now - 3600 * 1000, served: 0 }]);
+  const payload = await chatFlow.buildPayload(
+    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    [u(now - 7200 * 1000), u(now)],
+    async () => "", "", now
+  );
+  ok("co.cf-payload", payload[0].content.indexOf("【他纠正过你】") >= 0 && payload[0].content.indexOf("你记错了，是阳朔不是桂林") >= 0);
+  wx.setStorageSync(co.KEY, []);
+  store.clearHistory();
+});
+
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，

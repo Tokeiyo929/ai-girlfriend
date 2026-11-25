@@ -16,6 +16,7 @@ const style = require("./style");
 const milestone = require("./milestone");
 const festivals = require("./festivals");
 const petname = require("./petname");
+const correct = require("./correct");
 const geo = require("./geo");
 const memory = require("./memory");
 const historySearch = require("./historySearch");
@@ -113,6 +114,7 @@ function onUserText(text, now) {
   trending.refresh(now0); // 他提"最近很火的xx"之前保证榜单新鲜
   schedule.refresh(config.loadSettings(), now0); // 日程保鲜（跨天惰性重排）
   followup.fromText(text, now0); // 他随口说的事记进惦记账本（v1.5.3）
+  correct.fromText(text, now0); // 他纠正她记错的原话即时入账（v1.16.0，不等 LLM 整理）
   return { mood: m };
 }
 
@@ -199,6 +201,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     petname.block(history, now0, mood.moodTier(cur).key) +
     followup.block(now0) +
     promises.block(now0) +
+    correct.block(now0) +
     residue.block(now0) +
     diary.block(now0) +
     milestone.block(history, now0) +
