@@ -60,6 +60,7 @@ const dilemma = require("./dilemma");
 const commute = require("./commute");
 const game = require("./game");
 const refund = require("./refund");
+const owe = require("./owe");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -341,6 +342,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     commute.note(history, now0) +
     game.note(history, now0) +
     refund.note(history, now0) +
+    owe.note(history, now0) +
     fuBlock +
     pmBlock +
     jkBlock +

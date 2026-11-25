@@ -3120,6 +3120,45 @@ asyncTests.push(async function testRefund() {
   ok("audit.rf-wire", cf76.indexOf("require(\"./refund\")") >= 0 && cf76.indexOf("refund.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testOwe() {
+  const owe = require("../miniprogram/utils/owe");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // oweHit：借出钱要不回命中；他自己的债/收尾/聊别人排除
+  eq("ow.hit-jiegei", owe.oweHit("借给哥们三千，两个月了一分没还"), true);
+  eq("ow.hit-chuqu", owe.oweHit("借出去的钱就跟打了水漂似的"), true);
+  eq("ow.hit-buhuan", owe.oweHit("欠的钱就是不还"), true);
+  eq("ow.hit-meihuan", owe.oweHit("到现在还没还我"), true);
+  eq("ow.hit-cui", owe.oweHit("催他还钱，他装没看见"), true);
+  eq("ow.hit-laizhang", owe.oweHit("干脆想赖账了"), true);
+  eq("ow.hit-qianzhe", owe.oweHit("一直欠着，提都不提"), true);
+  eq("ow.no-zhai", owe.oweHit("这个月要还房贷，压力好大"), false); // 他自己的债
+  eq("ow.no-jieru", owe.oweHit("我跟同事借了点钱周转"), false); // 他向别人借
+  eq("ow.no-shouwei", owe.oweHit("他还完了，这事算了"), false); // 收尾
+  eq("ow.no-third", owe.oweHit("他借了朋友一大笔钱不还"), false); // 聊别人
+  eq("ow.no-empty", owe.oweHit(""), false);
+
+  // oweCount：窗口 3 条 12h + 失败/过期不算
+  eq("ow.cnt-0", owe.oweCount([mk("今天挺顺利的", now - H)], now), 0);
+  eq("ow.cnt-1", owe.oweCount([mk("借给同事的钱还没还", now - H)], now), 1);
+  eq("ow.cnt-2", owe.oweCount([mk("催了也不还", now - 3 * H), mk("就是赖着不还", now - H)], now), 2);
+  eq("ow.cnt-failed", owe.oweCount([mk("欠钱不还气死我", now - H, true)], now), 0);
+  eq("ow.cnt-empty", owe.oweCount([], now), 0);
+
+  // note：1 次=接憋屈+站他这边别算账别教话术；≥2 次=陪捋这笔账他自己定
+  const o1 = owe.note([mk("借给哥们三千没还，不好意思催", now - H)], now);
+  ok("ow.note-1", o1.indexOf("【他借钱要不回】") >= 0 && o1.indexOf("不好意思催") >= 0 && o1.indexOf("别教话术") >= 0);
+  const o2 = owe.note([mk("催他还钱他装没看见", now - 3 * H), mk("这笔钱一直欠着", now - H)], now);
+  ok("ow.note-2", o2.indexOf("硌在心里") >= 0 && o2.indexOf("别替他拍板") >= 0);
+  eq("ow.note-0", owe.note([mk("今天下班了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他借钱要不回】软提示（纯软提示无硬门控）
+  const cf77 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.ow-wire", cf77.indexOf("require(\"./owe\")") >= 0 && cf77.indexOf("owe.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
