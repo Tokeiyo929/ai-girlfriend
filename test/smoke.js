@@ -5361,6 +5361,39 @@ asyncTests.push(async () => {
   ok("audit.nt-wire", cf136.indexOf("require(\"./net\")") >= 0 && cf136.indexOf("net.note(history, now0)") >= 0);
 });
 
+// ---- 22de. fix.js：她接他维修被宰之苦（v1.137.0）----
+asyncTests.push(async () => {
+  const fx = require("../miniprogram/utils/fix.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：维修被宰语境各形态
+  ok("fx.hit-1", fx.fixHit("洗衣机坏了，一缸衣服还泡着")); // 家电+坏
+  ok("fx.hit-2", fx.fixHit("热水器不制热了，冬天没法洗澡")); // 家电+不制热
+  ok("fx.hit-3", fx.fixHit("维修报价六百，零件才八十")); // 维修+报价
+  ok("fx.hit-4", fx.fixHit("师傅张口工费三百，比零件还贵")); // 工费裸收
+  ok("fx.hit-5", fx.fixHit("售后来回踢皮球，没人管")); // 售后+踢皮球
+  ok("fx.hit-6", fx.fixHit("空调维修被宰了，小零件收四百")); // 维修+被宰
+  ok("fx.hit-7", fx.fixHit("洗碗机罢工三天，碗堆成山")); // 家电+罢工
+  // 不命中：解决态/购买语境/聊别人/邻域
+  ok("fx.no-1", !fx.fixHit("洗衣机修好了，终于能用了")); // 解决态
+  ok("fx.no-2", !fx.fixHit("空调挺凉快，制冷很好")); // 正面态
+  ok("fx.no-3", !fx.fixHit("新买的冰箱到了，以旧换新挺划算")); // 购买语境
+  ok("fx.no-4", !fx.fixHit("热水器换新的了，热得快")); // 换新正面态
+  ok("fx.no-5", !fx.fixHit("他说他家空调坏了半天")); // 聊别人
+  ok("fx.no-6", !fx.fixHit("我去装修房子看了半天建材")); // 装修不领家电不收
+  ok("fx.no-7", !fx.fixHit("上门取快递的到了，签收一下")); // 上门费≠上门
+  // 窗口计数
+  eq("fx.count-2", fx.fixCount([mk("洗衣机坏了", now), mk("维修报价六百", now - 1000)], now), 2);
+  eq("fx.count-0", fx.fixCount([mk("洗衣机修好了", now - 60000)], now), 0);
+  // note 分级：1 次=接被宰的冤+实用止损招；≥2 次=递终点；0 次=空串
+  ok("fx.note-1", fx.note([mk("洗衣机坏了", now)], now).startsWith("\n\n【他修之苦】先接被宰的冤"));
+  ok("fx.note-2", fx.note([mk("洗衣机坏了", now), mk("维修报价六百", now - 1000)], now).indexOf("他连着在说") > 0);
+  eq("fx.note-0", fx.note([mk("洗衣机修好了", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入软提示（纯软提示无硬门控）
+  const cf137 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.fx-wire", cf137.indexOf("require(\"./fix\")") >= 0 && cf137.indexOf("fix.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
