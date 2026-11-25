@@ -1232,6 +1232,19 @@ asyncTests.push(async function testSchedule() {
   ok("sc.block-act", b.indexOf("追剧打游戏") >= 0 && b.indexOf("【你此刻的生活】") >= 0);
   ok("sc.block-no-digit", !/\d/.test(b));
   ok("sc.block-always", schedule.block(0).length > 0); // 任何时刻模板顶上，块不为空
+
+  // v1.5.1 进度感：段内走过几成 → 快弄完了/刚开始弄；接下来一段；睡觉段不算进度
+  eq("sc.progress-pct", Math.round(schedule.progress(lines, new Date("2026-11-26T21:20:00").getTime()).pct * 100), 91);
+  ok("sc.progress-done", schedule.block(new Date("2026-11-26T21:20:00").getTime()).indexOf("快弄完了") >= 0);
+  ok("sc.progress-mid", schedule.block(new Date("2026-11-26T20:00:00").getTime()).indexOf("洗漱护肤") >= 0 &&
+    schedule.block(new Date("2026-11-26T20:00:00").getTime()).indexOf("快弄完了") < 0);
+  ok("sc.progress-just", schedule.block(new Date("2026-11-26T21:30:00").getTime()).indexOf("刚开始弄没多久") >= 0);
+  const bn = schedule.block(new Date("2026-11-26T21:00:00").getTime());
+  ok("sc.tomorrow-weekday", bn.indexOf("明天工作日") >= 0);
+  ok("sc.tomorrow-off", schedule.block(new Date("2026-11-26T15:00:00").getTime()).indexOf("明天") < 0);
+  ok("sc.tomorrow-weekend", schedule.block(SAT).indexOf("出门逛逛") >= 0);
+  const bs = schedule.block(new Date("2026-11-26T03:00:00").getTime());
+  ok("sc.sleep-plain", bs.indexOf("睡着") >= 0 && bs.indexOf("接下来是") < 0);
   const bak = schedule.loadSchedule();
   try {
     wx.setStorageSync(schedule.KEY, null);

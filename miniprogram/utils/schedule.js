@@ -236,14 +236,51 @@ function currentAct(lines, now) {
   return lines[lines.length - 1].a; // 24:00 整点等边界兜底
 }
 
-// 注入块：只说此刻在做什么，命令式最少话——防「汇报日程」式伪人感。
+// 进度感（v1.5.1）：当前段走过几成 + 接下来是什么。睡觉段（睡着）不算进度。
+function progress(lines, now) {
+  const d = new Date(now || Date.now());
+  const x = d.getHours() * 60 + d.getMinutes();
+  const ls = Array.isArray(lines) ? lines : [];
+  for (let i = 0; i < ls.length; i++) {
+    const l = ls[i];
+    if (x >= l.f && x < l.t) {
+      return {
+        act: l.a,
+        pct: Math.max(0, Math.min(1, (x - l.f) / (l.t - l.f))),
+        next: i + 1 < ls.length ? ls[i + 1].a : ""
+      };
+    }
+  }
+  return null;
+}
+
+// 晚间（20 点后）补一句明天预告：模板只排今天，明天按工作日/周末给一句话的连续感。
+function tomorrowNote(now) {
+  const d = new Date(now || Date.now());
+  if (d.getHours() < 20) return "";
+  return isWeekend(d.getTime() + 24 * 3600 * 1000)
+    ? "明天周末，打算出门逛逛再找个地方坐坐。"
+    : "明天工作日，照常上班。";
+}
+
+// 注入块（v1.5.1 进度版）：此刻在做什么 + 做到哪了 + 接下来；睡觉只报在睡；防「汇报日程」式伪人感。
 function block(now) {
-  const act = currentAct(linesForNow(now), now);
+  const now0 = now || Date.now();
+  const lines = linesForNow(now0);
+  const p = progress(lines, now0);
+  const act = p ? p.act : currentAct(lines, now0);
   if (!act) return "";
-  return (
-    "\n\n【你此刻的生活】你正在：" + act + "。这是你自己的日子，聊天时可以自然带一嘴在做什么" +
-    "（在忙、刚弄完、等会还要去），但别一开口就汇报，也别把全天安排背出来。"
-  );
+  let s = "\n\n【你此刻的生活】你正在：" + act + "。";
+  if (p && act !== "睡着") {
+    if (p.pct >= 0.75) s += "这事快弄完了。";
+    else if (p.pct < 0.15) s += "刚开始弄没多久。";
+    if (p.next) s += "弄完接下来是：" + p.next + "。";
+  }
+  s += "这是你自己的日子，聊天时可以自然带一嘴在做什么（在忙、刚弄完、等会还要去），" +
+    "但别一开口就汇报，也别把全天安排背出来。";
+  const tm = tomorrowNote(now0);
+  if (tm) s += " " + tm;
+  return s;
 }
 
 module.exports = {
@@ -259,5 +296,7 @@ module.exports = {
   refresh: refresh,
   linesForNow: linesForNow,
   currentAct: currentAct,
+  progress: progress,
+  tomorrowNote: tomorrowNote,
   block: block
 };
