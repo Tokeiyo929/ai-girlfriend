@@ -1936,6 +1936,56 @@ asyncTests.push(async function testBack() {
   ok("audit.bk-wire", cf28.indexOf("require(\"./back\")") >= 0 && cf28.indexOf("back.note(history, now0)") >= 0);
 });
 
+// ---- 22i. knock.js：她接他敲门（v1.47.0，他在吗/睡了吗试探→在+留空间不吓退；含 goodnight 误伤回归）----
+asyncTests.push(async function testKnock() {
+  const knock = require("../miniprogram/utils/knock");
+  const goodnight = require("../miniprogram/utils/goodnight");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // knockHit：敲门词命中；自述状态/否定排除
+  eq("kn.hit-za", knock.knockHit("在吗"), true);
+  eq("kn.hit-zaibz", knock.knockHit("在不在"), true);
+  eq("kn.hit-sleep", knock.knockHit("睡了吗"), true);
+  eq("kn.hit-sleepMei", knock.knockHit("你睡了没"), true);
+  eq("kn.hit-busy", knock.knockHit("你忙吗"), true);
+  eq("kn.hit-free", knock.knockHit("有空吗"), true);
+  eq("kn.hit-talk", knock.knockHit("能说话吗"), true); // 「说话吗」子串命中——问能不能说话=敲门
+  eq("kn.hit-shuohua", knock.knockHit("说话吗"), true);
+  eq("kn.no-igobusy", knock.knockHit("我去忙了"), false); // 他自述忙（归 busy）
+  eq("kn.no-ibusy", knock.knockHit("我不忙"), false);
+  eq("kn.no-catsleep", knock.knockHit("猫睡了"), false); // 聊宠物
+  eq("kn.no-notsleep", knock.knockHit("你还没睡"), false); // 否定
+  eq("kn.no-normal", knock.knockHit("今天好累啊"), false);
+  eq("kn.no-empty", knock.knockHit(""), false);
+
+  // knockCount：窗口 3 条 12h + 失败/过期不算
+  eq("kn.cnt-0", knock.knockCount([mk("今天好累啊", now - H)], now), 0);
+  eq("kn.cnt-1", knock.knockCount([mk("在吗", now - H)], now), 1);
+  eq("kn.cnt-2", knock.knockCount([mk("在吗", now - 3 * H), mk("忙吗", now - H)], now), 2);
+  eq("kn.cnt-mixed", knock.knockCount([mk("在吗", now - 3 * H), mk("我去忙了", now - H)], now), 1);
+  eq("kn.cnt-failed", knock.knockCount([mk("在吗", now - H, true)], now), 0);
+  eq("kn.cnt-expired", knock.knockCount([mk("在吗", now - 13 * H)], now), 0);
+  eq("kn.cnt-empty", knock.knockCount([], now), 0);
+
+  // note：1 次=在+轻接留空间；≥2 次=欲言又止更明显留空间
+  const k1 = knock.note([mk("在吗", now - H)], now);
+  ok("kn.note-1", k1.indexOf("【他在敲门】") >= 0 && k1.indexOf("留开口空间") >= 0 && k1.indexOf("别瞬间热情") >= 0);
+  const k2 = knock.note([mk("在吗", now - 3 * H), mk("忙吗", now - H)], now);
+  ok("kn.note-2", k2.indexOf("欲言又止") >= 0 && k2.indexOf("别自作聪明") >= 0);
+  eq("kn.note-0", knock.note([mk("今天好累啊", now - H)], now), "");
+
+  // goodnight 回归：「睡了吗」是敲门不是收尾——NIGHT 锚不再误触发
+  eq("kn.gn-no-sleepQ", goodnight.nightHit("你睡了吗"), false);
+  eq("kn.gn-yes-night", goodnight.nightHit("晚安"), true);
+  eq("kn.gn-yes-sleep", goodnight.nightHit("我去睡了"), true);
+
+  // 接线审计：buildPayload 注入【他在敲门】软提示（纯软提示无硬门控）
+  const cf29 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.kn-wire", cf29.indexOf("require(\"./knock\")") >= 0 && cf29.indexOf("knock.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
