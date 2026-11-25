@@ -974,6 +974,43 @@ asyncTests.push(async function testTrending() {
   ok("tv.block-apart", b2.indexOf("正在路上") >= 0 && b2.indexOf("见不了面") >= 0);
 })();
 
+// ---- 27. geo.js：愿望钩子（v1.4.4，Gotchi 需求短语移植）----
+(function testWish() {
+  const geo = require("../miniprogram/utils/geo");
+  const now = Date.now();
+  const H0 = 2 * 3600 * 1000;
+  const g0 = { herCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: now, wishes: [] };
+
+  // 命中别城限定物+意图词 → 愿望；命中词条拼「城+物」，没命中词条拼「去城玩」
+  eq("ws.item", geo.wishFromText("好想吃烤鸭啊", g0, now), "北京的烤鸭");
+  eq("ws.city", geo.wishFromText("什么时候去哈尔滨啊", g0, now), "去哈尔滨玩");
+  eq("ws.none-intent", geo.wishFromText("北京烤鸭是真贵", g0, now), null); // 无意图词
+  eq("ws.own-city", geo.wishFromText("想吃火锅", g0, now), null); // 自己城的东西不算愿望
+  eq("ws.empty", geo.wishFromText("", g0, now), null);
+
+  // 在路上：出发城的东西也算愿望（人已不在）
+  const gt = Object.assign({}, g0, { mode: "traveling", place: "路上", trip: { dest: "北京", arriveAt: now + H0 } });
+  eq("ws.traveling-home", geo.wishFromText("好想喝茶颜悦色", gt, now), "长沙的茶颜悦色");
+
+  // 记录：去重（包含关系）、上限 8 FIFO
+  let g = geo.addWish(g0, "北京的烤鸭", now);
+  eq("ws.add", g.wishes, ["北京的烤鸭"]);
+  g = geo.addWish(g, "北京的烤鸭", now);
+  eq("ws.dedup", g.wishes.length, 1);
+  for (let i = 0; i < 9; i += 1) g = geo.addWish(g, "去城市" + i + "玩", now);
+  eq("ws.cap", g.wishes.length, 8);
+  eq("ws.fifo", g.wishes[0], "去城市1玩");
+
+  // 常驻块尾部愿望行（愿望≠经历）
+  const gw = geo.addWish(g0, "北京的烤鸭", now);
+  const b = geo.placeBlock(gw, now);
+  ok("ws.block-line", b.indexOf("你一直念着想去的是：北京的烤鸭") >= 0 && b.indexOf("这是愿望，不是经历") >= 0);
+  eq("ws.block-none", geo.placeBlock(g0, now).indexOf("念着想去"), -1);
+
+  // 愿望纯文字（prompt 卫生：注册词条都是名词短语）
+  ok("ws.no-digits", geo.wishFromText("想去吃豆汁儿", g0, now).indexOf("豆汁儿") >= 0);
+})();
+
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，

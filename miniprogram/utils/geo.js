@@ -130,6 +130,9 @@ function placeBlock(geo, now) {
   const relKey = sameRelation(g);
   const rel = REL_TEXT[relKey];
   lines.push(rel + "。");
+  if (g.wishes.length) {
+    lines.push("你一直念着想去的是：" + g.wishes.slice(-2).join("、") + "（这是愿望，不是经历，别讲成去过/吃过）。");
+  }
   const iron =
     "【地理一致性铁律】\n" +
     "- 某样东西只在一个城市才有（特产/门店/景观/演出），你人在别处时绝不能说「我正在吃/逛/看」，" +
@@ -228,9 +231,41 @@ function settleHome(geo, now) {
   return g;
 }
 
+// ---- v1.4.4 愿望钩子（Gotchi 需求短语机制的移植）----
+// 他聊到别城的限定物 + 带想去的意图 → 她记下一个愿望，成为后续旅行/主动开话题的剧情钩子；
+// 愿望永远是愿望——铁律防她把「想去」讲成「去过」。规则层只认注册表（宁漏勿错）。
+const WISH_INTENT = ["想吃", "想喝", "想去", "想看", "想逛", "想去玩", "好想吃", "好想喝", "什么时候去", "带我去"];
+
+function wishFromText(text, geo, now) {
+  const s = String(text || "");
+  if (!s) return null;
+  const g = normalizeGeo(geo, now);
+  const hits = pickCityHits(s);
+  for (const c of hits) {
+    if (c === g.herCity && g.mode !== "traveling") continue; // 自己城里的东西不构成愿望
+    const intent = WISH_INTENT.find((w) => s.indexOf(w) >= 0);
+    if (!intent) continue;
+    const item = CITY_TABLE[c].find((w) => s.indexOf(w) >= 0);
+    return item ? c + "的" + item : "去" + c + "玩";
+  }
+  return null;
+}
+
+// 记愿望：normalize 去重、上限 8 条 FIFO（老愿望自然淘汰）
+function addWish(geo, wish, now) {
+  const w = String(wish || "").trim();
+  const g = normalizeGeo(geo, now);
+  if (!w) return g;
+  const dup = g.wishes.some((x) => x.indexOf(w) >= 0 || w.indexOf(x) >= 0);
+  if (dup) return g;
+  g.wishes = g.wishes.concat(w).slice(-8);
+  return g;
+}
+
 module.exports = {
-  GEO_KEY, MODES, PLACES, CITY_TABLE, TRAVEL_HOURS,
+  GEO_KEY, MODES, PLACES, CITY_TABLE, TRAVEL_HOURS, WISH_INTENT,
   defaultGeo, normalizeGeo, loadGeo, saveGeo, resetGeo,
   sameRelation, sinceFuzzy, placeBlock, pickCityHits, cityBlock,
-  userCityFromText, applyUserCity, startTrip, tickTravel, settleHome
+  userCityFromText, applyUserCity, startTrip, tickTravel, settleHome,
+  wishFromText, addWish
 };

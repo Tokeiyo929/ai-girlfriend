@@ -228,7 +228,10 @@ Page({
     const g = geo.loadGeo();
     const city = geo.userCityFromText(text);
     const next = geo.applyUserCity(g, city);
-    if (next) geo.saveGeo(next);
+    // 愿望钩子（v1.4.4）：他聊到别城限定物+想去 → 她记下愿望（旅行/开话题素材）
+    const wish = geo.wishFromText(text, g);
+    const withWish = geo.addWish(next || g, wish);
+    if (next || wish) geo.saveGeo(withWish);
   },
 
   async requestAi(history, sysExtra) {
