@@ -832,10 +832,12 @@ asyncTests.push(async function testTrending() {
   ok("geo.norm-len", n2.herCity.length <= 12);
   ok("geo.norm-since", n2.since > 0 && n2.since <= now); // 时间锚必存在且不超现在
 
-  // 同城/异地/未知
+  // 同城/异地/在路上/未知（按此刻事实判，sameCity 开关不参与）
   eq("geo.rel-same", geo.sameRelation({ herCity: "成都", userCity: "成都", sameCity: true, mode: "settled" }), "same");
-  eq("geo.rel-same-travel", geo.sameRelation({ herCity: "成都", userCity: "成都", sameCity: true, mode: "traveling", trip: { dest: "北京" } }), "same"); // 出去玩常住还是同城
+  eq("geo.rel-apart", geo.sameRelation({ herCity: "成都", userCity: "成都", sameCity: true, mode: "traveling", trip: { dest: "北京" } }), "apart"); // 在路上谁城都够不着
   eq("geo.rel-diff", geo.sameRelation({ herCity: "成都", userCity: "北京", sameCity: false, mode: "settled" }), "different");
+  eq("geo.rel-diff-openswitch", geo.sameRelation({ herCity: "成都", userCity: "北京", sameCity: true, mode: "settled" }), "different"); // 他出差北京=现在异地
+  eq("geo.rel-equal-openswitch", geo.sameRelation({ herCity: "成都", userCity: "成都", sameCity: false, mode: "settled" }), "same"); // 字符串相同永远同城
   eq("geo.rel-unknown", geo.sameRelation({ herCity: "", userCity: "北京", sameCity: true, mode: "settled" }), "unknown");
 
   // 到了多久（模糊词禁数字）
@@ -902,6 +904,27 @@ asyncTests.push(async function testTrending() {
 
   // 无命中 → 空块（省 token）
   eq("ct.silent", geo.cityBlock(g0, "在干嘛", now), "");
+})();
+
+// ---- 25. geo.js：他的位置从聊天提炼（v1.4.2，规则层保守快判）----
+(function testUserCity() {
+  const geo = require("../miniprogram/utils/geo");
+  const now = Date.now();
+
+  eq("uc.hit-zai", geo.userCityFromText("我在北京出差这周"), "北京");
+  eq("uc.hit-ban", geo.userCityFromText("我搬到上海啦"), "上海");
+  eq("uc.hit-hui", geo.userCityFromText("我回成都了"), "成都");
+  eq("uc.hit-dao", geo.userCityFromText("刚刚到广州了"), "广州");
+  eq("uc.miss", geo.userCityFromText("我在杭州做程序员"), null); // 表外城市宁漏勿错（靠记忆链路兜底）
+  eq("uc.miss-mention", geo.userCityFromText("北京烤鸭真好吃"), null); // 只提城市不算位置声明
+  eq("uc.empty", geo.userCityFromText(""), null);
+
+  // 应用变化：换城才生效，同城不动作；他去了别的城 → 此刻异地
+  const g0 = { herCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: now, wishes: [] };
+  eq("uc.apply-same", geo.applyUserCity(g0, "成都", now), null);
+  const g1 = geo.applyUserCity(g0, "北京", now);
+  ok("uc.apply-changed", g1 && g1.userCity === "北京" && g1.herCity === "成都");
+  eq("uc.rel-after", geo.sameRelation(g1), "different"); // 他人在北京，今晚见不着
 })();
 
 (async () => {

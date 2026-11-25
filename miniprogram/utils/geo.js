@@ -66,12 +66,36 @@ function resetGeo() {
   return defaultGeo();
 }
 
-// 同城/异地分档：任一城市没设置 = unknown（铁律禁止编造）
+// 同城/异地按「此刻事实」判（Generative Agents：状态即真相）：
+// 在路上 = apart（哪城都够不着）；任一城市没设置 = unknown（铁律禁止编造）；
+// sameCity 开关只是设置偏好，不参与关系判定——他出差北京，今晚就是异地。
 function sameRelation(geo) {
+  if (geo.mode === "traveling") return "apart";
   if (!geo.userCity || !geo.herCity) return "unknown";
-  if (geo.sameCity && geo.mode === "settled") return "same";
-  if (geo.sameCity && geo.mode !== "settled") return "same"; // 人在外地玩，常住仍同城
-  return "different";
+  return geo.herCity === geo.userCity ? "same" : "different";
+}
+
+// ---- v1.4.2 他的位置从聊天里来（规则层快判 + LLM 提炼兜底）----
+// mem0 教训：默认 fact 提取不抽城市，位置事实要自己抓且带时间锚。
+// 规则层只认注册城市（保守：宁漏勿错，抓错城市比漏掉更穿帮）；
+// 表外的城市靠 consolidate 提炼成记忆文本注入（v1.4.2 同步加了位置类规则）。
+function userCityFromText(text, now) {
+  const s = String(text || "");
+  if (!s) return null;
+  const cities = Object.keys(CITY_TABLE).concat(secret.knownCities || []);
+  for (const c of cities) {
+    const re = new RegExp("(我在|我搬到|我搬去|我回|我调去|我调到|我在去|我刚到|我到|刚到)" + c + "|我来" + c + "(了|啦)");
+    if (re.test(s)) return c;
+  }
+  return null;
+}
+
+// 应用他的城市变化：换城才算位置事件（时间锚重置无意义，他的城没有 since）
+function applyUserCity(geo, city, now) {
+  if (!city || geo.userCity === city) return null;
+  const next = normalizeGeo(geo, now);
+  next.userCity = city;
+  return next;
 }
 
 // 到某地多久了（模糊词，prompt 卫生禁数字）：一周内刚到 / 一季内待了一阵 / 更久住了很久
@@ -83,7 +107,12 @@ function sinceFuzzy(since, now) {
   return "住了很久";
 }
 
-const REL_TEXT = { same: "你们在同一个城市", different: "你们是异地", unknown: "你们没聊过彼此在哪个城市" };
+const REL_TEXT = {
+  same: "你们在同一个城市",
+  different: "你们是异地",
+  apart: "你正在路上，谁的城市都算不上",
+  unknown: "你们没聊过彼此在哪个城市"
+};
 
 // 常驻注入块（SillyTavern constant 位）：她的位置 + 他的位置 + 关系 + 体验谓词合法性铁律。
 // 核心反穿帮：没设置的城市绝不许她自创——这正是「她凭空说在 B 城吃 A 城特产」的病根。
@@ -104,7 +133,7 @@ function placeBlock(geo, now) {
     "- 某样东西只在一个城市才有（特产/门店/景观/演出），你人在别处时绝不能说「我正在吃/逛/看」，" +
     "只能说「听说过」「一直想去」「下次带我去」，回忆要讲明「上次在XX的时候」。\n" +
     "- " + (g.herCity ? "你说话里的「这边/我们这儿」指的就是" + g.herCity + "，别提到别的城市当自己在的地方。" : "你还没定下自己在哪个城市，说话用「这边」模糊带过，绝不可以自己编一个城市名。") + "\n" +
-    "- " + (relKey === "different" ? "你们是异地，不能说「刚看到你」「顺路给你带」，见面只能是计划。「给你寄点本地吃的」可以说。" : relKey === "same" ? "你们同城，想见面随时可以约，别说见不着。" : "不确定同城还是异地，就别把见面说死。");
+    "- " + (relKey === "different" ? "你们是异地，不能说「刚看到你」「顺路给你带」，见面只能是计划。「给你寄点本地吃的」可以说。" : relKey === "same" ? "你们同城，想见面随时可以约，别说见不着。" : relKey === "apart" ? "你正在路上，见不了面也到不了家，行程里的城市都只能说期待。" : "不确定同城还是异地，就别把见面说死。");
   return "\n\n【位置状态】" + lines.join(" ") + "\n" + iron;
 }
 
@@ -160,5 +189,6 @@ function cityBlock(geo, text, now) {
 module.exports = {
   GEO_KEY, MODES, PLACES, CITY_TABLE,
   defaultGeo, normalizeGeo, loadGeo, saveGeo, resetGeo,
-  sameRelation, sinceFuzzy, placeBlock, pickCityHits, cityBlock
+  sameRelation, sinceFuzzy, placeBlock, pickCityHits, cityBlock,
+  userCityFromText, applyUserCity
 };

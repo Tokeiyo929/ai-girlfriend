@@ -221,6 +221,11 @@ Page({
     const delta = mood.appraiseRound(text, cur);
     this.mood = delta ? mood.applyDelta(cur, delta, Date.now(), delta) : cur;
     mood.saveMood(this.mood);
+    // 位置事实规则层快判（v1.4.2）：他说"我在/搬到/回到某城"就更新他的城市（LLM 提炼兜底在 consolidate）
+    const g = geo.loadGeo();
+    const city = geo.userCityFromText(text);
+    const next = geo.applyUserCity(g, city);
+    if (next) geo.saveGeo(next);
   },
 
   async requestAi(history, sysExtra) {
