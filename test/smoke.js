@@ -3159,6 +3159,44 @@ asyncTests.push(async function testOwe() {
   ok("audit.ow-wire", cf77.indexOf("require(\"./owe\")") >= 0 && cf77.indexOf("owe.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testWasted() {
+  const wasted = require("../miniprogram/utils/wasted");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // wastedHit：心血归零命中；好消息/聊别人排除
+  eq("wa.hit-baocun", wasted.wastedHit("写了一下午的文档没保存，全没了"), true);
+  eq("wa.hit-lanping", wasted.wastedHit("电脑蓝屏了，改的东西全没了"), true);
+  eq("wa.hit-shantui", wasted.wastedHit("录到一半软件闪退"), true);
+  eq("wa.hit-baigan", wasted.wastedHit("今天算是白干了"), true);
+  eq("wa.hit-chongxie", wasted.wastedHit("全得重写，烦死了"), true);
+  eq("wa.hit-daimadui", wasted.wastedHit("代码丢了，三小时白敲"), true);
+  eq("wa.hit-gongkui", wasted.wastedHit("就差最后一步，功亏一篑"), true);
+  eq("wa.no-beifen", wasted.wastedHit("还好有备份，找回来了"), false); // 好消息
+  eq("wa.no-huiwu", wasted.wastedHit("电脑有点卡，重启下"), false); // 卡了重连不是归零
+  eq("wa.no-third", wasted.wastedHit("她说她文档没保存丢了"), false); // 聊别人
+  eq("wa.no-empty", wasted.wastedHit(""), false);
+
+  // wastedCount：窗口 3 条 12h + 失败/过期不算
+  eq("wa.cnt-0", wasted.wastedCount([mk("今天挺顺的", now - H)], now), 0);
+  eq("wa.cnt-1", wasted.wastedCount([mk("文档没保存全没了", now - H)], now), 1);
+  eq("wa.cnt-2", wasted.wastedCount([mk("蓝屏了全没了", now - 3 * H), mk("全得重写", now - H)], now), 2);
+  eq("wa.cnt-failed", wasted.wastedCount([mk("心血白干真崩溃", now - H, true)], now), 0);
+  eq("wa.cnt-empty", wasted.wastedCount([], now), 0);
+
+  // note：1 次=先接崩溃+自责别接茬别讲道理；≥2 次=让他先骂完+陪定重来步子
+  const w1 = wasted.note([mk("写了一下午没保存全没了，我真蠢", now - H)], now);
+  ok("wa.note-1", w1.indexOf("【他心血白干】") >= 0 && w1.indexOf("先接崩溃") >= 0 && w1.indexOf("别讲道理") >= 0);
+  const w2 = wasted.note([mk("蓝屏了，一上午全没了", now - 3 * H), mk("全得重写", now - H)], now);
+  ok("wa.note-2", w2.indexOf("让他先骂完") >= 0 && w2.indexOf("别提备份道理") >= 0);
+  eq("wa.note-0", wasted.note([mk("今天下班了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他心血白干】软提示（纯软提示无硬门控）
+  const cf78 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.wa-wire", cf78.indexOf("require(\"./wasted\")") >= 0 && cf78.indexOf("wasted.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
