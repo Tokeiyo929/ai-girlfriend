@@ -1315,6 +1315,61 @@ asyncTests.push(async function testJealousy() {
   ok("audit.jz-wire", cf13.indexOf("require(\"./jealousy\")") >= 0 && cf13.indexOf("jealousy.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testPledge() {
+  // ---- pledge.js：他的承诺账本（v1.32.0，promises 镜像：他答应她的事她上心等着）----
+  const pledge = require("../miniprogram/utils/pledge");
+  const now = Date.now();
+  const D = 24 * 3600 * 1000;
+
+  // pickClause：双条件（时间词+给她动作）+ 排除（条件句/回忆/数字/长度）
+  eq("pl.pick-hit", pledge.pickClause("下次带你去吃火锅"), "下次带你去吃火锅");
+  eq("pl.pick-hit2", pledge.pickClause("你等我来了我给你做你爱吃的"), "你等我来了我给你做你爱吃的");
+  eq("pl.no-cond", pledge.pickClause("要是有空我带你去"), "");
+  eq("pl.no-question", pledge.pickClause("要不要我带你去?"), "");
+  eq("pl.no-memory", pledge.pickClause("上次带你去的那家真好吃"), "");
+  eq("pl.no-regret", pledge.pickClause("本来想带你去"), "");
+  eq("pl.no-digit", pledge.pickClause("明天带你去看3D电影"), "");
+  eq("pl.no-give", pledge.pickClause("周末加班到晚上"), "");
+  eq("pl.no-time", pledge.pickClause("我想给你做顿饭"), "");
+  eq("pl.no-empty", pledge.pickClause(""), "");
+
+  // fromText 入账 + 去重刷新 + 分句排除
+  wx.setStorageSync(pledge.KEY, []);
+  eq("pl.from-add", pledge.fromText("下次带你去吃火锅。明天要是下雨就不去了", now), 1);
+  eq("pl.from-len", pledge.load().length, 1);
+  eq("pl.from-dup", pledge.fromText("下次带你去吃火锅", now + 3600 * 1000), 0); // dup 刷新不算新
+  eq("pl.from-dup-len", pledge.load().length, 1);
+  eq("pl.from-dup-at", pledge.load()[0].at, now + 3600 * 1000);
+  eq("pl.from-empty", pledge.fromText("", now), 0);
+
+  // due 三档：隔天才提醒 / 催过隔 3 天 / 拖 5 天放下 + 先记的先提
+  wx.setStorageSync(pledge.KEY, [{ text: "下次带你去吃火锅", at: now - 2 * D, reminded: 0 }]);
+  ok("pl.due-first", !!pledge.due(null, now));
+  wx.setStorageSync(pledge.KEY, [{ text: "下次带你去吃火锅", at: now - 0.5 * D, reminded: 0 }]);
+  eq("pl.due-too-soon", pledge.due(null, now), null);
+  wx.setStorageSync(pledge.KEY, [{ text: "下次带你去吃火锅", at: now - 2 * D, reminded: now - 1 * D }]);
+  eq("pl.due-again-cool", pledge.due(null, now), null);
+  wx.setStorageSync(pledge.KEY, [{ text: "下次带你去吃火锅", at: now - 2 * D, reminded: now - 4 * D }]);
+  ok("pl.due-again-late", !!pledge.due(null, now));
+  wx.setStorageSync(pledge.KEY, [{ text: "下次带你去吃火锅", at: now - 6 * D, reminded: 0 }]);
+  eq("pl.due-dropped", pledge.due(null, now), null);
+  wx.setStorageSync(pledge.KEY, [{ text: "下次带你去吃火锅", at: now - 2 * D, reminded: 0 }, { text: "周末给你带那本书", at: now - 3 * D, reminded: 0 }]);
+  eq("pl.due-oldest", pledge.due(null, now).text, "下次带你去吃火锅"); // 最新记的先提（同 promises）
+
+  // block 注入 + reminded 落账 + 没到期空串
+  wx.setStorageSync(pledge.KEY, [{ text: "下次带你去吃火锅", at: now - 2 * D, reminded: 0 }]);
+  const pb = pledge.block(now);
+  ok("pl.block-hit", pb.indexOf("【他答应你的事】") >= 0 && pb.indexOf("下次带你去吃火锅") >= 0 && pb.indexOf("别催债") >= 0 && pb.indexOf("别翻旧账") >= 0);
+  eq("pl.block-reminded", pledge.load()[0].reminded, now);
+  wx.setStorageSync(pledge.KEY, [{ text: "下次带你去吃火锅", at: now - 0.2 * D, reminded: 0 }]);
+  eq("pl.block-quiet", pledge.block(now), "");
+  wx.setStorageSync(pledge.KEY, []);
+
+  // 接线审计：onUserText 入账 + buildPayload 注入
+  const cf14 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.pl-wire", cf14.indexOf("require(\"./pledge\")") >= 0 && cf14.indexOf("pledge.fromText(text, now0)") >= 0 && cf14.indexOf("pledge.block(now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");

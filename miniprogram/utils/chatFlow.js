@@ -15,6 +15,7 @@ const will = require("./will");
 const repair = require("./repair");
 const rhythm = require("./rhythm");
 const jealousy = require("./jealousy");
+const pledge = require("./pledge");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -142,6 +143,7 @@ function onUserText(text, now) {
   const cfg = config.loadSettings();
   schedule.refresh(cfg, now0); // 日程保鲜（跨天惰性重排）
   followup.fromText(text, now0); // 他随口说的事记进惦记账本（v1.5.3）
+  pledge.fromText(text, now0); // 他答应她的事记进承诺账本（v1.32.0，promises 的镜像：她上心等着）
   correct.fromText(text, now0); // 他纠正她记错的原话即时入账（v1.16.0，不等 LLM 整理）
   jokes.mine(cfg, text, now0); // 他说的好笑的话挖成你们的梗（v1.25.0，异步静默失败不入账）
   return { mood: m };
@@ -255,6 +257,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     pmBlock +
     jkBlock +
     promises.block(now0) +
+    pledge.block(now0) +
     correct.block(now0) +
     feed.block(now0) +
     residue.block(now0) +
