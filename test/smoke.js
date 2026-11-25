@@ -3759,6 +3759,43 @@ asyncTests.push(async function testTooth() {
   ok("audit.tt-wire", cf93.indexOf("require(\"./tooth\")") >= 0 && cf93.indexOf("tooth.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testBlister() {
+  const blister = require("../miniprogram/utils/blister");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // blisterHit：磨脚命中；缓解/解决态/聊别人排除
+  eq("bl.hit-mojiao", blister.blisterHit("新鞋磨脚，磨得走不动路"), true);
+  eq("bl.hit-hougen", blister.blisterHit("后跟磨破了，一步一疼"), true);
+  eq("bl.hit-pao", blister.blisterHit("脚上磨出个泡"), true);
+  eq("bl.hit-yaojiao", blister.blisterHit("这鞋咬脚，烦死了"), true);
+  eq("bl.hit-xinxie", blister.blisterHit("新鞋顶脚，不跟脚"), true);
+  eq("bl.hit-mochu", blister.blisterHit("脚磨出血了"), true);
+  eq("bl.no-relief", blister.blisterHit("脚不磨了，好多了"), false); // 缓解态
+  eq("bl.no-done", blister.blisterHit("创可贴贴好了"), false); // 解决态
+  eq("bl.no-third", blister.blisterHit("她磨脚了，走路一瘸一拐"), false); // 聊别人
+  eq("bl.no-empty", blister.blisterHit(""), false);
+
+  // blisterCount：窗口 3 条 12h + 失败/过期不算
+  eq("bl.cnt-0", blister.blisterCount([mk("今天路挺顺", now - H)], now), 0);
+  eq("bl.cnt-1", blister.blisterCount([mk("新鞋磨脚", now - H)], now), 1);
+  eq("bl.cnt-2", blister.blisterCount([mk("后跟磨破了", now - 3 * H), mk("磨出个泡", now - H)], now), 2);
+  eq("bl.cnt-failed", blister.blisterCount([mk("磨脚磨到怀疑人生", now - H, true)], now), 0);
+  eq("bl.cnt-empty", blister.blisterCount([], now), 0);
+
+  // note：1 次=接疼+实用止血招+给盼头；≥2 次=递终点
+  const n1 = blister.note([mk("新鞋磨脚疼死了", now - H)], now);
+  ok("bl.note-1", n1.indexOf("【他磨脚】") >= 0 && n1.indexOf("创可贴") >= 0 && n1.indexOf("别轻描淡写") >= 0);
+  const n2 = blister.note([mk("后跟磨破了", now - 3 * H), mk("脚磨出个泡", now - H)], now);
+  ok("bl.note-2", n2.indexOf("泡个脚") >= 0 && n2.indexOf("别追问") >= 0);
+  eq("bl.note-0", blister.note([mk("今天到家了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他磨脚】软提示（纯软提示无硬门控）
+  const cf94 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.bl-wire", cf94.indexOf("require(\"./blister\")") >= 0 && cf94.indexOf("blister.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
