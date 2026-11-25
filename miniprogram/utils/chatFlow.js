@@ -15,6 +15,7 @@ const store = require("./store");
 const style = require("./style");
 const milestone = require("./milestone");
 const festivals = require("./festivals");
+const petname = require("./petname");
 const geo = require("./geo");
 const memory = require("./memory");
 const historySearch = require("./historySearch");
@@ -195,6 +196,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     memory.memoryBlock(memory.loadMemory(), memory.loadProfile()) +
     histBlock +
     style.block(history) +
+    petname.block(history, now0, mood.moodTier(cur).key) +
     followup.block(now0) +
     promises.block(now0) +
     residue.block(now0) +

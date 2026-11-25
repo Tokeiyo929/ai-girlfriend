@@ -2165,6 +2165,60 @@ asyncTests.push(async function testFestivalsPayload() {
   store.clearHistory();
 });
 
+// ── v1.15.0 她叫他什么：petname 关系阶段称呼 + chatFlow 注入 ──
+(() => {
+  const fs3 = require("fs");
+  const read3 = (p) => fs3.readFileSync(p, "utf8");
+  const pn = require("../miniprogram/utils/petname");
+  const D = 24 * 3600 * 1000;
+  const now = new Date("2026-11-26T20:00:00").getTime();
+  const mk = (ts, n) => { const a = []; for (let i = 0; i < n; i += 1) a.push({ role: "user", content: "嗯", ts: ts }); return a; };
+
+  // 深度现算（零状态）：空历史零值
+  eq("pn.depth-empty", JSON.stringify(pn.depth([], now)), JSON.stringify({ days: 0, msgs: 0 }));
+  // 阶段边界：old 需天数 AND 消息量（又久又密，宽进严出）；familiar/close 天数 OR 消息量
+  const h90 = [{ role: "user", content: "嗨", ts: now - 95 * D }].concat(mk(now, 850));
+  eq("pn.stage-old", pn.stage(h90, now).key, "old");
+  const hSparse = [{ role: "user", content: "嗨", ts: now - 95 * D }, { role: "user", content: "嗯", ts: now }];
+  eq("pn.stage-old-and-gate", pn.stage(hSparse, now).key, "close"); // 久但稀 → 不到 old
+  const h30 = [{ role: "user", content: "嗨", ts: now - 35 * D }, { role: "user", content: "嗯", ts: now }];
+  eq("pn.stage-close", pn.stage(h30, now).key, "close");
+  eq("pn.stage-familiar-msgs", pn.stage(mk(now, 80), now).key, "familiar");
+  eq("pn.stage-familiar-days", pn.stage([{ role: "user", content: "嗨", ts: now - 8 * D }], now).key, "familiar");
+  eq("pn.stage-stranger", pn.stage([{ role: "user", content: "嗨", ts: now - 2 * D }], now).key, "stranger");
+
+  // 注入块：阶段文案 + 认识天数；空会话静默
+  const b2d = pn.block([{ role: "user", content: "嗨", ts: now - 2 * D }], now);
+  ok("pn.block-stranger", b2d.indexOf("认识2天") >= 0 && b2d.indexOf("别乱起昵称") >= 0);
+  ok("pn.block-close", pn.block(h30, now).indexOf("恋人感") >= 0 && pn.block(h30, now).indexOf("十句里带一两句") >= 0);
+  ok("pn.block-old", pn.block(h90, now).indexOf("老夫老妻") >= 0 && pn.block(h90, now).indexOf("懒得带") >= 0);
+  eq("pn.block-empty", pn.block([], now), "");
+  // 名字铁律：永不发明，用记忆里他告诉过的
+  ok("pn.no-invent-name", pn.block(h30, now).indexOf("没告诉过就不叫名字") >= 0);
+  // 情绪修正：upset 降劲头（恋人期闹别扭喊不出口），happy 升劲头（仅 close/old），flat 静默
+  ok("pn.mood-upset-close", pn.block(h30, now, "upset").indexOf("喊不出口") >= 0);
+  ok("pn.mood-happy-old", pn.block(h90, now, "happy").indexOf("更没个正经") >= 0);
+  ok("pn.mood-flat-silent", pn.moodLine("flat", "close") === "" && pn.moodLine("happy", "stranger") === "");
+  // 接线审计：require + 档位 key 从 mood.moodTier 现取
+  const cf4 = read3("miniprogram/utils/chatFlow.js");
+  ok("audit.chatflow-petname", cf4.indexOf("require(\"./petname\")") >= 0 && cf4.indexOf("petname.block(history, now0, mood.moodTier(cur).key)") >= 0);
+})();
+
+asyncTests.push(async function testPetnamePayload() {
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const store = require("../miniprogram/utils/store");
+  const D = 24 * 3600 * 1000;
+  const now = new Date("2026-11-26T20:00:00").getTime();
+  const u = (ts) => ({ role: "user", content: "在吗", ts: ts });
+  const hist = [{ role: "user", content: "嗨", ts: now - 40 * D }, u(now)];
+  const payload = await chatFlow.buildPayload(
+    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    hist, async () => "", "", now
+  );
+  ok("pn.cf-payload", payload[0].content.indexOf("【你叫他什么】你们认识40天") >= 0 && payload[0].content.indexOf("恋人感") >= 0);
+  store.clearHistory();
+});
+
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，
