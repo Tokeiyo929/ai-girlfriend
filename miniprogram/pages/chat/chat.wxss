@@ -190,6 +190,9 @@
   background: var(--wx-panel);
   border-top: 1rpx solid var(--wx-line);
   flex-shrink: 0;
+  /* ⊕ 面板弹出时输入栏保留在面板上方（微信原生行为） */
+  position: relative;
+  z-index: 12;
 }
 
 .input {
@@ -272,7 +275,10 @@
   bottom: 0;
   background: var(--wx-panel);
   z-index: 11;
-  padding: 48rpx 32rpx calc(64rpx + env(safe-area-inset-bottom));
+  /* 微信同款约半屏高度（可见区还要扣掉叠在底部的输入栏），网格贴顶排布 */
+  min-height: 55vh;
+  box-sizing: border-box;
+  padding: 48rpx 32rpx calc(72rpx + env(safe-area-inset-bottom));
   transform: translateY(100%);
   transition: transform 0.25s ease;
 }
