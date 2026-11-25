@@ -16,6 +16,7 @@ const style = require("./style");
 const milestone = require("./milestone");
 const geo = require("./geo");
 const memory = require("./memory");
+const historySearch = require("./historySearch");
 const { buildApiMessages } = require("./chatPayload");
 const { nowBlock, shouldGreet } = require("./timeGroup");
 
@@ -155,6 +156,14 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
   } else {
     loreBlock = persona.assemble(sel.volumes);
   }
+  // 她翻聊天记录（v1.10.0，Hermes session_search 精神）：用最近 3 条用户消息作
+  // query 静默检索全量历史（不只上下文窗口），命中原始消息以围栏注入防编造；
+  // 已落上下文窗口的近段排除不重复（ST 移除重排同构）。零命中/零废话门控跳过。
+  let histBlock = "";
+  if (triggerText && !persona.isTrivial(triggerText)) {
+    const found = historySearch.searchHistory(history, triggerText, { excludeCount: limit });
+    if (found) histBlock = historySearch.historyBlock(found.hits);
+  }
   const sys =
     settings.personaPrompt +
     loreBlock +
@@ -168,6 +177,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     nowBlock(new Date(now0)) +
     schedule.block(now0) +
     memory.memoryBlock(memory.loadMemory(), memory.loadProfile()) +
+    histBlock +
     style.block(history) +
     followup.block(now0) +
     residue.block(now0) +

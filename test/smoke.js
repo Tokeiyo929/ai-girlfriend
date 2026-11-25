@@ -1995,6 +1995,59 @@ asyncTests.push(async function testRetrieval() {
     ok("audit.theme-ref-" + i, read("miniprogram/pages/" + p).indexOf("@navProfileBg") >= 0));
 })();
 
+// ── v1.10.0 她翻聊天记录：historySearch 检索 + chatFlow 围栏注入 ──
+(() => {
+  const fs = require("fs");
+  const read = (p) => fs.readFileSync(p, "utf8");
+  const hs = require("../miniprogram/utils/historySearch");
+  const H = [
+    { role: "user", content: "我们去桂林玩了一趟，漓江太美了", ts: 1700000000000 },
+    { role: "ai", content: "是啊，漓江的日出我到现在都记得", ts: 1700000001000 },
+    { role: "user", content: "后来你还说想再去一次呢", ts: 1700000002000 },
+    { role: "user", content: "明天要开会，好烦", ts: 1700000010000 },
+    { role: "ai", content: "加油呀", ts: 1700000011000 }
+  ];
+  const r1 = hs.searchHistory(H, "桂林漓江那趟旅行", { excludeCount: 0 });
+  ok("hs.and-hit", r1 && r1.mode === "and" && r1.hits.length === 2);
+  // AND 零命中 → OR 放宽：命中任一词即收，强命中优先
+  const r2 = hs.searchHistory(H, "开会 桂林 完全不存在的词", { excludeCount: 0 });
+  ok("hs.or-relax", r2 && r2.mode === "or" && r2.hits.length === 2 && r2.hits[0].text.indexOf("桂林") >= 0);
+  // 问历史意图 boost：单词命中也收
+  const r3 = hs.searchHistory(H, "还记得桂林吗", { excludeCount: 0 });
+  ok("hs.hint-boost", r3 && r3.hits.length === 2 && hs.isHistoryQuery("还记得桂林吗"));
+  // excludeCount 排除近段（已落上下文窗口的不重复注入）
+  ok("hs.exclude-recent", hs.searchHistory(H, "开会加油", { excludeCount: 3 }) === null);
+  // 停用词滤除：全泛词 query 直接放弃检索
+  ok("hs.stopwords-null", hs.searchHistory(H, "上次之前以前聊过", { excludeCount: 0 }) === null);
+  // bigram 兜改写：query「去桂林」vs 原文「去了桂林」靠 2 字滑窗命中
+  ok("hs.bigram-rewrite", hs.searchHistory(H, "去桂林的日出", { excludeCount: 0 }) !== null);
+  // failed/纯图消息跳过
+  const Hf = H.concat([
+    { role: "user", content: "桂林好棒", ts: 1700000020000, failed: true },
+    { role: "user", content: "", imgPath: "wxfile://x.jpg", ts: 1700000021000 }
+  ]);
+  const r4 = hs.searchHistory(Hf, "桂林", { excludeCount: 0 });
+  ok("hs.skip-failed-img", r4 && r4.hits.every((h) => h.text.indexOf("好棒") < 0) && r4.hits.length === 1);
+  // 保护性截断 + 上限取最新
+  const long = "啊".repeat(1300) + "桂林";
+  const Hl = Array.from({ length: 11 }, (_, i) => ({
+    role: "user", content: "闲聊" + i + " 提到玩具", ts: 17000000 + i * 1000
+  }));
+  Hl.push({ role: "user", content: long, ts: 17000020000 });
+  const r5 = hs.searchHistory(Hl, "桂林", { excludeCount: 0 });
+  ok("hs.text-cap", r5 && r5.hits.length === 1 && r5.hits[0].text.length === hs.MAX_TEXT + 1 && r5.hits[0].text.endsWith("…"));
+  const r6 = hs.searchHistory(Hl, "玩具变形金刚去公园", { excludeCount: 0 });
+  ok("hs.cap-latest", r6 && r6.hits.length === hs.MAX_HITS && r6.hits[r6.hits.length - 1].text.indexOf("玩具") >= 0 && r6.hits[0].text.indexOf("闲聊") >= 0);
+  // 围栏注入块：System note + history-context + 防编造提示 + 日期/说话人定位
+  const b = hs.historyBlock(r1.hits);
+  ok("hs.fence", b.indexOf("<history-context>") >= 0 && b.indexOf("[System note:") >= 0 && b.indexOf("不要编造") >= 0 && b.indexOf("[2023-11-15 他]") >= 0 && b.indexOf("[2023-11-15 你]") >= 0);
+  ok("hs.empty-block", hs.historyBlock([]) === "" && hs.historyBlock(null) === "");
+  // 注入管线在位：chatFlow 静默检索 + 排除近段 + 围栏落 sys
+  const cf = read("miniprogram/utils/chatFlow.js");
+  ok("audit.chatflow-history-search", cf.indexOf("historySearch.searchHistory(history, triggerText") >= 0 && cf.indexOf("excludeCount: limit") >= 0);
+  ok("audit.chatflow-history-block", cf.indexOf("historySearch.historyBlock(found.hits)") >= 0 && cf.indexOf("histBlock +") >= 0);
+})();
+
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，
