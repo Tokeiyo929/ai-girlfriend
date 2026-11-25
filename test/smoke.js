@@ -1281,6 +1281,40 @@ asyncTests.push(async function testRhythm() {
   ok("audit.rh-wire", cf12.indexOf("require(\"./rhythm\")") >= 0 && cf12.indexOf("rhythm.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testJealousy() {
+  // ---- jealousy.js：她的吃醋（v1.31.0，三角信号→小小闹一下，别查岗别审问）----
+  const jealousy = require("../miniprogram/utils/jealousy");
+  const now = Date.now();
+  const H = 3600 * 1000;
+  function mk(content, ts, failed) { return { role: "user", content: content, ts: ts, failed: !!failed }; }
+
+  // 三角信号命中：显式词 + 约会组合
+  eq("jz.hit-explicit", jealousy.jealousHit("今天碰到我前女友了"), true);
+  eq("jz.hit-dinner", jealousy.jealousHit("跟女同事吃饭去了"), true);
+  eq("jz.hit-date", jealousy.jealousHit("和别的女生看电影去了"), true);
+  eq("jz.hit-match", jealousy.jealousHit("家里安排了个相亲"), true);
+  eq("jz.hit-moonlight", jealousy.jealousHit("我的白月光啊"), true);
+  eq("jz.no-hit-work", jealousy.jealousHit("和女同事开会到六点"), false); // 非约会动词不收
+  eq("jz.no-hit-work2", jealousy.jealousHit("女同事说方案过了"), false); // 单独提及无约会动作
+  eq("jz.no-hit-family", jealousy.jealousHit("跟我姐逛街吃饭去了"), false); // 家人不是威胁源
+  eq("jz.no-hit-normal", jealousy.jealousHit("今天吃了火锅"), false);
+  eq("jz.no-hit-empty", jealousy.jealousHit(""), false);
+
+  // 窗口判定 + 软提示
+  eq("jz.win-none", jealousy.jealousWindow([mk("今天吃了火锅", now - H)], now), false);
+  eq("jz.win-hit", jealousy.jealousWindow([mk("跟女同事吃饭去了", now - H)], now), true);
+  eq("jz.win-failed", jealousy.jealousWindow([mk("跟女同事吃饭去了", now - H, true)], now), false);
+  eq("jz.win-expired", jealousy.jealousWindow([mk("跟女同事吃饭去了", now - 13 * H)], now), false);
+  eq("jz.win-empty", jealousy.jealousWindow([], now), false);
+  const nj = jealousy.note([mk("跟女同事吃饭去了", now - H)], now);
+  ok("jz.note-hit", nj.indexOf("【小情绪】") >= 0 && nj.indexOf("吃个醋") >= 0 && nj.indexOf("别查岗") >= 0 && nj.indexOf("别审问") >= 0);
+  eq("jz.note-none", jealousy.note([mk("今天吃了火锅", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【小情绪】软提示
+  const cf13 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.jz-wire", cf13.indexOf("require(\"./jealousy\")") >= 0 && cf13.indexOf("jealousy.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
