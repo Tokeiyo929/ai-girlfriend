@@ -927,6 +927,53 @@ asyncTests.push(async function testTrending() {
   eq("uc.rel-after", geo.sameRelation(g1), "different"); // 他人在北京，今晚见不着
 })();
 
+// ---- 26. geo.js：旅行叙事（v1.4.3，先在路上到点落地，不瞬移）----
+(function testTravel() {
+  const geo = require("../miniprogram/utils/geo");
+  const now = Date.now();
+  const H = 3600 * 1000;
+  const g0 = { herCity: "成都", homeCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: now - 30 * 24 * H, wishes: [] };
+
+  // 启程校验：同城/空城拒绝
+  eq("tv.reject-same", geo.startTrip(g0, "成都", now), null);
+  eq("tv.reject-empty", geo.startTrip(g0, "", now), null);
+
+  // 启程：mode=traveling、place=路上、到点=未来、herCity/homeCity 不动（出发城保留）
+  const t1 = geo.startTrip(g0, "北京", now, 2);
+  ok("tv.start", t1.mode === "traveling" && t1.place === "路上" && t1.trip.dest === "北京" && t1.trip.arriveAt === now + 2 * H);
+  eq("tv.start-city-kept", t1.herCity, "成都");
+
+  // 未到点不落地；到点才到达（visiting，herCity 换目的地，homeCity 保留）
+  eq("tv.tick-early", geo.tickTravel(t1, now + 1 * H), null);
+  const ar = geo.tickTravel(t1, now + 2 * H + 1000);
+  ok("tv.arrived", ar && ar.arrived === true && ar.dest === "北京");
+  eq("tv.arrived-mode", ar.geo.mode, "visiting");
+  eq("tv.arrived-city", ar.geo.herCity, "北京");
+  eq("tv.arrived-home-kept", ar.geo.homeCity, "成都");
+  eq("tv.arrived-since", ar.geo.since, now + 2 * H + 1000);
+  eq("tv.arrived-notrip", ar.geo.trip, null);
+
+  // 到达后：她在北京（外地玩），铁律里北京的东西可体验、成都的只能回忆
+  const b1 = geo.placeBlock(ar.geo, now + 3 * H);
+  ok("tv.block-visiting", b1.indexOf("在外地玩") >= 0 && b1.indexOf("刚到没多久") >= 0);
+  const c1 = geo.cityBlock(ar.geo, "北京烤鸭安排上", now + 3 * H);
+  ok("tv.city-own", c1.indexOf("你所在的城市") >= 0);
+  const c2 = geo.cityBlock(ar.geo, "还是成都串串香", now + 3 * H);
+  ok("tv.city-away", c2.indexOf("你不在的城市") >= 0);
+
+  // 回家：herCity 回常住城，mode=settled
+  const home = geo.settleHome(ar.geo, now + 4 * H);
+  ok("tv.home", home.mode === "settled" && home.herCity === "成都" && home.place === "家" && home.trip === null);
+
+  // 旧档兼容：无 homeCity 自动跟随 herCity
+  const legacy = geo.normalizeGeo({ herCity: "上海", mode: "settled" }, now);
+  eq("tv.legacy-home", legacy.homeCity, "上海");
+
+  // 在路上档位 apart 的块文案
+  const b2 = geo.placeBlock(t1, now + H);
+  ok("tv.block-apart", b2.indexOf("正在路上") >= 0 && b2.indexOf("见不了面") >= 0);
+})();
+
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，

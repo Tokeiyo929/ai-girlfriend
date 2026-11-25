@@ -36,6 +36,7 @@ function normalizeGeo(raw, now) {
   const city = (v) => String(v || "").trim().slice(0, 12);
   const out = {
     herCity: city(g.herCity),
+    homeCity: city(g.homeCity),
     userCity: city(g.userCity),
     sameCity: g.sameCity !== false,
     place: PLACES.indexOf(g.place) >= 0 ? g.place : "家",
@@ -46,8 +47,9 @@ function normalizeGeo(raw, now) {
       ? g.wishes.map((w) => String(w).trim()).filter((w) => w.length >= 2 && /[\u4e00-\u9fa5a-zA-Z]/.test(w)).slice(0, 8)
       : []
   };
-  // 结构性兜底：在路上必须有行程；visiting 的时间锚丢失就视作已长住
+  // 结构性兜底：在路上必须有行程；visiting 的时间锚丢失就视作已长住；homeCity 缺省跟随 herCity（旧档兼容）
   if (out.mode === "traveling" && !out.trip) out.mode = "settled";
+  if (!out.homeCity) out.homeCity = out.herCity;
   if (!out.since || out.since > (now || Date.now())) out.since = out.since && out.since <= (now || Date.now()) ? out.since : (now || Date.now());
   return Object.assign(d, out);
 }
@@ -173,11 +175,11 @@ function cityBlock(geo, text, now) {
   const lines = [];
   for (const c of hits) {
     const items = CITY_TABLE[c].join("、");
-    if (c === g.herCity && g.mode === "settled") {
-      lines.push(c + "（你所在的城市，这些随时可以体验）：" + items);
-    } else if (c === g.herCity && g.mode === "traveling") {
+    if (c === g.herCity && g.mode === "traveling") {
       lines.push(c + "（你出发的城市，已经不在那里了，只能回忆）：" + items);
-    } else if (g.trip && g.trip.dest === c && g.mode === "traveling") {
+    } else if (c === g.herCity) {
+      lines.push(c + "（你所在的城市，这些随时可以体验）：" + items);
+    } else if (g.trip && g.trip.dest === c) {
       lines.push(c + "（你正在去的城市，现在只能期待，到了才能体验）：" + items);
     } else {
       lines.push(c + "（你不在的城市，这些体验不到，只能听说、想去，或回忆上次在" + c + "的时候）：" + items);
@@ -186,9 +188,49 @@ function cityBlock(geo, text, now) {
   return "\n【城市限定提示】\n" + lines.join("\n") + "\n";
 }
 
+// ---- v1.4.3 旅行叙事（Generative Agents：先选址后生效，路上有路，不瞬移）----
+// homeCity 是常住城（出门不丢）；traveling 时 herCity 保持出发城，到点 tick 才落地。
+const TRAVEL_HOURS = 5; // 默认在途时长（高铁/飞机量级，叙事上"路上要花时间"）
+
+// 启程：目的地必须异城且非空；行程写入 trip，到点自动落地（tickTravel）
+function startTrip(geo, dest, now, hours) {
+  const d = String(dest || "").trim();
+  const g = normalizeGeo(geo, now);
+  if (!d || d === g.homeCity) return null;
+  g.mode = "traveling";
+  g.place = "路上";
+  g.trip = { dest: d, arriveAt: (now || Date.now()) + (hours || TRAVEL_HOURS) * 3600 * 1000 };
+  return g;
+}
+
+// 到达判定：到点后目的地才变成她所在的城市（visiting），路上只能期待
+function tickTravel(geo, now) {
+  const g = normalizeGeo(geo, now);
+  if (g.mode !== "traveling" || !g.trip) return null;
+  if ((now || Date.now()) < g.trip.arriveAt) return null;
+  const dest = g.trip.dest;
+  g.mode = "visiting";
+  g.herCity = dest;
+  g.place = "外面";
+  g.since = now || Date.now();
+  g.trip = null;
+  return { arrived: true, dest, geo: g };
+}
+
+// 玩完回家/长住回常住城
+function settleHome(geo, now) {
+  const g = normalizeGeo(geo, now);
+  if (g.homeCity) g.herCity = g.homeCity;
+  g.mode = "settled";
+  g.place = "家";
+  g.since = now || Date.now();
+  g.trip = null;
+  return g;
+}
+
 module.exports = {
-  GEO_KEY, MODES, PLACES, CITY_TABLE,
+  GEO_KEY, MODES, PLACES, CITY_TABLE, TRAVEL_HOURS,
   defaultGeo, normalizeGeo, loadGeo, saveGeo, resetGeo,
   sameRelation, sinceFuzzy, placeBlock, pickCityHits, cityBlock,
-  userCityFromText, applyUserCity
+  userCityFromText, applyUserCity, startTrip, tickTravel, settleHome
 };

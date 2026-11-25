@@ -32,6 +32,9 @@ Page({
     this.applyPersona();
     // 情绪引擎：页面打开时先结算这段时间的自主衰减（v1.2.2 起漂移也挂这）
     this.mood = mood.refreshMood();
+    // 旅行到点落地（v1.4.3）：在途时间够了她就"到了"，块里的城市随状态走
+    const arrived = geo.tickTravel(geo.loadGeo());
+    if (arrived) geo.saveGeo(arrived.geo);
     // 顺手刷一下她"刷手机"看到的热点（异步不阻塞，失败静默；v1.3.0）
     trending.refresh();
     // 载入历史并重排 id（保证页面内唯一、可恢复滚动锚点）
