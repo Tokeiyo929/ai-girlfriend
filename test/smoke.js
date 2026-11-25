@@ -1808,6 +1808,49 @@ asyncTests.push(async function testStress() {
   ok("audit.st-wire", cf25.indexOf("require(\"./stress\")") >= 0 && cf25.indexOf("stress.note(history, now0)") >= 0);
 });
 
+// ---- 22f. leave.js：她乖乖送他走（v1.44.0，他中途离场→收尾送走，不拉住不塞要求）----
+asyncTests.push(async function testLeave() {
+  const leave = require("../miniprogram/utils/leave");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // leaveHit：离场词命中；刚做完/邀请他/否定排除
+  eq("lv.hit-busy", leave.leaveHit("先去忙了"), true);
+  eq("lv.hit-left", leave.leaveHit("我先走了"), true);
+  eq("lv.hit-hui", leave.leaveHit("回聊"), true);
+  eq("lv.hit-shower", leave.leaveHit("我去洗澡了"), true);
+  eq("lv.hit-eat", leave.leaveHit("吃饭去了"), true);
+  eq("lv.hit-xishu", leave.leaveHit("洗漱去了"), true);
+  eq("lv.hit-xianle", leave.leaveHit("我先下了"), true);
+  eq("lv.hit-wanliao", leave.leaveHit("晚点聊"), true);
+  eq("lv.no-together", leave.leaveHit("我一起去吃饭吧"), false); // 邀请他（NOT_RE）
+  eq("lv.no-just", leave.leaveHit("刚洗完澡就来了"), false);
+  eq("lv.no-notyet", leave.leaveHit("还没洗呢"), false);
+  eq("lv.no-normal", leave.leaveHit("今天好累啊"), false);
+  eq("lv.no-empty", leave.leaveHit(""), false);
+
+  // leaveCount：窗口 3 条 12h + 失败/过期不算
+  eq("lv.cnt-0", leave.leaveCount([mk("今天好累啊", now - H)], now), 0);
+  eq("lv.cnt-1", leave.leaveCount([mk("先去忙了", now - H)], now), 1);
+  eq("lv.cnt-2", leave.leaveCount([mk("去洗澡了", now - 3 * H), mk("回聊", now - H)], now), 2);
+  eq("lv.cnt-mixed", leave.leaveCount([mk("先走了", now - 3 * H), mk("刚洗完澡就来了", now - H)], now), 1);
+  eq("lv.cnt-failed", leave.leaveCount([mk("先去忙了", now - H, true)], now), 0);
+  eq("lv.cnt-expired", leave.leaveCount([mk("先去忙了", now - 13 * H)], now), 0);
+  eq("lv.cnt-empty", leave.leaveCount([], now), 0);
+
+  // note：1 次=乖乖送走不拉住；≥2 次=更干脆放他走
+  const l1 = leave.note([mk("先去忙了", now - H)], now);
+  ok("lv.note-1", l1.indexOf("【他先走了】") >= 0 && l1.indexOf("乖乖送走") >= 0 && l1.indexOf("别抛新话题") >= 0);
+  const l2 = leave.note([mk("去洗澡了", now - 3 * H), mk("回聊", now - H)], now);
+  ok("lv.note-2", l2.indexOf("更干脆") >= 0 && l2.indexOf("放他走") >= 0);
+  eq("lv.note-0", leave.note([mk("今天好累啊", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他先走了】软提示（纯软提示无硬门控）
+  const cf26 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.lv-wire", cf26.indexOf("require(\"./leave\")") >= 0 && cf26.indexOf("leave.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");

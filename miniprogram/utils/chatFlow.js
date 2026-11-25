@@ -27,6 +27,7 @@ const care = require("./care");
 const road = require("./road");
 const vent = require("./vent");
 const stress = require("./stress");
+const leave = require("./leave");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -275,6 +276,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     road.note(history, now0) +
     vent.note(history, now0) +
     stress.note(history, now0) +
+    leave.note(history, now0) +
     fuBlock +
     pmBlock +
     jkBlock +
