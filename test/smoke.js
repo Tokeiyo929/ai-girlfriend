@@ -2755,6 +2755,147 @@ asyncTests.push(async function testPhotoMemory() {
   delete wx.request; // 还原，不影响其他用例
 });
 
+asyncTests.push(async function testJokes() {
+  // ---- jokes.js：你们的梗账本（v1.25.0，MaiBot jargon 挖掘/召回 + 原话子串铁律）----
+  const jk = require("../miniprogram/utils/jokes");
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const store = require("../miniprogram/utils/store");
+  const now = new Date("2026-11-26T21:00:00").getTime();
+  const H = 3600 * 1000;
+  const SET = { apiBase: "https://a.example", apiKey: "k", model: "m" };
+  wx.request = (opts) => {
+    if (!requestHandler) { opts.fail && opts.fail({ errMsg: "request:fail no-mock" }); return; }
+    requestHandler(opts);
+  };
+
+  // 校验器：长度 3~14 / 无数字 / 无链接 / 引号剥离
+  eq("jk.valid-clean", jk.validPhrase("这也太离谱了"), "这也太离谱了");
+  eq("jk.valid-quote", jk.validPhrase("「这也太离谱了」"), "这也太离谱了");
+  eq("jk.valid-digit", jk.validPhrase("笑死233"), null);
+  eq("jk.valid-url", jk.validPhrase("看这个http://x"), null);
+  eq("jk.valid-short", jk.validPhrase("绝了"), null);
+  eq("jk.valid-long", jk.validPhrase("这也太离谱了吧我直接笑到从椅子上摔下去"), null);
+
+  // parseJoke：funny 闸门 + 原话子串铁律（防编造——LLM 摘不在原话里的短语直接拒）
+  const MSG = "这个方案也太离谱了哈哈哈，甲方是懂艺术的";
+  eq("jk.parse-ok", jk.parseJoke(MSG, '{"funny":true,"phrase":"甲方是懂艺术的","kw":["甲方","艺术"]}'), { phrase: "甲方是懂艺术的", kw: ["甲方", "艺术"] });
+  eq("jk.parse-fence", jk.parseJoke(MSG, '```json\n{"funny":true,"phrase":"太离谱了","kw":["离谱"]}\n```'), { phrase: "太离谱了", kw: ["离谱"] });
+  eq("jk.parse-notfunny", jk.parseJoke(MSG, '{"funny":false,"phrase":"太离谱了","kw":["离谱"]}'), null);
+  eq("jk.parse-fabricated", jk.parseJoke(MSG, '{"funny":true,"phrase":"甲方不懂艺术","kw":["甲方"]}'), null); // 改一个字都不行
+  eq("jk.parse-garbage", jk.parseJoke(MSG, "好的，我笑了。"), null);
+  eq("jk.parse-badlen", jk.parseJoke(MSG, '{"funny":true,"phrase":"绝","kw":["绝"]}'), null);
+
+  // 挖掘：规则闸（太短/无信号词/无 key）不烧 LLM；LLM 回包落库 m=0
+  delete storage[jk.KEY];
+  delete storage[jk.KEY_LM];
+  let calls = 0;
+  let captured = null;
+  requestHandler = (opts) => {
+    captured = opts;
+    calls++;
+    opts.success({ data: { choices: [{ message: { content: '{"funny":true,"phrase":"甲方是懂艺术的","kw":["甲方","艺术"]}' } }] } });
+  };
+  eq("jk.mine-short", await jk.mine(SET, "哈哈哈", now), false); // 太短
+  eq("jk.mine-nosignal", await jk.mine(SET, "今天加班到九点才走", now), false); // 无信号词
+  ok("jk.mine-nollm", calls === 0); // 规则不过关不烧 LLM
+  eq("jk.mine-ok", await jk.mine(SET, MSG, now), true);
+  ok("jk.mine-stored", jk.load().length === 1 && jk.load()[0].phrase === "甲方是懂艺术的" && jk.load()[0].m === 0);
+  ok("jk.prompt", captured.url === "https://a.example" && captured.data.messages[0].content.indexOf(MSG) >= 0 && captured.data.messages[0].content.indexOf("一个字都不许改") >= 0);
+
+  // 节流：30 分钟内不再烧 LLM；过窗后同短语重复说只刷时间不记新条
+  const callsBefore = calls;
+  eq("jk.mine-throttle", await jk.mine(SET, "我老板今天讲了个笑话笑死我了真的", now + 1000), false);
+  ok("jk.throttle-nollm", calls === callsBefore);
+  eq("jk.mine-dup", await jk.mine(SET, "你那个甲方是懂艺术的又来了笑死", now + jk.THROTTLE + 1), true);
+  ok("jk.dup-refresh", jk.load().length === 1 && jk.load()[0].at === now + jk.THROTTLE + 1);
+
+  // 脏回包/失败/编造一律静默不入账（宁缺毋滥）
+  requestHandler = (opts) => opts.success({ data: { choices: [{ message: { content: '{"funny":false}' } }] } });
+  eq("jk.mine-unfunny", await jk.mine(SET, "我同事今天当众摔了一跤笑死我了", now + 2 * (jk.THROTTLE + 1)), false);
+  ok("jk.unfunny-no-store", jk.load().length === 1);
+  requestHandler = (opts) => opts.fail({ errMsg: "request:fail mock" });
+  eq("jk.mine-fail", await jk.mine(SET, "我同事今天当众摔了一跤笑死我了", now + 3 * (jk.THROTTLE + 1)), false);
+  requestHandler = (opts) => opts.success({ data: { choices: [{ message: { content: '{"funny":true,"phrase":"摔了一跤当众社死","kw":["社死"]}' } }] } });
+  eq("jk.mine-fab", await jk.mine(SET, "我同事今天当众摔了一跤笑死我了", now + 4 * (jk.THROTTLE + 1)), false);
+  ok("jk.fab-no-store", jk.load().length === 1);
+  eq("jk.mine-nokey", await jk.mine({ apiBase: "https://a.example" }, "我同事今天当众摔了一跤笑死我了", now + 5 * (jk.THROTTLE + 1)), false);
+
+  // 容量 10 条丢最旧（中文数字短语绕开 prompt 卫生的数字禁令，且都是原话子串）
+  delete storage[jk.KEY];
+  delete storage[jk.KEY_LM];
+  const CN = "一二三四五六七八九十";
+  for (let i = 0; i < 11; i++) {
+    const c = CN.charAt(i);
+    requestHandler = (opts) => opts.success({ data: { choices: [{ message: { content: '{"funny":true,"phrase":"' + c + '号段子","kw":["段子"]}' } }] } });
+    await jk.mine(SET, "又讲了个" + c + "号段子笑死我了", now + i * (jk.THROTTLE + 60000));
+  }
+  eq("jk.cap-keep", jk.load().length, 10);
+  ok("jk.cap-oldest", jk.load().every((x) => x.phrase.indexOf("一号段子") < 0));
+
+  // 主动玩梗：两天内不提；满两天提最新未回用的一条且只提一次；两个月后不再翻
+  wx.setStorageSync(jk.KEY, [{ phrase: "甲方是懂艺术的", at: now - 10 * H, k: ["甲方"], m: 0 }]);
+  eq("jk.block-fresh", jk.block(now), ""); // 不到两天
+  const b1 = jk.block(now + 49 * H);
+  ok("jk.block-due", b1.indexOf("【你们的梗】") >= 0 && b1.indexOf("甲方是懂艺术的") >= 0 && b1.indexOf("别解释") >= 0);
+  ok("jk.block-counted", jk.load()[0].m === 1);
+  eq("jk.block-once", jk.block(now + 50 * H), "");
+  wx.setStorageSync(jk.KEY, [{ phrase: "旧梗", at: now - 61 * 24 * H, k: ["旧"], m: 0 }]);
+  eq("jk.block-expired", jk.block(now), ""); // 两个月后不主动翻
+
+  // 语境回用：主题词命中递素材并计数；1 小时内算回声不递；计满 3 次闭嘴；梗不过期
+  wx.setStorageSync(jk.KEY, [{ phrase: "甲方是懂艺术的", at: now - 10 * H, k: ["甲方", "艺术"], m: 0 }]);
+  eq("jk.sel-echo", jk.selectJoke("甲方又提需求了", now - 9.5 * H), "");
+  const s1 = jk.selectJoke("甲方又提新需求了", now);
+  ok("jk.sel-hit", s1.indexOf("【你们的梗】") >= 0 && s1.indexOf("甲方是懂艺术的") >= 0);
+  ok("jk.sel-counted", jk.load()[0].m === 1);
+  ok("jk.sel-2", jk.selectJoke("艺术细胞拉满", now + H).indexOf("甲方") >= 0);
+  eq("jk.sel-miss", jk.selectJoke("今天好累", now + H), "");
+  ok("jk.sel-3", jk.selectJoke("甲方改需求了", now + H).indexOf("甲方") >= 0 && jk.load()[0].m === 3);
+  eq("jk.sel-cap", jk.selectJoke("甲方又来了", now + H), "");
+  wx.setStorageSync(jk.KEY, [{ phrase: "老梗还活着", at: now - 90 * 24 * H, k: ["老梗"], m: 0 }]);
+  ok("jk.sel-no-expiry", jk.selectJoke("还记得那个老梗吗", now).indexOf("老梗还活着") >= 0);
+
+  // 接线：onUserText 挖梗 + buildPayload 三方互斥（followup > photo > joke）+ 语境路照常
+  delete storage[jk.KEY];
+  delete storage[jk.KEY_LM];
+  wx.request = (opts) => {
+    if (opts.url.indexOf("60s") >= 0) { opts.fail && opts.fail({ errMsg: "mock-offline" }); return; }
+    opts.success({ data: { choices: [{ message: { content: '{"funny":true,"phrase":"甲方是懂艺术的","kw":["甲方"]}' } }] } });
+  };
+  store.clearHistory();
+  chatFlow.onUserText("这个甲方是懂艺术的真的笑死我了", now + 10 * (jk.THROTTLE + 60000));
+  await new Promise((r) => setTimeout(r, 0)); // fire-and-forget 异步落库排空微任务
+  ok("jk.cf-mined", jk.load().some((x) => x.phrase === "甲方是懂艺术的"));
+  store.clearHistory();
+  store.saveHistory([
+    { role: "user", content: "面完等结果，甲方又改需求了", ts: now },
+    { role: "ai", content: "稳住，有信了吱一声", ts: now + 1 }
+  ]);
+  wx.setStorageSync(jk.KEY, [{ phrase: "甲方是懂艺术的", at: now - 50 * H, k: ["甲方"], m: 0 }]);
+  wx.setStorageSync(require("../miniprogram/utils/photoMemory").KEY, []);
+  const p1 = await chatFlow.buildPayload(SET, store.loadHistory(), () => "", "", now + 1000);
+  ok("jk.cf-slot", p1[0].content.indexOf("很好笑的话：「甲方是懂艺术的」") >= 0); // 主动块（p1 无互斥赢家）
+  wx.setStorageSync(require("../miniprogram/utils/followup").KEY, []);
+  wx.setStorageSync(require("../miniprogram/utils/photoMemory").KEY, [{ text: "他发了一张猫趴键盘上的照片", at: now - 13 * H, k: ["猫"], m: 0 }]);
+  wx.setStorageSync(jk.KEY, [{ phrase: "甲方是懂艺术的", at: now - 50 * H, k: ["甲方"], m: 0 }]);
+  const p2 = await chatFlow.buildPayload(SET, store.loadHistory(), () => "", "", now + 2000);
+  ok("jk.slot-pm-wins", p2[0].content.indexOf("【他发过的照片】") >= 0 && p2[0].content.indexOf("很好笑的话") < 0); // 主动块让位
+  ok("jk.slot-jk-passive", p2[0].content.indexOf("【你们的梗】他之前说过一个梗") >= 0); // 语境路不受互斥限制
+
+  // 静态接线审计：chatFlow 挖掘 + 双块 + 互斥门；页面不直接 require jokes（逻辑收编排层）
+  const fsJk = require("fs");
+  const cfJk = fsJk.readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  const pageJk = fsJk.readFileSync("miniprogram/pages/chat/chat.js", "utf8");
+  ok("audit.chatflow-jokes", cfJk.indexOf("require(\"./jokes\")") >= 0 && cfJk.indexOf("jokes.mine(cfg, text, now0)") >= 0 && cfJk.indexOf("const jkBlock = (fuBlock || pmBlock) ? \"\" : jokes.block(now0)") >= 0 && cfJk.indexOf("jokes.selectJoke(triggerText, now0)") >= 0);
+  ok("audit.chat-nojokes", pageJk.indexOf("jokes") < 0);
+
+  wx.setStorageSync(jk.KEY, []);
+  wx.setStorageSync(jk.KEY_LM, 0);
+  store.clearHistory();
+  requestHandler = null;
+  delete wx.request; // 还原，不影响其他用例
+});
+
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，

@@ -9,6 +9,7 @@ const trending = require("./trending");
 const schedule = require("./schedule");
 const followup = require("./followup");
 const photoMemory = require("./photoMemory");
+const jokes = require("./jokes");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -127,9 +128,11 @@ function onUserText(text, now) {
   const withWish = geo.addWish(next || g, wish, now0);
   if (next || wish) geo.saveGeo(withWish);
   trending.refresh(now0); // 他提"最近很火的xx"之前保证榜单新鲜
-  schedule.refresh(config.loadSettings(), now0); // 日程保鲜（跨天惰性重排）
+  const cfg = config.loadSettings();
+  schedule.refresh(cfg, now0); // 日程保鲜（跨天惰性重排）
   followup.fromText(text, now0); // 他随口说的事记进惦记账本（v1.5.3）
   correct.fromText(text, now0); // 他纠正她记错的原话即时入账（v1.16.0，不等 LLM 整理）
+  jokes.mine(cfg, text, now0); // 他说的好笑的话挖成你们的梗（v1.25.0，异步静默失败不入账）
   return { mood: m };
 }
 
@@ -205,9 +208,11 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     const found = historySearch.searchHistory(history, triggerText, { excludeCount: limit });
     if (found) histBlock = historySearch.historyBlock(found.hits);
   }
-  // 她主动开口的槽位一轮只有一个（v1.24.0）：惦记他的事和回指他的照片不同轮抢麦
+  // 她主动开口的槽位一轮只有一个（v1.24.0 → v1.25.0）：惦记他的事、回指他的照片、
+  // 翻你们的梗，三方排队不同轮抢麦
   const fuBlock = followup.block(now0);
   const pmBlock = fuBlock ? "" : photoMemory.block(now0);
+  const jkBlock = (fuBlock || pmBlock) ? "" : jokes.block(now0);
   const sys =
     settings.personaPrompt +
     loreBlock +
@@ -226,6 +231,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     petname.block(history, now0, mood.moodTier(cur).key) +
     fuBlock +
     pmBlock +
+    jkBlock +
     promises.block(now0) +
     correct.block(now0) +
     feed.block(now0) +
@@ -234,6 +240,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     friends.block(now0) +
     friends.selectBlock(triggerText) +
     photoMemory.selectPhoto(triggerText, now0) +
+    jokes.selectJoke(triggerText, now0) +
     milestone.block(history, now0) +
     festivals.block(now0) +
     (sysExtra || "");
