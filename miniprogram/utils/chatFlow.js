@@ -49,6 +49,7 @@ const away = require("./away");
 const family = require("./family");
 const travel = require("./travel");
 const waiting = require("./waiting");
+const quit = require("./quit");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -319,6 +320,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     family.note(history, now0) +
     travel.note(history, now0) +
     waiting.note(history, now0) +
+    quit.note(history, now0) +
     fuBlock +
     pmBlock +
     jkBlock +

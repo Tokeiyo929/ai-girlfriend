@@ -2708,6 +2708,43 @@ asyncTests.push(async function testWaiting() {
   ok("audit.wt-wire", cf47.indexOf("require(\"./waiting\")") >= 0 && cf47.indexOf("waiting.note(history, now0)") >= 0);
 });
 
+// ---- 22bb. quit.js：她接他辞职念头（v1.66.0，接冲动不评理+帮权衡不拍板，别劝留别劝辞）----
+asyncTests.push(async function testQuit() {
+  const quit = require("../miniprogram/utils/quit");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // quitHit：辞职词命中；被裁/聊别人排除
+  eq("qt.hit-cizhi", quit.quitHit("我想辞职了"), true);
+  eq("qt.hit-luoci", quit.quitHit("在考虑要不要裸辞"), true);
+  eq("qt.hit-bugan", quit.quitHit("真的不想干了"), true);
+  eq("qt.hit-tiaocao", quit.quitHit("在看跳槽的机会"), true);
+  eq("qt.hit-cile", quit.quitHit("我上个月辞了"), true); // 已辞空窗也是本域
+  eq("qt.no-beicai", quit.quitHit("公司裁员我被裁了"), false); // 被动归 setback 域
+  eq("qt.no-third", quit.quitHit("他辞职了吗"), false); // 聊别人
+  eq("qt.no-jaban", quit.quitHit("今天加班到十点"), false); // 加班归加班域
+  eq("qt.no-empty", quit.quitHit(""), false);
+
+  // quitCount：窗口 3 条 12h + 失败/过期不算
+  eq("qt.cnt-0", quit.quitCount([mk("今天加班到十点", now - H)], now), 0);
+  eq("qt.cnt-1", quit.quitCount([mk("我想辞职了", now - H)], now), 1);
+  eq("qt.cnt-2", quit.quitCount([mk("不想干了", now - 3 * H), mk("在看跳槽机会", now - H)], now), 2);
+  eq("qt.cnt-failed", quit.quitCount([mk("我想辞职了", now - H, true)], now), 0);
+  eq("qt.cnt-empty", quit.quitCount([], now), 0);
+
+  // note：1 次=接住冲动不评理；≥2 次=帮拆念头+摆账+托底
+  const q1 = quit.note([mk("真不想干了，想辞职", now - H)], now);
+  ok("qt.note-1", q1.indexOf("【他想辞职】") >= 0 && q1.indexOf("摇摆") >= 0 && q1.indexOf("别劝留") >= 0);
+  const q2 = quit.note([mk("不想干了", now - 3 * H), mk("在看跳槽机会", now - H)], now);
+  ok("qt.note-2", q2.indexOf("拆成具体") >= 0 && q2.indexOf("托底") >= 0 && q2.indexOf("别替他拍板") >= 0);
+  eq("qt.note-0", quit.note([mk("今天加班到十点", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他想辞职】软提示（纯软提示无硬门控）
+  const cf48 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.qt-wire", cf48.indexOf("require(\"./quit\")") >= 0 && cf48.indexOf("quit.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
