@@ -1,7 +1,7 @@
 "use strict";
 
-// 回复卫生（v1.5.5，Mirrai assistant-residue 移植）：她每轮回复出站后体检四项 AI 味——
-// 问句结尾（客服收尾）、情绪确认套话开头、列表体、超长（超她自己历史长度 P90）。
+// 回复卫生（v1.5.5，Mirrai assistant-residue 移植 + v1.5.7 防复读）：她每轮回复出站后体检 AI 味——
+// 问句结尾（客服收尾）、情绪确认套话开头、列表体、超长（超她自己历史长度 P90）、复读（MaiBot 表达多样性）。
 // 脏了记一笔 → 下一轮 payload 注入纠偏提醒 → 回干净了自动销账。不做拦截（流式回复拦不住），
 // 用「下轮纠偏」闭环代替 Mirrai 的 reranker 丢弃。
 // 存储：{ at: 出事时间, tells: ["endsQuestion",...] }；干净回复即清。
@@ -11,6 +11,7 @@ const TTL = 6 * 3600 * 1000; // 提醒保鲜 6 小时（一般两轮内就洗干
 const MIN_LEN_Q = 30; // 短问句是自然的，够长才算客服收尾
 const P90_MIN_SAMPLE = 8; // 她的样本少于这个数不算超长
 const P90_FACTOR = 1.2;
+const REPEAT_MIN = 6; // 复读门槛：正常化的句子至少这么长才比（哈哈/好呀这类天然重复不算）
 
 const RE_CLICHE = /^(我理解你|我理解你的|我明白你|我明白你的|听起来你|听起来你的|这一定很难|谢谢你分享|感谢分享|你应该也累了|你是不是累了|你也是|我懂你|我懂你的|抱抱你?|给你一个?抱抱|抱一个|摸摸头)/;
 
@@ -18,7 +19,8 @@ const TELL_TEXT = {
   endsQuestion: "结尾还带上了问句",
   clicheOpen: "开头听着像情绪客服",
   listy: "把话列成了条目",
-  overlong: "明显比平时话多"
+  overlong: "明显比平时话多",
+  repeats: "把说过的话又说了一遍"
 };
 
 function load() {
@@ -47,6 +49,11 @@ function lenCeil(prevAiTexts) {
   return Math.max(0, Math.round(ls[idx] * P90_FACTOR));
 }
 
+// 复读比对用的正常化：去空白和标点，只留实字
+function normRepeat(s) {
+  return String(s || "").replace(/\s+/g, "").replace(/[。.！!？?～~，,、]/g, "");
+}
+
 // 体检一项回复：返回 tells 数组（顺序固定），干净返回 []
 function detect(text, prevAiTexts) {
   const t = String(text || "").trim();
@@ -58,6 +65,16 @@ function detect(text, prevAiTexts) {
   if (/\n\s*(\d+[.、)）]|[-*•])\s*\S/.test(t) || /(第一，|第二，|第三，|首先，|其次，|最后，)/.test(t)) tells.push("listy");
   const ceil = lenCeil(prevAiTexts);
   if (ceil > 0 && t.length > ceil) tells.push("overlong");
+  // 防复读（v1.5.7）：整句复刻，或开头八字和之前哪句一样（口头禅式开场也是复读的一种）
+  const me = normRepeat(t);
+  if (me.length >= REPEAT_MIN) {
+    const head = me.slice(0, 8);
+    const dup = (prevAiTexts || []).some((p) => {
+      const n = normRepeat(p);
+      return n.length >= REPEAT_MIN && (n === me || n.slice(0, 8) === head);
+    });
+    if (dup) tells.push("repeats");
+  }
   return tells;
 }
 
@@ -79,7 +96,7 @@ function block(now) {
   if (!desc.length) return "";
   return (
     "\n\n【回复卫生提醒】你上一条回复" + desc.join("，") + "，听着像客服不像你。这一轮回到平时聊天的样子：" +
-    "有啥说啥，别没话找话问问题，别客套，别列条目，长度跟你平时差不多就行。"
+    "有啥说啥，别没话找话问问题，别客套，别列条目，说过的话别原样再说一遍，长度跟你平时差不多就行。"
   );
 }
 

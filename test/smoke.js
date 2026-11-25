@@ -1446,6 +1446,13 @@ asyncTests.push(async function testResidue() {
   eq("rs.detect-clean", residue.detect(clean, []), []);
   eq("rs.detect-empty", residue.detect("", []), []);
 
+  // 防复读（v1.5.7）：整句复刻/开头八字相同算复读；短句/标点差异/不同的不算
+  eq("rs.repeat-verbatim", residue.detect("今晚想吃什么好呢", ["今晚想吃什么好呢"]), ["repeats"]);
+  eq("rs.repeat-head", residue.detect("今天的班上的我真想辞职呀", ["今天的班上的我真想跑路"]), ["repeats"]);
+  eq("rs.repeat-punct", residue.detect("今晚想吃什么好呢！", ["今晚想吃什么好呢。"]), ["repeats"]);
+  eq("rs.repeat-short", residue.detect("哈哈", ["哈哈"]), []);
+  eq("rs.repeat-diff", residue.detect("今晚想吃什么好呢", ["中午吃过了呀"]), []);
+
   // 脏记/净销 + 注入块：脏了带提醒，6 小时过期，干净回复即清
   delete storage[residue.KEY];
   eq("rs.record-dirty", residue.record(dirtyQ, [], now), ["endsQuestion"]);
@@ -1485,6 +1492,23 @@ asyncTests.push(async function testResidue() {
   const payload2 = await chatFlow.buildPayload(
     { personaPrompt: "人设", contextLimit: 20, apiKey: "k" }, msgs2, async () => "", "", now);
   ok("rs.cf-payload-silent", payload2[0].content.indexOf("回复卫生提醒") < 0);
+  // 防复读闭环（v1.5.7）：同一句 AI 话说两遍 → 第二轮记 repeats → payload 带纠偏
+  delete storage[residue.KEY];
+  const rep = "那今天早点睡吧，晚安好梦";
+  const rm1 = [{ role: "user", content: "困了", ts: now - H }, { role: "ai", content: rep, ts: now - 30 * 60 * 1000 }];
+  const q1 = chatFlow.consolidateRound(settings, rm1, 2, 0, now);
+  raw[2].success({ data: { choices: [{ message: { content: "{\"add\":[],\"del\":[]}" } }] } });
+  await q1;
+  ok("rs.repeat-first-clean", !storage[residue.KEY]);
+  const rm2 = rm1.concat([{ role: "user", content: "还是困", ts: now - 10 * 60 * 1000 }, { role: "ai", content: rep + "呀", ts: now - 5 * 60 * 1000 }]);
+  const q2 = chatFlow.consolidateRound(settings, rm2, 3, 0, now);
+  raw[3].success({ data: { choices: [{ message: { content: "{\"add\":[],\"del\":[]}" } }] } });
+  await q2;
+  eq("rs.repeat-recorded", storage[residue.KEY].tells, ["repeats"]);
+  const payload3 = await chatFlow.buildPayload(
+    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" }, rm2, async () => "", "", now);
+  ok("rs.repeat-payload", payload3[0].content.indexOf("又说了一遍") >= 0);
+  delete storage[residue.KEY];
   delete wx.request;
   delete storage[memory.MEMORY_KEY];
   store.clearHistory();
