@@ -5394,6 +5394,39 @@ asyncTests.push(async () => {
   ok("audit.fx-wire", cf137.indexOf("require(\"./fix\")") >= 0 && cf137.indexOf("fix.note(history, now0)") >= 0);
 });
 
+// ---- 22df. job.js：她接他求职被拒之苦（v1.138.0）----
+asyncTests.push(async () => {
+  const jb = require("../miniprogram/utils/job.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：求职被拒语境各形态
+  ok("jb.hit-1", jb.jobHit("简历投了二十家没一个回的")); // 简历+没一个回
+  ok("jb.hit-2", jb.jobHit("面试又被刷了，二面挂了")); // 面试+挂了
+  ok("jb.hit-3", jb.jobHit("投出去全石沉大海，连拒信都没有")); // 裸收
+  ok("jb.hit-4", jb.jobHit("offer黄了，入职前一天人家毁约")); // offer+黄了
+  ok("jb.hit-5", jb.jobHit("笔试没过，都没进面")); // 笔试+没过
+  ok("jb.hit-6", jb.jobHit("投了三份已读不回")); // 投了+已读不回
+  ok("jb.hit-7", jb.jobHit("终面被拒了，面了四轮")); // 面试+被拒
+  // 不命中：解决态/等待期/裁员/聊别人/邻域
+  ok("jb.no-1", !jb.jobHit("面试过了，等offer里")); // 解决态
+  ok("jb.no-2", !jb.jobHit("拿到offer了，下月入职")); // 正面态
+  ok("jb.no-3", !jb.jobHit("面试完了等通知，挺顺利的")); // 等待期归waiting
+  ok("jb.no-4", !jb.jobHit("他被裁了，公司裁员整层都散了")); // 裁员排除
+  ok("jb.no-5", !jb.jobHit("她说她面试过了，恭喜她")); // 聊别人
+  ok("jb.no-6", !jb.jobHit("想辞职不想干了，跳槽得了")); // 辞职念头归quit
+  ok("jb.no-7", !jb.jobHit("明天要面试，背背自我介绍")); // 备考过程归study
+  // 窗口计数
+  eq("jb.count-2", jb.jobCount([mk("二面挂了", now), mk("投了二十家没回", now - 1000)], now), 2);
+  eq("jb.count-0", jb.jobCount([mk("面试过了等通知", now - 60000)], now), 0);
+  // note 分级：1 次=接被拒的冤+实用止损招；≥2 次=递终点；0 次=空串
+  ok("jb.note-1", jb.note([mk("二面挂了", now)], now).startsWith("\n\n【他求之苦】先接被拒的冤"));
+  ok("jb.note-2", jb.note([mk("二面挂了", now), mk("投了没回", now - 1000)], now).indexOf("他连着在说") > 0);
+  eq("jb.note-0", jb.note([mk("面试过了", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入软提示（纯软提示无硬门控）
+  const cf138 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.jb-wire", cf138.indexOf("require(\"./job\")") >= 0 && cf138.indexOf("job.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
