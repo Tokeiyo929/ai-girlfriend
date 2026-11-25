@@ -4540,6 +4540,44 @@ asyncTests.push(async function testColdphone() {
   ok("audit.cp-wire", cf113.indexOf("require(\"./coldphone\")") >= 0 && cf113.indexOf("coldphone.note(history, now0)") >= 0);
 });
 
+// ---- 22h. shower.js：她接他洗澡水温忽冷忽热（v1.114.0）----
+asyncTests.push(async function testShower() {
+  const shower = require("../miniprogram/utils/shower");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts: ts });
+  // 高置信正例
+  eq("sw.hit-1", shower.showerHit("洗澡水忽冷忽热，洗得我直哆嗦"), true);
+  eq("sw.hit-2", shower.showerHit("洗到一半水变凉了"), true);
+  eq("sw.hit-3", shower.showerHit("花洒水一会儿烫一会儿凉"), true);
+  eq("sw.hit-4", shower.showerHit("冬天洗澡像渡劫"), true);
+  eq("sw.hit-5", shower.showerHit("水温一跳一跳的烦死了"), true);
+  eq("sw.hit-6", shower.showerHit("洗了个凉水澡"), true);
+  eq("sw.hit-7", shower.showerHit("花洒水温不稳定"), true);
+  eq("sw.hit-8", shower.showerHit("热水器水温忽高忽低"), true);
+  // 反例：天气裸词 / 缓解 / 已伤 / 断供 / 聊别人
+  eq("sw.no-1", shower.showerHit("天气忽冷忽热容易感冒"), false);
+  eq("sw.no-2", shower.showerHit("水热了洗得很舒服"), false);
+  eq("sw.no-3", shower.showerHit("烫伤了吗"), false);
+  eq("sw.no-4", shower.showerHit("热水器坏了在保修"), false);
+  eq("sw.no-5", shower.showerHit("她洗澡去了"), false);
+  eq("sw.no-6", shower.showerHit("水温正好不错"), false);
+  // 过去时不排除（余威信号）
+  eq("sw.past", shower.showerHit("昨天洗到一半水凉透了"), true);
+  // 窗口
+  const ch = [mk("洗到一半水变凉了", now - 5 * 60000), mk("花洒水一会儿烫一会儿凉", now - 60000)];
+  eq("sw.count-2", shower.showerCount(ch, now), 2);
+  eq("sw.count-0", shower.showerCount([mk("到家了", now - 60000)], now), 0);
+  // note 分级
+  const sn1 = shower.note([mk("洗澡水忽冷忽热烦死了", now)], now);
+  ok("sw.note-1", sn1.indexOf("【他水温】") >= 0 && sn1.indexOf("阀芯") >= 0 && sn1.indexOf("别科普") >= 0);
+  const sn2 = shower.note([mk("洗到一半水变凉了", now - 5 * 60000), mk("水温一跳一跳的", now - 60000)], now);
+  ok("sw.note-2", sn2.indexOf("【他水温】") >= 0 && sn2.indexOf("吹干头发早点钻被窝") >= 0);
+  eq("sw.note-0", shower.note([mk("到家了", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入【他水温】软提示（纯软提示无硬门控）
+  const cf114 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.sw-wire", cf114.indexOf("require(\"./shower\")") >= 0 && cf114.indexOf("shower.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
