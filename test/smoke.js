@@ -1768,6 +1768,46 @@ asyncTests.push(async function testVent() {
   ok("audit.vt-wire", cf24.indexOf("require(\"./vent\")") >= 0 && cf24.indexOf("vent.note(history, now0)") >= 0);
 });
 
+// ---- 22e. stress.js：她接住他的压力（v1.43.0，进行中无对象状态→心疼放轻，不加压）----
+asyncTests.push(async function testStress() {
+  const stress = require("../miniprogram/utils/stress");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // stressHit：进行中高压状态；解除/笑点排除
+  eq("st.hit-pressure", stress.stressHit("最近压力好大"), true);
+  eq("st.hit-anxious", stress.stressHit("有点焦虑，睡不好"), true);
+  eq("st.hit-hold", stress.stressHit("快撑不住了"), true);
+  eq("st.hit-juan", stress.stressHit("卷不动了，好累"), true);
+  eq("st.hit-lay", stress.stressHit("想躺平了"), true);
+  eq("st.hit-heart", stress.stressHit("心好累"), true);
+  eq("st.no-relief", stress.stressHit("交完了，不焦虑了"), false); // 解除
+  eq("st.no-laugh", stress.stressHit("这视频绷不住"), false); // 笑点
+  eq("st.no-normal", stress.stressHit("刚吃完晚饭"), false);
+  eq("st.no-empty", stress.stressHit(""), false);
+
+  // stressCount：窗口 3 条 12h + 失败/过期不算
+  eq("st.cnt-0", stress.stressCount([mk("刚吃完晚饭", now - H)], now), 0);
+  eq("st.cnt-1", stress.stressCount([mk("最近压力好大", now - H)], now), 1);
+  eq("st.cnt-2", stress.stressCount([mk("有点焦虑", now - 3 * H), mk("快撑不住了", now - H)], now), 2);
+  eq("st.cnt-mixed", stress.stressCount([mk("压力好大", now - 3 * H), mk("不焦虑了", now - H)], now), 1);
+  eq("st.cnt-failed", stress.stressCount([mk("压力好大", now - H, true)], now), 0);
+  eq("st.cnt-expired", stress.stressCount([mk("压力好大", now - 13 * H)], now), 0);
+  eq("st.cnt-empty", stress.stressCount([], now), 0);
+
+  // note：1 次=心疼+放轻不加压；≥2 次=一直压着陪松口气
+  const s1 = stress.note([mk("最近压力好大", now - H)], now);
+  ok("st.note-1", s1.indexOf("【他的压力】") >= 0 && s1.indexOf("放轻") >= 0 && s1.indexOf("别追问进度") >= 0);
+  const s2 = stress.note([mk("有点焦虑", now - 3 * H), mk("快撑不住了", now - H)], now);
+  ok("st.note-2", s2.indexOf("陪他松口气") >= 0 && s2.indexOf("别灌") >= 0);
+  eq("st.note-0", stress.note([mk("刚吃完晚饭", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他的压力】软提示（纯软提示无硬门控）
+  const cf25 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.st-wire", cf25.indexOf("require(\"./stress\")") >= 0 && cf25.indexOf("stress.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
