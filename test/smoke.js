@@ -4023,6 +4023,44 @@ asyncTests.push(async function testInjury() {
   ok("audit.inj-wire", cf100.indexOf("require(\"./injury\")") >= 0 && cf100.indexOf("injury.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testEye() {
+  const eye = require("../miniprogram/utils/eye");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // eyeHit：屏幕眼命中；嫉妒眼红/过敏眼痒/聊别人排除
+  eq("eye.hit-gan", eye.eyeHit("盯了一天屏幕眼睛好干"), true);
+  eq("eye.hit-suan", eye.eyeHit("眼睛酸得睁不开了"), true);
+  eq("eye.hit-yaoshui", eye.eyeHit("滴了眼药水才舒服点"), true);
+  eq("eye.hit-jinshi", eye.eyeHit("感觉近视又加深了"), true);
+  eq("eye.hit-shili", eye.eyeHit("体检视力下降了"), true);
+  eq("eye.hit-hong", eye.eyeHit("眼睛红的，揉多了"), true); // 带睛的红收
+  eq("eye.no-yanhong", eye.eyeHit("我都看眼红了"), false); // 嫉妒义不带睛
+  eq("eye.no-yang", eye.eyeHit("眼睛痒，一直揉"), false); // 过敏语境归 rhinitis
+  eq("eye.no-relief", eye.eyeHit("眼睛不干了，清爽多了"), false); // 缓解态
+  eq("eye.no-third", eye.eyeHit("她近视又涨了"), false); // 聊别人
+  eq("eye.no-empty", eye.eyeHit(""), false);
+
+  // eyeCount：窗口 3 条 12h + 失败/过期不算
+  eq("eye.cnt-0", eye.eyeCount([mk("今天屏幕休了", now - H)], now), 0);
+  eq("eye.cnt-1", eye.eyeCount([mk("眼睛好干", now - H)], now), 1);
+  eq("eye.cnt-2", eye.eyeCount([mk("眼睛酸了一天", now - 3 * H), mk("近视又加深了", now - H)], now), 2);
+  eq("eye.cnt-failed", eye.eyeCount([mk("眼睛干到怀疑人生", now - H, true)], now), 0);
+  eq("eye.cnt-empty", eye.eyeCount([], now), 0);
+
+  // note：1 次=接酸涩+实用护眼招+接视力焦虑；≥2 次=递终点
+  const n1 = eye.note([mk("盯屏幕盯得眼睛疼", now - H)], now);
+  ok("eye.note-1", n1.indexOf("【他眼酸】") >= 0 && n1.indexOf("20-20-20") >= 0 && n1.indexOf("别说教") >= 0);
+  const n2 = eye.note([mk("眼睛酸了一天", now - 3 * H), mk("近视又加深了", now - H)], now);
+  ok("eye.note-2", n2.indexOf("清爽点了") >= 0 && n2.indexOf("别把 20-20-20 讲成课堂") >= 0);
+  eq("eye.note-0", eye.note([mk("今天到家了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他眼酸】软提示（纯软提示无硬门控）
+  const cf101 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.eye-wire", cf101.indexOf("require(\"./eye\")") >= 0 && cf101.indexOf("eye.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");

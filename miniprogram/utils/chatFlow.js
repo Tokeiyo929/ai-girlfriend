@@ -84,6 +84,7 @@ const roach = require("./roach");
 const phone = require("./phone");
 const hairloss = require("./hairloss");
 const injury = require("./injury");
+const eye = require("./eye");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -389,6 +390,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     phone.note(history, now0) +
     hairloss.note(history, now0) +
     injury.note(history, now0) +
+    eye.note(history, now0) +
     fuBlock +
     pmBlock +
     jkBlock +
