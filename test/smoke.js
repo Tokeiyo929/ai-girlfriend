@@ -1627,6 +1627,98 @@ asyncTests.push(async function testMilestone() {
   store.clearHistory();
 });
 
+// ---- 39. diary.js：她的小日记（v1.5.10，GA reflection：当天一句没说出口的心里话，失败落空不重试）----
+asyncTests.push(async function testDiary() {
+  const diary = require("../miniprogram/utils/diary");
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const schedule = require("../miniprogram/utils/schedule");
+  const H = 3600 * 1000;
+  const now = new Date("2026-11-27T21:00:00").getTime();
+  const cfg = { apiBase: "https://x", apiKey: "k", model: "m" };
+  const u = (content, ts) => ({ role: "user", content: content, ts: ts });
+  const a = (content, ts) => ({ role: "ai", content: content, ts: ts });
+
+  // 无配置/无对话 → 不发请求不落库
+  delete storage[diary.KEY];
+  eq("di.load-empty", diary.load(), null);
+  eq("di.refresh-noapi", await diary.refresh(null, [u("hi", now)], now), false);
+  eq("di.refresh-nochat", await diary.refresh(cfg, [], now), false);
+  eq("di.load-after-guard", diary.load(), null);
+
+  // 当天已有（含空标记）→ 不再复盘
+  wx.setStorageSync(diary.KEY, { date: diary.dayKey(now), text: "旧念头" });
+  eq("di.refresh-cached", await diary.refresh(cfg, [u("hi", now)], now), false);
+
+  // 复盘成功：prompt 带角色对话 + 第一人称要求；引号剥掉落库；注入块干净
+  delete storage[diary.KEY];
+  const raw1 = [];
+  wx.request = (opts) => raw1.push(opts);
+  const p1 = diary.refresh(cfg, [u("今天加班到好晚", now - H), a("辛苦啦，吃了没", now - H + 60000)], now);
+  ok("di.prompt-exchange", raw1[0].data.messages[0].content.indexOf("他：今天加班到好晚") >= 0);
+  ok("di.prompt-first", raw1[0].data.messages[0].content.indexOf("第一人称") >= 0);
+  raw1[0].success({ data: { choices: [{ message: { content: "「今天有点想被夸夸」" } }] } });
+  ok("di.saved", await p1);
+  eq("di.load-text", diary.load().text, "今天有点想被夸夸");
+  const b1 = diary.block(now);
+  ok("di.block-hit", b1.indexOf("你今天的心里话") >= 0 && b1.indexOf("今天有点想被夸夸") >= 0);
+  ok("di.block-no-digit", !/\d/.test(b1));
+  eq("di.block-yesterday", diary.block(now - 24 * H), ""); // 昨天的日记不注入
+
+  // 复盘失败：当天落空标记，不烧第二次
+  delete storage[diary.KEY];
+  const raw2 = [];
+  wx.request = (opts) => raw2.push(opts);
+  const p2 = diary.refresh(cfg, [u("hi", now)], now);
+  raw2[0].fail({ errMsg: "request:fail" });
+  ok("di.fail-marked", await p2);
+  ok("di.fail-empty", diary.load() && diary.load().text === "");
+  eq("di.fail-block", diary.block(now), "");
+  const raw3 = [];
+  wx.request = (opts) => raw3.push(opts);
+  eq("di.fail-noretry", await diary.refresh(cfg, [u("hi", now)], now), false);
+  eq("di.fail-noretry-raw", raw3.length, 0);
+
+  // LLM 输出带数字 → 拒收落空标记（宁缺毋滥）
+  delete storage[diary.KEY];
+  const raw4 = [];
+  wx.request = (opts) => raw4.push(opts);
+  const p4 = diary.refresh(cfg, [u("hi", now)], now);
+  raw4[0].success({ data: { choices: [{ message: { content: "23点了还没睡" } }] } });
+  ok("di.digit-refused", await p4);
+  ok("di.digit-empty", diary.load().text === "");
+
+  // 编排接线：pageOpen 静默复盘 + 排程都发请求（v1.5.10 起带真配置，
+  // 修了 schedule.refresh(null) 恒走模板的接线 bug：LLM 排程此前在生产从不触发）
+  delete storage[diary.KEY];
+  delete storage[schedule.KEY];
+  store.clearHistory();
+  store.saveHistory([u("今天好累", now - H), a("早点休息呀", now - H + 60000)]);
+  const tOpen = new Date("2026-11-27T21:30:00").getTime();
+  const raw6 = [];
+  wx.request = (opts) => raw6.push(opts);
+  chatFlow.pageOpen(tOpen);
+  const hasPrompt = (o, word) => o && o.data && o.data.messages && o.data.messages[0].content.indexOf(word) >= 0;
+  const dreq = raw6.find((o) => hasPrompt(o, "心里话"));
+  ok("di.cf-diary-req", dreq);
+  const sreq = raw6.find((o) => hasPrompt(o, "排今天"));
+  ok("di.cf-sched-req", sreq);
+  dreq.success({ data: { choices: [{ message: { content: "想跟他说今天这句" } }] } });
+  sreq.success({ data: { choices: [{ message: { content: "" } }] } }); // 排程失败 → 模板兜底
+  await new Promise((r) => setTimeout(r, 0));
+  eq("di.cf-saved", diary.load().text, "想跟他说今天这句");
+  const p = await chatFlow.buildPayload(
+    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    store.loadHistory(), async () => "", "", tOpen
+  );
+  ok("di.cf-payload", p[0].content.indexOf("你今天的心里话") >= 0);
+  ok("di.cf-sched-tpl", p[0].content.indexOf("【你此刻的生活】") >= 0);
+
+  delete wx.request;
+  delete storage[diary.KEY];
+  delete storage[schedule.KEY];
+  store.clearHistory();
+});
+
 // 页面审计（v1.4.9 铁规）：chat.js 只许渲染+wx 胶水，引擎模块一律经 chatFlow——防逻辑又长回页面
 (function testPageAudit() {
   const fs = require("fs");

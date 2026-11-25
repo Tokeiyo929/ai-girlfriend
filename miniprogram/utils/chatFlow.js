@@ -8,6 +8,9 @@ const trending = require("./trending");
 const schedule = require("./schedule");
 const followup = require("./followup");
 const residue = require("./residue");
+const diary = require("./diary");
+const config = require("./config");
+const store = require("./store");
 const style = require("./style");
 const milestone = require("./milestone");
 const geo = require("./geo");
@@ -32,7 +35,9 @@ function pageOpen(now) {
     mood.saveMood(m);
   }
   trending.refresh(now0);
-  schedule.refresh(null, now0); // 她的一天：当天日程没有就惰性排一次（失败回退模板）
+  const cfg = config.loadSettings();
+  schedule.refresh(cfg, now0); // 她的一天：当天日程没有就惰性排一次（失败回退模板）
+  diary.refresh(cfg, store.loadHistory(), now0); // 她的小日记：当天没复盘过就写一句心里话（失败当天不再试）
   geo.refreshWeather(geo.loadGeo(now0), now0);
   return { mood: m, arrived };
 }
@@ -94,7 +99,7 @@ function onUserText(text, now) {
   const withWish = geo.addWish(next || g, wish, now0);
   if (next || wish) geo.saveGeo(withWish);
   trending.refresh(now0); // 他提"最近很火的xx"之前保证榜单新鲜
-  schedule.refresh(null, now0); // 日程保鲜（跨天惰性重排）
+  schedule.refresh(config.loadSettings(), now0); // 日程保鲜（跨天惰性重排）
   followup.fromText(text, now0); // 他随口说的事记进惦记账本（v1.5.3）
   return { mood: m };
 }
@@ -132,6 +137,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     style.block(history) +
     followup.block(now0) +
     residue.block(now0) +
+    diary.block(now0) +
     milestone.block(history, now0) +
     (sysExtra || "");
   return [{ role: "system", content: sys }].concat(apiRecent);

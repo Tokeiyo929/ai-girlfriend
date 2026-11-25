@@ -1,0 +1,125 @@
+"use strict";
+
+// 她的小日记（v1.5.10，generative_agents reflection lite）：每天第一次打开聊天页时，
+// 拿最近几轮对话做一次复盘——LLM 替她写一句今天没说出口的心里话（第一人称、不带数字），
+// 存档当天，之后每轮 payload 都带着这句话，让她的语气有一条自己的暗线。
+// 与 GA 的 reflection 对齐：记忆 → 洞察；这里把洞察压成一句话。失败当天落空标记
+// （不再烧第二次调用），没有兜底文本——没心里话就正常聊，宁缺毋滥。
+// 存储：{ date: "YYYY-MM-DD", text: "..." }；text 为空串 = 今天试过但没写成。
+
+const KEY = "aigf_diary";
+
+function dayKey(now) {
+  const d = new Date(now);
+  const p = (n) => (n < 10 ? "0" + n : "" + n);
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+}
+
+function load() {
+  try {
+    const v = wx.getStorageSync(KEY);
+    return v || null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function save(v) {
+  try {
+    wx.setStorageSync(KEY, v);
+  } catch (e) {}
+}
+
+// 复盘素材：最近几轮对话（带角色），失败/空的占位不进
+function exchangeOf(messages) {
+  const usable = (messages || []).filter((m) => m && !m.failed && m.content).slice(-8);
+  return usable.map((m) => (m.role === "user" ? "他：" : "小雅：") + m.content).join("\n");
+}
+
+function llmPrompt(exchange) {
+  return [
+    "下面是你和小强的最近几轮聊天。你是小雅。",
+    "替你写一句今天没说出口的心里话：第一人称，一句话，二十个字以内，",
+    "要有真实的小情绪或小念头（像「今天话没说完，有点意犹未尽」），别总结聊天内容，别出现数字。",
+    "只输出这一句话，别的不要。",
+    "",
+    exchange
+  ].join("\n");
+}
+
+function llmAsk(settings, prompt) {
+  return new Promise((resolve) => {
+    wx.request({
+      url: settings.apiBase,
+      method: "POST",
+      timeout: 60000,
+      header: {
+        "content-type": "application/json",
+        Authorization: "Bearer " + settings.apiKey
+      },
+      data: {
+        model: settings.model,
+        messages: [{ role: "user", content: prompt }],
+        stream: false,
+        temperature: 0.8
+      },
+      success(res) {
+        try {
+          resolve((res.data.choices[0].message.content || "").trim() || null);
+        } catch (e) {
+          resolve(null);
+        }
+      },
+      fail() {
+        resolve(null);
+      }
+    });
+  });
+}
+
+// 校验：剥引号，4~60 字，不带数字（prompt 卫生）；不合格返回 null
+function validDiary(text) {
+  const t = String(text || "").trim().replace(/^["'「『]|["'」』]$/g, "").trim();
+  return t && t.length >= 4 && t.length <= 60 && !/\d/.test(t) ? t : null;
+}
+
+// 当天没写过就复盘一次；成败都落库（败落空串当天不再试）。永不抛错。
+async function refresh(settings, messages, now) {
+  const now0 = now || Date.now();
+  const cur = load();
+  if (cur && cur.date === dayKey(now0)) return false; // 今天写过（含空标记）→ 不再来
+  if (!settings || !settings.apiBase || !settings.apiKey) return false;
+  const exchange = exchangeOf(messages);
+  if (!exchange) return false; // 没话可复盘
+  let text = null;
+  try {
+    const raw = await llmAsk(settings, llmPrompt(exchange));
+    text = validDiary(raw);
+  } catch (e) {
+    text = null;
+  }
+  save({ date: dayKey(now0), text: text || "" });
+  return true;
+}
+
+// 注入块：当天有心里话才注入；没有返回空串。
+function block(now) {
+  const now0 = now || Date.now();
+  const v = load();
+  if (!v || v.date !== dayKey(now0) || !v.text) return "";
+  return (
+    "\n\n【你今天的心里话】今天你心里一直有点想：「" + v.text + "」。这是你自己没说出口的念头，" +
+    "聊天时可以自然带出来，别当成任务汇报，也别把这句话原样念给他。"
+  );
+}
+
+module.exports = {
+  KEY: KEY,
+  dayKey: dayKey,
+  load: load,
+  exchangeOf: exchangeOf,
+  llmPrompt: llmPrompt,
+  validDiary: validDiary,
+  refresh: refresh,
+  block: block
+};
