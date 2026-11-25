@@ -3722,6 +3722,43 @@ asyncTests.push(async function testDelay() {
   ok("audit.dl-wire", cf92.indexOf("require(\"./delay\")") >= 0 && cf92.indexOf("delay.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testTooth() {
+  const tooth = require("../miniprogram/utils/tooth");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // toothHit：牙科命中；缓解/解决态/聊别人排除
+  eq("tt.hit-yateng", tooth.toothHit("牙疼死了，半边脸都牵上了"), true);
+  eq("tt.hit-zhichi", tooth.toothHit("智齿发炎，肿得说话都费劲"), true);
+  eq("tt.hit-buyane", tooth.toothHit("又要去补牙了，怕"), true);
+  eq("tt.hit-kangui", tooth.toothHit("看牙真贵，一次八百"), true);
+  eq("tt.hit-baya", tooth.toothHit("明天去拔智齿，有点怂"), true);
+  eq("tt.hit-genguane", tooth.toothHit("根管要跑三趟，烦"), true);
+  eq("tt.no-relief", tooth.toothHit("牙不疼了，好多了"), false); // 缓解态
+  eq("tt.no-done", tooth.toothHit("补完了，终于"), false); // 解决态
+  eq("tt.no-third", tooth.toothHit("她牙疼得请假去看牙"), false); // 聊别人
+  eq("tt.no-empty", tooth.toothHit(""), false);
+
+  // toothCount：窗口 3 条 12h + 失败/过期不算
+  eq("tt.cnt-0", tooth.toothCount([mk("今天吃得挺香", now - H)], now), 0);
+  eq("tt.cnt-1", tooth.toothCount([mk("牙疼死了", now - H)], now), 1);
+  eq("tt.cnt-2", tooth.toothCount([mk("智齿发炎了", now - 3 * H), mk("疼得半边脸肿", now - H)], now), 2);
+  eq("tt.cnt-failed", tooth.toothCount([mk("牙疼到怀疑人生", now - H, true)], now), 0);
+  eq("tt.cnt-empty", tooth.toothCount([], now), 0);
+
+  // note：1 次=接疼+实用招+拆两难+接怕；≥2 次=递终点
+  const n1 = tooth.note([mk("牙疼得睡不着", now - H)], now);
+  ok("tt.note-1", n1.indexOf("【他牙疼】") >= 0 && n1.indexOf("凉水") >= 0 && n1.indexOf("别轻描淡写") >= 0);
+  const n2 = tooth.note([mk("智齿发炎", now - 3 * H), mk("看牙贵得离谱", now - H)], now);
+  ok("tt.note-2", n2.indexOf("炖点软乎的") >= 0 && n2.indexOf("别催第三遍") >= 0);
+  eq("tt.note-0", tooth.note([mk("今天到家了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他牙疼】软提示（纯软提示无硬门控）
+  const cf93 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.tt-wire", cf93.indexOf("require(\"./tooth\")") >= 0 && cf93.indexOf("tooth.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");

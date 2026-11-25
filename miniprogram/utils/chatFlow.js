@@ -76,6 +76,7 @@ const errand = require("./errand");
 const forget = require("./forget");
 const team = require("./team");
 const delay = require("./delay");
+const tooth = require("./tooth");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -373,6 +374,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     forget.note(history, now0) +
     team.note(history, now0) +
     delay.note(history, now0) +
+    tooth.note(history, now0) +
     fuBlock +
     pmBlock +
     jkBlock +
