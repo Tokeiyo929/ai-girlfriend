@@ -4460,6 +4460,44 @@ asyncTests.push(async function testZap() {
   ok("audit.zp-wire", cf111.indexOf("require(\"./zap\")") >= 0 && cf111.indexOf("zap.note(history, now0)") >= 0);
 });
 
+// ---- 22f. laundry.js：她接他衣服晾不干（v1.112.0）----
+asyncTests.push(async function testLaundry() {
+  const laundry = require("../miniprogram/utils/laundry");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts: ts });
+  // 高置信正例
+  eq("ld.hit-1", laundry.laundryHit("衣服晾了三天还是潮的"), true);
+  eq("ld.hit-2", laundry.laundryHit("袜子晾一星期都没干透"), true);
+  eq("ld.hit-3", laundry.laundryHit("阴天晒不干衣服"), true);
+  eq("ld.hit-4", laundry.laundryHit("回南天全潮了"), true);
+  eq("ld.hit-5", laundry.laundryHit("借个烘干机用"), true);
+  eq("ld.hit-6", laundry.laundryHit("空调抽湿开了一晚上"), true);
+  eq("ld.hit-7", laundry.laundryHit("毛巾一直是潮的"), true);
+  eq("ld.hit-8", laundry.laundryHit("没干透的味太难受"), true);
+  // 反例：发型语境 / rain 域 / 缓解 / 杂义 / 聊别人
+  eq("ld.no-1", laundry.laundryHit("头发还没干"), false);
+  eq("ld.no-2", laundry.laundryHit("淋成落汤鸡了"), false);
+  eq("ld.no-3", laundry.laundryHit("衣服终于干透了"), false);
+  eq("ld.no-4", laundry.laundryHit("今天潮人穿搭好看"), false);
+  eq("ld.no-5", laundry.laundryHit("我哥家衣服也晾不干"), false);
+  eq("ld.no-6", laundry.laundryHit("她衣服早就干透了"), false);
+  // 过去时不排除（余威信号）
+  eq("ld.past", laundry.laundryHit("上周晾的衣服全是潮味"), true);
+  // 窗口
+  const lh = [mk("衣服晾了三天还是潮的", now - 5 * 60000), mk("袜子也潮了", now - 60000)];
+  eq("ld.count-2", laundry.laundryCount(lh, now), 2);
+  eq("ld.count-0", laundry.laundryCount([mk("到家了", now - 60000)], now), 0);
+  // note 分级
+  const ln1 = laundry.note([mk("衣服晾不干好烦", now)], now);
+  ok("ld.note-1", ln1.indexOf("【他晾衣】") >= 0 && ln1.indexOf("吹风机") >= 0 && ln1.indexOf("别说教") >= 0);
+  const ln2 = laundry.note([mk("衣服晾了三天还是潮的", now - 5 * 60000), mk("袜子也潮了", now - 60000)], now);
+  ok("ld.note-2", ln2.indexOf("【他潮透】") >= 0 && ln2.indexOf("烘干那天跟我说一声") >= 0);
+  eq("ld.note-0", laundry.note([mk("到家了", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入【他晾衣】软提示（纯软提示无硬门控）
+  const cf112 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.ld-wire", cf112.indexOf("require(\"./laundry\")") >= 0 && cf112.indexOf("laundry.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
