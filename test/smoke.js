@@ -3796,6 +3796,43 @@ asyncTests.push(async function testBlister() {
   ok("audit.bl-wire", cf94.indexOf("require(\"./blister\")") >= 0 && cf94.indexOf("blister.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testRhinitis() {
+  const rhinitis = require("../miniprogram/utils/rhinitis");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // rhinitisHit：鼻炎命中；缓解/解决态/聊别人排除
+  eq("rh.hit-biyan", rhinitis.rhinitisHit("鼻炎犯了，喷嚏打个不停"), true);
+  eq("rh.hit-bisai", rhinitis.rhinitisHit("鼻子不通气，睡也睡不好"), true);
+  eq("rh.hit-penti", rhinitis.rhinitisHit("喷嚏停不下来，眼睛也痒"), true);
+  eq("rh.hit-wenbudao", rhinitis.rhinitisHit("闻不到味，吃饭都不香了"), true);
+  eq("rh.hit-liubiti", rhinitis.rhinitisHit("流鼻涕一天一包纸"), true);
+  eq("rh.hit-bigan", rhinitis.rhinitisHit("鼻干得难受，半夜还堵醒"), true);
+  eq("rh.no-relief", rhinitis.rhinitisHit("鼻子不塞了，好多了"), false); // 缓解态
+  eq("rh.no-done", rhinitis.rhinitisHit("治好了，终于通气了"), false); // 解决态
+  eq("rh.no-third", rhinitis.rhinitisHit("她鼻炎犯了，一直在打喷嚏"), false); // 聊别人
+  eq("rh.no-empty", rhinitis.rhinitisHit(""), false);
+
+  // rhinitisCount：窗口 3 条 12h + 失败/过期不算
+  eq("rh.cnt-0", rhinitis.rhinitisCount([mk("今天天气不错", now - H)], now), 0);
+  eq("rh.cnt-1", rhinitis.rhinitisCount([mk("鼻炎犯了", now - H)], now), 1);
+  eq("rh.cnt-2", rhinitis.rhinitisCount([mk("鼻子不通气", now - 3 * H), mk("喷嚏打个不停", now - H)], now), 2);
+  eq("rh.cnt-failed", rhinitis.rhinitisCount([mk("鼻炎熬到怀疑人生", now - H, true)], now), 0);
+  eq("rh.cnt-empty", rhinitis.rhinitisCount([], now), 0);
+
+  // note：1 次=接慢性苦+实用过渡招+同病相怜；≥2 次=递终点
+  const n1 = rhinitis.note([mk("鼻炎犯了难受死了", now - H)], now);
+  ok("rh.note-1", n1.indexOf("【他鼻炎】") >= 0 && n1.indexOf("盐水洗鼻") >= 0 && n1.indexOf("别当感冒治") >= 0);
+  const n2 = rhinitis.note([mk("鼻子不通气", now - 3 * H), mk("喷嚏打个不停", now - H)], now);
+  ok("rh.note-2", n2.indexOf("闻着香的") >= 0 && n2.indexOf("别帮他数") >= 0);
+  eq("rh.note-0", rhinitis.note([mk("今天到家了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他鼻炎】软提示（纯软提示无硬门控）
+  const cf95 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.rh-wire", cf95.indexOf("require(\"./rhinitis\")") >= 0 && cf95.indexOf("rhinitis.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
