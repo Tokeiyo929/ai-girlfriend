@@ -4656,6 +4656,46 @@ asyncTests.push(async function testCharging() {
   ok("audit.cg-wire", cf116.indexOf("require(\"./charging\")") >= 0 && cf116.indexOf("charging.note(history, now0)") >= 0);
 });
 
+// ---- 22k. wrist.js：她接他手腕劳损（v1.117.0）----
+asyncTests.push(async function testWrist() {
+  const wrist = require("../miniprogram/utils/wrist");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts: ts });
+  // 高置信正例
+  eq("wr.hit-1", wrist.wristHit("手腕疼死我了"), true);
+  eq("wr.hit-2", wrist.wristHit("感觉快鼠标手了"), true);
+  eq("wr.hit-3", wrist.wristHit("打字打到手腕酸"), true);
+  eq("wr.hit-4", wrist.wristHit("腱鞘炎又犯了"), true);
+  eq("wr.hit-5", wrist.wristHit("端个碗手腕都疼"), true);
+  eq("wr.hit-6", wrist.wristHit("打字打到手酸"), true);
+  eq("wr.hit-7", wrist.wristHit("护腕到了戴上了"), true);
+  eq("wr.hit-8", wrist.wristHit("拧瓶盖手腕都没劲"), true);
+  eq("wr.hit-9", wrist.wristHit("手腕麻得握不住笔"), true);
+  // 反例：手冷归 coldhands / 外伤归 injury / 病态归 sick / 聊别人 / 缓解
+  eq("wr.no-1", wrist.wristHit("手冷死了"), false);
+  eq("wr.no-2", wrist.wristHit("手腕上戴了新手表"), false);
+  eq("wr.no-3", wrist.wristHit("摔了一跤手腕破皮了"), false);
+  eq("wr.no-4", wrist.wristHit("他手腕疼"), false);
+  eq("wr.no-5", wrist.wristHit("好多了不疼了"), false);
+  eq("wr.no-6", wrist.wristHit("腰疼了一晚"), false);
+  eq("wr.no-7", wrist.wristHit("戴好护腕了"), false);
+  // 过去时不排除（余威信号）
+  eq("wr.past", wrist.wristHit("昨天打了一天字手腕废了"), true);
+  // 窗口
+  const wr = [mk("手腕疼死了", now - 5 * 60000), mk("还是手腕疼", now - 60000)];
+  eq("wr.count-2", wrist.wristCount(wr, now), 2);
+  eq("wr.count-0", wrist.wristCount([mk("到家了", now - 60000)], now), 0);
+  // note 分级
+  const wn1 = wrist.note([mk("打字打到手腕酸死了", now)], now);
+  ok("wr.note-1", wn1.indexOf("【他手腕】") >= 0 && wn1.indexOf("热敷别揉") >= 0 && wn1.indexOf("别科普") >= 0);
+  const wn2 = wrist.note([mk("手腕疼死了", now - 5 * 60000), mk("还是手腕疼", now - 60000)], now);
+  ok("wr.note-2", wn2.indexOf("【他手腕】") >= 0 && wn2.indexOf("吃饭的手得金贵着") >= 0);
+  eq("wr.note-0", wrist.note([mk("到家了", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入【他手腕】软提示（纯软提示无硬门控）
+  const cf117 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.wr-wire", cf117.indexOf("require(\"./wrist\")") >= 0 && cf117.indexOf("wrist.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
