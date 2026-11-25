@@ -76,14 +76,50 @@ const store = require("../miniprogram/utils/store");
 
 // ---- 2. memory.js ----
 (function testMemory() {
-  let list = memory.applyOps([{ text: "他在杭州做程序员" }], ["他叫小明", "他在杭州做程序员。", "他 在 杭州"], []);
-  eq("mem.dedupe", list.map((x) => x.text), ["他在杭州做程序员", "他叫小明"]);
-  list = memory.applyOps(list, ["他喜欢猫"], ["他叫小明", "他叫小明（人挺有意思）"]);
-  eq("mem.del", list.map((x) => x.text), ["他在杭州做程序员", "他喜欢猫"]);
-  list = memory.applyOps(list, [], ["程序员"]); // 短词反向不误删
-  eq("mem.no-false-del", list.map((x) => x.text), ["他在杭州做程序员", "他喜欢猫"]);
-  list = memory.applyOps(list, ["他搬到上海了"], ["他在杭州做程序员"]);
-  eq("mem.conflict", list.map((x) => x.text), ["他喜欢猫", "他搬到上海了"]);
+  const act = (l) => l.filter((x) => !x.until).map((x) => x.text);
+  const tNow = new Date("2026-11-26T12:00:00").getTime();
+  let list = memory.applyOps([{ text: "他在杭州做程序员" }], ["他叫小明", "他在杭州做程序员。", "他 在 杭州"], [], tNow);
+  eq("mem.dedupe", act(list), ["他在杭州做程序员", "他叫小明"]);
+  list = memory.applyOps(list, ["他喜欢猫"], ["他叫小明", "他叫小明（人挺有意思）"], tNow);
+  eq("mem.del-active", act(list), ["他在杭州做程序员", "他喜欢猫"]);
+  ok("mem.del-seal", list.some((x) => x.text === "他叫小明" && x.until === tNow)); // del=封存不删除
+  list = memory.applyOps(list, [], ["程序员"], tNow); // 短词反向不误封
+  eq("mem.no-false-del", act(list), ["他在杭州做程序员", "他喜欢猫"]);
+  list = memory.applyOps(list, ["他搬到上海了"], ["他在杭州做程序员"], tNow);
+  eq("mem.conflict-active", act(list), ["他喜欢猫", "他搬到上海了"]);
+  eq("mem.conflict-seal", list.filter((x) => x.until).map((x) => x.text).join(","), "他在杭州做程序员,他叫小明"); // 封存保留原位
+  // 旧账不算重复：他搬回杭州，同文事实以新时间戳重新生效
+  const again = memory.applyOps(list, ["他在杭州做程序员"], [], tNow + 1000);
+  ok("mem.readd", act(again).filter((x) => x === "他在杭州做程序员").length === 1 && again.filter((x) => x.text === "他在杭州做程序员").length === 2);
+  // ---- 过去账本（v1.18.0）：del=封存，存过去账本不消失；他问「以前说过什么」她有底 ----
+  delete storage.aigf_memory;
+  delete storage.aigf_memory_past;
+  memory.saveMemory(list); // mem.conflict 后的混合列表：2 现行 + 2 封存
+  eq("mem.past-split-active", memory.loadMemory().map((x) => x.text), ["他喜欢猫", "他搬到上海了"]);
+  eq("mem.past-split-past", memory.loadPast().map((x) => x.text), ["他在杭州做程序员", "他叫小明"]);
+  ok("mem.past-until", memory.loadPast().length === 2 && memory.loadPast()[1].until === tNow);
+  // 同文事实二次封存（搬回杭州又搬走）：文本+until 成对去重，两段旧账都留
+  memory.saveMemory([{ text: "他在杭州做程序员", ts: tNow + 2000, until: tNow + 3000 }]);
+  eq("mem.past-trail", memory.loadPast().map((x) => x.until).join(","), tNow + "," + tNow + "," + (tNow + 3000));
+  const blkPast = memory.memoryBlock(memory.loadMemory(), "", memory.loadPast());
+  ok("mem.block-past", blkPast.indexOf("他以前的事") >= 0 && blkPast.indexOf("为止") >= 0 && blkPast.indexOf("他在杭州做程序员") >= 0);
+  ok("mem.block-past-not-now", blkPast.indexOf("已经过时了") >= 0);
+  // 兼容旧调用：saveMemory 直接收字符串数组（settings.js 回写路径）不得冲掉过去账本
+  memory.saveMemory(["他从北京来"]);
+  eq("mem.save-strings", memory.loadMemory().map((x) => x.text), ["他从北京来"]);
+  ok("mem.save-strings-past-keep", memory.loadPast().length === 3);
+  // FIFO 保险丝
+  const many = [];
+  for (let i = 0; i < memory.PAST_CAP + 5; i += 1) many.push({ text: "旧账" + i, ts: i, until: i });
+  memory.savePast(many);
+  eq("mem.past-cap", memory.loadPast().length, memory.PAST_CAP);
+  eq("mem.past-cap-fifo", memory.loadPast()[0].text, "旧账5");
+  eq("mem.block-sealed-excluded", memory.memoryBlock([{ text: "他养了只猫", until: 1 }], "", []).indexOf("他养了只猫") >= 0, false);
+  // 注入上限 PAST_INJECT：只带最近 N 段旧账
+  const bigPast = [];
+  for (let i = 0; i < memory.PAST_INJECT + 3; i += 1) bigPast.push({ text: "旧账第" + i + "条", until: i });
+  const bigBlk = memory.memoryBlock([], "", bigPast);
+  ok("mem.block-past-cap", bigBlk.indexOf("旧账第0条") < 0 && bigBlk.indexOf("旧账第2条") < 0 && bigBlk.indexOf("旧账第3条") >= 0 && bigBlk.indexOf("旧账第14条") >= 0);
   eq("mem.json", memory.parseOps('{"add":["a"],"del":[]}'), { add: ["a"], del: [] });
   eq("mem.json-fence", memory.parseOps("```json\n{\"add\":[],\"del\":[\"x\"]}\n```"), { add: [], del: ["x"] });
   eq("mem.json-noise", memory.parseOps('好的：{"add":["b"]} 完毕'), { add: ["b"], del: [] });

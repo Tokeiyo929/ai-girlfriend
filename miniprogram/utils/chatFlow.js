@@ -203,7 +203,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     geo.weatherBlock(now0) +
     nowBlock(new Date(now0)) +
     schedule.block(now0) +
-    memory.memoryBlock(memory.loadMemory(), memory.loadProfile()) +
+    memory.memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast()) +
     histBlock +
     style.block(history) +
     petname.block(history, now0, mood.moodTier(cur).key) +

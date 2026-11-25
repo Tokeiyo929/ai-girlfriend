@@ -1,28 +1,63 @@
 // 长期记忆：每轮聊完由模型提炼稳定事实（增/删），存 storage；每轮注入系统提示词。
 // 参考成熟模式（ChatGPT memory / MemGPT 的 extract-and-consolidate）：模型只输出 JSON 变更，
-// 本地做去重/冲突删除，失败静默不影响聊天。
+// 本地做去重/冲突处理，失败静默不影响聊天。
+// v1.18.0 她记得变（bi-temporal，Graphiti 精神）：del 从「删除」改为「封存过时」——
+// 冲突旧条带 until 落进过去账本（PAST_KEY），不消失。AI 式失忆（改口即断片）是穿帮点：
+// 真人记忆留痕，他问「你以前不是说……」她答得出时间线。现行事实照旧注入；过去账本
+// 压缩注入「以前的事」节（上限 PAST_INJECT 条），只当旧账不当现状。
 const MEMORY_KEY = "aigf_memory";
+const PAST_KEY = "aigf_memory_past";
 const MAX_ITEMS = 120;
+const PAST_CAP = 24; // 过去账本保险丝（FIFO 淘汰最旧的旧账）
+const PAST_INJECT = 12; // 注入上限（防 prompt 膨胀）
 
-function loadMemory() {
-  return wx.getStorageSync(MEMORY_KEY) || [];
+function isPast(m) {
+  return !!(m && m.until);
 }
 
-// 兼容传字符串数组或 {text} 对象数组
-function saveMemory(list) {
-  const clean = (list || [])
-    .map((m) => (typeof m === "string" ? { text: m } : m))
-    .filter((m) => m && m.text)
-    .slice(-MAX_ITEMS);
+function loadMemory() {
+  const v = wx.getStorageSync(MEMORY_KEY) || [];
+  return v.filter((m) => !isPast(m));
+}
+
+function loadPast() {
+  const v = wx.getStorageSync(PAST_KEY);
+  return Array.isArray(v) ? v : [];
+}
+
+function savePast(past) {
   try {
-    wx.setStorageSync(MEMORY_KEY, clean);
+    wx.setStorageSync(PAST_KEY, (past || []).filter((m) => m && m.text).slice(-PAST_CAP));
   } catch (e) {
     // storage 异常静默
   }
 }
 
+// 兼容传字符串数组或 {text} 对象数组；混入的封存条目分流进过去账本
+function saveMemory(list) {
+  const norm = (list || [])
+    .map((m) => (typeof m === "string" ? { text: m } : m))
+    .filter((m) => m && m.text);
+  const past = norm.filter(isPast);
+  const active = norm.filter((m) => !isPast(m)).slice(-MAX_ITEMS);
+  try {
+    wx.setStorageSync(MEMORY_KEY, active);
+  } catch (e) {
+    // storage 异常静默
+  }
+  if (past.length) {
+    // 文本+until 成对去重：同文事实不同 until 是时间线上的两段旧账，都得留
+    //（他搬回杭州又搬走，过去账本里应有「x月为止」和「y月为止」两条）
+    const seen = {};
+    loadPast().forEach((p) => { seen[normalize(p.text) + "|" + (p.until || "")] = p; });
+    past.forEach((p) => { seen[normalize(p.text) + "|" + (p.until || "")] = p; });
+    savePast(Object.keys(seen).map((k) => seen[k]));
+  }
+}
+
 function clearMemory() {
   wx.removeStorageSync(MEMORY_KEY);
+  wx.removeStorageSync(PAST_KEY);
 }
 
 // 归一化去重比较：去空白/标点，忽略大小写
@@ -30,35 +65,41 @@ function normalize(s) {
   return String(s).trim().toLowerCase().replace(/[\s，。！？!?,.、;；:："'`()（）\-—~～·]/g, "");
 }
 
-function applyOps(list, add, del) {
+// del = 封存过时（v1.18.0）：命中的现行条目原地打 until，留在返回列表里由 saveMemory
+// 分流进过去账本；重复 del 不二次打标（只对现行条目匹配）。add 去重也只看现行条目——
+// 旧账不算重复，他搬回杭州时同文事实要能以新时间戳重新生效。
+function applyOps(list, add, del, now) {
+  const now0 = now || Date.now();
   let next = list.slice();
+  const activeIdx = (arr) => arr.map((m, i) => (isPast(m) ? -1 : i)).filter((i) => i >= 0);
   for (let i = 0; i < (del || []).length; i += 1) {
     const nd = normalize(del[i]);
     if (!nd) continue;
-    let idx = next.findIndex((m) => normalize(m.text) === nd);
+    let idx = next.findIndex((m) => !isPast(m) && normalize(m.text) === nd);
     if (idx < 0) {
-      // 兜底：del 文本完全包含某条记忆（模型复述得更详细），才允许模糊删；
-      // 反向（短 del 词命中长条目）不删，防误伤
+      // 兜底：del 文本完全包含某条记忆（模型复述得更详细），才允许模糊封存；
+      // 反向（短 del 词命中长条目）不封，防误伤
       idx = next.findIndex((m) => {
+        if (isPast(m)) return false;
         const nm = normalize(m.text);
         return nm.length >= 4 && nd.indexOf(nm) >= 0;
       });
     }
-    if (idx >= 0) next.splice(idx, 1);
+    if (idx >= 0) next[idx] = Object.assign({}, next[idx], { until: now0 });
   }
   for (let i = 0; i < (add || []).length; i += 1) {
     const text = String(add[i] || "").trim();
     if (!text) continue;
     const na = normalize(text);
-    const dup = next.some((m) => {
-      const nm = normalize(m.text);
+    const dup = activeIdx(next).some((i) => {
+      const nm = normalize(next[i].text);
       return nm === na || nm.indexOf(na) >= 0 || na.indexOf(nm) >= 0;
     });
     if (!dup) {
-      next.push({ id: "k" + Date.now() + "_" + Math.floor(Math.random() * 1000), text, ts: Date.now() });
+      next.push({ id: "k" + Date.now() + "_" + Math.floor(Math.random() * 1000), text, ts: now0 });
     }
   }
-  return next.slice(-MAX_ITEMS);
+  return next;
 }
 
 // 从模型回复里抠 JSON（兼容 ```json 围栏、前后废话）
@@ -87,7 +128,7 @@ function consolidate(settings, memoryList, exchange) {
       "你在维护女朋友「小雅」与男朋友之间的长期记忆库。\n" +
       "当前记忆列表：\n" + lines + "\n\n" +
       "最新对话：\n" + exchange + "\n\n" +
-      "对照列表输出变更，只输出 JSON：{\"add\":[\"新事实\"],\"del\":[\"要删的旧事实原文\"]}\n" +
+      "对照列表输出变更，只输出 JSON：{\"add\":[\"新事实\"],\"del\":[\"已经过时的旧事实原文\"]}\n" +
       "规则：只记稳定/重要的事（他的称呼或名字、工作学业、家人朋友、喜好厌恶、重要日子、约定、身体状况、情绪模式、他告诉你的事）；" +
       "他提到所在城市/搬家/去哪时必须记下位置事实（如「他在北京工作」「他月底去上海出差」），地点专名一字不差、带时间词，" +
       "旧住址与新住址冲突时把旧条目放进 del；" +
@@ -174,20 +215,27 @@ function refreshProfile(settings, profile, memoryList) {
   });
 }
 
-// 注入系统提示词的记忆块：画像 + 带记录时间的记忆（主模型自行权衡新旧）
-function memoryBlock(list, profile) {
+// 注入系统提示词的记忆块：画像 + 带记录时间的记忆 + 过去账本（v1.18.0 她记得变：
+// 过时的旧事实压缩注入，只当旧账不当现状——他问「以前说过什么」她有底可答）
+function memoryBlock(list, profile, pastList) {
   let s = "";
   if (profile) {
     s += "\n\n你长期相处后了解到的他（画像，自然运用，别复述）：\n" + profile;
   }
+  const fmt = (ts) => {
+    const d = new Date(ts);
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+  };
   if (list && list.length) {
-    const fmt = (ts) => {
-      const d = new Date(ts);
-      return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
-    };
     s +=
       "\n\n你们之间积累的长期记忆（括号是记录时间，久远的事当作过去来对待，自然运用、别逐条复述）：\n" +
-      list.map((m) => "- (" + fmt(m.ts || Date.now()) + ") " + m.text).join("\n");
+      list.filter((m) => !isPast(m)).map((m) => "- (" + fmt(m.ts || Date.now()) + ") " + m.text).join("\n");
+  }
+  if (pastList && pastList.length) {
+    const past = pastList.filter(isPast).slice(-PAST_INJECT);
+    s +=
+      "\n\n他以前的事（都已经过时了，别当作现状；他聊起以前、或者问你还记不记得时，可以用上这些旧账，自然带出别念条目）：\n" +
+      past.map((m) => "- (" + fmt(m.until) + "为止) " + m.text).join("\n");
   }
   return s;
 }
@@ -196,6 +244,8 @@ module.exports = {
   loadMemory,
   saveMemory,
   clearMemory,
+  loadPast,
+  savePast,
   applyOps,
   consolidate,
   parseOps,
@@ -203,5 +253,8 @@ module.exports = {
   saveProfile,
   refreshProfile,
   memoryBlock,
-  MAX_ITEMS
+  MEMORY_KEY,
+  MAX_ITEMS,
+  PAST_CAP,
+  PAST_INJECT
 };
