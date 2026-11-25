@@ -3043,6 +3043,44 @@ asyncTests.push(async function testCommute() {
   ok("audit.cm-wire", cf74.indexOf("require(\"./commute\")") >= 0 && cf74.indexOf("commute.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testGame() {
+  const game = require("../miniprogram/utils/game");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // gameHit：游戏输局词命中；快乐局/聊别人/活动陈述排除
+  eq("gm.hit-liangui", game.gameHit("连跪五把，气死"), true);
+  eq("gm.hit-diaofen", game.gameHit("掉回钻石了"), true);
+  eq("gm.hit-duiy", game.gameHit("队友太坑了"), true);
+  eq("gm.hit-jizhi", game.gameHit("匹配机制有毒"), true);
+  eq("gm.hit-po", game.gameHit("这破游戏真恶心"), true);
+  eq("gm.hit-xiezai", game.gameHit("差点卸载了"), true);
+  eq("gm.no-win", game.gameHit("今天上分了"), false); // 快乐局归 cheer
+  eq("gm.no-third", game.gameHit("他连跪一下午"), false); // 聊别人
+  eq("gm.no-happy", game.gameHit("今晚开黑吗"), false); // 活动陈述
+  eq("gm.no-plain", game.gameHit("今晚吃火锅"), false);
+  eq("gm.no-empty", game.gameHit(""), false);
+
+  // gameCount：窗口 3 条 12h + 失败/过期不算
+  eq("gm.cnt-0", game.gameCount([mk("今天下班了", now - H)], now), 0);
+  eq("gm.cnt-1", game.gameCount([mk("又连跪了", now - H)], now), 1);
+  eq("gm.cnt-2", game.gameCount([mk("队友太坑", now - 3 * H), mk("还在掉分", now - H)], now), 2);
+  eq("gm.cnt-failed", game.gameCount([mk("连跪气死", now - H, true)], now), 0);
+  eq("gm.cnt-empty", game.gameCount([], now), 0);
+
+  // note：1 次=接火气+别劝退别否定别教他玩；≥2 次=劝歇一口+陪等火灭
+  const g1 = game.note([mk("连跪五把", now - H)], now);
+  ok("gm.note-1", g1.indexOf("【他游戏连跪】") >= 0 && g1.indexOf("上头的胜负心") >= 0 && g1.indexOf("别劝退游戏") >= 0);
+  const g2 = game.note([mk("队友太坑了", now - 3 * H), mk("又连跪", now - H)], now);
+  ok("gm.note-2", g2.indexOf("手气背到家") >= 0 && g2.indexOf("别复盘他的失误") >= 0);
+  eq("gm.note-0", game.note([mk("今天下班了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他游戏连跪】软提示（纯软提示无硬门控）
+  const cf75 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.gm-wire", cf75.indexOf("require(\"./game\")") >= 0 && cf75.indexOf("game.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
