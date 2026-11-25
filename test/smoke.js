@@ -4265,6 +4265,46 @@ asyncTests.push(async function testCold() {
 });
 
 
+asyncTests.push(async function testAlarm() {
+  const alarm = require("../miniprogram/utils/alarm");
+  const now = Date.now();
+  const H = 3600 * 1000;
+  const mk = (t, ts) => ({ role: "user", content: t, ts: ts });
+
+  // 词表：裸收+态收
+  eq("al.hit-1", alarm.alarmHit("闹钟响了七个，我还是起不来"), true);
+  eq("al.hit-2", alarm.alarmHit("再睡五分钟，就五分钟"), true);
+  eq("al.hit-3", alarm.alarmHit("被窝封印了我"), true);
+  eq("al.hit-4", alarm.alarmHit("起床气大到想骂人"), true);
+  eq("al.hit-5", alarm.alarmHit("闹钟放最远角，下床关就醒了"), true);
+  eq("al.hit-6", alarm.alarmHit("要迟到了，脸都没洗"), true);
+  eq("al.hit-7", alarm.alarmHit("赖床刷了半小时手机"), true);
+  // NOT_RE：缓解态 / 延误语境 / 聊别人
+  eq("al.no-1", alarm.alarmHit("我起来了，出门了"), false);
+  eq("al.no-2", alarm.alarmHit("外卖要迟到了"), false);
+  eq("al.no-3", alarm.alarmHit("他赖床到中午"), false);
+  eq("al.no-4", alarm.alarmHit("今晚想早点睡"), false);
+  eq("al.no-5", alarm.alarmHit("我哥闹钟响半天不听"), false);
+  eq("al.no-6", alarm.alarmHit("航班延误两小时"), false);
+  // 过去时不排除（余威信号）
+  eq("al.past", alarm.alarmHit("昨天赖床迟到了十分钟"), true);
+  // 窗口
+  const h = [mk("闹钟响了七个", now - 3 * H), mk("还是起不来", now - H)];
+  eq("al.count-2", alarm.alarmCount(h, now), 2);
+  eq("al.count-0", alarm.alarmCount([mk("今天到家了", now - H)], now), 0);
+  // note 分级
+  const n1 = alarm.note([mk("被窝封印了我", now)], now);
+  ok("al.note-1", n1.indexOf("【他赖床】") >= 0 && n1.indexOf("假闹钟") >= 0 && n1.indexOf("别说教") >= 0);
+  const n2 = alarm.note([mk("赖床起不来", now - 3 * H), mk("再睡五分钟", now - H)], now);
+  ok("al.note-2", n2.indexOf("【他赖透】") >= 0 && n2.indexOf("用了几个闹钟") >= 0);
+  eq("al.note-0", alarm.note([mk("今天到家了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他赖床】软提示（纯软提示无硬门控）
+  const cf107 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.al-wire", cf107.indexOf("require(\"./alarm\")") >= 0 && cf107.indexOf("alarm.note(history, now0)") >= 0);
+});
+
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
