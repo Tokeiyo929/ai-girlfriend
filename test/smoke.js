@@ -5262,6 +5262,39 @@ asyncTests.push(async () => {
   ok("audit.tx-wire", cf133.indexOf("require(\"./taxi\")") >= 0 && cf133.indexOf("taxi.note(history, now0)") >= 0);
 });
 
+// ---- 22bb. photo.js：她接他拍照翻车之苦（v1.134.0）----
+asyncTests.push(async () => {
+  const ph = require("../miniprogram/utils/photo.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：拍照翻车各形态
+  ok("ph.hit-1", ph.photoHit("拍了三十张全是糊的")); // 拍…糊（gap 8 内）
+  ok("ph.hit-2", ph.photoHit("逆光拍的人黑成一片")); // 逆光裸收
+  ok("ph.hit-3", ph.photoHit("这相机拍出来全是废片")); // 废片裸收
+  ok("ph.hit-4", ph.photoHit("手抖拍虚了，焦都没对上")); // 手抖+拍虚
+  ok("ph.hit-5", ph.photoHit("照片删不动，挑不出一张能发的")); // 照片+删不动+挑不出
+  ok("ph.hit-6", ph.photoHit("拍不出一张能发的，白来一趟")); // 拍…不出
+  ok("ph.hit-7", ph.photoHit("跑焦了，人像糊成一团")); // 跑焦裸收
+  // 排除：解决态/正面态/聊别人/中性/语义杂
+  ok("ph.no-1", !ph.photoHit("今天出片了，发朋友圈了")); // 解决态
+  ok("ph.no-2", !ph.photoHit("修好了，精修挺好看")); // 解决态
+  ok("ph.no-3", !ph.photoHit("她拍照好看，教教我")); // 聊别人
+  ok("ph.no-4", !ph.photoHit("周末一起去拍照呀")); // 「拍照」单字中性
+  ok("ph.no-5", !ph.photoHit("脑子糊了想不动了")); // 「糊」语义杂
+  ok("ph.no-6", !ph.photoHit("别拿这事儿糊弄我")); // 糊弄防误杀
+  ok("ph.no-7", !ph.photoHit("这条新闻被曝光了")); // 曝光=爆料语义不裸收
+  // 窗口计数
+  eq("ph.count-2", ph.photoCount([mk("拍的全是糊的", now), mk("逆光黑成一片", now - 1000)], now), 2);
+  eq("ph.count-0", ph.photoCount([mk("一起拍照挺开心", now - 60000)], now), 0);
+  // note 分级：1 次=接废片的冤+实用动作；≥2 次=递终点；0 次=空串
+  ok("ph.note-1", ph.note([mk("拍的全是糊的", now)], now).startsWith("\n\n【他拍照之苦】先接废片的冤"));
+  ok("ph.note-2", ph.note([mk("拍的全是糊的", now), mk("逆光黑成一片", now - 1000)], now).indexOf("他连着在说") > 0);
+  eq("ph.note-0", ph.note([mk("一起拍照挺开心", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入软提示（纯软提示无硬门控）
+  const cf134 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.ph-wire", cf134.indexOf("require(\"./photo\")") >= 0 && cf134.indexOf("photo.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
