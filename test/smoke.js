@@ -5134,6 +5134,38 @@ asyncTests.push(async () => {
   ok("audit.os-wire", cf129.indexOf("require(\"./overshot\")") >= 0 && cf129.indexOf("overshot.note(history, now0)") >= 0);
 });
 
+// ---- 22x. elevator.js：她接他电梯之苦（v1.130.0）----
+asyncTests.push(async () => {
+  const el = require("../miniprogram/utils/elevator.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  ok("el.hit-1", el.elevatorHit("等了十分钟电梯还没来，一层一停我服了"));
+  ok("el.hit-2", el.elevatorHit("早高峰电梯真慢"));
+  ok("el.hit-3", el.elevatorHit("挤电梯挤到手机都掏不出来"));
+  ok("el.hit-4", el.elevatorHit("被困电梯里了，警铃按了没人应"));
+  ok("el.hit-5", el.elevatorHit("电梯一晃一晃的，吓得我腿软"));
+  ok("el.hit-6", el.elevatorHit("电梯急停了一下"));
+  ok("el.hit-7", el.elevatorHit("电梯满员直通顶楼"));
+  ok("el.hit-8", el.elevatorHit("电梯超重响个不停"));
+  ok("el.no-1", !el.elevatorHit("电梯坏了爬了十八楼")); // 设备停摆归 utility
+  ok("el.no-2", !el.elevatorHit("电梯停了物业在修")); // 同上
+  ok("el.no-3", !el.elevatorHit("要是这楼装个电梯多好")); // 愿望语境
+  ok("el.no-4", !el.elevatorHit("他家电梯真高级")); // 聊别人
+  ok("el.no-5", !el.elevatorHit("电梯修好了舒服了")); // 解决态
+  ok("el.no-6", !el.elevatorHit("电梯到了快走吧")); // 到达中性
+  ok("el.no-7", !el.elevatorHit("困了先睡吧明天再说")); // 「困」单字语义杂
+  ok("el.no-8", !el.elevatorHit("被困电梯里终于被救出来了")); // 解决态
+  eq("el.count-2", el.elevatorCount([mk("被困电梯里了", now), mk("困在电梯里出不去", now - 1000)], now), 2);
+  eq("el.count-0", el.elevatorCount([mk("电梯到了快走吧", now - 60000)], now), 0);
+  // note 分级：1 次=接电梯的苦+实用自救招；≥2 次=递终点；0 次=空串
+  ok("el.note-1", el.note([mk("挤电梯挤到手机都掏不出来", now)], now).startsWith("\n\n【他电梯之苦】先接电梯的苦"));
+  ok("el.note-2", el.note([mk("被困电梯里了", now), mk("困在电梯里出不去", now - 1000)], now).indexOf("隔着电梯门") > 0);
+  eq("el.note-0", el.note([mk("电梯到了快走吧", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入【他电梯之苦】软提示（纯软提示无硬门控）
+  const cf130 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.el-wire", cf130.indexOf("require(\"./elevator\")") >= 0 && cf130.indexOf("elevator.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
