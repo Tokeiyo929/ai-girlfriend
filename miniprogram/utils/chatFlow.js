@@ -19,6 +19,7 @@ const pledge = require("./pledge");
 const busy = require("./busy");
 const sick = require("./sick");
 const cheer = require("./cheer");
+const goodnight = require("./goodnight");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -259,6 +260,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     busy.note(history, now0) +
     sick.note(history, now0) +
     cheer.note(history, now0) +
+    goodnight.note(history, now0) +
     fuBlock +
     pmBlock +
     jkBlock +

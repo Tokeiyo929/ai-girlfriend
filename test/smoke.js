@@ -1492,6 +1492,45 @@ asyncTests.push(async function testCheer() {
   ok("audit.ch-wire", cf17.indexOf("require(\"./cheer\")") >= 0 && cf17.indexOf("cheer.note(history, now0)") >= 0);
 });
 
+// ---- 23c. goodnight.js：她的晚安收尾（v1.36.0，他说睡了/晚安/困了她乖乖收尾不恋战；「睡不着」归 sick 不抢活）----
+asyncTests.push(async function testGoodnight() {
+  const goodnight = require("../miniprogram/utils/goodnight");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // nightHit：晚安/睡了/困了/洗漱家族；睡不着/失眠归 sick（NOT_RE 排除）
+  eq("gn.hit-goodnight", goodnight.nightHit("晚安"), true);
+  eq("gn.hit-asleep", goodnight.nightHit("我先睡了"), true);
+  eq("gn.hit-sleepy", goodnight.nightHit("好困啊"), true);
+  eq("gn.hit-wash", goodnight.nightHit("去洗漱了，待会睡"), true);
+  eq("gn.no-insomnia", goodnight.nightHit("又睡不着了"), false); // 病痛归 sick
+  eq("gn.no-awake", goodnight.nightHit("今晚还不睡，追剧呢"), false);
+  eq("gn.no-yawnkeep", goodnight.nightHit("困是困，还不想睡"), false); // 陪伴不是结束
+  eq("gn.no-normal", goodnight.nightHit("刚吃完晚饭"), false);
+  eq("gn.no-empty", goodnight.nightHit(""), false);
+
+  // nightCount：窗口 3 条 12h + 失败/过期不算
+  eq("gn.cnt-0", goodnight.nightCount([mk("刚吃完晚饭", now - H)], now), 0);
+  eq("gn.cnt-1", goodnight.nightCount([mk("晚安", now - H)], now), 1);
+  eq("gn.cnt-2", goodnight.nightCount([mk("好困", now - 3 * H), mk("我先睡了", now - H)], now), 2);
+  eq("gn.cnt-mixed", goodnight.nightCount([mk("晚安", now - 3 * H), mk("还没睡呢", now - H)], now), 1);
+  eq("gn.cnt-failed", goodnight.nightCount([mk("晚安", now - H, true)], now), 0);
+  eq("gn.cnt-expired", goodnight.nightCount([mk("晚安", now - 13 * H)], now), 0);
+  eq("gn.cnt-empty", goodnight.nightCount([], now), 0);
+
+  // note：1 次=道晚安一句软的就够；≥2 次=纯收尾轮
+  const g1 = goodnight.note([mk("晚安", now - H)], now);
+  ok("gn.note-1", g1.indexOf("【他的晚安】") >= 0 && g1.indexOf("别抛新话题") >= 0 && g1.indexOf("做个好梦") >= 0);
+  const g2 = goodnight.note([mk("好困", now - 3 * H), mk("我先睡了", now - H)], now);
+  ok("gn.note-2", g2.indexOf("纯收尾") >= 0 && g2.indexOf("别表现出等他回") >= 0);
+  eq("gn.note-0", goodnight.note([mk("刚吃完晚饭", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他的晚安】软提示（纯软提示无硬门控）
+  const cf18 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.gn-wire", cf18.indexOf("require(\"./goodnight\")") >= 0 && cf18.indexOf("goodnight.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
