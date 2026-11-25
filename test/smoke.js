@@ -1531,6 +1531,46 @@ asyncTests.push(async function testGoodnight() {
   ok("audit.gn-wire", cf18.indexOf("require(\"./goodnight\")") >= 0 && cf18.indexOf("goodnight.note(history, now0)") >= 0);
 });
 
+// ---- 23d. share.js：她接住他的分享（v1.37.0，他说在追/在玩/安利她好奇接住，敷衍=穿帮）----
+asyncTests.push(async function testShare() {
+  const share = require("../miniprogram/utils/share");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // shareHit：主语组合「我在追/玩」+ 安利/入坑/上头家族；负面评价排除
+  eq("sh.hit-chase", share.shareHit("我最近在追一部剧"), true);
+  eq("sh.hit-play", share.shareHit("我在玩一个新游戏，贼上头"), true);
+  eq("sh.hit-rec", share.shareHit("安利你一部电影"), true);
+  eq("sh.hit-pit", share.shareHit("入坑了，这个番真好看"), true);
+  eq("sh.hit-together", share.shareHit("这游戏可以一起玩"), true);
+  eq("sh.no-neg", share.shareHit("那剧我弃了，不好看"), false); // 负面评价不是分享
+  eq("sh.no-quit", share.shareHit("玩腻了退坑了"), false);
+  eq("sh.no-praise", share.shareHit("你真好看"), false); // 夸她不命中 RE
+  eq("sh.no-normal", share.shareHit("刚吃完晚饭"), false);
+  eq("sh.no-empty", share.shareHit(""), false);
+
+  // shareCount：窗口 3 条 12h + 失败/过期不算
+  eq("sh.cnt-0", share.shareCount([mk("刚吃完晚饭", now - H)], now), 0);
+  eq("sh.cnt-1", share.shareCount([mk("我最近在追一部剧", now - H)], now), 1);
+  eq("sh.cnt-2", share.shareCount([mk("入坑了个游戏", now - 3 * H), mk("在听一个乐队", now - H)], now), 2);
+  eq("sh.cnt-mixed", share.shareCount([mk("在追一部剧", now - 3 * H), mk("那游戏我弃了", now - H)], now), 1);
+  eq("sh.cnt-failed", share.shareCount([mk("在追一部剧", now - H, true)], now), 0);
+  eq("sh.cnt-expired", share.shareCount([mk("在追一部剧", now - 13 * H)], now), 0);
+  eq("sh.cnt-empty", share.shareCount([], now), 0);
+
+  // note：1 次=接住话题球别敷衍；≥2 次=跟着他的兴致走
+  const s1 = share.note([mk("我最近在追一部剧", now - H)], now);
+  ok("sh.note-1", s1.indexOf("【他的分享】") >= 0 && s1.indexOf("话题球") >= 0 && s1.indexOf("别敷衍") >= 0);
+  const s2 = share.note([mk("入坑了个游戏", now - 3 * H), mk("在听一个乐队", now - H)], now);
+  ok("sh.note-2", s2.indexOf("跟着他的兴致走") >= 0 && s2.indexOf("让他多讲讲") >= 0);
+  eq("sh.note-0", share.note([mk("刚吃完晚饭", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他的分享】软提示（纯软提示无硬门控）
+  const cf19 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.sh-wire", cf19.indexOf("require(\"./share\")") >= 0 && cf19.indexOf("share.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
