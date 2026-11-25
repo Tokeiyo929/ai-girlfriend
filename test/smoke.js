@@ -2671,6 +2671,43 @@ asyncTests.push(async function testTravel() {
   ok("audit.tv-wire", cf46.indexOf("require(\"./travel\")") >= 0 && cf46.indexOf("travel.note(history, now0)") >= 0);
 });
 
+// ---- 22aa. waiting.js：她陪他等结果（v1.65.0，陪悬+不催+分散，别催「出了吗」）----
+asyncTests.push(async function testWaiting() {
+  const waiting = require("../miniprogram/utils/waiting");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // waitHit：等结果词命中；体检/聊别人排除（确定坏结果词本就不中词表）
+  eq("wt.hit-mian", waiting.waitHit("面试完了，在等结果"), true);
+  eq("wt.hit-fen", waiting.waitHit("明天出分"), true);
+  eq("wt.hit-tongzhi", waiting.waitHit("投标在等通知"), true);
+  eq("wt.hit-offer", waiting.waitHit("等offer呢"), true);
+  eq("wt.hit-kao", waiting.waitHit("考完了，等成绩"), true);
+  eq("wt.no-tijian", waiting.waitHit("体检报告出了等复查"), false); // 归 checkup 域
+  eq("wt.no-third", waiting.waitHit("他出结果了吗"), false); // 聊别人
+  eq("wt.no-normal", waiting.waitHit("晚上等外卖呢"), false); // 「等消息」不在「等外卖」
+  eq("wt.no-empty", waiting.waitHit(""), false);
+
+  // waitCount：窗口 3 条 12h + 失败/过期不算
+  eq("wt.cnt-0", waiting.waitCount([mk("晚上等外卖呢", now - H)], now), 0);
+  eq("wt.cnt-1", waiting.waitCount([mk("面试完了在等结果", now - H)], now), 1);
+  eq("wt.cnt-2", waiting.waitCount([mk("面完了", now - 3 * H), mk("还在等通知", now - H)], now), 2);
+  eq("wt.cnt-failed", waiting.waitCount([mk("面试完了在等结果", now - H, true)], now), 0);
+  eq("wt.cnt-empty", waiting.waitCount([], now), 0);
+
+  // note：1 次=陪悬+不催+分散；≥2 次=陪熬+托底
+  const w1 = waiting.note([mk("面试完了在等结果，悬着呢", now - H)], now);
+  ok("wt.note-1", w1.indexOf("【他在等】") >= 0 && w1.indexOf("更煎熬") >= 0 && w1.indexOf("别催") >= 0);
+  const w2 = waiting.note([mk("面完了", now - 3 * H), mk("还在等通知", now - H)], now);
+  ok("wt.note-2", w2.indexOf("陪他熬") >= 0 && w2.indexOf("托底") >= 0 && w2.indexOf("天天问") >= 0);
+  eq("wt.note-0", waiting.note([mk("晚上等外卖呢", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他在等】软提示（纯软提示无硬门控）
+  const cf47 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.wt-wire", cf47.indexOf("require(\"./waiting\")") >= 0 && cf47.indexOf("waiting.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
