@@ -4885,6 +4885,41 @@ asyncTests.push(async () => {
   ok("audit.dl-wire", cf122.indexOf("require(\"./doorlock\")") >= 0 && cf122.indexOf("doorlock.note(history, now0)") >= 0);
 });
 
+// ---- 22q. renter.js：她接他租住之苦（v1.123.0）----
+asyncTests.push(async () => {
+  const rn = require("../miniprogram/utils/renter.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：押金被扣 / 房东不修 / 涨租 / 中介坑 / 房租裸收 / 退租 / 维修拉锯 / 余威
+  ok("rn.hit-1", rn.renterHit("押金被扣了"));
+  ok("rn.hit-2", rn.renterHit("房东又不来修了"));
+  ok("rn.hit-3", rn.renterHit("下个月房租又涨了"));
+  ok("rn.hit-4", rn.renterHit("中介坑死了"));
+  ok("rn.hit-5", rn.renterHit("这月房租好贵"));
+  ok("rn.hit-6", rn.renterHit("房东让我月底搬走，退租闹心"));
+  ok("rn.hit-7", rn.renterHit("涨租通知下来了，涨三百"));
+  ok("rn.hit-8", rn.renterHit("上次退租押金被扣了三百"));
+  // 排除：解决态 / 买房语境 / 聊别人 / 正面房东
+  ok("rn.no-1", !rn.renterHit("押金退到手了"));
+  ok("rn.no-2", !rn.renterHit("房东谈好了"));
+  ok("rn.no-3", !rn.renterHit("我打算攒钱买房"));
+  ok("rn.no-4", !rn.renterHit("房贷压力不小"));
+  ok("rn.no-5", !rn.renterHit("她房东人不错"));
+  ok("rn.no-6", !rn.renterHit("房东人挺好的"));
+  ok("rn.no-7", !rn.renterHit("找中介看房呢"));
+  ok("rn.no-8", !rn.renterHit("搬好了"));
+  // 计数：窗口内 2 命中 / 0 命中
+  eq("rn.count-2", rn.renterCount([mk("押金被扣了", now), mk("房东还不来修", now - 1000)], now), 2);
+  eq("rn.count-0", rn.renterCount([mk("到家了", now - 60000)], now), 0);
+  // note 分级：1 次=接租住的悬+实用维权招；≥2 次=递终点；0 次=空串
+  ok("rn.note-1", rn.note([mk("押金被扣了", now)], now).startsWith("\n\n【他租住之苦】先接租住的悬"));
+  ok("rn.note-2", rn.note([mk("押金被扣了", now), mk("房东还不来修", now - 1000)], now).indexOf("他连着在说") > 0);
+  eq("rn.note-0", rn.note([mk("到家了", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入【他租住之苦】软提示（纯软提示无硬门控）
+  const cf123 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.rn-wire", cf123.indexOf("require(\"./renter\")") >= 0 && cf123.indexOf("renter.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
