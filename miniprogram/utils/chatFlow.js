@@ -11,6 +11,7 @@ const followup = require("./followup");
 const photoMemory = require("./photoMemory");
 const jokes = require("./jokes");
 const tact = require("./tact");
+const will = require("./will");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -215,13 +216,14 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     if (found) histBlock = historySearch.historyBlock(found.hits);
   }
   // 她主动开口的槽位一轮只有一个（v1.24.0 → v1.25.0）：惦记他的事、回指他的照片、
-  // 翻你们的梗，三方排队不同轮抢麦。他情绪低落时玩梗类主动行为确定性关闭
-  // （v1.27.0 分寸感，Mirrai 情绪引擎 + 硬门控：软提示管语气、硬门控管行为），
-  // 惦记/照片回指是关心性质保留。
+  // 翻你们的梗，三方排队不同轮抢麦。他情绪低落（v1.27.0 tact，Mirrai 情绪引擎）或
+  // 敷衍连击（v1.28.0 will，MaiBot willingness 精神：软提示管语气、硬门控管行为）
+  // 时玩梗类主动行为确定性关闭，惦记/照片回指是关心性质保留。
   const down = tact.downWindow(history, now0);
+  const cold = will.coldStreak(history, now0) > 0;
   const fuBlock = followup.block(now0);
   const pmBlock = fuBlock ? "" : photoMemory.block(now0);
-  const jkBlock = (fuBlock || pmBlock || down) ? "" : jokes.block(now0);
+  const jkBlock = (fuBlock || pmBlock || down || cold) ? "" : jokes.block(now0);
   const sys =
     settings.personaPrompt +
     loreBlock +
@@ -239,6 +241,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     style.block(history) +
     petname.block(history, now0, mood.moodTier(cur).key) +
     tact.note(history, now0) +
+    will.note(history, now0) +
     fuBlock +
     pmBlock +
     jkBlock +
@@ -250,7 +253,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     friends.block(now0) +
     friends.selectBlock(triggerText) +
     photoMemory.selectPhoto(triggerText, now0) +
-    (down ? "" : jokes.selectJoke(triggerText, now0)) +
+    (down || cold ? "" : jokes.selectJoke(triggerText, now0)) +
     milestone.block(history, now0) +
     festivals.block(now0) +
     (sysExtra || "");

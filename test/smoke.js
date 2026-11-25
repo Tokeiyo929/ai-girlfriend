@@ -1111,8 +1111,63 @@ asyncTests.push(async function testTact() {
   // 接线审计：greetCheck 低落不开场分享热搜；buildPayload 玩梗双路门控 + 软提示注入
   const cf9 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
   ok("audit.tc-wire", cf9.indexOf("frTopic || tact.downWindow") >= 0 && cf9.indexOf("? \"\" : trending.greetShare(now0)") >= 0);
-  ok("audit.tc-gate", cf9.indexOf("const down = tact.downWindow(history, now0)") >= 0 && cf9.indexOf("(fuBlock || pmBlock || down) ? \"\" : jokes.block") >= 0 && cf9.indexOf("(down ? \"\" : jokes.selectJoke") >= 0);
+  ok("audit.tc-gate", cf9.indexOf("const down = tact.downWindow(history, now0)") >= 0 && cf9.indexOf("(fuBlock || pmBlock || down || cold) ? \"\" : jokes.block") >= 0 && cf9.indexOf("(down || cold ? \"\" : jokes.selectJoke") >= 0);
   ok("audit.tc-note", cf9.indexOf("tact.note(history, now0)") >= 0);
+});
+
+asyncTests.push(async function testWill() {
+  // ---- will.js：她的聊天意愿（v1.28.0，MaiBot willingness 精神：敷衍连击→收着点）----
+  const will = require("../miniprogram/utils/will");
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const jokes = require("../miniprogram/utils/jokes");
+  const now = new Date("2026-11-26T20:00:00").getTime();
+  const H = 3600 * 1000;
+  const mk = (c, ts, failed) => ({ role: "user", content: c, ts: ts, failed: failed || undefined });
+
+  // 单条敷衍判定：短而无信息量才算
+  ok("wl.words", will.DRY_WORDS.indexOf("哦") >= 0 && will.DRY_WORDS.indexOf("嗯嗯") >= 0 && will.DRY_WORDS.indexOf("随便") >= 0 && will.DRY_WORDS.indexOf("……") >= 0);
+  eq("wl.hit", will.dryHit("哦"), true);
+  eq("wl.hit-multi", will.dryHit("哦哦"), true);
+  eq("wl.hit-ellipsis", will.dryHit("。。。"), true);
+  eq("wl.hit-laugh", will.dryHit("哈哈哈"), true);
+  eq("wl.no-hit-question", will.dryHit("嗯？"), false); // 提问是主动，不算敷衍
+  eq("wl.no-hit-warm", will.dryHit("好呀！"), false); // 带热情的不在词表
+  eq("wl.no-hit-long", will.dryHit("哦哦这样啊那挺好的"), false); // 长回复有信息量
+  eq("wl.no-hit-normal", will.dryHit("今天吃了火锅"), false);
+  eq("wl.no-hit-empty", will.dryHit(""), false);
+
+  // 连击计数：从最近往前数连续敷衍条数；正经消息断开；她的话不干扰；失败/超窗不算
+  eq("wl.streak-1", will.coldStreak([mk("嗯", now - H)], now), 1);
+  eq("wl.streak-3", will.coldStreak([mk("嗯", now - 3 * H), { role: "ai", content: "在忙什么" }, mk("哦", now - 2 * H), mk("额", now - H)], now), 3);
+  eq("wl.streak-broken", will.coldStreak([mk("嗯", now - 3 * H), mk("今天吃了火锅，好辣", now - H)], now), 0); // 最近一条正经 → 断
+  eq("wl.streak-partial", will.coldStreak([mk("嗯", now - 3 * H), mk("好辣好辣", now - 2 * H), mk("哦", now - H)], now), 1); // 连击只看最近连续段
+  eq("wl.streak-expired", will.coldStreak([mk("嗯", now - 13 * H)], now), 0); // 超窗不算
+  eq("wl.streak-old-latest", will.coldStreak([mk("嗯", now - 13 * H), mk("哦", now - H)], now), 1);
+  eq("wl.streak-failed", will.coldStreak([mk("嗯", now - H, true)], now), 0);
+  eq("wl.streak-none", will.coldStreak([], now), 0);
+
+  // 分级软提示：1~2 击收着点；≥3 击给空间
+  const n1 = will.note([mk("嗯", now - H)], now);
+  ok("wl.note-light", n1.indexOf("【他的兴致】") >= 0 && n1.indexOf("别追问") >= 0 && n1.indexOf("别开新话题") >= 0);
+  const n3 = will.note([mk("嗯", now - 3 * H), mk("哦", now - 2 * H), mk("额", now - H)], now);
+  ok("wl.note-strong", n3.indexOf("让他去") >= 0 && n3.indexOf("别翻旧梗") >= 0);
+  eq("wl.note-none", will.note([mk("今天吃了火锅", now - H)], now), "");
+
+  // 硬门控：敷衍连击内玩梗类主动行为确定性关闭（硬找梗=不识趣），软提示保留
+  const coldHist = [mk("嗯", now - 2 * H), { role: "ai", content: "怎么了" }, mk("哦", now - H)];
+  wx.setStorageSync(jokes.KEY, [{ phrase: "测试梗", k: ["测试"], at: now - 3 * 24 * H, m: 0 }]);
+  const pc = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, apiKey: "k" }, coldHist, async () => "", "", now);
+  ok("wl.gate-cold", pc[0].content.indexOf("【他的兴致】") >= 0 && pc[0].content.indexOf("【你们的梗】") < 0);
+  // 控制组：他正经说话时同一条梗正常递出
+  wx.setStorageSync(jokes.KEY, [{ phrase: "测试梗", k: ["测试"], at: now - 3 * 24 * H, m: 0 }]);
+  const ph2 = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, apiKey: "k" }, [mk("今天吃了火锅", now - H)], async () => "", "", now);
+  ok("wl.gate-ok", ph2[0].content.indexOf("【你们的梗】") >= 0 && ph2[0].content.indexOf("【他的兴致】") < 0);
+  delete storage[jokes.KEY];
+
+  // 接线审计：buildPayload 连击判定 + 玩梗门控扩 cold + 软提示注入
+  const cf10 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.wl-wire", cf10.indexOf("will.coldStreak(history, now0)") >= 0 && cf10.indexOf("(fuBlock || pmBlock || down || cold) ? \"\" : jokes.block") >= 0 && cf10.indexOf("(down || cold ? \"\" : jokes.selectJoke") >= 0);
+  ok("audit.wl-note", cf10.indexOf("will.note(history, now0)") >= 0);
 });
 
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
@@ -3024,7 +3079,7 @@ asyncTests.push(async function testJokes() {
   const fsJk = require("fs");
   const cfJk = fsJk.readFileSync("miniprogram/utils/chatFlow.js", "utf8");
   const pageJk = fsJk.readFileSync("miniprogram/pages/chat/chat.js", "utf8");
-  ok("audit.chatflow-jokes", cfJk.indexOf("require(\"./jokes\")") >= 0 && cfJk.indexOf("jokes.mine(cfg, text, now0)") >= 0 && cfJk.indexOf("const jkBlock = (fuBlock || pmBlock || down) ? \"\" : jokes.block(now0)") >= 0 && cfJk.indexOf("(down ? \"\" : jokes.selectJoke(triggerText, now0))") >= 0);
+  ok("audit.chatflow-jokes", cfJk.indexOf("require(\"./jokes\")") >= 0 && cfJk.indexOf("jokes.mine(cfg, text, now0)") >= 0 && cfJk.indexOf("const jkBlock = (fuBlock || pmBlock || down || cold) ? \"\" : jokes.block(now0)") >= 0 && cfJk.indexOf("(down || cold ? \"\" : jokes.selectJoke(triggerText, now0))") >= 0);
   ok("audit.chat-nojokes", pageJk.indexOf("jokes") < 0);
 
   wx.setStorageSync(jk.KEY, []);
