@@ -5166,6 +5166,38 @@ asyncTests.push(async () => {
   ok("audit.el-wire", cf130.indexOf("require(\"./elevator\")") >= 0 && cf130.indexOf("elevator.note(history, now0)") >= 0);
 });
 
+// ---- 22y. powerbank.js：她接他共享充电宝之苦（v1.131.0）----
+asyncTests.push(async () => {
+  const pb = require("../miniprogram/utils/powerbank.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：共享租赁语境各形态
+  ok("pb.hit-1", pb.powerbankHit("共享充电宝忘还了，扣了99"));
+  ok("pb.hit-2", pb.powerbankHit("充电宝还了还在扣，人都到家了"));
+  ok("pb.hit-3", pb.powerbankHit("借充电宝的时候满街都是，还的时候一路灰的"));
+  ok("pb.hit-4", pb.powerbankHit("充电宝柜机全满，还不了急死了"));
+  ok("pb.hit-5", pb.powerbankHit("手机快没电了，扫了个充电宝押金又涨"));
+  ok("pb.hit-6", pb.powerbankHit("充电宝找不到还的地方"));
+  ok("pb.hit-7", pb.powerbankHit("租个充电宝这么贵，计费看不懂"));
+  // 排除：解决态/购买中性/设备之锅/聊别人/语义杂
+  ok("pb.no-1", !pb.powerbankHit("客服把多扣的退回来了")); // 解决态
+  ok("pb.no-2", !pb.powerbankHit("我买了个新充电宝自带出门")); // 购买+正面习惯
+  ok("pb.no-3", !pb.powerbankHit("充电宝没电了先歇会儿")); // 设备中性
+  ok("pb.no-4", !pb.powerbankHit("她充电宝都买三个了")); // 聊别人
+  ok("pb.no-5", !pb.powerbankHit("充电线要摆角度才充得进")); // 设备之锅归 charging
+  ok("pb.no-6", !pb.powerbankHit("工资被扣了绩效")); // 「扣」单字语义杂
+  // 窗口计数
+  eq("pb.count-2", pb.powerbankCount([mk("共享充电宝忘还扣了99", now), mk("充电宝还了还在扣", now - 1000)], now), 2);
+  eq("pb.count-0", pb.powerbankCount([mk("我买了个新充电宝", now - 60000)], now), 0);
+  // note 分级：1 次=接扣费的冤+实用止损招；≥2 次=递终点；0 次=空串
+  ok("pb.note-1", pb.note([mk("共享充电宝忘还扣了99", now)], now).startsWith("\n\n【他共享充电宝之苦】先接扣费的冤"));
+  ok("pb.note-2", pb.note([mk("充电宝还了还在扣", now), mk("充电宝还不了满柜机", now - 1000)], now).indexOf("他连着在说") > 0);
+  eq("pb.note-0", pb.note([mk("我买了个新充电宝", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入软提示（纯软提示无硬门控）
+  const cf131 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.pb-wire", cf131.indexOf("require(\"./powerbank\")") >= 0 && cf131.indexOf("powerbank.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
