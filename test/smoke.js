@@ -24,6 +24,10 @@ function ok(name, cond) {
   }
 }
 
+// 异步用例登记：收尾统一 await（曾经的写法在同步收尾里 process.exit，
+// 排在后面await的断言全被丢弃——2026-11-25 v1.2.7 修此基建坑）
+const asyncTests = [];
+
 // ---- wx mock（必须在 require 模块前）----
 const storage = {};
 const fsmCalls = { unlinked: [] };
@@ -91,7 +95,7 @@ const store = require("../miniprogram/utils/store");
 })();
 
 // ---- 3. chatPayload.js ----
-(async function testPayload() {
+asyncTests.push((async function testPayload() {
   const reads = { a: "AAA", b: "" };
   const out1 = await buildApiMessages(
     [
@@ -121,7 +125,7 @@ const store = require("../miniprogram/utils/store");
   );
   eq("pl.quota-keep-caption", out2[0].content, "最早"); // 超配额有 caption 保 caption
   ok("pl.quota-photo", Array.isArray(out2[1].content));
-  eq("pl.newest", out2[2].content[0].text, "");
+  eq("pl.newest", out2[2].content[0].text, "（发了一张照片给你看）"); // 空caption统一占位文案
 
   const out2b = await buildApiMessages(
     [
@@ -136,7 +140,7 @@ const store = require("../miniprogram/utils/store");
 
   const out3 = await buildApiMessages([{ role: "user", content: "hi" }], null, 3);
   eq("pl.textonly", out3, [{ role: "user", content: "hi" }]);
-})();
+})());
 
 // ---- 4. config.js：接口三元组强制内置值 + 用户可调项保留 ----
 (function testConfig() {
@@ -265,14 +269,14 @@ const store = require("../miniprogram/utils/store");
 })();
 
 // ---- 9. cleanup.js：孤儿文件对账 ----
-(async function testCleanup() {
+asyncTests.push((async function testCleanup() {
   const { cleanDir } = require("../miniprogram/utils/cleanup");
   const n1 = await cleanDir("D:/u/aigf_chat", new Set(["D:/u/aigf_chat/b.jpg"]));
   eq("clp.orphans", n1, 1);
   eq("clp.unlinked", fsmCalls.unlinked, ["D:/u/aigf_chat/a.jpg"]);
   const n2 = await cleanDir("D:/u/nothing", new Set());
   eq("clp.missing-dir", n2, 0);
-})();
+})());
 
 // ---- 10. mood.js：情绪状态地基 ----
 (function testMood() {
@@ -556,7 +560,7 @@ const store = require("../miniprogram/utils/store");
 })();
 
 // ---- 17. mood.js：LLM 精评（低频兜底，wx.request mock）----
-(async function testLlmAppraise() {
+asyncTests.push((async function testLlmAppraise() {
   const mood = require("../miniprogram/utils/mood");
   const settings = { apiBase: "https://x", apiKey: "k", model: "m" };
   let canned = "";
@@ -585,10 +589,10 @@ const store = require("../miniprogram/utils/store");
   ok("llm.ctx", ctx && ctx.dv === -0.2 && captured.data.messages[0].content.indexOf("有点低落") >= 0);
 
   delete wx.request; // 还原，不影响其他用例
-})();
+})());
 
 (async () => {
-  // 等待异步用例（IIFE 已 await，这里只是收尾）
+  await Promise.all(asyncTests); // 先把所有异步用例等完再汇总（v1.2.7 修基建坑）
   console.log(`\nsmoke: ${pass} pass, ${fail} fail`);
   process.exit(fail ? 1 : 0);
 })();
