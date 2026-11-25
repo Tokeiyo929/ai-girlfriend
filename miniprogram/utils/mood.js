@@ -18,10 +18,12 @@ const C_MAX = 100; // closeness 亲密度（长线，不随单条消息大起大
 const BASELINE = { valence: 0.2, energy: 0.6, closeness: 30 };
 
 // 衰减半衰期（ms）：隔多久状态离基线的距离减半。
-// 开心 6h、不开心 14h、活力 5h；closeness 是长线不衰减（v1.2.9 再做它的演化）。
+// 开心 6h、不开心 14h、活力 5h；closeness 是长线：按「周」缓慢冷却（v1.2.9），
+// 几天不联系关系不会凉，几周不联系才会生分一点。
 const HALF_LIFE_POS = 6 * 3600 * 1000;
 const HALF_LIFE_NEG = 14 * 3600 * 1000;
 const HALF_LIFE_ENERGY = 5 * 3600 * 1000;
+const HALF_LIFE_CLOSENESS = 14 * 24 * 3600 * 1000;
 
 // 单次事件变化上限（防一条消息把她从暴怒打到心动，v1.2.1 评估器遵守）
 const CAP = { dv: 0.35, de: 0.3, dc: 2 };
@@ -34,8 +36,8 @@ const HYST = 0.06;
 // 事件账本容量：只留最近几条（v1.2.6 起给记忆/翻旧账用）
 const EVENTS_MAX = 8;
 
-// 衰减计算封顶时长：超过 7 天按 7 天算（防 pow 溢出，也符合「隔一周早该消气了」）
-const DECAY_CAP_MS = 7 * 24 * 3600 * 1000;
+// 衰减计算封顶时长：超过 30 天按 30 天算（防 pow 溢出；closeness 的 14 天半衰期也需要更长窗口）
+const DECAY_CAP_MS = 30 * 24 * 3600 * 1000;
 
 function defaultMood(nowTs) {
   return {
@@ -64,10 +66,19 @@ function clampMood(m) {
 }
 
 // 半衰期按偏移方向选：高于基线（开心/亢奋）用正向半衰期，低于基线用负向的。
+// closeness 走自己的周级半衰期。
 function halfLifeFor(dim, current, baseline) {
   if (dim === "energy") return HALF_LIFE_ENERGY;
+  if (dim === "closeness") return HALF_LIFE_CLOSENESS;
   if (dim === "valence") return current >= baseline ? HALF_LIFE_POS : HALF_LIFE_NEG;
   return HALF_LIFE_POS;
+}
+
+// 关系越好心态底色越好（v1.2.9）：closeness 30→100 把 valence 基线抬 0→+0.07；
+// 关系冷淡（0→30）压 0→-0.03。幅度刻意小：关系影响底色，不接管心情。
+function closenessShift(c) {
+  const x = (typeof c === "number" ? c : 30) - 30; // 注意 0 是合法值，不能用 || 兜底
+  return x > 0 ? (x / 70) * 0.07 : (x / 30) * 0.03;
 }
 
 // 时间衰减：所有维度向基线指数回归。返回新对象（不改入参）。
@@ -80,7 +91,7 @@ function decayMood(m, nowTs) {
   const dims = ["valence", "energy", "closeness"];
   for (let i = 0; i < dims.length; i += 1) {
     const d = dims[i];
-    const base = BASELINE[d];
+    const base = d === "valence" ? BASELINE.valence + closenessShift(out.closeness) : BASELINE[d];
     const cur = out[d];
     const off = cur - base;
     if (Math.abs(off) < 1e-6) continue;
@@ -114,6 +125,10 @@ function applyDelta(m, delta, nowTs, meta) {
   dv = limitRate(sums.dv, dv, RATE.dv);
   de = limitRate(sums.de, de, RATE.de);
   dc = limitRate(sums.dc, dc, RATE.dc);
+  // 亲密度效应（v1.2.9）：越亲近，甜言越见效、伤害也越疼（真实关系都是这样）
+  const cl = out.closeness || 30;
+  if (dv > 0 && (meta && meta.src) !== "drift") dv = clamp(dv * (1 + (cl - 30) / 200), -CAP.dv, CAP.dv);
+  else if (dv < 0) dv = clamp(dv * (1 + (cl - 30) / 150), -CAP.dv, CAP.dv);
   out.valence = clamp(out.valence + dv, V_MIN, V_MAX);
   out.energy = clamp(out.energy + de, E_MIN, E_MAX);
   out.closeness = clamp(out.closeness + dc, C_MIN, C_MAX);
@@ -563,6 +578,7 @@ module.exports = {
   applyDelta,
   moodTier,
   moodBlock,
+  closenessShift,
   relativeTime,
   memorableEvents,
   eventLines,

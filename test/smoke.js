@@ -618,6 +618,42 @@ asyncTests.push((async function testLlmAppraise() {
   eq("slp.null", mood.asleepNow(null), false);
 })();
 
+// ---- 19. mood.js：长线亲密度（周级冷却+亲近/受伤缩放+基线偏移）----
+(function testCloseness() {
+  const mood = require("../miniprogram/utils/mood");
+  const H = 3600 * 1000;
+  const D = 24 * H;
+
+  // closeness 不再按小时衰减：6h 前的 50 基本还是 50（14 天半衰期）
+  const warm = { valence: 0.2, energy: 0.6, closeness: 50, updatedAt: 1000, events: [], tier: 1 };
+  const c6h = mood.decayMood(warm, 1000 + 6 * H);
+  ok("cls.slow-decay", c6h.closeness > 49.5 && c6h.closeness < 50);
+
+  // 14 天后向基线 30 走一半
+  const c14d = mood.decayMood(warm, 1000 + 14 * D);
+  ok("cls.weekly", Math.abs(c14d.closeness - 40) < 0.1);
+
+  // 亲近缩放：closeness 80 → 甜言 ×1.25、伤害 ×~1.33；closeness 0 → 都打折
+  const close80 = { valence: 0.2, energy: 0.6, closeness: 80, updatedAt: 1000, events: [], tier: 1 };
+  const sweet = mood.applyDelta(close80, { dv: 0.2 }, 2000, { why: "甜", src: "rule" });
+  ok("cls.sweet-scale", Math.abs(sweet.valence - (0.2 + 0.25)) < 1e-6);
+  const hurt = mood.applyDelta(close80, { dv: -0.2 }, 3000, { why: "伤", src: "rule" });
+  ok("cls.hurt-scale", Math.abs(hurt.valence - (0.2 - 0.2 * (1 + 50 / 150))) < 1e-5); // ×1.333 未触顶（衰减微漂移放宽）
+  const stranger = mood.applyDelta({ valence: 0.2, energy: 0.6, closeness: 0, updatedAt: 1000, events: [], tier: 1 }, { dv: 0.2 }, 2000, { why: "甜", src: "rule" });
+  ok("cls.stranger-sweet", Math.abs(stranger.valence - (0.2 + 0.17)) < 1e-6);
+  const hurtS = mood.applyDelta({ valence: 0.2, energy: 0.6, closeness: 0, updatedAt: 1000, events: [], tier: 1 }, { dv: -0.3 }, 2000, { why: "伤", src: "rule" });
+  ok("cls.stranger-hurt", Math.abs(hurtS.valence - (0.2 - 0.24)) < 1e-6);
+
+  // 基线偏移：closeness 80 → valence 衰减目标 0.25（0.2+0.05），封顶 0.27 在 closeness=100
+  eq("cls.shift", mood.closenessShift(80).toFixed(2), "0.05");
+  eq("cls.shift-max", mood.closenessShift(100).toFixed(2), "0.07");
+  eq("cls.shift-cold", mood.closenessShift(0).toFixed(2), "-0.03");
+  eq("cls.shift-zero", mood.closenessShift(30), 0);
+  const at80 = mood.decayMood({ valence: 0.2, energy: 0.6, closeness: 80, updatedAt: 1000, events: [], tier: 1 }, 1000 + 12 * H);
+  // 0.25 + (0.2-0.25)×0.5^(12h/14h) ≈ 0.2224（低于基线走负向 14h 半衰期）
+  ok("cls.baseline-up", at80.valence > 0.21 && at80.valence < 0.23); // 往 0.25 靠，不是往 0.2 靠
+})();
+
 (async () => {
   await Promise.all(asyncTests); // 先把所有异步用例等完再汇总（v1.2.7 修基建坑）
   console.log(`\nsmoke: ${pass} pass, ${fail} fail`);
