@@ -127,6 +127,7 @@ const printer = require("./printer"); // v1.142.0 打印机罢工之苦（他印
 const roommate = require("./roommate"); // v1.143.0 室友合租之苦（他室友之苦）
 const pie = require("./pie"); // v1.144.0 领导画饼之苦（他饼之苦）
 const blame = require("./blame"); // v1.145.0 背锅之苦（他锅之苦）
+const redo = require("./redo"); // v1.146.0 毙稿重做之苦（他毙稿之苦）
 const alarm = require("./alarm");
 const residue = require("./residue");
 const diary = require("./diary");
@@ -476,6 +477,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     roommate.note(history, now0) +
     pie.note(history, now0) +
     blame.note(history, now0) +
+    redo.note(history, now0) +
     alarm.note(history, now0) +
     fuBlock +
     pmBlock +

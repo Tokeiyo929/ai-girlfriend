@@ -5681,6 +5681,48 @@ asyncTests.push(async () => {
   ok("audit.blame-wire", cf145.indexOf("require(\"./blame\")") >= 0 && cf145.indexOf("blame.note(history, now0)") >= 0);
 });
 
+// ---- 22do. redo.js：她接他毙稿重做之苦（v1.146.0）----
+asyncTests.push(async () => {
+  const redo = require("../miniprogram/utils/redo.js");
+  const wasted = require("../miniprogram/utils/wasted.js");
+  const setback = require("../miniprogram/utils/setback.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：毙稿苦高置信词（裸被动毙/打回 + 领主语毙态 + 宾语不行链 + 版本循环 + 第几）
+  ok("redo.hit-1", redo.redoHit("方案又被毙了")); // 裸被毙
+  ok("redo.hit-2", redo.redoHit("领导看了半天说没感觉")); // 领主语+没感觉（玄学判定）
+  ok("redo.hit-3", redo.redoHit("客户说差点意思")); // 领主语+差点意思
+  ok("redo.hit-4", redo.redoHit("改到第八版了")); // 版本循环链
+  ok("redo.hit-5", redo.redoHit("方案被打回重改")); // 裸打回
+  ok("redo.hit-6", redo.redoHit("需求又被推翻了")); // 宾语链+推翻
+  ok("redo.hit-7", redo.redoHit("总监让我重画")); // 领主语+让我重
+  ok("redo.hit-8", redo.redoHit("这都第几版了")); // 第几链
+  // 不命中：romance/setback 让路/wasted/解决态/游戏/聊别人/否定态/真自责
+  ok("redo.no-1", !redo.redoHit("表白被拒了，好难受")); // romance→setback
+  ok("redo.no-2", !redo.redoHit("面试被毙了")); // 面试毙→setback 域让路
+  ok("redo.no-3", !redo.redoHit("她说对我没感觉")); // romance（她不在领主语）
+  ok("redo.no-4", !redo.redoHit("文件没保存全没了")); // wasted 域
+  ok("redo.no-5", !redo.redoHit("重做完了，这回过了")); // 解决态
+  ok("redo.no-6", !redo.redoHit("游戏里这局重来")); // 游戏语境
+  ok("redo.no-7", !redo.redoHit("读了三遍才看懂")); // 版本链只认改做画写弄
+  ok("redo.no-8", !redo.redoHit("我同事的方案被毙了")); // 聊别人
+  ok("redo.no-9", !redo.redoHit("领导没让我重做，让我先歇会")); // 否定态
+  ok("redo.no-10", !redo.redoHit("是我自己的问题，没做好")); // 真自责→selfmock
+  // 分工交叉：wasted 管心血归零（「被毙了重写」双注入不冲突）；setback 管结果落地（面试毙让路）
+  ok("redo-x.wasted", redo.redoHit("方案被毙了重写吧") && wasted.wastedHit("方案被毙了重写吧"));
+  ok("redo-x.setback", !redo.redoHit("面试被毙了") && setback.setbackHit ? setback.setbackHit("面试没过") : !redo.redoHit("面试被毙了"));
+  // 窗口计数
+  eq("redo.count-2", redo.redoCount([mk("方案又被毙了", now), mk("改到第八版了", now - 1000)], now), 2);
+  eq("redo.count-0", redo.redoCount([mk("今天天气不错", now - 60000)], now), 0);
+  // note 分级：1 次=接被毙的憋屈+实用逼问招；≥2 次=递终点；0 次=空串
+  ok("redo.note-1", redo.note([mk("方案又被毙了", now)], now).startsWith("\n\n【他毙稿重做之苦】先接被毙的憋屈"));
+  ok("redo.note-2", redo.note([mk("方案又被毙了", now), mk("这都第几版了", now - 1000)], now).indexOf("这版到底定不定得下来") > 0);
+  eq("redo.note-0", redo.note([mk("今天天气不错", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入软提示（纯软提示无硬门控）
+  const cf146 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.redo-wire", cf146.indexOf("require(\"./redo\")") >= 0 && cf146.indexOf("redo.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
