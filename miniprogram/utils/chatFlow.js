@@ -9,6 +9,7 @@ const schedule = require("./schedule");
 const followup = require("./followup");
 const residue = require("./residue");
 const style = require("./style");
+const milestone = require("./milestone");
 const geo = require("./geo");
 const memory = require("./memory");
 const { buildApiMessages } = require("./chatPayload");
@@ -131,6 +132,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     style.block(history) +
     followup.block(now0) +
     residue.block(now0) +
+    milestone.block(history, now0) +
     (sysExtra || "");
   return [{ role: "system", content: sys }].concat(apiRecent);
 }

@@ -1596,6 +1596,37 @@ asyncTests.push(async function testEchoBlock() {
   store.clearHistory();
 });
 
+// ---- 38. milestone.js：你们的日子（v1.5.9：最早一条消息当锚，里程碑日才提，文字不带数字）----
+asyncTests.push(async function testMilestone() {
+  const milestone = require("../miniprogram/utils/milestone");
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const now = new Date("2026-11-26T20:00:00").getTime();
+  const D = 24 * 3600 * 1000;
+  const u = (ts) => ({ role: "user", content: "在吗", ts: ts });
+
+  eq("ms.none", milestone.block([], now), "");
+  eq("ms.not", milestone.block([u(now - 5 * D), u(now)], now), "");
+  eq("ms.off-by-one", milestone.block([u(now - 31 * D)], now), "");
+  ok("ms.week", milestone.block([u(now - 7 * D)], now).indexOf("满一周") >= 0);
+  ok("ms.month", milestone.block([u(now - 30 * D)], now).indexOf("满一个月") >= 0);
+  ok("ms.hundred", milestone.block([u(now - 100 * D)], now).indexOf("满一百天") >= 0);
+  ok("ms.year", milestone.block([u(now - 365 * D)], now).indexOf("满一整年") >= 0);
+  eq("ms.milestone-word", milestone.milestoneWord([u(now - 100 * D + 30 * 60 * 1000)], now), "一百天"); // 当天任意时刻都算
+  eq("ms.first-min", milestone.firstTs([u(now), { role: "ai", content: "嗯", ts: now - 2 * D }, { content: "无时间" }]), now - 2 * D);
+  const b = milestone.block([u(now - 100 * D)], now);
+  ok("ms.no-digit", !/\d/.test(b));
+  ok("ms.humble", b.indexOf("别大张旗鼓") >= 0);
+
+  // 编排接线：认识满一百天的历史 → payload 带你们的日子
+  const payload = await chatFlow.buildPayload(
+    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    [u(now - 100 * D), u(now)],
+    async () => "", "", now
+  );
+  ok("ms.cf-payload", payload[0].content.indexOf("你们今天正好认识满") >= 0);
+  store.clearHistory();
+});
+
 // 页面审计（v1.4.9 铁规）：chat.js 只许渲染+wx 胶水，引擎模块一律经 chatFlow——防逻辑又长回页面
 (function testPageAudit() {
   const fs = require("fs");
