@@ -8,6 +8,7 @@ const persona = require("./persona");
 const trending = require("./trending");
 const schedule = require("./schedule");
 const followup = require("./followup");
+const photoMemory = require("./photoMemory");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -132,6 +133,13 @@ function onUserText(text, now) {
   return { mood: m };
 }
 
+// 照片看完（v1.24.0，mem0 两段式）：vision 描述落进气泡后把这张图提炼成一条她的
+// 照片记忆（失败静默不入账，宁缺毋滥）；之后由 block/selectPhoto 两路回指。
+async function onPhotoDescribed(settings, desc, now) {
+  const now0 = now || Date.now();
+  return await photoMemory.fromDescription(settings, desc, now0);
+}
+
 // 她回复完成（v1.11.0）：页面 onFinish 成功分支调用——她答应他的事规则提取入承诺
 // 账本（Mirrai openLoops 反向），每轮都跑不进 consolidateRound 的节流结算。
 function onAiReply(text, now) {
@@ -197,6 +205,9 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     const found = historySearch.searchHistory(history, triggerText, { excludeCount: limit });
     if (found) histBlock = historySearch.historyBlock(found.hits);
   }
+  // 她主动开口的槽位一轮只有一个（v1.24.0）：惦记他的事和回指他的照片不同轮抢麦
+  const fuBlock = followup.block(now0);
+  const pmBlock = fuBlock ? "" : photoMemory.block(now0);
   const sys =
     settings.personaPrompt +
     loreBlock +
@@ -213,7 +224,8 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     histBlock +
     style.block(history) +
     petname.block(history, now0, mood.moodTier(cur).key) +
-    followup.block(now0) +
+    fuBlock +
+    pmBlock +
     promises.block(now0) +
     correct.block(now0) +
     feed.block(now0) +
@@ -221,6 +233,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     diary.block(now0) +
     friends.block(now0) +
     friends.selectBlock(triggerText) +
+    photoMemory.selectPhoto(triggerText, now0) +
     milestone.block(history, now0) +
     festivals.block(now0) +
     (sysExtra || "");
@@ -285,6 +298,6 @@ function nextUndescribedPhoto(messages) {
 }
 
 module.exports = {
-  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, photoShare, pat,
+  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat,
   buildPayload, consolidateRound, nextUndescribedPhoto
 };

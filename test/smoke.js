@@ -2638,6 +2638,123 @@ asyncTests.push(async function testFriendsPayload() {
   store.clearHistory();
 });
 
+asyncTests.push(async function testPhotoMemory() {
+  // ---- photoMemory.js：她的照片记忆（v1.24.0，mem0 两段式 + 主动/关键词双路回指）----
+  const pm = require("../miniprogram/utils/photoMemory");
+  const fu = require("../miniprogram/utils/followup");
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const store = require("../miniprogram/utils/store");
+  const now = new Date("2026-11-26T20:00:00").getTime();
+  const H = 3600 * 1000;
+  wx.request = (opts) => {
+    if (!requestHandler) { opts.fail && opts.fail({ errMsg: "request:fail no-mock" }); return; }
+    requestHandler(opts);
+  };
+
+  // 校验器：卫生三件套（长度/数字/链接）+ 引号剥离
+  eq("pm.valid-clean", pm.validText("他发了一张猫的照片"), "他发了一张猫的照片");
+  eq("pm.valid-quote", pm.validText("「他发了一张猫的照片」"), "他发了一张猫的照片");
+  eq("pm.valid-digit", pm.validText("他发了3只猫的照片"), null);
+  eq("pm.valid-url", pm.validText("他发了链接http://x的照片"), null);
+  eq("pm.valid-short", pm.validText("猫猫图"), null);
+  eq("pm.valid-long", pm.validText("他发了一张猫趴在键盘上睡觉还打着呼噜的超清照片"), null);
+
+  // parseCaption：剥代码围栏、截 {..}、坏字段全拒；kw 去重/去数字/截 4 个
+  eq("pm.parse-ok", pm.parseCaption('```json\n{"text":"他发了一张猫的照片","kw":["猫","宠物"]}\n```'), { text: "他发了一张猫的照片", kw: ["猫", "宠物"] });
+  eq("pm.parse-garbage", pm.parseCaption("好的，我记住了。"), null);
+  eq("pm.parse-badtext", pm.parseCaption('{"text":"他发了3张照片","kw":["照片"]}'), null);
+  eq("pm.parse-nokw", pm.parseCaption('{"text":"他发了一张猫的照片"}'), { text: "他发了一张猫的照片", kw: [] });
+  eq("pm.parse-kw-clean", pm.parseCaption('{"text":"他发了一张猫的照片","kw":["猫","猫","3只","键盘","很长很长很长","宠物"]}'), { text: "他发了一张猫的照片", kw: ["猫", "键盘", "宠物"] });
+
+  // 入账：prompt 带描述与卫生约束；成功落库 m=0；重发同文案只刷时间
+  delete storage[pm.KEY];
+  let captured = null;
+  requestHandler = (opts) => {
+    captured = opts;
+    opts.success({ data: { choices: [{ message: { content: '{"text":"他发了一张猫的照片","kw":["猫","键盘"]}' } }] } });
+  };
+  eq("pm.from-ok", await pm.fromDescription({ apiBase: "https://a", apiKey: "k", model: "m" }, "哇这只猫好可爱，趴在键盘上", now), true);
+  ok("pm.from-stored", pm.load().length === 1 && pm.load()[0].text === "他发了一张猫的照片" && pm.load()[0].m === 0 && pm.load()[0].at === now);
+  ok("pm.prompt-hygiene", captured.url === "https://a" && captured.data.messages[0].content.indexOf("哇这只猫好可爱") >= 0 && captured.data.messages[0].content.indexOf("不要数字") >= 0 && captured.data.messages[0].content.indexOf("JSON") >= 0);
+  eq("pm.from-dup", await pm.fromDescription({ apiBase: "https://a", apiKey: "k", model: "m" }, "又看了一遍", now + H), true);
+  ok("pm.dup-refresh", pm.load().length === 1 && pm.load()[0].at === now + H);
+
+  // 脏回包/断网/无 key：静默不入账（宁缺毋滥，不编造照片内容）
+  requestHandler = (opts) => opts.success({ data: { choices: [{ message: { content: '{"text":"他发了3张照片","kw":["照片"]}' } }] } });
+  eq("pm.from-dirty", await pm.fromDescription({ apiBase: "https://a", apiKey: "k", model: "m" }, "看这个", now + 2 * H), false);
+  ok("pm.dirty-no-store", pm.load().length === 1 && pm.load()[0].text === "他发了一张猫的照片");
+  requestHandler = (opts) => opts.fail({ errMsg: "request:fail mock" });
+  eq("pm.from-fail", await pm.fromDescription({ apiBase: "https://a", apiKey: "k", model: "m" }, "看这个", now + 2 * H), false);
+  requestHandler = (opts) => opts.success({ data: { choices: [{ message: { content: '{"text":"他发了一张狗的照片","kw":["狗"]}' } }] } });
+  eq("pm.from-nokey", await pm.fromDescription({ apiBase: "https://a" }, "看这个", now + 2 * H), false);
+
+  // 主动路：12h 内不提；满 12h 提最新一条且只提一次；防穿帮措辞在位
+  eq("pm.block-fresh", pm.block(now + 1 * H), "");
+  const b1 = pm.block(now + 13 * H);
+  ok("pm.block-due", b1.indexOf("【他发过的照片】") >= 0 && b1.indexOf("他发了一张猫的照片") >= 0 && b1.indexOf("你是不是发过") >= 0 && b1.indexOf("别复述细节") >= 0);
+  ok("pm.block-counted", pm.load()[0].m === 1);
+  eq("pm.block-once", pm.block(now + 14 * H), "");
+
+  // 关键词路：聊到主题词递素材并计数；提过就同时耗掉主动机会；计满 3 次闭嘴
+  wx.setStorageSync(pm.KEY, [{ text: "他发了一张猫的照片", at: now, k: ["猫", "键盘"], m: 0 }]);
+  const s1 = pm.selectPhoto("我家猫又疯了", now);
+  ok("pm.passive-hit", s1.indexOf("【他提到了发过的照片】") >= 0 && s1.indexOf("他发了一张猫的照片") >= 0);
+  ok("pm.passive-counted", pm.load()[0].m === 1);
+  eq("pm.passive-kills-proactive", pm.block(now + 13 * H), ""); // 他自己起的话头她已顺势提过
+  ok("pm.passive-2", pm.selectPhoto("猫粮买哪个好", now + H).indexOf("猫") >= 0);
+  eq("pm.passive-miss", pm.selectPhoto("今天好累", now + H), "");
+  ok("pm.passive-3", pm.selectPhoto("键盘脏了", now + H).indexOf("猫") >= 0 && pm.load()[0].m === 3);
+  eq("pm.passive-cap", pm.selectPhoto("猫又挠沙发", now + H), ""); // 3 次满闭嘴
+
+  // 两周过期：不主动提不关键词提；容量 8 条丢最旧
+  wx.setStorageSync(pm.KEY, [{ text: "他发了一张旧照片", at: now - 15 * 24 * H, k: ["猫"], m: 0 }]);
+  eq("pm.drop-passive", pm.selectPhoto("猫呢", now), "");
+  eq("pm.drop-proactive", pm.block(now), "");
+  delete storage[pm.KEY];
+  for (let i = 0; i < 9; i++) {
+    requestHandler = (opts) => opts.success({ data: { choices: [{ message: { content: '{"text":"他发了一张' + "一二三四五六七八九".charAt(i) + '号景点的照片","kw":["景点"]}' } }] } });
+    await pm.fromDescription({ apiBase: "https://a", apiKey: "k", model: "m" }, "好看", now + i * 1000);
+  }
+  eq("pm.cap-keep", pm.load().length, 8);
+  ok("pm.cap-oldest", pm.load().every((x) => x.text.indexOf("一号景点") < 0));
+
+  // 双接线：onPhotoDescribed 入账 + buildPayload 注入 + 主动槽位与 followup 互斥
+  wx.setStorageSync(pm.KEY, [{ text: "他发了一张猫的照片", at: now - 13 * H, k: ["猫"], m: 0 }]);
+  requestHandler = (opts) => opts.success({ data: { choices: [{ message: { content: '{"text":"他发了一张狗的照片","kw":["狗"]}' } }] } });
+  eq("pm.cf-described", await chatFlow.onPhotoDescribed({ apiBase: "https://a", apiKey: "k", model: "m" }, "这只狗太乖了", now), true);
+  ok("pm.cf-stored", pm.load().some((x) => x.text === "他发了一张狗的照片"));
+  wx.setStorageSync(pm.KEY, [{ text: "他发了一张猫的照片", at: now - 13 * H, k: ["猫"], m: 0 }]);
+  const payload = await chatFlow.buildPayload(
+    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    [{ role: "user", content: "我家猫又疯了", ts: now }],
+    async () => "", "", now
+  );
+  ok("pm.cf-payload", payload[0].content.indexOf("【他提到了发过的照片】") >= 0 && payload[0].content.indexOf("他发了一张猫的照片") >= 0);
+  // followup 惦记到期时抢走主动槽位：照片主动路静默，关键词路照常
+  wx.setStorageSync(fu.KEY, [{ text: "我明天要面试", at: now - 9 * H, asked: 0, k: ["面试"] }]);
+  wx.setStorageSync(pm.KEY, [{ text: "他发了一张猫的照片", at: now - 13 * H, k: ["猫"], m: 0 }]);
+  const payload2 = await chatFlow.buildPayload(
+    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    [{ role: "user", content: "我家猫又疯了", ts: now }],
+    async () => "", "", now
+  );
+  ok("pm.slot-fu-wins", payload2[0].content.indexOf("【他在忙的事】") >= 0 && payload2[0].content.indexOf("【他发过的照片】") < 0);
+  ok("pm.slot-pm-passive", payload2[0].content.indexOf("【他提到了发过的照片】") >= 0);
+
+  // 静态接线审计：chatFlow 双块 + 互斥门 + 页面胶水
+  const fsPm = require("fs");
+  const cfPm = fsPm.readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  const pagePm = fsPm.readFileSync("miniprogram/pages/chat/chat.js", "utf8");
+  ok("audit.chatflow-photomem", cfPm.indexOf("require(\"./photoMemory\")") >= 0 && cfPm.indexOf("photoMemory.fromDescription(settings, desc, now0)") >= 0 && cfPm.indexOf("const fuBlock = followup.block(now0)") >= 0 && cfPm.indexOf("photoMemory.block(now0)") >= 0 && cfPm.indexOf("photoMemory.selectPhoto(triggerText, now0)") >= 0);
+  ok("audit.chat-photomem", pagePm.indexOf("chatFlow.onPhotoDescribed(this.settings, desc)") >= 0);
+
+  wx.setStorageSync(pm.KEY, []);
+  wx.setStorageSync(fu.KEY, []);
+  store.clearHistory();
+  requestHandler = null;
+  delete wx.request; // 还原，不影响其他用例
+});
+
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，

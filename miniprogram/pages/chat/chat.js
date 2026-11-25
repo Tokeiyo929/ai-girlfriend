@@ -341,6 +341,7 @@ Page({
     if (desc) {
       this.updateAiBubble(this.data.messages.indexOf(m), desc, false);
       store.saveHistory(this.data.messages);
+      chatFlow.onPhotoDescribed(this.settings, desc); // 照片提炼入她的记忆账（v1.24.0，静默）
     }
   },
 
