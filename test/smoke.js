@@ -2819,6 +2819,42 @@ asyncTests.push(async function testFitness() {
   ok("audit.ft-wire", cf50.indexOf("require(\"./fitness\")") >= 0 && cf50.indexOf("fitness.note(history, now0)") >= 0);
 });
 
+// ---- 22ee. study.js：她陪他备考学新东西（v1.69.0，接烦不查作业不灌方法，别「肯定能过」空洞打气）----
+asyncTests.push(async function testStudy() {
+  const study = require("../miniprogram/utils/study");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // studyHit：学习词命中；关口前夕/聊别人排除
+  eq("st.hit-beikao", study.studyHit("在备考CPA呢"), true);
+  eq("st.hit-xueche", study.studyHit("今天练科二，练到怀疑人生"), true);
+  eq("st.hit-kanshu", study.studyHit("书看不进去了"), true);
+  eq("st.hit-danci", study.studyHit("背单词背到崩溃"), true);
+  eq("st.hit-kaoyan", study.studyHit("准备考研中"), true);
+  eq("st.no-eve", study.studyHit("明天要考试了"), false); // 前夕归 eve 域
+  eq("st.no-third", study.studyHit("他备考挺拼的"), false); // 聊别人
+  eq("st.no-empty", study.studyHit(""), false);
+
+  // studyCount：窗口 3 条 12h + 失败/过期不算
+  eq("st.cnt-0", study.studyCount([mk("今天下班了", now - H)], now), 0);
+  eq("st.cnt-1", study.studyCount([mk("在刷题，好烦", now - H)], now), 1);
+  eq("st.cnt-2", study.studyCount([mk("在备考CPA", now - 3 * H), mk("书看不进去啊", now - H)], now), 2);
+  eq("st.cnt-failed", study.studyCount([mk("在刷题", now - H, true)], now), 0);
+  eq("st.cnt-empty", study.studyCount([], now), 0);
+
+  // note：1 次=接住烦+让他歇会儿；≥2 次=陪松口气+接自我怀疑
+  const s1 = study.note([mk("书看不进去了，烦死", now - H)], now);
+  ok("st.note-1", s1.indexOf("【他在备考】") >= 0 && s1.indexOf("烦的是书不是你") >= 0 && s1.indexOf("别问进度") >= 0);
+  const s2 = study.note([mk("在备考CPA", now - 3 * H), mk("刷题刷到怀疑自己，我是不是太笨了", now - H)], now);
+  ok("st.note-2", s2.indexOf("熬着呢") >= 0 && s2.indexOf("不是你笨") >= 0 && s2.indexOf("别催进度") >= 0);
+  eq("st.note-0", study.note([mk("今天下班了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他在备考】软提示（纯软提示无硬门控）
+  const cf51 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.st-wire", cf51.indexOf("require(\"./study\")") >= 0 && cf51.indexOf("study.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
