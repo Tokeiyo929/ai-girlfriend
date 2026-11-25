@@ -3530,6 +3530,45 @@ asyncTests.push(async function testNap() {
   ok("audit.np-wire", cf87.indexOf("require(\"./nap\")") >= 0 && cf87.indexOf("nap.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testParcel() {
+  const parcel = require("../miniprogram/utils/parcel");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // parcelHit：驿站/假签收/不送上门命中；完成态/聊别人排除
+  eq("pc.hit-yizhan", parcel.parcelHit("快递又被扔驿站了"), true);
+  eq("pc.hit-zhaohu", parcel.parcelHit("电话都不打一个直接放驿站"), true);
+  eq("pc.hit-qianshou", parcel.parcelHit("显示已签收，人根本没见着"), true);
+  eq("pc.hit-kuaidiyuan", parcel.parcelHit("快递员连电话都不打"), true);
+  eq("pc.hit-qujianma", parcel.parcelHit("取件码又得跑一趟"), true);
+  eq("pc.hit-gui", parcel.parcelHit("快递柜满了，又扔驿站"), true);
+  eq("pc.hit-budong", parcel.parcelHit("快递一直不动，急死"), true);
+  eq("pc.hit-dajian", parcel.parcelHit("大件也让自取，扛上楼累死"), true);
+  eq("pc.no-daosanjiao", parcel.parcelHit("快递送上门了，真快"), false); // 完成态
+  eq("pc.no-dao", parcel.parcelHit("快递到了，下楼取了一下"), false); // 完成态
+  eq("pc.no-third", parcel.parcelHit("她取快递去了，顺便遛弯"), false); // 聊别人
+  eq("pc.no-empty", parcel.parcelHit(""), false);
+
+  // parcelCount：窗口 3 条 12h + 失败/过期不算
+  eq("pc.cnt-0", parcel.parcelCount([mk("今天挺顺的", now - H)], now), 0);
+  eq("pc.cnt-1", parcel.parcelCount([mk("快递又被扔驿站了", now - H)], now), 1);
+  eq("pc.cnt-2", parcel.parcelCount([mk("快递又被扔驿站了", now - 3 * H), mk("电话都不打直接放驿站", now - H)], now), 2);
+  eq("pc.cnt-failed", parcel.parcelCount([mk("驿站取件烦死了", now - H, true)], now), 0);
+  eq("pc.cnt-empty", parcel.parcelCount([], now), 0);
+
+  // note：1 次=接这口气+陪损；≥2 次=憋屈倒完+实心关心
+  const n1 = parcel.note([mk("快递又被扔驿站了，电话都不打", now - H)], now);
+  ok("pc.note-1", n1.indexOf("【他快递被扔驿站】") >= 0 && n1.indexOf("接这口气") >= 0 && n1.indexOf("别讲道理") >= 0);
+  const n2 = parcel.note([mk("快递又被扔驿站了", now - 3 * H), mk("大件也让自取", now - H)], now);
+  ok("pc.note-2", n2.indexOf("憋屈倒完") >= 0 && n2.indexOf("别逞强") >= 0 && n2.indexOf("别催他") >= 0);
+  eq("pc.note-0", parcel.note([mk("今天下班了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他快递被扔驿站】软提示（纯软提示无硬门控）
+  const cf88 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.pc-wire", cf88.indexOf("require(\"./parcel\")") >= 0 && cf88.indexOf("parcel.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");

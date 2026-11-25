@@ -71,6 +71,7 @@ const waitline = require("./waitline");
 const delivery = require("./delivery");
 const account = require("./account");
 const nap = require("./nap");
+const parcel = require("./parcel");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -363,6 +364,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     delivery.note(history, now0) +
     account.note(history, now0) +
     nap.note(history, now0) +
+    parcel.note(history, now0) +
     fuBlock +
     pmBlock +
     jkBlock +
