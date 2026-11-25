@@ -3004,6 +3004,45 @@ asyncTests.push(async function testDilemma() {
   ok("audit.dm-wire", cf73.indexOf("require(\"./dilemma\")") >= 0 && cf73.indexOf("dilemma.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testCommute() {
+  const commute = require("../miniprogram/utils/commute");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // commuteHit：通勤煎熬词命中；好消息/聊别人/出行方式陈述排除
+  eq("cm.hit-tongqin", commute.commuteHit("通勤来回仨小时，烦死了"), true);
+  eq("cm.hit-jiditie", commute.commuteHit("挤地铁挤成沙丁鱼"), true);
+  eq("cm.hit-du", commute.commuteHit("又堵在路上了"), true);
+  eq("cm.hit-gaofeng", commute.commuteHit("晚高峰根本动不了"), true);
+  eq("cm.hit-huanche", commute.commuteHit("今天倒了三趟车"), true);
+  eq("cm.hit-zhan", commute.commuteHit("站了一路"), true);
+  eq("cm.no-good", commute.commuteHit("今天一路畅通"), false); // 好消息
+  eq("cm.no-bujia", commute.commuteHit("今天地铁居然不挤"), false); // 否定
+  eq("cm.no-third", commute.commuteHit("他通勤挺远的"), false); // 聊别人
+  eq("cm.no-mode", commute.commuteHit("坐地铁来找你"), false); // 出行方式陈述不是诉苦
+  eq("cm.no-plain", commute.commuteHit("今晚吃火锅"), false);
+  eq("cm.no-empty", commute.commuteHit(""), false);
+
+  // commuteCount：窗口 3 条 12h + 失败/过期不算
+  eq("cm.cnt-0", commute.commuteCount([mk("今天下班了", now - H)], now), 0);
+  eq("cm.cnt-1", commute.commuteCount([mk("又堵车了", now - H)], now), 1);
+  eq("cm.cnt-2", commute.commuteCount([mk("早高峰挤死", now - 3 * H), mk("还在堵", now - H)], now), 2);
+  eq("cm.cnt-failed", commute.commuteCount([mk("通勤好烦", now - H, true)], now), 0);
+  eq("cm.cnt-empty", commute.commuteCount([], now), 0);
+
+  // note：1 次=接住钝磨+别给方案别除以十四亿；≥2 次=陪耗+不催
+  const c1 = commute.note([mk("挤地铁挤了一路", now - H)], now);
+  ok("cm.note-1", c1.indexOf("【他通勤熬着】") >= 0 && c1.indexOf("钝磨") >= 0 && c1.indexOf("别急着给方案") >= 0);
+  const c2 = commute.note([mk("早高峰挤死", now - 3 * H), mk("还在堵车", now - H)], now);
+  ok("cm.note-2", c2.indexOf("天天都在磨") >= 0 && c2.indexOf("别再提换房换工作") >= 0);
+  eq("cm.note-0", commute.note([mk("今天下班了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他通勤熬着】软提示（纯软提示无硬门控）
+  const cf74 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.cm-wire", cf74.indexOf("require(\"./commute\")") >= 0 && cf74.indexOf("commute.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");

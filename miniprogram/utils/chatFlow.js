@@ -57,6 +57,7 @@ const invest = require("./invest");
 const fallout = require("./fallout");
 const banquet = require("./banquet");
 const dilemma = require("./dilemma");
+const commute = require("./commute");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -335,6 +336,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     fallout.note(history, now0) +
     banquet.note(history, now0) +
     dilemma.note(history, now0) +
+    commute.note(history, now0) +
     fuBlock +
     pmBlock +
     jkBlock +
