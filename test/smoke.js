@@ -2964,6 +2964,46 @@ asyncTests.push(async function testBanquet() {
   ok("audit.bq-wire", cf72.indexOf("require(\"./banquet\")") >= 0 && cf72.indexOf("banquet.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testDilemma() {
+  const dilemma = require("../miniprogram/utils/dilemma");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // dilemmaHit：纠结状态词命中；否定/聊别人/裸情话排除
+  eq("dm.hit-jiujie", dilemma.dilemmaHit("好纠结啊，两个都放不下"), true);
+  eq("dm.hit-nanxuan", dilemma.dilemmaHit("真的太难选了"), true);
+  eq("dm.hit-nabuding", dilemma.dilemmaHit("两个 offer 拿不定主意"), true);
+  eq("dm.hit-zuoyou", dilemma.dilemmaHit("现在左右为难"), true);
+  eq("dm.hit-juexin", dilemma.dilemmaHit("就是下不了决心"), true);
+  eq("dm.hit-liangbian", dilemma.dilemmaHit("两边都想要"), true);
+  eq("dm.hit-shedebu", dilemma.dilemmaHit("舍不得换工作"), true); // 组合舍不得
+  eq("dm.no-bie", dilemma.dilemmaHit("别纠结了，决定吧"), false); // 否定
+  eq("dm.no-third", dilemma.dilemmaHit("他纠结好久了"), false); // 聊别人
+  eq("dm.no-qinghua", dilemma.dilemmaHit("舍不得你"), false); // 裸情话
+  eq("dm.no-yuyi", dilemma.dilemmaHit("犹豫了一下就买了"), false); // 裸犹豫不收
+  eq("dm.no-plain", dilemma.dilemmaHit("今晚吃火锅"), false);
+  eq("dm.no-empty", dilemma.dilemmaHit(""), false);
+
+  // dilemmaCount：窗口 3 条 12h + 失败/过期不算
+  eq("dm.cnt-0", dilemma.dilemmaCount([mk("今天下班了", now - H)], now), 0);
+  eq("dm.cnt-1", dilemma.dilemmaCount([mk("好纠结啊", now - H)], now), 1);
+  eq("dm.cnt-2", dilemma.dilemmaCount([mk("两个 offer 拿不定主意", now - 3 * H), mk("还是纠结", now - H)], now), 2);
+  eq("dm.cnt-failed", dilemma.dilemmaCount([mk("太纠结了", now - H, true)], now), 0);
+  eq("dm.cnt-empty", dilemma.dilemmaCount([], now), 0);
+
+  // note：1 次=接住纠结+理清不拍板+给托底；≥2 次=陪说破+陪搁着
+  const d1 = dilemma.note([mk("好纠结，不知道怎么选", now - H)], now);
+  ok("dm.note-1", d1.indexOf("【他在纠结】") >= 0 && d1.indexOf("不替他拍板") >= 0 && d1.indexOf("别替他做决定") >= 0);
+  const d2 = dilemma.note([mk("太纠结了", now - 3 * H), mk("还是拿不定", now - H)], now);
+  ok("dm.note-2", d2.indexOf("拖着") >= 0 && d2.indexOf("别催他拍板") >= 0);
+  eq("dm.note-0", dilemma.note([mk("今天下班了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他在纠结】软提示（纯软提示无硬门控）
+  const cf73 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.dm-wire", cf73.indexOf("require(\"./dilemma\")") >= 0 && cf73.indexOf("dilemma.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
