@@ -5597,6 +5597,48 @@ asyncTests.push(async () => {
   ok("audit.roommate-wire", cf143.indexOf("require(\"./roommate\")") >= 0 && cf143.indexOf("roommate.note(history, now0)") >= 0);
 });
 
+// ---- 22dl. pie.js：她接他领导画饼之苦（v1.144.0）----
+asyncTests.push(async () => {
+  const pie = require("../miniprogram/utils/pie.js");
+  const vent = require("../miniprogram/utils/vent.js");
+  const quit = require("../miniprogram/utils/quit.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：画饼苦高置信词（裸专词 / 领主语+饼态 / 落空链 / 承诺延期链）
+  ok("pie.hit-1", pie.pieHit("领导又画饼了")); // 裸「画饼」
+  ok("pie.hit-2", pie.pieHit("又画大饼，工资一分没动")); // 画大饼（前桥逗号在饼后不跨苦态桥，裸词兜住）
+  ok("pie.hit-3", pie.pieHit("领导说好的涨薪到现在没动静")); // 领主语+涨薪没动静
+  ok("pie.hit-4", pie.pieHit("说好年后调薪又没兑现")); // 承诺延期链（桥内禁逗号）
+  ok("pie.hit-5", pie.pieHit("年终奖到现在没影")); // 落空链
+  ok("pie.hit-6", pie.pieHit("老板说以后给期权")); // 期权饼
+  ok("pie.hit-7", pie.pieHit("开大会讲愿景讲了俩小时")); // 讲愿景裸收
+  ok("pie.hit-8", pie.pieHit("上周画的饼到现在还没影")); // 过去时不排除（余威）
+  // 不命中：解决态/正面态/聊别人/中性提及/离场态/否定态/邻域
+  ok("pie.no-1", !pie.pieHit("涨薪到账了，开心")); // 解决态
+  ok("pie.no-2", !pie.pieHit("年终奖发下来了")); // 解决态
+  ok("pie.no-3", !pie.pieHit("领导答应的年终奖真给了")); // 兑现=解决态
+  ok("pie.no-4", !pie.pieHit("我们领导人不错，有活真给")); // 正面态
+  ok("pie.no-5", !pie.pieHit("我哥他们老板画饼画得凶")); // 聊别人
+  ok("pie.no-6", !pie.pieHit("今天领导找我谈话了")); // 中性提及（无苦态）
+  ok("pie.no-7", !pie.pieHit("离职了，那饼再大也不用吃了")); // 离场态
+  ok("pie.no-8", !pie.pieHit("领导这次没画饼，直接给了调薪单")); // 否定态
+  ok("pie.no-9", !pie.pieHit("投了十份简历都石沉大海")); // 求职归job
+  ok("pie.no-10", !pie.pieHit("等绩效结果呢，还没出")); // 等结果归waiting
+  // 分工交叉：vent 管对人的当场火气（双注入=帮腔+懂账不冲突）；quit 管纯辞职（无饼态不抢）
+  ok("pie-x.vent", pie.pieHit("领导画饼气死我了") && vent.ventHit("领导画饼气死我了"));
+  ok("pie-x.quit", quit.quitHit("不想干了想辞职") && !pie.pieHit("不想干了想辞职"));
+  // 窗口计数
+  eq("pie.count-2", pie.pieCount([mk("领导又画饼了", now), mk("说好的涨薪没动静", now - 1000)], now), 2);
+  eq("pie.count-0", pie.pieCount([mk("今天天气不错", now - 60000)], now), 0);
+  // note 分级：1 次=接被吊着的憋屈+实用落纸招；≥2 次=递终点；0 次=空串
+  ok("pie.note-1", pie.note([mk("领导又画饼了", now)], now).startsWith("\n\n【他画饼之苦】先接被吊着的憋屈"));
+  ok("pie.note-2", pie.note([mk("领导又画饼了", now), mk("涨薪没动静", now - 1000)], now).indexOf("涨薪到账跟我说一声") > 0);
+  eq("pie.note-0", pie.note([mk("今天天气不错", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入软提示（纯软提示无硬门控）
+  const cf144 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.pie-wire", cf144.indexOf("require(\"./pie\")") >= 0 && cf144.indexOf("pie.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
