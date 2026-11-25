@@ -254,6 +254,31 @@ function progress(lines, now) {
   return null;
 }
 
+// 时点感知（v1.12.0）：刚换段 ≤20 分钟的开口素材。日程段连续无缝，「刚进当前段」
+// 与「刚离开上一段」是同一时刻——所以取信息量大的那侧：刚做完 prevAct（刚开始的
+// 事还没内容可说）；上一段是睡（睡醒）或当前段是睡（刚躺下）则降级或不提，
+// 睡醒/入睡归 asleepNow 与 busyNote 管。段中超过 20 分钟返回 null（"此刻在忙"
+// 已由 currentAct/progress 覆盖，不重复）。
+const ACT_JUST_MIN = 20;
+
+function actMoment(lines, now) {
+  const d = new Date(now || Date.now());
+  const x = d.getHours() * 60 + d.getMinutes();
+  const ls = Array.isArray(lines) ? lines : [];
+  for (let i = 0; i < ls.length; i++) {
+    const l = ls[i];
+    if (x >= l.f && x < l.t) {
+      if (/睡/.test(l.a)) return null;
+      if (x - l.f > ACT_JUST_MIN) return null;
+      if (i > 0 && !/睡/.test(ls[i - 1].a)) {
+        return { phase: "just-finished", act: ls[i - 1].a };
+      }
+      return { phase: "just-started", act: l.a };
+    }
+  }
+  return null;
+}
+
 // 晚间（20 点后）补一句明天预告：模板只排今天，明天按工作日/周末给一句话的连续感。
 function tomorrowNote(now) {
   const d = new Date(now || Date.now());
@@ -334,6 +359,7 @@ module.exports = {
   linesForNow: linesForNow,
   currentAct: currentAct,
   progress: progress,
+  actMoment: actMoment,
   tomorrowNote: tomorrowNote,
   busyLevel: busyLevel,
   busyNote: busyNote,

@@ -1288,6 +1288,14 @@ asyncTests.push(async function testSchedule() {
   ok("sc.busy-note", schedule.block(new Date("2026-11-26T10:00:00").getTime()).indexOf("话说得短") >= 0);
   ok("sc.busy-chill", schedule.block(THU).indexOf("话说得短") < 0 && schedule.block(THU).indexOf("迷迷糊糊") < 0);
   ok("sc.busy-sleep", bs.indexOf("迷迷糊糊") >= 0);
+
+  // v1.12.0 时点感知 actMoment：刚换段 ≤20 分钟取信息量大的那侧（刚做完 prev）；
+  // 睡醒（prev=睡）降级为刚开始当前段；段中/睡段不提
+  eq("sc.actm-finished", schedule.actMoment(lines, new Date("2026-11-26T11:50:00").getTime()), { phase: "just-finished", act: "上午的活儿" });
+  eq("sc.actm-started", schedule.actMoment(lines, new Date("2026-11-26T08:05:00").getTime()), { phase: "just-started", act: "醒来赖一会床" });
+  eq("sc.actm-mid", schedule.actMoment(lines, new Date("2026-11-26T10:20:00").getTime()), null);
+  eq("sc.actm-sleep", schedule.actMoment(lines, new Date("2026-11-26T03:00:00").getTime()), null);
+  eq("sc.actm-nolines", schedule.actMoment(null, THU), null);
   const bak = schedule.loadSchedule();
   try {
     wx.setStorageSync(schedule.KEY, null);
@@ -2088,6 +2096,9 @@ asyncTests.push(async function testRetrieval() {
   ok("audit.chatflow-promises", cf2.indexOf("require(\"./promises\")") >= 0 && cf2.indexOf("promises.block(now0)") >= 0 && cf2.indexOf("function onAiReply") >= 0 && cf2.indexOf("promises.fromAiText(text, now0)") >= 0);
   const cj = read("miniprogram/pages/chat/chat.js");
   ok("audit.chat-onaireply-call", cj.indexOf("chatFlow.onAiReply(finalText, Date.now())") >= 0 && cj.indexOf("!failed") >= 0);
+  // v1.12.0 时点感知接线 + onAiReply 必须真导出（v1.11.0 曾漏导出，页面调用 undefined 直接 TypeError）
+  ok("audit.chatflow-greet-act", cf2.indexOf("schedule.actMoment(schedule.linesForNow(now0), now0)") >= 0 && cf2.indexOf("actLine") >= 0);
+  ok("audit.chatflow-onaireply-export", typeof require("../miniprogram/utils/chatFlow").onAiReply === "function");
 })();
 
 (async () => {

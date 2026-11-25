@@ -76,10 +76,17 @@ function greetCheck(moodState, messages, lastSettledAt, now) {
   const tone = mood.greetTone(cur, gap.hours);
   const life = mood.latestLifeTopic(cur, now0);
   const gtopic = geo.openTopic(geo.loadGeo(now0), geo.loadWeather(now0), now0);
+  // 时点感知（v1.12.0）：刚换段 ≤20 分钟，把"刚做完/正要做"说出口——她先开口
+  // 时生活有了时点（刚下班的路上和上班摸鱼的开场不该一个味）。软指令不写死台词。
+  const actM = schedule.actMoment(schedule.linesForNow(now0), now0);
+  const actLine = !actM ? "" : actM.phase === "just-finished"
+    ? "你刚忙完「" + actM.act + "」，跟他打招呼时可以顺口提一句刚做完什么。"
+    : "你刚睡醒，正" + actM.act + "，打招呼时可以顺口说一句你的状态。";
   const sysExtra =
     "（" + (pending ? "你们上次是你在等他回话，他一直没回。" : "") + tone +
     (life ? "另外，" + life + "，想分享的话自然带一句。" : "") +
-    (gtopic ? "还有，" + gtopic + "，想说就自然提。" : "") + "）";
+    (gtopic ? "还有，" + gtopic + "，想说就自然提。" : "") +
+    (actLine ? actLine : "") + "）";
   return { sysExtra, mood: cur, settledAt: settled ? settled.settledAt : lastSettledAt };
 }
 
@@ -246,6 +253,6 @@ function nextUndescribedPhoto(messages) {
 }
 
 module.exports = {
-  reenter, pageOpen, absenceSettle, greetCheck, onUserText, photoShare, pat,
+  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, photoShare, pat,
   buildPayload, consolidateRound, nextUndescribedPhoto
 };
