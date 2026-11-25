@@ -874,6 +874,36 @@ asyncTests.push(async function testTrending() {
   eq("geo.reset", geo.loadGeo(now).herCity, "");
 })();
 
+// ---- 24. geo.js：城市限定物 selective 注入（v1.4.1，SillyTavern 触发式条目）----
+(function testCityBlock() {
+  const geo = require("../miniprogram/utils/geo");
+  const now = Date.now();
+  const g0 = { herCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: now - 30 * 24 * 3600 * 1000 };
+
+  // 触发：城市名/限定物名都命中；多城截 2；无关消息不注入
+  eq("ct.hits-city", geo.pickCityHits("北京烤鸭是真的好吃"), ["北京"]);
+  eq("ct.hits-item", geo.pickCityHits("刷到茶颜悦色排队两小时"), ["长沙"]);
+  eq("ct.hits-multi", geo.pickCityHits("成都火锅和重庆火锅哪个正宗"), ["成都", "重庆"]);
+  eq("ct.hits-none", geo.pickCityHits("今天好累啊"), []);
+  eq("ct.hits-empty", geo.pickCityHits(""), []);
+
+  // 她所在的城市 → 随时可体验；别的城 → 只能听说/想去/回忆
+  const b1 = geo.cityBlock(g0, "好想吃烤鸭啊", now);
+  ok("ct.absent-city", b1.indexOf("你不在的城市") >= 0 && b1.indexOf("上次在北京的时候") >= 0);
+  const b2 = geo.cityBlock(g0, "成都火锅到底哪家正宗", now);
+  ok("ct.own-city", b2.indexOf("你所在的城市") >= 0 && b2.indexOf("随时可以体验") >= 0);
+
+  // 在路上：目的地只能期待；出发城市只能回忆
+  const gt = Object.assign({}, g0, { mode: "traveling", place: "路上", trip: { dest: "北京", arriveAt: now + 2 * 3600 * 1000 } });
+  const b3 = geo.cityBlock(gt, "到了记得去吃烤鸭", now);
+  ok("ct.traveling-dest", b3.indexOf("现在只能期待") >= 0);
+  const b4 = geo.cityBlock(gt, "还是成都火锅好吃", now);
+  ok("ct.traveling-home", b4.indexOf("已经不在那里了") >= 0);
+
+  // 无命中 → 空块（省 token）
+  eq("ct.silent", geo.cityBlock(g0, "在干嘛", now), "");
+})();
+
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，

@@ -235,6 +235,7 @@ Page({
     const usable = history.filter((m) => !m.failed);
     const recent = usable.slice(-limit);
     const apiRecent = await buildApiMessages(recent, (p) => this.readPhotoBase64(p), 3);
+    const lastUserMsg = history.slice().reverse().find((m) => m.role === "user" && m.content);
     const payloadMessages = [{
       role: "system",
       content:
@@ -243,6 +244,7 @@ Page({
         mood.vibeBlock(mood.loadMood(), new Date()) +
         trending.block(Date.now()) +
         geo.placeBlock(geo.loadGeo()) +
+        geo.cityBlock(geo.loadGeo(), lastUserMsg && lastUserMsg.content) +
         nowBlock(new Date()) +
         memory.memoryBlock(memory.loadMemory(), memory.loadProfile()) +
         (sysExtra || "")

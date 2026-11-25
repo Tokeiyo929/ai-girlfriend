@@ -108,8 +108,57 @@ function placeBlock(geo, now) {
   return "\n\n【位置状态】" + lines.join(" ") + "\n" + iron;
 }
 
+// ---- v1.4.1 城市限定物注册表（SillyTavern selective 条目的本地化）----
+// 表不求全（LLM 自己认识烤鸭和故宫），作用有二：
+// ① 触发词——消息里出现城市名/该城限定物才注入对应条目（省 token、防播报）；
+// ② 把「此地才有」明确挂到城市上，配合常驻铁律做体验谓词合法性裁判。
+const CITY_TABLE = {
+  "北京": ["烤鸭", "豆汁儿", "故宫", "长城"],
+  "成都": ["火锅", "熊猫基地", "宽窄巷子", "串串"],
+  "上海": ["生煎", "外滩", "迪士尼"],
+  "广州": ["早茶", "肠粉", "小蛮腰"],
+  "长沙": ["茶颜悦色", "臭豆腐", "文和友"],
+  "重庆": ["洪崖洞", "轻轨穿楼", "九宫格火锅"],
+  "西安": ["肉夹馍", "兵马俑", "回民街"],
+  "哈尔滨": ["中央大街", "冰雪大世界", "红肠"]
+};
+
+// 消息里命中了哪些注册城市（城市名或限定物名都算），按出现顺序去重
+function pickCityHits(text) {
+  const s = String(text || "");
+  if (!s) return [];
+  const hits = [];
+  for (const city of Object.keys(CITY_TABLE)) {
+    if (s.indexOf(city) >= 0 || CITY_TABLE[city].some((w) => s.indexOf(w) >= 0)) {
+      hits.push(city);
+    }
+  }
+  return hits.slice(0, 2);
+}
+
+// selective 注入块：只在聊到注册城市时出现，标注她此刻对那座城能"正在体验"还是只能"想想"
+function cityBlock(geo, text, now) {
+  const g = normalizeGeo(geo, now);
+  const hits = pickCityHits(text);
+  if (!hits.length) return "";
+  const lines = [];
+  for (const c of hits) {
+    const items = CITY_TABLE[c].join("、");
+    if (c === g.herCity && g.mode === "settled") {
+      lines.push(c + "（你所在的城市，这些随时可以体验）：" + items);
+    } else if (c === g.herCity && g.mode === "traveling") {
+      lines.push(c + "（你出发的城市，已经不在那里了，只能回忆）：" + items);
+    } else if (g.trip && g.trip.dest === c && g.mode === "traveling") {
+      lines.push(c + "（你正在去的城市，现在只能期待，到了才能体验）：" + items);
+    } else {
+      lines.push(c + "（你不在的城市，这些体验不到，只能听说、想去，或回忆上次在" + c + "的时候）：" + items);
+    }
+  }
+  return "\n【城市限定提示】\n" + lines.join("\n") + "\n";
+}
+
 module.exports = {
-  GEO_KEY, MODES, PLACES,
+  GEO_KEY, MODES, PLACES, CITY_TABLE,
   defaultGeo, normalizeGeo, loadGeo, saveGeo, resetGeo,
-  sameRelation, sinceFuzzy, placeBlock
+  sameRelation, sinceFuzzy, placeBlock, pickCityHits, cityBlock
 };
