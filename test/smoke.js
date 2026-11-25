@@ -3311,6 +3311,41 @@ asyncTests.push(async function testUtility() {
   ok("audit.ut-wire", cf81.indexOf("require(\"./utility\")") >= 0 && cf81.indexOf("utility.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testNeighbor() {
+  const neighbor = require("../miniprogram/utils/neighbor");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // neighborHit：噪音命中；恢复/吵架/聊别人排除
+  eq("nb.hit-dianzuan", neighbor.neighborHit("楼上装修电钻从早响到晚"), true);
+  eq("nb.hit-tuoyizi", neighbor.neighborHit("半夜还在拖椅子，吵得睡不着"), true);
+  eq("nb.hit-taichao", neighbor.neighborHit("隔壁太吵了，头都大了"), true);
+  eq("nb.hit-raomin", neighbor.neighborHit("这楼板太薄了，扰民"), true);
+  eq("nb.no-anzhuang", neighbor.neighborHit("装修完了，终于安静了"), false); // 恢复
+  eq("nb.no-chaojia", neighbor.neighborHit("他们跟邻居吵起来了"), false); // 吵架
+  eq("nb.no-third", neighbor.neighborHit("她楼上在装修，真倒霉"), false); // 聊别人
+  eq("nb.no-empty", neighbor.neighborHit(""), false);
+
+  // neighborCount：窗口 3 条 12h + 失败/过期不算
+  eq("nb.cnt-0", neighbor.neighborCount([mk("今天挺顺的", now - H)], now), 0);
+  eq("nb.cnt-1", neighbor.neighborCount([mk("楼上又开始了，电钻吵死了", now - H)], now), 1);
+  eq("nb.cnt-2", neighbor.neighborCount([mk("电钻从早响到晚", now - 3 * H), mk("半夜还在拖椅子", now - H)], now), 2);
+  eq("nb.cnt-failed", neighbor.neighborCount([mk("楼上太吵了", now - H, true)], now), 0);
+  eq("nb.cnt-empty", neighbor.neighborCount([], now), 0);
+
+  // note：1 次=承认忍很久+跟着烦；≥2 次=忍到极限递「说出来不丢人」
+  const n1 = neighbor.note([mk("楼上装修电钻从早响到晚", now - H)], now);
+  ok("nb.note-1", n1.indexOf("【他楼上噪音】") >= 0 && n1.indexOf("忍了很久") >= 0 && n1.indexOf("别比惨") >= 0);
+  const n2 = neighbor.note([mk("电钻从早响到晚", now - 3 * H), mk("半夜还在拖椅子，吵得睡不着", now - H)], now);
+  ok("nb.note-2", n2.indexOf("忍到极限了") >= 0 && n2.indexOf("别替他拍板") >= 0);
+  eq("nb.note-0", neighbor.note([mk("今天下班了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他楼上噪音】软提示（纯软提示无硬门控）
+  const cf82 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.nb-wire", cf82.indexOf("require(\"./neighbor\")") >= 0 && cf82.indexOf("neighbor.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
