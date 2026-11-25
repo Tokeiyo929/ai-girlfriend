@@ -17,8 +17,12 @@
       <text class="stat-k">心动相册</text>
       <text class="stat-v">{{stats.galleryCount}} 张 · 只在手机本地</text>
     </view>
+    <view class="stat-row">
+      <text class="stat-k">刷到的热点</text>
+      <text class="stat-v">{{stats.trendingCount}} 条 · {{stats.trendingWhen}}刷到 · 抖音/微博/小红书热榜，30 分钟一刷</text>
+    </view>
     <view class="hint">
-      她每轮能看到的：人设 + 画像 + 全部记忆 + 最近 {{form.contextLimit}} 条聊天；照片只带最近 3 张进上下文。
+      她每轮能看到的：人设 + 画像 + 全部记忆 + 最近 {{form.contextLimit}} 条聊天；照片只带最近 3 张进上下文；热榜话题刚刷到的也认得。
     </view>
     <view class="link" bindtap="exportChat">导出聊天记录（Markdown 文件，发给文件传输助手可传电脑）</view>
     <view class="link" bindtap="backupMemory">备份她的记忆（画像 + 记忆 + 设置 → JSON 文件）</view>
@@ -135,5 +139,6 @@
     接口默认走 DeepSeek，密钥已内置（一个人用，无需填写）。
     真机体验版需在小程序后台把 api.deepseek.com 加入 request 合法域名（或打开调试模式）；
     开发者工具已默认关闭域名校验。
+    热点榜单走 60s.viki.moe（公共实例，未备案无法加白名单）：真机上要让她聊得来热点，需在体验版里打开调试模式（右上角菜单 → 开发调试）；拉不到热点时她只是「这会儿没刷手机」，聊天不受影响。
   </view>
 </view>

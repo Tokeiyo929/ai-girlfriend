@@ -31,6 +31,7 @@ const asyncTests = [];
 // ---- wx mock（必须在 require 模块前）----
 const storage = {};
 const fsmCalls = { unlinked: [] };
+let requestHandler = null; // trending 用例的请求分发器；null = 网络全挂
 global.wx = {
   getStorageSync: (k) => (k in storage ? storage[k] : ""),
   setStorageSync: (k, v) => { storage[k] = v; },
@@ -95,7 +96,7 @@ const store = require("../miniprogram/utils/store");
 })();
 
 // ---- 3. chatPayload.js ----
-asyncTests.push((async function testPayload() {
+asyncTests.push(async function testPayload() {
   const reads = { a: "AAA", b: "" };
   const out1 = await buildApiMessages(
     [
@@ -140,7 +141,7 @@ asyncTests.push((async function testPayload() {
 
   const out3 = await buildApiMessages([{ role: "user", content: "hi" }], null, 3);
   eq("pl.textonly", out3, [{ role: "user", content: "hi" }]);
-})());
+});
 
 // ---- 4. config.js：接口三元组强制内置值 + 用户可调项保留 ----
 (function testConfig() {
@@ -269,14 +270,14 @@ asyncTests.push((async function testPayload() {
 })();
 
 // ---- 9. cleanup.js：孤儿文件对账 ----
-asyncTests.push((async function testCleanup() {
+asyncTests.push(async function testCleanup() {
   const { cleanDir } = require("../miniprogram/utils/cleanup");
   const n1 = await cleanDir("D:/u/aigf_chat", new Set(["D:/u/aigf_chat/b.jpg"]));
   eq("clp.orphans", n1, 1);
   eq("clp.unlinked", fsmCalls.unlinked, ["D:/u/aigf_chat/a.jpg"]);
   const n2 = await cleanDir("D:/u/nothing", new Set());
   eq("clp.missing-dir", n2, 0);
-})());
+});
 
 // ---- 10. mood.js：情绪状态地基 ----
 (function testMood() {
@@ -560,7 +561,7 @@ asyncTests.push((async function testCleanup() {
 })();
 
 // ---- 17. mood.js：LLM 精评（低频兜底，wx.request mock）----
-asyncTests.push((async function testLlmAppraise() {
+asyncTests.push(async function testLlmAppraise() {
   const mood = require("../miniprogram/utils/mood");
   const settings = { apiBase: "https://x", apiKey: "k", model: "m" };
   let canned = "";
@@ -597,7 +598,7 @@ asyncTests.push((async function testLlmAppraise() {
   ok("llm.ctx", ctx && Math.abs(ctx.dv - (-0.22)) < 1e-9 && captured.data.messages[0].content.indexOf("有点低落") >= 0);
 
   delete wx.request; // 还原，不影响其他用例
-})());
+});
 
 // ---- 18. mood.js：主动行为的情绪逻辑（深夜困/睡了不开口/没力气话短）----
 (function testVibe() {
@@ -741,8 +742,85 @@ asyncTests.push((async function testLlmAppraise() {
   mood.resetMood();
 })();
 
+// ---- 22. trending.js：她刷到的热点（60s 榜单拉取/去重/30min 缓存/注入块/静默降级）----
+// wx.request 按套件 17 的约定自带安装/卸载（异步套件已改串行，不会互踩）
+asyncTests.push(async function testTrending() {
+  const trending = require("../miniprogram/utils/trending");
+  const now = new Date("2026-11-25T21:00:00").getTime();
+  const MIN = 60 * 1000;
+  wx.request = (opts) => {
+    if (!requestHandler) { opts.fail && opts.fail({ errMsg: "request:fail no-mock" }); return; }
+    requestHandler(opts);
+  };
+
+  // 响应外壳兜底：数组 / {data:[]} / {data:{data:[]}} / 垃圾
+  eq("tr.ext-array", trending.extractItems([1]), [1]);
+  eq("tr.ext-data", trending.extractItems({ data: [2] }), [2]);
+  eq("tr.ext-nested", trending.extractItems({ data: { data: [3] } }), [3]);
+  eq("tr.ext-junk", trending.extractItems({ foo: 1 }), []);
+
+  // 归一化：title/name/word 都认、空白收敛、太短的丢
+  eq("tr.norm", trending.normalizeItems([
+    { title: "  神舟 二十四号 发射 " }, { name: "微博话题名" }, { word: "小红书词" }, { title: "短" }, {}
+  ]), [{ title: "神舟 二十四号 发射" }, { title: "微博话题名" }, { title: "小红书词" }]);
+
+  // 合并：各榜封顶（抖音5/微博3/小红书3）、跨榜按标题去重（先截断后去重）、抖音优先
+  const dy = Array.from({ length: 7 }, (_, i) => ({ title: "抖" + i }));
+  const wb = Array.from({ length: 5 }, (_, i) => ({ title: i === 0 ? "抖0" : "微" + i })); // 微榜第1条与抖0重复
+  const rd = Array.from({ length: 4 }, (_, i) => ({ title: "红" + i }));
+  const merged = trending.mergeTopics({ douyin: trending.normalizeItems(dy), weibo: trending.normalizeItems(wb), rednote: trending.normalizeItems(rd) });
+  eq("tr.merge-len", merged.length, 10); // 5 + 2（微榜截3条后第1条被去重）+ 3
+  eq("tr.merge-first", merged[0], { p: "douyin", t: "抖0" });
+  ok("tr.merge-order", merged[4].t === "抖4" && merged[5].t === "微1" && merged[7].p === "rednote");
+
+  // 模糊时效：刚刚/今天/这两天/超3天闭嘴
+  eq("tr.fresh-just", trending.freshWhen(now - 5 * MIN, now), "刚刚");
+  eq("tr.fresh-today", trending.freshWhen(now - 3 * 60 * MIN, now), "今天");
+  eq("tr.fresh-two", trending.freshWhen(now - 30 * 60 * MIN, now), "这两天");
+  eq("tr.fresh-stale", trending.freshWhen(now - 80 * 60 * MIN, now), "");
+
+  // 拉榜成功：三榜合并入库、TTL 内二次刷新跳过、注入块格式与用法约束
+  requestHandler = (opts) => {
+    const board = opts.url.split("/v2/")[1];
+    const items = board === "douyin" ? dy : board === "weibo" ? wb : rd;
+    opts.success({ data: { code: 200, data: items } });
+  };
+  delete storage[trending.CACHE_KEY];
+  eq("tr.refresh-ok", await trending.refresh(now), true);
+  const cache = storage[trending.CACHE_KEY];
+  ok("tr.cache", !!cache && cache.at === now && cache.topics.length === 10);
+  eq("tr.skip-fresh", await trending.refresh(now + 5 * MIN), false); // TTL 内不重拉
+
+  const b = trending.block(now + 5 * MIN);
+  ok("tr.block-when", b.indexOf("刚刚刷到的热点") >= 0);
+  ok("tr.block-boards", b.indexOf("抖音：抖0") >= 0 && b.indexOf("微博：微1") >= 0 && b.indexOf("小红书：红0") >= 0);
+  ok("tr.block-rules", b.indexOf("禁止像播报员") >= 0 && b.indexOf("没听说过") >= 0);
+  eq("tr.status", trending.status(now + 5 * MIN).count, 10);
+
+  // 全挂：静默降级——不写空缓存、旧缓存保留（她只是"这会儿没刷手机"）
+  requestHandler = (opts) => opts.fail({ errMsg: "request:fail mock" });
+  eq("tr.fail-quiet", await trending.refresh(now + 40 * MIN), false); // TTL 已过但全挂
+  ok("tr.fail-cache-kept", storage[trending.CACHE_KEY] && storage[trending.CACHE_KEY].at === now);
+  ok("tr.block-still", trending.block(now + 40 * MIN).indexOf("刚刚刷到的热点") >= 0); // 40min 龄仍算"刚刚"
+
+  // 超过 3 天没刷到：拿旧闻当新闻会穿帮，直接闭嘴
+  storage[trending.CACHE_KEY] = { at: now - 80 * 60 * MIN, topics: [{ p: "douyin", t: "旧闻" }] };
+  eq("tr.block-too-old", trending.block(now), "");
+  eq("tr.status-stale", trending.status(now).when, "超过两天没刷");
+
+  // 无缓存：全空
+  delete storage[trending.CACHE_KEY];
+  eq("tr.block-none", trending.block(now), "");
+  eq("tr.status-none", trending.status(now).count, 0);
+  requestHandler = null;
+  delete wx.request; // 还原，不影响其他用例
+});
+
 (async () => {
-  await Promise.all(asyncTests); // 先把所有异步用例等完再汇总（v1.2.7 修基建坑）
+  // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
+  // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，
+  // 多套都装自己的 wx.request 会互踩（trending 在 push 时就覆掉 LLM 精评套件的 mock）。
+  for (const t of asyncTests) await t();
   console.log(`\nsmoke: ${pass} pass, ${fail} fail`);
   process.exit(fail ? 1 : 0);
 })();

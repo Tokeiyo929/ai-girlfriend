@@ -2,6 +2,7 @@ const config = require("../../utils/config");
 const store = require("../../utils/store");
 const memory = require("../../utils/memory");
 const mood = require("../../utils/mood");
+const trending = require("../../utils/trending");
 const { buildChatMarkdown } = require("../../utils/exporter");
 const { buildBackup, parseBackup } = require("../../utils/backup");
 const { cleanDir } = require("../../utils/cleanup");
@@ -32,6 +33,7 @@ Page({
     // 她此刻的心情（先结算时间账再看，跟聊天页同一套引擎）
     const m = mood.refreshMood();
     const tier = mood.moodTier(m);
+    const trend = trending.status();
     this.setData({
       form,
       memoryText: memory.loadMemory().map((x) => x.text).join("\n"),
@@ -50,7 +52,9 @@ Page({
         historyCount: store.loadHistory().length,
         memoryCount: memory.loadMemory().length,
         profileLen: (memory.loadProfile() || "").length,
-        galleryCount: store.loadGallery().length
+        galleryCount: store.loadGallery().length,
+        trendingCount: trend.count,
+        trendingWhen: trend.when
       }
     });
   },

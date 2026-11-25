@@ -6,6 +6,7 @@ const { buildApiMessages } = require("../../utils/chatPayload");
 const { buildChatView, nowBlock, shouldGreet } = require("../../utils/timeGroup");
 const { cleanDir } = require("../../utils/cleanup");
 const mood = require("../../utils/mood");
+const trending = require("../../utils/trending");
 
 let msgSeq = 1;
 
@@ -30,6 +31,8 @@ Page({
     this.applyPersona();
     // 情绪引擎：页面打开时先结算这段时间的自主衰减（v1.2.2 起漂移也挂这）
     this.mood = mood.refreshMood();
+    // 顺手刷一下她"刷手机"看到的热点（异步不阻塞，失败静默；v1.3.0）
+    trending.refresh();
     // 载入历史并重排 id（保证页面内唯一、可恢复滚动锚点）
     const history = store.loadHistory().map((m, i) => Object.assign({}, m, { id: "m" + (i + 1) }));
     msgSeq = history.length + 1;
@@ -54,6 +57,7 @@ Page({
     // 从设置页回来后人设/接口配置可能变了
     this.applyPersona();
     this.mood = mood.refreshMood(); // 回到页面也算她"过了一段自己的时间"
+    trending.refresh();
     this.maybeGreet();
   },
 
@@ -206,6 +210,7 @@ Page({
     this.scrollBottom(true);
     this.settleAbsence(); // 直接发消息也可能隔了大半天
     this.trackMood(text);
+    trending.refresh(); // 他提"最近很火的xx"之前保证榜单新鲜（异步，不阻塞）
     this.requestAi(messages);
   },
 
@@ -235,6 +240,7 @@ Page({
         this.settings.personaPrompt +
         mood.moodBlock(mood.loadMood()) +
         mood.vibeBlock(mood.loadMood(), new Date()) +
+        trending.block(Date.now()) +
         nowBlock(new Date()) +
         memory.memoryBlock(memory.loadMemory(), memory.loadProfile()) +
         (sysExtra || "")
