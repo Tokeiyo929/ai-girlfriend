@@ -2113,6 +2113,46 @@ asyncTests.push(async function testInsomnia() {
   ok("audit.ins-wire", cf32.indexOf("require(\"./insomnia\")") >= 0 && cf32.indexOf("insomnia.note(history, now0)") >= 0);
 });
 
+// ---- 22m. cancel.js：她接他取消约定（v1.51.0，先遗憾再宽容不追责，改期帮定新时间）----
+asyncTests.push(async function testCancel() {
+  const cancel = require("../miniprogram/utils/cancel");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // cancelHit：变动词命中；假设句/聊别人/祈使排除
+  eq("cn.hit-cant", cancel.cancelHit("周末去不了了"), true);
+  eq("cn.hit-linshi", cancel.cancelHit("今晚临时有事"), true);
+  eq("cn.hit-gaitian", cancel.cancelHit("改天吧"), true);
+  eq("cn.hit-paotang", cancel.cancelHit("计划泡汤了"), true);
+  eq("cn.hit-tuichi", cancel.cancelHit("行程推迟了"), true);
+  eq("cn.hit-quxiao", cancel.cancelHit("机票取消了"), true);
+  eq("cn.no-if", cancel.cancelHit("万一去不了了怎么办"), false);
+  eq("cn.no-other", cancel.cancelHit("公司取消了团建"), false);
+  eq("cn.no-plea", cancel.cancelHit("你别取消啊"), false);
+  eq("cn.no-normal", cancel.cancelHit("明天见"), false);
+  eq("cn.no-empty", cancel.cancelHit(""), false);
+
+  // cancelCount：窗口 3 条 12h + 失败/过期不算
+  eq("cn.cnt-0", cancel.cancelCount([mk("明天见", now - H)], now), 0);
+  eq("cn.cnt-1", cancel.cancelCount([mk("改天吧", now - H)], now), 1);
+  eq("cn.cnt-2", cancel.cancelCount([mk("临时有事", now - 3 * H), mk("去不了了", now - H)], now), 2);
+  eq("cn.cnt-failed", cancel.cancelCount([mk("改天吧", now - H, true)], now), 0);
+  eq("cn.cnt-expired", cancel.cancelCount([mk("改天吧", now - 13 * H)], now), 0);
+  eq("cn.cnt-empty", cancel.cancelCount([], now), 0);
+
+  // note：1 次=先遗憾再宽容；≥2 次=宽容+轻轻记账
+  const c1 = cancel.note([mk("周末去不了了", now - H)], now);
+  ok("cn.note-1", c1.indexOf("【他变动了计划】") >= 0 && c1.indexOf("先诚实表示一点遗憾") >= 0 && c1.indexOf("别连环追问原因") >= 0);
+  const c2 = cancel.note([mk("临时有事", now - 3 * H), mk("去不了了", now - H)], now);
+  ok("cn.note-2", c2.indexOf("记账") >= 0 && c2.indexOf("别表演受伤") >= 0);
+  eq("cn.note-0", cancel.note([mk("明天见", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他变动了计划】软提示（纯软提示无硬门控）
+  const cf33 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.cn-wire", cf33.indexOf("require(\"./cancel\")") >= 0 && cf33.indexOf("cancel.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
