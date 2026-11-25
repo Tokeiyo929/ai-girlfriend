@@ -2745,6 +2745,44 @@ asyncTests.push(async function testQuit() {
   ok("audit.qt-wire", cf48.indexOf("require(\"./quit\")") >= 0 && cf48.indexOf("quit.note(history, now0)") >= 0);
 });
 
+// ---- 22cc. nightmare.js：她接他的怕（v1.67.0，接住怕不嘲笑+陪过去，别「梦是反的」讲道理）----
+asyncTests.push(async function testNightmare() {
+  const nightmare = require("../miniprogram/utils/nightmare");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // fearHit：怕词命中；症状/现实焦虑/否定/聊别人排除
+  eq("nm.hit-emeng", nightmare.fearHit("刚做噩梦吓醒了"), true);
+  eq("nm.hit-klba", nightmare.fearHit("看了恐怖片有点后怕"), true);
+  eq("nm.hit-bugan", nightmare.fearHit("一个人不敢关灯睡"), true);
+  eq("nm.hit-pahei", nightmare.fearHit("我怕黑"), true);
+  eq("nm.hit-mengdao", nightmare.fearHit("梦到我奶奶了"), true);
+  eq("nm.no-paleng", nightmare.fearHit("最近有点怕冷心慌"), false); // 症状归 sick 域
+  eq("nm.no-pakao", nightmare.fearHit("好怕考不过"), false); // 现实焦虑归 stress 域
+  eq("nm.no-fouding", nightmare.fearHit("我才不怕黑"), false); // 否定
+  eq("nm.no-third", nightmare.fearHit("她说她做噩梦了"), false); // 聊别人
+  eq("nm.no-empty", nightmare.fearHit(""), false);
+
+  // fearCount：窗口 3 条 12h + 失败/过期不算
+  eq("nm.cnt-0", nightmare.fearCount([mk("今天看了部电影", now - H)], now), 0);
+  eq("nm.cnt-1", nightmare.fearCount([mk("做噩梦吓醒了", now - H)], now), 1);
+  eq("nm.cnt-2", nightmare.fearCount([mk("刚看了恐怖片", now - 3 * H), mk("现在有点后怕不敢睡", now - H)], now), 2);
+  eq("nm.cnt-failed", nightmare.fearCount([mk("做噩梦吓醒了", now - H, true)], now), 0);
+  eq("nm.cnt-empty", nightmare.fearCount([], now), 0);
+
+  // note：1 次=接住怕+让他讲出来；≥2 次=围着陪转
+  const m1 = nightmare.note([mk("做噩梦吓醒了，不敢睡", now - H)], now);
+  ok("nm.note-1", m1.indexOf("【他被吓着了】") >= 0 && m1.indexOf("不好意思") >= 0 && m1.indexOf("别嘲笑") >= 0);
+  const m2 = nightmare.note([mk("刚看了恐怖片", now - 3 * H), mk("现在后怕不敢关灯", now - H)], now);
+  ok("nm.note-2", m2.indexOf("围着陪转") >= 0 && m2.indexOf("别催「赶紧睡吧」") >= 0);
+  eq("nm.note-0", nightmare.note([mk("今天看了部电影", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他被吓着了】软提示（纯软提示无硬门控）
+  const cf49 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.nm-wire", cf49.indexOf("require(\"./nightmare\")") >= 0 && cf49.indexOf("nightmare.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
