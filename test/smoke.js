@@ -4061,6 +4061,46 @@ asyncTests.push(async function testEye() {
   ok("audit.eye-wire", cf101.indexOf("require(\"./eye\")") >= 0 && cf101.indexOf("eye.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testBurn() {
+  const burn = require("../miniprogram/utils/burn");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // burnHit：热力伤命中；美发烫/比喻/缓解态/聊别人排除
+  eq("brn.hit-kaishui", burn.burnHit("被开水烫了，火辣辣的"), true);
+  eq("brn.hit-you", burn.burnHit("切菜油崩到手上烫了一下"), true);
+  eq("brn.hit-shou", burn.burnHit("烫到手了，赶紧冲了水"), true);
+  eq("brn.hit-pao", burn.burnHit("烫出个泡，不敢碰"), true);
+  eq("brn.hit-shuipao", burn.burnHit("水泡破了疼得很"), true);
+  eq("brn.hit-shetou", burn.burnHit("喝热水被烫到舌头了"), true);
+  eq("brn.no-relief", burn.burnHit("已经不疼了，退红了"), false); // 缓解态
+  eq("brn.no-toufa", burn.burnHit("去烫头发了，新发型"), false); // 美发归 haircut
+  eq("brn.no-toufaHuai", burn.burnHit("上次烫坏了一个月才长回来"), false); // 美发烫坏
+  eq("brn.no-biyu", burn.burnHit("这个项目烫手山芋，没人接"), false); // 比喻
+  eq("brn.no-jiu", burn.burnHit("开了一瓶起泡酒庆祝"), false); // 酒
+  eq("brn.no-third", burn.burnHit("她烫伤了让我查处理方法"), false); // 聊别人
+  eq("brn.no-empty", burn.burnHit(""), false);
+
+  // burnCount：窗口 3 条 12h + 失败/过期不算
+  eq("brn.cnt-0", burn.burnCount([mk("今天火锅不过分", now - H)], now), 0);
+  eq("brn.cnt-1", burn.burnCount([mk("被烫到了", now - H)], now), 1);
+  eq("brn.cnt-2", burn.burnCount([mk("油溅到手了", now - 3 * H), mk("烫出个泡", now - H)], now), 2);
+  eq("brn.cnt-failed", burn.burnCount([mk("烫得惨不忍睹", now - H, true)], now), 0);
+  eq("brn.cnt-empty", burn.burnCount([], now), 0);
+
+  // note：1 次=接那一烫+冷静指挥+接逞强；≥2 次=递终点
+  const n1 = burn.note([mk("被开水烫了手背", now - H)], now);
+  ok("brn.note-1", n1.indexOf("【他烫伤】") >= 0 && n1.indexOf("凉水冲 15 分钟") >= 0 && n1.indexOf("别追责") >= 0);
+  const n2 = burn.note([mk("油溅到手了", now - 3 * H), mk("烫出个泡", now - H)], now);
+  ok("brn.note-2", n2.indexOf("退红结痂") >= 0 && n2.indexOf("冲水别偷懒") >= 0);
+  eq("brn.note-0", burn.note([mk("今天到家了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他烫伤】软提示（纯软提示无硬门控）
+  const cf102 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.brn-wire", cf102.indexOf("require(\"./burn\")") >= 0 && cf102.indexOf("burn.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
