@@ -2394,6 +2394,43 @@ asyncTests.push(async function testRain() {
   ok("audit.rn-wire", cf39.indexOf("require(\"./rain\")") >= 0 && cf39.indexOf("rain.note(history, now0)") >= 0);
 });
 
+// ---- 22t. payday.js：她接他发工资（v1.58.0，替他高兴+撒小娇蹭光，别算账别审问）----
+asyncTests.push(async function testPayday() {
+  const payday = require("../miniprogram/utils/payday");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // payHit：发薪词命中；询问/抱怨/别人排除
+  eq("pd.hit-fagz", payday.payHit("发工资了"), true);
+  eq("pd.hit-daozhang", payday.payHit("到账了"), true);
+  eq("pd.hit-nianzhong", payday.payHit("年终奖到账了"), true);
+  eq("pd.hit-jiangjin", payday.payHit("这个月发奖金了"), true);
+  eq("pd.no-ask", payday.payHit("什么时候发工资"), false); // 询问不是到账
+  eq("pd.no-low", payday.payHit("工资好低，烦死了"), false); // 抱怨归 stress 域
+  eq("pd.no-third", payday.payHit("他发工资了比我高多了"), false);
+  eq("pd.no-normal", payday.payHit("我到家了"), false);
+  eq("pd.no-empty", payday.payHit(""), false);
+
+  // payCount：窗口 3 条 12h + 失败/过期不算
+  eq("pd.cnt-0", payday.payCount([mk("我到家了", now - H)], now), 0);
+  eq("pd.cnt-1", payday.payCount([mk("发工资了", now - H)], now), 1);
+  eq("pd.cnt-2", payday.payCount([mk("发工资了", now - 3 * H), mk("到账了", now - H)], now), 2);
+  eq("pd.cnt-failed", payday.payCount([mk("发工资了", now - H, true)], now), 0);
+  eq("pd.cnt-empty", payday.payCount([], now), 0);
+
+  // note：1 次=替他高兴+撒小娇+别算账；≥2 次=顺着聊打算+陪他放纵
+  const p1 = payday.note([mk("发工资了", now - H)], now);
+  ok("pd.note-1", p1.indexOf("【他发工资了】") >= 0 && p1.indexOf("奶茶") >= 0 && p1.indexOf("算账") >= 0);
+  const p2 = payday.note([mk("发工资了", now - 3 * H), mk("到账了，开心", now - H)], now);
+  ok("pd.note-2", p2.indexOf("轻松") >= 0 && p2.indexOf("账单") >= 0);
+  eq("pd.note-0", payday.note([mk("我到家了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他发工资了】软提示（纯软提示无硬门控）
+  const cf40 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.pd-wire", cf40.indexOf("require(\"./payday\")") >= 0 && cf40.indexOf("payday.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
