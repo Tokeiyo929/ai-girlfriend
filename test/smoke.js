@@ -234,6 +234,12 @@ const store = require("../miniprogram/utils/store");
   ok("tg.nowblock.week", nb.indexOf("周") >= 0);
   ok("tg.nowblock.leading", nb.indexOf("\n\n【当前时间】") === 0);
   ok("tg.nowblock.default", nowBlock().indexOf("【当前时间】") >= 0);
+  // 隔时先开口判定
+  const { shouldGreet } = require("../miniprogram/utils/timeGroup");
+  eq("tg.greet.null", shouldGreet(0, now), null);
+  eq("tg.greet.recent", shouldGreet(now - 3 * 3600 * 1000, now), null);
+  eq("tg.greet.boundary", shouldGreet(now - 4 * 3600 * 1000, now), { hours: 4 });
+  eq("tg.greet.long", shouldGreet(now - 26 * 3600 * 1000, now), { hours: 26 });
 })();
 
 // ---- 8. backup.js：roundtrip + 校验 ----

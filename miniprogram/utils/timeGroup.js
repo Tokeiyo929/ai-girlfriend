@@ -40,6 +40,14 @@ function nowBlock(date) {
   );
 }
 
+// 隔时先开口的判定（纯函数 Node 可测）：距最后一条消息超过 gapMs（默认 4 小时）才让她主动开口
+function shouldGreet(lastTs, nowTs, gapMs) {
+  if (!lastTs) return null;
+  const gap = (nowTs || Date.now()) - lastTs;
+  if (gap < (gapMs || 4 * 3600 * 1000)) return null;
+  return { hours: Math.floor(gap / 3600000) };
+}
+
 // 返回 {renderList, indexById}：
 // renderList 元素 = {kind:"time", label, key} | {kind:"msg", msg, key}
 // indexById: msg.id → renderList 下标（流式更新双路径用）
@@ -68,4 +76,4 @@ function buildChatView(messages, nowTs, gapMs) {
   return { renderList, indexById };
 }
 
-module.exports = { buildChatView, label, nowBlock };
+module.exports = { buildChatView, label, nowBlock, shouldGreet };

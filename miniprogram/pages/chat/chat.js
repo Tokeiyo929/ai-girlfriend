@@ -3,7 +3,7 @@ const store = require("../../utils/store");
 const ai = require("../../utils/ai");
 const memory = require("../../utils/memory");
 const { buildApiMessages } = require("../../utils/chatPayload");
-const { buildChatView, nowBlock } = require("../../utils/timeGroup");
+const { buildChatView, nowBlock, shouldGreet } = require("../../utils/timeGroup");
 const { cleanDir } = require("../../utils/cleanup");
 
 let msgSeq = 1;
@@ -50,6 +50,22 @@ Page({
   onShow() {
     // 从设置页回来后人设/接口配置可能变了
     this.applyPersona();
+    this.maybeGreet();
+  },
+
+  // 隔了几小时回来，她先开口（时段+上次话题；一次页面生命周期最多一次，流式中不打断）
+  maybeGreet() {
+    if (this.greeted || this.data.streaming || this.unloaded) return;
+    const msgs = this.data.messages;
+    if (!msgs.length) return;
+    const gap = shouldGreet(msgs[msgs.length - 1].ts, Date.now());
+    if (!gap) return;
+    this.greeted = true;
+    const sysExtra =
+      "（他刚回到聊天窗口，距你们上次说话已经过去" + gap.hours + "小时。" +
+      "你先自然地开口：结合现在的时段和你们上次聊的事，一两句话就好，" +
+      "别问「在吗」，别说你等了很久——你一直都在。）";
+    this.requestAi(msgs, sysExtra);
   },
 
   onUnload() {
@@ -161,7 +177,7 @@ Page({
     this.requestAi(messages);
   },
 
-  async requestAi(history) {
+  async requestAi(history, sysExtra) {
     const aiMsg = { id: "m" + msgSeq++, role: "ai", content: "", ts: Date.now() };
     const aiIndex = this.data.messages.length;
     this.setData({ messages: this.data.messages.concat(aiMsg), streaming: true });
@@ -178,7 +194,8 @@ Page({
       content:
         this.settings.personaPrompt +
         nowBlock(new Date()) +
-        memory.memoryBlock(memory.loadMemory(), memory.loadProfile())
+        memory.memoryBlock(memory.loadMemory(), memory.loadProfile()) +
+        (sysExtra || "")
     }].concat(apiRecent);
 
     // 打字机节流：AI 全文累积在 pending，每 120ms 刷一次 UI
