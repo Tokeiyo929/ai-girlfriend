@@ -2,7 +2,7 @@
 
 **个人专用**（就一个人用）：AI 陪伴聊天 + 心动相册，DeepSeek 接口密钥已内置，装上即聊，无需任何填写。
 
-## 功能（v1.4.x 情绪引擎 + v1.5.x 她自己的生活：日程/跟进/语言指纹/心里话）
+## 功能（v1.4.x 情绪引擎 + v1.5.x 她自己的生活 + v1.6.0 人物志：她的世界）
 
 - **情绪引擎**（v1.2.0–v1.2.13，本项目核心迭代，设计对齐 moodmotion / MaiBot / FAtiMA / Gotchi / Generative Agents 的开源工程做法——调研报告见会话记录）：她不再是「无论你说什么都是一副态度」的静态人设，而是一个心情会自己动的真实的人。机制分三层：
   - **有原因的变化**（规则评估器 + LLM 精评）：甜言/夸她/怼她/敷衍/道歉/倾诉/担心/撩她各自有增量；「我好烦」（倾诉，她心疼）和「你好烦」（怼她，她受伤）分人称。规则只抓字面，每 6 轮再让 LLM 精评一次潜台词——**LLM 只报「事件类别+强度」，幅度查固定表**（moodmotion 模式：LLM 永远不直接产生数值），temperature 0 + 100 token 成本护栏，失败静默。
@@ -23,6 +23,7 @@
   - **位置事实双通道**：规则层快判（「我在/搬到/回到某城」，只认注册城市宁漏勿错）+ consolidate 提炼加位置类规则（mem0 教训：地点专名保真+时间锚）。
   - **设置页「她在哪」卡**：位置/关系/愿望可视化，手改城市、同城开关、让她出门玩（填目的地即出发）、让她回家。
 - **她过自己的日子**（v1.5.0–v1.5.10，`utils/schedule.js`/`followup.js`/`style.js`/`residue.js`/`milestone.js`/`diary.js`；设计对齐 Generative Agents 日程+反思 / MaiBot 意愿层+表达多样性 / Mirrai openLoops+assistant-residue / ai-town 记忆在场——调研为源码级核实）：她每天有自己的一日活动线（LLM 惰性排程+模板兜底，查表定位此刻在做什么、做到几成、忙不忙），忙时回得慢说得短、睡着被吵醒迷迷糊糊；他随口说的事她记着到点自然跟进；从他的历史里学语言指纹（口头禅/句式）；每轮回复出站体检 AI 味（问句收尾/套话开头/列表体/超长/复读）脏了下轮纠偏；此刻在忙还会放大或冲淡他的话带来的情绪；强开心有余温、纪念日自然提一句、每天还有一句没说出口的心里话。迭代史见下表。
+- **她的世界**（v1.6.0，`utils/persona.js` 人物志）：用户批「设定太单薄，问什么她都打转转不正面回答，正常人的内容量级非常大」——诊断出病根是旧 personaPrompt 全是行为约束没有人生，她被问「你干嘛了/你家哪的/你以前怎样」时没有事实可答只能绕。治病两头：①**答问铁律**（CORE 常驻）：先给准信再补充、禁打太极，把「查户口禁令」的范围钉死在「她不准连环问他」，不许被模型拿去当她躲问题的挡箭牌；「岔开话题」收窄到只在被问是不是 AI 那一件事上。②**70 卷主题人物志**（LORE）：家庭/童年/大学/往事/工作/朋友/恋爱史/爱好/吃/住/雷点/观点/足迹……事实细节 71,252 字 = 旧人设 prompt（710 字）的 **100 倍**，另有 FAQ「问话怎么接——对着镜子练过」作对照教材常驻。注入学 **SillyTavern 世界书 selective 模式**（同 geo.cityBlock）：身份卷常驻、主题卷按他最近聊天关键词触发、上限三卷防 prompt 失控、一卷不命中时按小时轮换带一卷（ai-town「记忆在场」的人物志版——她的人生总在身上，不能等聊到才存在）。smoke 钉死 ≥100× 基线 + 卷形/去重/触发/上限/纯函数回归（582→600 项）。
 - **她知道最近什么火**（v1.3.0）：抖音热点/微博热搜/小红书热搜三榜聚合，30 分钟一刷缓存在手机；注入 prompt 时只给标题、显式标注「刚刷到的真实热榜，不是你记忆里的旧闻」，并限流「一次最多主动提一个，禁止播报员式罗列」（注入模式学 newsnow-mcp-server：条数封顶 + 防播报）。数据源为 vikiboss/60s 公共实例（5.9k★，免钥直连；调研 DailyHotApi 官方 demo 已死、newsnow 大陆直连被 reset 后选定），拉不到就静默降级——她只是「这会儿没刷手机」，聊天不受影响。**真机限制**：60s.viki.moe 未备案进不了 request 合法域名白名单，体验版需开调试模式（右上角菜单 → 开发调试）才能聊热点；换实例改 secret.js 的 trendingApiBase。
 - **她会先开口**（v1.1.6）：隔 4 小时以上回来，她结合时段、上次聊的事和此刻心情主动先打招呼。
 - **她知道现在几点**（v1.1.5）：每轮请求在 system 注入【当前时间】（年月日时分周X），她才能自然地说早安/晚安/深夜关心——mem0 时间感知的落地。
@@ -32,7 +33,7 @@
 - **存储卫生**（v1.1.2）：聊天照片/相册目录孤儿文件对账清理，防 200MB 本地配额被吃光。
 - **聊天时间条**（v1.1.0）：微信同款规则（>5 分钟插条、跨天日期、旧账本「更早」兼容）。
 - **聊天导出**（v1.0.9）：Markdown 文件转发（失败兜底剪贴板），消息带时间戳。
-- **实测体系**：`test/smoke.js` 582 项纯逻辑回归（utf8/memory/payload/config/store/backup/exporter/timeGroup/cleanup/mood/trending/geo/chatFlow/schedule/followup/style/residue/milestone/diary 全模块 + **页面审计**——chat.js 禁止出现引擎模块与业务调用，逻辑/渲染分离由测试钉死；异步套件为惰性 thunk 串行，多套各自装卸 wx.request 不互踩）。全部后台 Node 跑（`node test/smoke.js`），**不需要打开微信开发者工具**。微信开发者工具 + miniprogram-automator 用户视角实测（`test/automator.run.js`，secret 由 `test/with-test-secret.js` 临时注入本地 vLLM——测试不烧正式 key，注入测后即还原）。已验证：编译→聊天流式回复→记忆提炼落库→设置页对账→时间条。**automator 配方坑**：Node 24 spawn cli.bat 会 EINVAL，须 `execSync cli auto --trust-project` + `connect`（带 9420 重试，绕过 checkVersion 的 SDKVersion 兼容炸）；工具装在 `D:/Tencent/微信web开发者工具/`（静默安装 `/S`，registry 记 InstallLocation 为空）。`test/net.diag.js` 可单独诊断模拟器网络层。（utf8/memory/payload/config/store/backup/exporter/timeGroup/cleanup/mood 全模块，`node test/smoke.js`；异步用例统一 await 汇总——曾修过「收尾 process.exit 丢弃排在后面的异步断言」的基建坑）。微信开发者工具 + miniprogram-automator 用户视角实测（`test/automator.run.js`，secret 由 `test/with-test-secret.js` 临时注入本地 vLLM——测试不烧正式 key，注入测后即还原）。已验证：编译→聊天流式回复→记忆提炼落库→设置页对账→时间条。**automator 配方坑**：Node 24 spawn cli.bat 会 EINVAL，须 `execSync cli auto --trust-project` + `connect`（带 9420 重试，绕过 checkVersion 的 SDKVersion 兼容炸）；工具装在 `D:/Tencent/微信web开发者工具/`（静默安装 `/S`，registry 记 InstallLocation 为空）。`test/net.diag.js` 可单独诊断模拟器网络层。
+- **实测体系**：`test/smoke.js` 600 项纯逻辑回归（utf8/memory/payload/config/store/backup/exporter/timeGroup/cleanup/mood/trending/geo/chatFlow/schedule/followup/style/residue/milestone/diary/persona 全模块 + **页面审计**——chat.js 禁止出现引擎模块与业务调用，逻辑/渲染分离由测试钉死；异步套件为惰性 thunk 串行，多套各自装卸 wx.request 不互踩）。全部后台 Node 跑（`node test/smoke.js`），**不需要打开微信开发者工具**。微信开发者工具 + miniprogram-automator 用户视角实测（`test/automator.run.js`，secret 由 `test/with-test-secret.js` 临时注入本地 vLLM——测试不烧正式 key，注入测后即还原）。已验证：编译→聊天流式回复→记忆提炼落库→设置页对账→时间条。**automator 配方坑**：Node 24 spawn cli.bat 会 EINVAL，须 `execSync cli auto --trust-project` + `connect`（带 9420 重试，绕过 checkVersion 的 SDKVersion 兼容炸）；工具装在 `D:/Tencent/微信web开发者工具/`（静默安装 `/S`，registry 记 InstallLocation 为空）。`test/net.diag.js` 可单独诊断模拟器网络层。（utf8/memory/payload/config/store/backup/exporter/timeGroup/cleanup/mood 全模块，`node test/smoke.js`；异步用例统一 await 汇总——曾修过「收尾 process.exit 丢弃排在后面的异步断言」的基建坑）。微信开发者工具 + miniprogram-automator 用户视角实测（`test/automator.run.js`，secret 由 `test/with-test-secret.js` 临时注入本地 vLLM——测试不烧正式 key，注入测后即还原）。已验证：编译→聊天流式回复→记忆提炼落库→设置页对账→时间条。**automator 配方坑**：Node 24 spawn cli.bat 会 EINVAL，须 `execSync cli auto --trust-project` + `connect`（带 9420 重试，绕过 checkVersion 的 SDKVersion 兼容炸）；工具装在 `D:/Tencent/微信web开发者工具/`（静默安装 `/S`，registry 记 InstallLocation 为空）。`test/net.diag.js` 可单独诊断模拟器网络层。
 
 ### 情绪引擎迭代史（v1.2.0→v1.2.11，每版真实增量+回归全绿）
 
@@ -80,6 +81,12 @@
 | v1.5.8 | 心情涟漪（ai-town 记忆在场 lite）：账本只收伤痕，但强开心的余温不该当场蒸发——8h 内 dv≥0.15 的甜头带 fuzzyWhen 注入余温块，劲头从语气透出别刻意提（smoke 537→546 项） |
 | v1.5.9 | 你们的日子（关系里程碑）：最早一条聊天记录当认识的锚，自然日差对齐纪念日——满一周/一个月/一百天/一整年当天自然带一句；纯函数不落库，历史清了顶多不提不会提前（smoke 546→558 项） |
 | v1.5.10 | 她的小日记（GA reflection 收尾）：每天第一次打开拿最近几轮对话复盘一句没说出口的心里话，存档当天注入 payload 让语气带暗线；失败落空当天不烧第二次、带数字拒收宁缺毋滥；顺手修 pageOpen/onUserText 恒传 null 的接线 bug——LLM 日程此前在生产从未触发（smoke 558→582 项） |
+
+### 人物志迭代（v1.6.0：用户批「设定太单薄」后的治病版本）
+
+| 版本 | 内容 |
+| --- | --- |
+| v1.6.0 | 她的世界（人物志）：人设 710→71,252 字（基线 100×），CORE 答问铁律（先给准信再补充/禁打太极/查户口禁令只管她不纵他）+ FAQ 对照教材 + 70 卷主题人物志；SillyTavern 世界书 selective 注入（身份常驻+关键词触发+上限三卷+小时轮换在场），chatFlow.buildPayload 接线，smoke 582→600 项（1a5b071） |
 
 ### 历史功能（v1.0.5–v1.0.8）
 
