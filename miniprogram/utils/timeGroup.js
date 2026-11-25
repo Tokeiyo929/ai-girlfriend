@@ -49,7 +49,7 @@ function shouldGreet(lastTs, nowTs, gapMs) {
 }
 
 // 返回 {renderList, indexById}：
-// renderList 元素 = {kind:"time", label, key} | {kind:"msg", msg, key}
+// renderList 元素 = {kind:"time", label, key} | {kind:"msg", msg, key} | {kind:"pat", msg, key}
 // indexById: msg.id → renderList 下标（流式更新双路径用）
 function buildChatView(messages, nowTs, gapMs) {
   const now = new Date(nowTs || Date.now());
@@ -71,7 +71,12 @@ function buildChatView(messages, nowTs, gapMs) {
     }
     const key = m.id || "k" + renderList.length;
     indexById[m.id] = renderList.length;
-    renderList.push({ kind: "msg", msg: m, key });
+    // 系统事件行（v1.8.1 拍一拍）：灰色居中小字，content 即显示文本（页面已拼好）
+    if (m.role === "pat") {
+      renderList.push({ kind: "pat", msg: m, key });
+    } else {
+      renderList.push({ kind: "msg", msg: m, key });
+    }
   }
   return { renderList, indexById };
 }

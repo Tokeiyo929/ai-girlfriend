@@ -139,6 +139,22 @@ asyncTests.push(async function testPayload() {
   );
   eq("pl.quota-no-caption", out2b[0].content, "[照片]"); // 超配额无 caption 才占位
 
+  // 拍一拍等系统事件行（role 非 user/ai）不进 LLM 消息数组（v1.8.1），
+  // 照片配额也只数 user 的图（pat 行无图不受影响）
+  const outPat = await buildApiMessages(
+    [
+      { role: "user", content: "在吗" },
+      { role: "pat", content: "你拍了拍『小雅』" },
+      { role: "ai", content: "嗯？" },
+      { role: "user", imgPath: "a", content: "" }
+    ],
+    async (p) => reads[p] || "X",
+    3
+  );
+  eq("pl.pat-len", outPat.length, 3);
+  eq("pl.pat-order", outPat.map((m) => m.role), ["user", "assistant", "user"]);
+  ok("pl.pat-photo", Array.isArray(outPat[2].content)); // user 图仍进配额
+
   const out3 = await buildApiMessages([{ role: "user", content: "hi" }], null, 3);
   eq("pl.textonly", out3, [{ role: "user", content: "hi" }]);
 });
@@ -231,6 +247,18 @@ asyncTests.push(async function testPayload() {
   const v3 = buildChatView([{ id: "a", content: "1" }, { id: "b", content: "2", ts: now }], now);
   eq("tg.no-ts", v3.renderList.map((x) => x.kind), ["time", "msg", "time", "msg"]);
   eq("tg.earlier", v3.renderList[0].label, "更早");
+  // 拍一拍系统行（v1.8.1）：kind:"pat" 与 msg 分流，indexById 照常可寻
+  const v4 = buildChatView(
+    [
+      { id: "a", role: "user", content: "在吗", ts: now },
+      { id: "p", role: "pat", content: "你拍了拍『小雅』", ts: now },
+      { id: "b", role: "ai", content: "嗯？", ts: now }
+    ],
+    now
+  );
+  eq("tg.pat-kinds", v4.renderList.map((x) => x.kind), ["time", "msg", "pat", "msg"]);
+  eq("tg.pat-text", v4.renderList[2].msg.content, "你拍了拍『小雅』");
+  eq("tg.pat-idx", v4.indexById.b, 3);
   // 时间感知块（注入 system prompt）
   const { nowBlock } = require("../miniprogram/utils/timeGroup");
   const nb = nowBlock(new Date("2026-11-25T23:14:00"));
@@ -1178,6 +1206,15 @@ asyncTests.push(async function testChatFlow() {
     { role: "user", imgPath: "b", content: "已描述", ts: 2 }
   ]), null);
   eq("cf.photo-none", chatFlow.nextUndescribedPhoto([{ role: "user", imgPath: "b", content: "已描述", ts: 2 }]), null);
+
+  // 拍一拍（v1.8.1，微信拍一拍语义）：轻亲昵情绪微动 + note 挂起等下轮 sysExtra
+  const patRes = chatFlow.pat(now);
+  ok("cf.pat-mood", patRes.mood && typeof patRes.mood.valence === "number" && patRes.mood.valence > -2);
+  ok("cf.pat-note-head", patRes.note.indexOf("\n\n【他拍了拍你】") === 0);
+  ok("cf.pat-note-no-script", patRes.note.indexOf("别汇报机制") > 0); // 不写死台词
+  const moodAfter = require("../miniprogram/utils/mood").loadMood(now);
+  ok("cf.pat-persisted", moodAfter && typeof moodAfter.valence === "number");
+
   delete wx.request;
   store.clearHistory();
 });
@@ -1916,7 +1953,11 @@ asyncTests.push(async function testRetrieval() {
   ok("audit.moments-wxml-bind", mw.indexOf("{{name}}") >= 0 && mw.indexOf("{{item.text}}") >= 0);
 
   const cw = read("miniprogram/pages/chat/chat.wxml");
-  ok("audit.chat-avatar-entry", cw.indexOf('bindtap="goProfile"') >= 0);
+  ok("audit.chat-avatar-entry", cw.indexOf("bindtap=\"onAvatarTap\"") >= 0);
+  ok("audit.chat-pat-line", cw.indexOf("kind === 'pat'") >= 0);
+  const cj = read("miniprogram/pages/chat/chat.js");
+  ok("audit.chat-pat-mood", cj.indexOf("chatFlow.pat(") >= 0);
+  ok("audit.chat-pat-pending", cj.indexOf("_patPending") >= 0);
 })();
 
 (async () => {

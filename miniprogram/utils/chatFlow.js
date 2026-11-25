@@ -114,6 +114,22 @@ function photoShare(now) {
   return { mood: m };
 }
 
+// 他拍了拍她（v1.8.1，微信拍一拍语义）：比看照片更轻的亲昵动作，情绪微动；
+// 反应对齐微信「被拍不强制回话」——不立刻触发送话，note 挂起等他下一次说话时
+// 由页面拼进 sysExtra，让她「顺便」反应（回拍/吐槽/害羞留给模型，不写死台词）。
+function pat(now) {
+  const now0 = now || Date.now();
+  let m = mood.refreshMood(now0);
+  m = mood.applyDelta(m, { dv: 0.05, de: 0.02, dc: 0.2 }, now0, { why: "他拍了拍她", src: "rule" });
+  mood.saveMood(m);
+  return {
+    mood: m,
+    note:
+      "\n\n【他拍了拍你】刚才他双击了你的头像拍了你一下（微信拍一拍，亲昵的小动作）。" +
+      "他还在等消息没说话——你可以等他开口时顺便反应：回拍他、嫌他手贱、或者装没感觉到，怎么自然怎么来，别汇报机制。"
+  };
+}
+
 // 组装请求 payload：系统提示词（人设+情绪+热点+地理+天气+时间+记忆+sysExtra）+ 最近 N 条（带图转 vision）
 async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
   const now0 = now || Date.now();
@@ -211,6 +227,6 @@ function nextUndescribedPhoto(messages) {
 }
 
 module.exports = {
-  reenter, pageOpen, absenceSettle, greetCheck, onUserText, photoShare,
+  reenter, pageOpen, absenceSettle, greetCheck, onUserText, photoShare, pat,
   buildPayload, consolidateRound, nextUndescribedPhoto
 };

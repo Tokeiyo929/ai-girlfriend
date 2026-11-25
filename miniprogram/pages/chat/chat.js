@@ -92,6 +92,45 @@ Page({
     wx.navigateTo({ url: "/pages/profile/profile" });
   },
 
+  // 头像单击=看资料（延迟到双击窗口结束），双击=拍一拍（微信原生区分法）
+  onAvatarTap() {
+    const now = Date.now();
+    if (this._avatarTapAt && now - this._avatarTapAt < 350) {
+      this._avatarTapAt = 0;
+      if (this._avatarTimer) {
+        clearTimeout(this._avatarTimer);
+        this._avatarTimer = null;
+      }
+      this.patHer();
+      return;
+    }
+    this._avatarTapAt = now;
+    if (this._avatarTimer) clearTimeout(this._avatarTimer);
+    this._avatarTimer = setTimeout(() => {
+      this._avatarTimer = null;
+      this.goProfile();
+    }, 350);
+  },
+
+  // 拍一拍：系统灰字行 + 情绪微动（编排层 pat）+ note 挂起等他下一次说话时她顺便反应
+  patHer() {
+    if (this.data.streaming) return;
+    const res = chatFlow.pat();
+    this.mood = res.mood;
+    this._patPending = (this._patPending || "") + res.note;
+    const patMsg = {
+      id: "m" + msgSeq++,
+      role: "pat",
+      content: "你拍了拍『" + (this.settings.personaName || "小雅") + "』",
+      ts: Date.now()
+    };
+    const messages = this.data.messages.concat(patMsg);
+    this.setData({ messages });
+    this.rebuildView();
+    store.saveHistory(messages);
+    this.scrollBottom(true);
+  },
+
   goSettings() {
     wx.navigateTo({ url: "/pages/settings/settings" });
   },
@@ -197,12 +236,15 @@ Page({
     this.rebuildView();
     this.scrollBottom(true);
 
-    // payload 组装全在编排层（系统提示词各块 + 最近 N 条带图转 vision）
+    // payload 组装全在编排层（系统提示词各块 + 最近 N 条带图转 vision）；
+    // 拍一拍 pending（v1.8.1）并入本轮 sysExtra，用后即清
+    const extra = (sysExtra || "") + (this._patPending || "");
+    this._patPending = "";
     const payloadMessages = await chatFlow.buildPayload(
       this.settings,
       history,
       (p) => this.readPhotoBase64(p),
-      sysExtra
+      extra
     );
 
     // 打字机节流：AI 全文累积在 pending，每 120ms 刷一次 UI

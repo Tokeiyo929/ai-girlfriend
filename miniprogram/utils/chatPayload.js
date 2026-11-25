@@ -1,26 +1,31 @@
 // 构建发给 LLM 的消息数组（纯函数，Node 可测）。
 // 带图消息 → OpenAI vision content 数组：只带最近 photoQuota 张（从最新往旧数），
 // 超额/读取失败降级文本占位；所有消息严格按时间顺序输出。
+// 系统事件行（role:"pat" 拍一拍等）不进 LLM 消息数组——空 assistant 消息会被
+// API 拒，其反应走 sysExtra 注入（v1.8.1）。
 async function buildApiMessages(recent, readBase64, photoQuota) {
   let quota = typeof photoQuota === "number" ? photoQuota : 3;
-  // 倒序标记配额内的照片索引
+  // 倒序标记配额内的照片索引（最新的图优先带图）
   const withPhoto = new Set();
   for (let i = recent.length - 1; i >= 0; i -= 1) {
-    if (!recent[i].imgPath || quota <= 0) continue;
-    withPhoto.add(i);
-    quota -= 1;
+    if (recent[i].imgPath && recent[i].role === "user" && quota > 0) {
+      withPhoto.add(i);
+      quota -= 1;
+    }
   }
   // 正序构建，天然保持时间顺序
   const out = [];
   const fills = [];
   for (let i = 0; i < recent.length; i += 1) {
     const m = recent[i];
+    if (m.role !== "user" && m.role !== "ai") continue;
     if (withPhoto.has(i)) {
       const holder = { role: "user", content: "" };
       out.push(holder);
       fills.push(
         Promise.resolve()
           .then(() => (readBase64 ? readBase64(m.imgPath) : ""))
+          .catch(() => "")
           .then((b64) => {
             holder.content = b64
               ? [

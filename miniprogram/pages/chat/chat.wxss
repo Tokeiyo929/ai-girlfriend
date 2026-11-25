@@ -25,6 +25,14 @@
   margin: 8rpx 0 24rpx;
 }
 
+/* 拍一拍系统行（v1.8.1，微信灰字同构）：比时间条稍大一点点的居中灰字 */
+.pat-line {
+  text-align: center;
+  font-size: 24rpx;
+  color: #c2a2ad;
+  margin: 4rpx 0 12rpx;
+}
+
 .welcome {
   margin-top: 200rpx;
   text-align: center;
@@ -271,7 +279,8 @@
     color: #c2a2ad;
   }
   .welcome-sub,
-  .time-sep {
+  .time-sep,
+  .pat-line {
     color: #8d7286;
   }
   .input-bar {
