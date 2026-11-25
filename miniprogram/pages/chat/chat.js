@@ -285,7 +285,10 @@ Page({
       this.streamHandle = null;
       store.saveHistory(this.data.messages);
       this.scrollBottom(true);
-      if (!failed) this.consolidate();
+      if (!failed) {
+        this.consolidate();
+        chatFlow.onAiReply(finalText, Date.now()); // 她答应的事入承诺账本（v1.11.0）
+      }
     };
 
     this.streamHandle = ai.chatStream({

@@ -17,6 +17,7 @@ const milestone = require("./milestone");
 const geo = require("./geo");
 const memory = require("./memory");
 const historySearch = require("./historySearch");
+const promises = require("./promises");
 const { buildApiMessages } = require("./chatPayload");
 const { nowBlock, shouldGreet } = require("./timeGroup");
 
@@ -106,6 +107,13 @@ function onUserText(text, now) {
   return { mood: m };
 }
 
+// 她回复完成（v1.11.0）：页面 onFinish 成功分支调用——她答应他的事规则提取入承诺
+// 账本（Mirrai openLoops 反向），每轮都跑不进 consolidateRound 的节流结算。
+function onAiReply(text, now) {
+  const now0 = now || Date.now();
+  promises.fromAiText(text, now0);
+}
+
 // 他给她看照片：正向互动（内容情绪等 vision 描述后再说）
 function photoShare(now) {
   const now0 = now || Date.now();
@@ -180,6 +188,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     histBlock +
     style.block(history) +
     followup.block(now0) +
+    promises.block(now0) +
     residue.block(now0) +
     diary.block(now0) +
     milestone.block(history, now0) +

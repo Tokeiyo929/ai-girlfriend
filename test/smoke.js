@@ -2048,6 +2048,48 @@ asyncTests.push(async function testRetrieval() {
   ok("audit.chatflow-history-block", cf.indexOf("historySearch.historyBlock(found.hits)") >= 0 && cf.indexOf("histBlock +") >= 0);
 })();
 
+// ── v1.11.0 她的承诺账本：promises（Mirrai openLoops 反向）+ chatFlow.onAiReply 接线 ──
+(() => {
+  const fs = require("fs");
+  const read = (p) => fs.readFileSync(p, "utf8");
+  const pm = require("../miniprogram/utils/promises");
+  wx.setStorageSync(pm.KEY, []); // 清库防跨块污染
+  // 承诺句判定：时间词+动作词双条件
+  ok("pm.pick-yes", pm.pickClause("下次带你去吃火锅") === "下次带你去吃火锅" && pm.pickClause("回头给你看我猫的照片") === "回头给你看我猫的照片");
+  // 负例：条件句/疑问/太短/带数字/缺动作词/缺时间词
+  ok("pm.pick-no", pm.pickClause("如果下次去北京给你带特产") === "" && pm.pickClause("周末去哪玩呀？") === "" && pm.pickClause("带你去") === "" && pm.pickClause("明天见你 3 次") === "" && pm.pickClause("明天去爬山") === "" && pm.pickClause("给你带点好的") === "");
+  // 入账去重刷新 + 数字承诺不入账
+  const t0 = 1700000000000;
+  pm.fromAiText("真的，下次带你去吃火锅", t0);
+  pm.fromAiText("骗你的？才没有。真的，下次带你去吃火锅", t0 + 1000);
+  let list = pm.load();
+  ok("pm.dedupe-refresh", list.length === 1 && list[0].at === t0 + 1000);
+  pm.fromAiText("明天给你打 3 个电话", t0 + 2000);
+  ok("pm.no-digit", pm.load().length === 1);
+  // 容量上限：6 条入账只留最新 5 条
+  wx.setStorageSync(pm.KEY, []);
+  const words = ["逛展", "看海", "爬山", "做饭", "拍照", "钓鱼"];
+  words.forEach((w, i) => pm.fromAiText("有空陪你" + w, t0 + 2000 + i));
+  ok("pm.max-keep", pm.load().length === pm.MAX_KEEP && pm.load()[0].text === "有空陪你钓鱼");
+  // 到期窗口（直接传 list，隔离 storage）：12h 内不提；12h 后提；提过 3 天内不重复；7 天淡忘
+  const one = [{ text: "回头给你看我家的猫", at: t0, reminded: 0 }];
+  ok("pm.too-soon", pm.due(one, t0 + 3600 * 1000) === null);
+  ok("pm.due-after-12h", pm.due(one, t0 + 13 * 3600 * 1000) && pm.due(one, t0 + 13 * 3600 * 1000).text === "回头给我看我家的猫".replace("给我", "给你"));
+  const reminded = [{ text: "回头给你看我家的猫", at: t0, reminded: t0 + 13 * 3600 * 1000 }];
+  ok("pm.cool-3d", pm.due(reminded, t0 + 2 * 24 * 3600 * 1000) === null);
+  ok("pm.drop-7d", pm.due(one, t0 + 20 * 24 * 3600 * 1000) === null);
+  // 注入块文本（走 storage 全链路：铺一条到期承诺 → block 落 reminded）
+  wx.setStorageSync(pm.KEY, [{ text: "下次带你去吃火锅", at: t0, reminded: 0 }]);
+  const pb = pm.block(t0 + 13 * 3600 * 1000);
+  ok("pm.block-text", pb.indexOf("【你答应他的事】") >= 0 && pb.indexOf("下次带你去吃火锅") >= 0 && pb.indexOf("别再当新事说") >= 0);
+  ok("pm.block-once", pm.load()[0].reminded === t0 + 13 * 3600 * 1000 && pm.block(t0 + 14 * 3600 * 1000) === "");
+  // 接线审计：chatFlow 编排 + 页面 finish 调用
+  const cf2 = read("miniprogram/utils/chatFlow.js");
+  ok("audit.chatflow-promises", cf2.indexOf("require(\"./promises\")") >= 0 && cf2.indexOf("promises.block(now0)") >= 0 && cf2.indexOf("function onAiReply") >= 0 && cf2.indexOf("promises.fromAiText(text, now0)") >= 0);
+  const cj = read("miniprogram/pages/chat/chat.js");
+  ok("audit.chat-onaireply-call", cj.indexOf("chatFlow.onAiReply(finalText, Date.now())") >= 0 && cj.indexOf("!failed") >= 0);
+})();
+
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，
