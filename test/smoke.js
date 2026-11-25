@@ -5295,6 +5295,39 @@ asyncTests.push(async () => {
   ok("audit.ph-wire", cf134.indexOf("require(\"./photo\")") >= 0 && cf134.indexOf("photo.note(history, now0)") >= 0);
 });
 
+// ---- 22cc. bike.js：她接他共享单车之苦（v1.135.0）----
+asyncTests.push(async () => {
+  const bk = require("../miniprogram/utils/bike.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：共享单车服务语境各形态
+  ok("bk.hit-1", bk.bikeHit("车还了，计费没关一直在跑")); // 计费+没关
+  ok("bk.hit-2", bk.bikeHit("扫了三辆都是坏的，锁不上")); // 扫了三辆+锁不上
+  ok("bk.hit-3", bk.bikeHit("找不到还车点，绕了半天")); // 找不到+还车点
+  ok("bk.hit-4", bk.bikeHit("出了运营区，扣了调度费")); // 运营区+调度费
+  ok("bk.hit-5", bk.bikeHit("单车忘还了，扣了十五")); // 忘还+单车…扣
+  ok("bk.hit-6", bk.bikeHit("小蓝车扫不开，换一辆还是坏的")); // 扫不开
+  ok("bk.hit-7", bk.bikeHit("共享单车又涨价，骑一趟比公交贵")); // 单车…涨
+  // 排除：解决态/正面态/还款语境/聊别人/中性
+  ok("bk.no-1", !bk.bikeHit("还完了，挺顺利到家")); // 解决态
+  ok("bk.no-2", !bk.bikeHit("调度费退回来了")); // 解决态
+  ok("bk.no-3", !bk.bikeHit("这个月花呗没还上")); // 还款语境归 tight/owe
+  ok("bk.no-4", !bk.bikeHit("她骑车来接我了")); // 聊别人
+  ok("bk.no-5", !bk.bikeHit("骑单车上班出了身汗挺舒服")); // 运动正面态
+  ok("bk.no-6", !bk.bikeHit("地铁挤成相片")); // 公共交通归 commute
+  ok("bk.no-7", !bk.bikeHit("周末想买辆自行车")); // 购车语境
+  // 窗口计数
+  eq("bk.count-2", bk.bikeCount([mk("计费没关一直在跑", now), mk("找不到还车点", now - 1000)], now), 2);
+  eq("bk.count-0", bk.bikeCount([mk("骑单车挺舒服", now - 60000)], now), 0);
+  // note 分级：1 次=接被扣的冤+实用止损招；≥2 次=递终点；0 次=空串
+  ok("bk.note-1", bk.note([mk("计费没关一直在跑", now)], now).startsWith("\n\n【他单车之苦】先接被扣的冤"));
+  ok("bk.note-2", bk.note([mk("计费没关一直在跑", now), mk("找不到还车点", now - 1000)], now).indexOf("他连着在说") > 0);
+  eq("bk.note-0", bk.note([mk("骑单车挺舒服", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入软提示（纯软提示无硬门控）
+  const cf135 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.bk-wire", cf135.indexOf("require(\"./bike\")") >= 0 && cf135.indexOf("bike.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
