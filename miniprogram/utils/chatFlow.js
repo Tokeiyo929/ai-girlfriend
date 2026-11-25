@@ -31,6 +31,7 @@ const leave = require("./leave");
 const praise = require("./praise");
 const back = require("./back");
 const knock = require("./knock");
+const longtalk = require("./longtalk");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -283,6 +284,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     praise.note(history, now0) +
     back.note(history, now0) +
     knock.note(history, now0) +
+    longtalk.note(history, now0) +
     fuBlock +
     pmBlock +
     jkBlock +

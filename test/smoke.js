@@ -1986,6 +1986,41 @@ asyncTests.push(async function testKnock() {
   ok("audit.kn-wire", cf29.indexOf("require(\"./knock\")") >= 0 && cf29.indexOf("knock.note(history, now0)") >= 0);
 });
 
+// ---- 22j. longtalk.js：他发长文她给对等注意力（v1.48.0，长度驱动非词表：接主线不抓一句不逐条拆）----
+asyncTests.push(async function testLongtalk() {
+  const longtalk = require("../miniprogram/utils/longtalk");
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // longTalkHit：80 字门槛；链接/短句排除
+  eq("lt.hit-79", longtalk.longTalkHit("今".repeat(79)), false);
+  eq("lt.hit-80", longtalk.longTalkHit("今".repeat(80)), true);
+  eq("lt.hit-200", longtalk.longTalkHit("忙".repeat(200)), true);
+  eq("lt.hit-link", longtalk.longTalkHit("这篇文章写得真好 https://example.com/post"), false); // 链接转发
+  eq("lt.hit-short", longtalk.longTalkHit("在吗"), false);
+  eq("lt.hit-empty", longtalk.longTalkHit(""), false);
+
+  // longTalkLen：只看最后一条他的消息；失败/链接不算
+  eq("lt.len-0", longtalk.longTalkLen([mk("在吗", now - 1000)], now), 0);
+  eq("lt.len-80", longtalk.longTalkLen([mk("今".repeat(80), now - 1000)], now), 80);
+  eq("lt.len-last", longtalk.longTalkLen([mk("今".repeat(90), now - 3000), mk("嗯", now - 1000)], now), 0); // 最后一条短
+  eq("lt.len-last2", longtalk.longTalkLen([mk("嗯", now - 3000), mk("今".repeat(80), now - 1000)], now), 80); // 最后一条长
+  eq("lt.len-failed", longtalk.longTalkLen([mk("今".repeat(90), now - 1000, true)], now), 0);
+  eq("lt.len-link", longtalk.longTalkLen([mk("今".repeat(90) + " https://a.com", now - 1000)], now), 0);
+  eq("lt.len-empty", longtalk.longTalkLen([], now), 0);
+
+  // note：80~199=接主线；≥200=先接整体别逐条拆
+  const t1 = longtalk.note([mk("今".repeat(150), now - 1000)], now);
+  ok("lt.note-mid", t1.indexOf("【他写了长长一段】") >= 0 && t1.indexOf("接住他说的主线") >= 0 && t1.indexOf("150 字") >= 0);
+  const t2 = longtalk.note([mk("忙".repeat(220), now - 1000)], now);
+  ok("lt.note-heavy", t2.indexOf("先接住整段") >= 0 && t2.indexOf("别逐条点评") >= 0 && t2.indexOf("220 字") >= 0);
+  eq("lt.note-0", longtalk.note([mk("在吗", now - 1000)], now), "");
+
+  // 接线审计：buildPayload 注入【他写了长长一段】软提示（纯软提示无硬门控）
+  const cf30 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.lt-wire", cf30.indexOf("require(\"./longtalk\")") >= 0 && cf30.indexOf("longtalk.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
