@@ -4343,6 +4343,44 @@ asyncTests.push(async function testHeater() {
   ok("audit.ht-wire", cf108.indexOf("require(\"./heater\")") >= 0 && cf108.indexOf("heater.note(history, now0)") >= 0);
 });
 
+
+// ---- 22c. dryskin.js：她接他皮肤干裂脱皮（v1.109.0）----
+asyncTests.push(async function testDryskin() {
+  const dryskin = require("../miniprogram/utils/dryskin");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts: ts });
+  // 高置信正例
+  eq("ds.hit-1", dryskin.dryHit("嘴唇干裂了说话都疼"), true);
+  eq("ds.hit-2", dryskin.dryHit("洗完澡痒到跺脚"), true);
+  eq("ds.hit-3", dryskin.dryHit("手背起皮了摸键盘剌手"), true);
+  eq("ds.hit-4", dryskin.dryHit("身体乳用得比护肤勤"), true);
+  eq("ds.hit-5", dryskin.dryHit("脚后跟干得掉渣"), true);
+  eq("ds.hit-6", dryskin.dryHit("冬天皮肤干到挠出血"), true);
+  eq("ds.hit-7", dryskin.dryHit("忍不住舔嘴唇结果裂了"), true);
+  eq("ds.hit-8", dryskin.dryHit("指尖长了倒刺"), true);
+  // 反例：缓解 / 聊别人 / 干单字语义杂 / mosquito 域
+  eq("ds.no-1", dryskin.dryHit("好多了不痒了"), false);
+  eq("ds.no-2", dryskin.dryHit("他嘴唇干裂"), false);
+  eq("ds.no-3", dryskin.dryHit("今天风好大头发都吹干了"), false);
+  eq("ds.no-4", dryskin.dryHit("中午吃干拌面"), false);
+  eq("ds.no-5", dryskin.dryHit("腿上被蚊子咬了个包好痒"), false);
+  // 过去时不排除（余威信号）
+  eq("ds.past", dryskin.dryHit("上周干裂得走路都疼"), true);
+  // 窗口
+  const dh = [mk("嘴唇干裂了", now - 5 * 60000), mk("洗完澡痒死了", now - 60000)];
+  eq("ds.count-2", dryskin.dryCount(dh, now), 2);
+  eq("ds.count-0", dryskin.dryCount([mk("到家了", now - 60000)], now), 0);
+  // note 分级
+  const dn1 = dryskin.note([mk("手背起皮了", now)], now);
+  ok("ds.note-1", dn1.indexOf("【他皮肤干】") >= 0 && dn1.indexOf("趁湿涂") >= 0 && dn1.indexOf("别说教") >= 0);
+  const dn2 = dryskin.note([mk("嘴唇干裂了", now - 5 * 60000), mk("洗完澡痒死了", now - 60000)], now);
+  ok("ds.note-2", dn2.indexOf("【他刺挠】") >= 0 && dn2.indexOf("冬天还长着呢") >= 0);
+  eq("ds.note-0", dryskin.note([mk("到家了", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入【他皮肤干】软提示（纯软提示无硬门控）
+  const cf109 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.ds-wire", cf109.indexOf("require(\"./dryskin\")") >= 0 && cf109.indexOf("dryskin.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
