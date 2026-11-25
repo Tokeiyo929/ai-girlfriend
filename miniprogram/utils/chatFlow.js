@@ -17,6 +17,7 @@ const rhythm = require("./rhythm");
 const jealousy = require("./jealousy");
 const pledge = require("./pledge");
 const busy = require("./busy");
+const sick = require("./sick");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -255,6 +256,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     rhythm.note(history, now0) +
     jealousy.note(history, now0) +
     busy.note(history, now0) +
+    sick.note(history, now0) +
     fuBlock +
     pmBlock +
     jkBlock +

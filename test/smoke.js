@@ -1411,6 +1411,46 @@ asyncTests.push(async function testBusy() {
   ok("audit.bs-wire", cf15.indexOf("require(\"./busy\")") >= 0 && cf15.indexOf("busy.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testSick() {
+  // ---- sick.js：他的小病痛（v1.34.0，事前声明→关心升级；与 busy 收敛体谅正交）----
+  const sick = require("../miniprogram/utils/sick");
+  const now = Date.now();
+  const H = 3600 * 1000;
+  function mk(content, ts, failed) { return { role: "user", content: content, ts: ts, failed: !!failed }; }
+
+  // sickHit：高置信身体信号 + 报平安排除
+  eq("sk.hit-head", sick.sickHit("有点头疼"), true);
+  eq("sk.hit-fever", sick.sickHit("好像发烧了"), true);
+  eq("sk.hit-stomach", sick.sickHit("中午吃坏肚子了，拉肚子"), true);
+  eq("sk.hit-sleep", sick.sickHit("昨晚又失眠了"), true);
+  eq("sk.hit-vague", sick.sickHit("今天浑身不舒服"), true);
+  eq("sk.no-recover", sick.sickHit("烧退了没事了"), false);
+  eq("sk.no-recover2", sick.sickHit("好多了，不用担心"), false);
+  eq("sk.no-tired", sick.sickHit("好累啊"), false); // 裸「累」太宽不收
+  eq("sk.no-normal", sick.sickHit("刚吃完午饭"), false);
+  eq("sk.no-empty", sick.sickHit(""), false);
+
+  // sickCount：窗口 3 条 12h + 分级
+  eq("sk.cnt-0", sick.sickCount([mk("刚吃完午饭", now - H)], now), 0);
+  eq("sk.cnt-1", sick.sickCount([mk("有点头疼", now - H)], now), 1);
+  eq("sk.cnt-2", sick.sickCount([mk("有点头疼", now - 3 * H), mk("还咳嗽", now - H)], now), 2);
+  eq("sk.cnt-recover", sick.sickCount([mk("有点头疼", now - 3 * H), mk("好多了", now - H)], now), 1);
+  eq("sk.cnt-failed", sick.sickCount([mk("有点头疼", now - H, true)], now), 0);
+  eq("sk.cnt-expired", sick.sickCount([mk("有点头疼", now - 13 * H)], now), 0);
+  eq("sk.cnt-empty", sick.sickCount([], now), 0);
+
+  // note 分级
+  const s1 = sick.note([mk("有点头疼", now - H)], now);
+  ok("sk.note-1", s1.indexOf("【他的身体】") >= 0 && s1.indexOf("别连环追问") >= 0 && s1.indexOf("查户口") >= 0);
+  const s2 = sick.note([mk("有点头疼", now - 3 * H), mk("还咳嗽", now - H)], now);
+  ok("sk.note-2", s2.indexOf("围着照顾他转") >= 0 && s2.indexOf("开玩笑逗他") >= 0);
+  eq("sk.note-0", sick.note([mk("刚吃完午饭", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他的身体】软提示（纯软提示无硬门控）
+  const cf16 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.sk-wire", cf16.indexOf("require(\"./sick\")") >= 0 && cf16.indexOf("sick.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
