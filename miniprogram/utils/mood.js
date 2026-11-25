@@ -429,6 +429,68 @@ function appraiseRound(text, m, nowTs) {
   return delta;
 }
 
+// ---- LLM 精评（v1.2.7）：规则漏判的复杂情绪，低频小调用兜底 ----
+// 每 N 轮一次、temperature 0、只输出 JSON；失败静默（规则评估已经兜住基本盘）。
+// 返回 {dv, de, dc, why, src:"llm"} 或 null。delta 会再过 applyDelta 的单次上限与滚动限幅。
+
+function appraiseWithLlm(settings, text, reply, moodState) {
+  const stateDesc = moodState
+    ? "她此刻心情档位是「" + (TIERS[moodTier(moodState).index] || TIERS[2]).name + "，" +
+      "valence=" + (moodState.valence || 0).toFixed(2) + "。"
+    : "";
+  const prompt =
+    "你在帮一个AI女友应用评估这条消息对她情绪的影响。她的性格：真实、不迎合、会闹脾气也会心软。\n" +
+    stateDesc + "\n" +
+    "他说：「" + String(text || "").slice(0, 200) + "」\n" +
+    (reply ? "她回了：「" + String(reply).slice(0, 200) + "」\n" : "") +
+    "规则评估只抓字面（夸/骂/敷衍），你负责抓潜台词：阴阳怪气、表面夸实则贬、忽冷忽热、反话、" +
+    "拿她跟别人比、否定她的感受（「你想多了」）这类。字面意思明显的就输出 0。\n" +
+    "只输出 JSON：{\"dv\":-1到1的心情变化,\"de\":-1到1的活力变化,\"why\":\"10字内原因\"}\n" +
+    "普通消息/聊天本身没有情绪冲击就输出 {\"dv\":0,\"de\":0,\"why\":\"\"}。";
+  return new Promise((resolve) => {
+    wx.request({
+      url: settings.apiBase,
+      method: "POST",
+      timeout: 30000,
+      header: {
+        "content-type": "application/json",
+        Authorization: "Bearer " + settings.apiKey
+      },
+      data: {
+        model: settings.model,
+        messages: [{ role: "user", content: prompt }],
+        stream: false,
+        temperature: 0,
+        max_tokens: 100
+      },
+      success(res) {
+        try {
+          const content = res.data.choices[0].message.content || "";
+          const a = content.indexOf("{");
+          const b = content.lastIndexOf("}");
+          if (a < 0 || b <= a) return resolve(null);
+          const j = JSON.parse(content.slice(a, b + 1));
+          const dv = Number(j.dv), de = Number(j.de);
+          if (!isFinite(dv) && !isFinite(de)) return resolve(null);
+          if (Math.abs(dv) < 0.05 && Math.abs(de) < 0.05) return resolve(null); // 没冲击不记账
+          resolve({
+            dv: isFinite(dv) ? dv : 0,
+            de: isFinite(de) ? de : 0,
+            dc: 0,
+            why: String(j.why || "话里有话").slice(0, 20),
+            src: "llm"
+          });
+        } catch (e) {
+          resolve(null);
+        }
+      },
+      fail() {
+        resolve(null);
+      }
+    });
+  });
+}
+
 // ---- 持久化（wx storage；读取时校验/补默认，脏数据不炸）----
 
 function loadMood(nowTs) {
@@ -481,6 +543,7 @@ module.exports = {
   memorableEvents,
   eventLines,
   appraiseRound,
+  appraiseWithLlm,
   absenceDelta,
   pendingQuestion,
   greetTone,

@@ -289,6 +289,21 @@ Page({
     this.consolidating = true;
     try {
       await this.describeLatestPhoto();
+      // v1.2.7 每 6 轮 LLM 精评一次潜台词冲击（规则评估只抓字面；失败静默）
+      this.llmAppraiseCount = (this.llmAppraiseCount || 0) + 1;
+      if (this.llmAppraiseCount % 6 === 0) {
+        const rev = this.data.messages.slice().reverse();
+        const lastUser = rev.find((m) => m.role === "user" && m.content);
+        const lastAi = rev.find((m) => m.role === "ai" && m.content && !m.failed);
+        if (lastUser) {
+          const delta = await mood.appraiseWithLlm(this.settings, lastUser.content, lastAi && lastAi.content, mood.loadMood());
+          if (delta) {
+            const cur = mood.refreshMood();
+            this.mood = mood.applyDelta(cur, delta, Date.now(), delta);
+            mood.saveMood(this.mood);
+          }
+        }
+      }
       const usable = this.data.messages.filter((m) => !m.failed && m.content).slice(-6);
       if (!usable.length) return;
       const exchange = usable

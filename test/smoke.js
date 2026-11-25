@@ -555,6 +555,38 @@ const store = require("../miniprogram/utils/store");
   eq("his.none", mood.appraiseRound("今天天气不错", m, now), null);
 })();
 
+// ---- 17. mood.js：LLM 精评（低频兜底，wx.request mock）----
+(async function testLlmAppraise() {
+  const mood = require("../miniprogram/utils/mood");
+  const settings = { apiBase: "https://x", apiKey: "k", model: "m" };
+  let canned = "";
+  let captured = null;
+  wx.request = (opts) => {
+    captured = opts;
+    opts.success({ data: { choices: [{ message: { content: canned } }] } });
+  };
+
+  canned = "好的：{\"dv\":-0.3,\"de\":0.1,\"why\":\"阴阳怪气\"} 完毕";
+  const hit = await mood.appraiseWithLlm(settings, "呵呵 你可真厉害", "", null);
+  ok("llm.hit", hit && hit.dv === -0.3 && hit.src === "llm" && hit.why === "阴阳怪气");
+  ok("llm.cost-guard", captured.data.temperature === 0 && captured.data.max_tokens === 100 && !captured.data.stream);
+
+  canned = "{\"dv\":0,\"de\":0,\"why\":\"\"}";
+  eq("llm.no-hit", await mood.appraiseWithLlm(settings, "今天吃了没", "", null), null); // 无冲击不记账
+
+  canned = "不是json";
+  eq("llm.bad", await mood.appraiseWithLlm(settings, "x", "", null), null);
+  canned = "{\"dv\":\"abc\"}";
+  eq("llm.nan", await mood.appraiseWithLlm(settings, "x", "", null), null);
+
+  // 提示词带她当前档位（精评要有处境）
+  canned = "{\"dv\":-0.2,\"de\":0,\"why\":\"否定感受\"}";
+  const ctx = await mood.appraiseWithLlm(settings, "你想多了", "", { valence: -0.3, energy: 0.5, tier: 3 });
+  ok("llm.ctx", ctx && ctx.dv === -0.2 && captured.data.messages[0].content.indexOf("有点低落") >= 0);
+
+  delete wx.request; // 还原，不影响其他用例
+})();
+
 (async () => {
   // 等待异步用例（IIFE 已 await，这里只是收尾）
   console.log(`\nsmoke: ${pass} pass, ${fail} fail`);
