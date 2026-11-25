@@ -3416,6 +3416,42 @@ asyncTests.push(async function testWaitline() {
   ok("audit.wl-wire", cf84.indexOf("require(\"./waitline\")") >= 0 && cf84.indexOf("waitline.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testDelivery() {
+  const delivery = require("../miniprogram/utils/delivery");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // deliveryHit：超时命中；完成/技术语境/聊别人排除
+  eq("dl.hit-yixiaoshi", delivery.deliveryHit("外卖一小时了还没到，饿死了"), true);
+  eq("dl.hit-qishou", delivery.deliveryHit("骑手卡在三公里不动了"), true);
+  eq("dl.hit-chaoshi", delivery.deliveryHit("配送超时了"), true);
+  eq("dl.hit-qucan", delivery.deliveryHit("显示取餐但商家还没出餐"), true);
+  eq("dl.no-ok", delivery.deliveryHit("外卖到了，开饭"), false); // 完成态
+  eq("dl.no-pingshi", delivery.deliveryHit("今天点了外卖，还不错"), false); // 习惯陈述
+  eq("dl.no-tech", delivery.deliveryHit("接口请求超时了"), false); // 技术语境
+  eq("dl.no-third", delivery.deliveryHit("他外卖还没到，真倒霉"), false); // 聊别人
+  eq("dl.no-empty", delivery.deliveryHit(""), false);
+
+  // deliveryCount：窗口 3 条 12h + 失败/过期不算
+  eq("dl.cnt-0", delivery.deliveryCount([mk("今天挺顺的", now - H)], now), 0);
+  eq("dl.cnt-1", delivery.deliveryCount([mk("外卖还没到，饿死了", now - H)], now), 1);
+  eq("dl.cnt-2", delivery.deliveryCount([mk("点的外卖一直没到", now - 3 * H), mk("骑手也不动了", now - H)], now), 2);
+  eq("dl.cnt-failed", delivery.deliveryCount([mk("外卖超时了烦", now - H, true)], now), 0);
+  eq("dl.cnt-empty", delivery.deliveryCount([], now), 0);
+
+  // note：1 次=先接饿别道德审判别教投诉；≥2 次=递实心垫肚子+陪等
+  const d1 = delivery.note([mk("外卖一小时了还没到，饿死了", now - H)], now);
+  ok("dl.note-1", d1.indexOf("【他外卖超时】") >= 0 && d1.indexOf("先接饿") >= 0 && d1.indexOf("别替骑手说话") >= 0);
+  const d2 = delivery.note([mk("点的外卖一直没到", now - 3 * H), mk("骑手也不动了", now - H)], now);
+  ok("dl.note-2", d2.indexOf("先垫点东西") >= 0 && d2.indexOf("他的步子他定") >= 0);
+  eq("dl.note-0", delivery.note([mk("今天下班了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他外卖超时】软提示（纯软提示无硬门控）
+  const cf85 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.dl-wire", cf85.indexOf("require(\"./delivery\")") >= 0 && cf85.indexOf("delivery.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
