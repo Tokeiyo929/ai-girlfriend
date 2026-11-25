@@ -460,6 +460,26 @@ function eventLines(m, nowTs) {
   return lines;
 }
 
+// ---- 心情涟漪（v1.5.8，ai-town 记忆在场 lite）：开心的事账本不记（memorableEvents 只收伤痕），
+// 但强开心的余温不该当场蒸发——8 小时内他给过的大甜头，让她带着劲头聊下一轮。----
+const ECHO_MIN = 0.15;
+const ECHO_WINDOW = 8 * 3600 * 1000;
+
+// 注入块：命中最近一次强开心；没有返回空串。纯函数，不落库（事件本来就在账里）。
+function echoBlock(m, nowTs) {
+  const now = nowTs || Date.now();
+  const list = ((m && m.events) || []).filter(
+    (e) => e && (e.dv || 0) >= ECHO_MIN && now - (e.t || 0) <= ECHO_WINDOW && e.why
+  );
+  if (!list.length) return "";
+  const last = list[list.length - 1];
+  const when = fuzzyWhen(last.t || 0, now) || "刚才";
+  return (
+    "\n\n【心里的余温】" + when + "因为「" + last.why + "」，你心里还挺高兴。" +
+    "这股高兴劲这轮聊起来自然带着——笑点低了点、话密了点；别刻意提这件事本身，让它从语气里透出来。"
+  );
+}
+
 // 完整评估一轮：规则评估 + 道歉销账（48h 内没解开的负向事件，加成道歉效果并标记解开）
 // 返回的 delta 可能带 resolveTs，由 applyDelta 落到事件上。
 function appraiseRound(text, m, nowTs) {
@@ -680,6 +700,7 @@ module.exports = {
   relativeTime,
   memorableEvents,
   eventLines,
+  echoBlock,
   appraiseRound,
   appraiseWithLlm,
   fuzzyWhen,

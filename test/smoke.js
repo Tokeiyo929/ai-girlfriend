@@ -1562,6 +1562,40 @@ asyncTests.push(async function testTuneDelta() {
   store.clearHistory();
 });
 
+// ---- 37. mood.echoBlock：心情涟漪（v1.5.8，ai-town 记忆在场：强开心 8h 内带着劲头聊）----
+asyncTests.push(async function testEchoBlock() {
+  const mood = require("../miniprogram/utils/mood");
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const now = new Date("2026-11-26T21:00:00").getTime();
+  const H = 3600 * 1000;
+  const base = { valence: 0.2, energy: 0.6, closeness: 30, updatedAt: now, events: [] };
+
+  eq("eb.none", mood.echoBlock(base, now), "");
+  eq("eb.weak", mood.echoBlock(Object.assign({}, base, { events: [{ t: now - H, dv: 0.1, de: 0, dc: 0, why: "他敷衍你" }] }), now), "");
+  eq("eb.old", mood.echoBlock(Object.assign({}, base, { events: [{ t: now - 9 * H, dv: 0.2, de: 0, dc: 0, why: "他有好消息" }] }), now), "");
+  eq("eb.no-why", mood.echoBlock(Object.assign({}, base, { events: [{ t: now - H, dv: 0.2, de: 0, dc: 0, src: "drift" }] }), now), "");
+  const b = mood.echoBlock(Object.assign({}, base, { events: [
+    { t: now - 5 * H, dv: 0.05, de: 0, dc: 0, why: "太小不算" },
+    { t: now - 2 * H, dv: 0.27, de: 0.15, dc: 0.4, why: "他有好消息；他撩你" }
+  ] }), now);
+  ok("eb.hit", b.indexOf("【心里的余温】") >= 0 && b.indexOf("他有好消息") >= 0);
+  ok("eb.when", b.indexOf("刚才") >= 0 || b.indexOf("几小时前") >= 0);
+  ok("eb.no-digit", !/\d/.test(b));
+  eq("eb.null", mood.echoBlock(null, now), "");
+
+  // 编排接线：账里有强开心 → payload 带余温
+  const seeded = Object.assign({}, base, { events: [{ t: now - H, dv: 0.2, de: 0.1, dc: 0.3, why: "他有好消息" }] });
+  wx.setStorageSync(mood.MOOD_KEY, seeded);
+  const payload = await chatFlow.buildPayload(
+    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    [{ role: "user", content: "在吗", ts: now }],
+    async () => "", "", now
+  );
+  ok("eb.cf-payload", payload[0].content.indexOf("【心里的余温】") >= 0);
+  delete storage[mood.MOOD_KEY];
+  store.clearHistory();
+});
+
 // 页面审计（v1.4.9 铁规）：chat.js 只许渲染+wx 胶水，引擎模块一律经 chatFlow——防逻辑又长回页面
 (function testPageAudit() {
   const fs = require("fs");

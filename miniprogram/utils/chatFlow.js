@@ -120,6 +120,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     settings.personaPrompt +
     mood.moodBlock(cur, now0) +
     mood.vibeBlock(cur, new Date(now0)) +
+    mood.echoBlock(cur, now0) +
     trending.block(now0) +
     geo.placeBlock(geo.loadGeo(now0), now0) +
     geo.cityBlock(geo.loadGeo(now0), lastUserMsg && lastUserMsg.content, now0) +
