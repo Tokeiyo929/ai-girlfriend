@@ -5639,6 +5639,48 @@ asyncTests.push(async () => {
   ok("audit.pie-wire", cf144.indexOf("require(\"./pie\")") >= 0 && cf144.indexOf("pie.note(history, now0)") >= 0);
 });
 
+// ---- 22dm. blame.js：她接他背锅之苦（v1.145.0）----
+asyncTests.push(async () => {
+  const blame = require("../miniprogram/utils/blame.js");
+  const vent = require("../miniprogram/utils/vent.js");
+  const selfmock = require("../miniprogram/utils/selfmock.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：背锅苦高置信词（裸专词 / 领主语+锅态 / 错账指向 / 倒装 / 锅不该 / 无辜声明）
+  ok("blame.hit-1", blame.blameHit("领导又把锅甩给我了")); // 领主语+甩给我
+  ok("blame.hit-2", blame.blameHit("这锅不该我背")); // 锅不该链
+  ok("blame.hit-3", blame.blameHit("老板让我背锅，明明是同事的数据错了")); // 裸背锅+明明句
+  ok("blame.hit-4", blame.blameHit("替别人背黑锅，太冤了")); // 裸黑锅+冤死链
+  ok("blame.hit-5", blame.blameHit("项目出了问题全算我头上")); // 错账指向链
+  ok("blame.hit-6", blame.blameHit("不是我的错，但他们都赖我")); // 无辜声明+赖我
+  ok("blame.hit-7", blame.blameHit("组里就找我顶罪")); // 裸顶罪
+  ok("blame.hit-8", blame.blameHit("上周甩给我的锅到现在还没消")); // 倒装链+过去时余威
+  // 不命中：厨房语境/真自责/解决态/否定态/聊别人/自嘲/邻域
+  ok("blame.no-1", !blame.blameHit("锅里炖着排骨呢")); // 锅=厨房（单字不裸收）
+  ok("blame.no-2", !blame.blameHit("新买的炒锅到了")); // 厨房
+  ok("blame.no-3", !blame.blameHit("是我自己的问题，怪不得别人")); // 真自责→selfmock
+  ok("blame.no-4", !blame.blameHit("怪我咯，谁让我手滑")); // 自嘲→selfmock
+  ok("blame.no-5", !blame.blameHit("锅已经甩回去了，说清了")); // 解决态
+  ok("blame.no-6", !blame.blameHit("他们没让我背这个")); // 否定态（桥内禁「没」）
+  ok("blame.no-7", !blame.blameHit("我爸替他领导背过黑锅")); // 聊别人
+  ok("blame.no-8", !blame.blameHit("锅我认了，下次注意")); // 接受态
+  ok("blame.no-9", !blame.blameHit("面试挂了好难受")); // 结果归setback
+  ok("blame.no-10", !blame.blameHit("文件没保存全没了")); // 白干归wasted
+  // 分工交叉：vent 管当场火气（双注入=帮腔+懂账不冲突）；selfmock 管自嘲（真自责不接锅）
+  ok("blame-x.vent", blame.blameHit("锅甩给我气死我了") && vent.ventHit("锅甩给我气死我了"));
+  ok("blame-x.selfmock", selfmock.selfmockHit ? selfmock.selfmockHit("怪我咯，谁让我手滑") && !blame.blameHit("怪我咯，谁让我手滑") : !blame.blameHit("怪我咯，谁让我手滑"));
+  // 窗口计数
+  eq("blame.count-2", blame.blameCount([mk("领导又把锅甩给我了", now), mk("这锅不该我背", now - 1000)], now), 2);
+  eq("blame.count-0", blame.blameCount([mk("今天天气不错", now - 60000)], now), 0);
+  // note 分级：1 次=接被冤的委屈+实用摆平招；≥2 次=递终点；0 次=空串
+  ok("blame.note-1", blame.note([mk("领导又把锅甩给我了", now)], now).startsWith("\n\n【他背锅之苦】先接被冤的委屈"));
+  ok("blame.note-2", blame.note([mk("领导又把锅甩给我了", now), mk("这锅不该我背", now - 1000)], now).indexOf("这锅到底算谁的") > 0);
+  eq("blame.note-0", blame.note([mk("今天天气不错", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入软提示（纯软提示无硬门控）
+  const cf145 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.blame-wire", cf145.indexOf("require(\"./blame\")") >= 0 && cf145.indexOf("blame.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
