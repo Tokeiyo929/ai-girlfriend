@@ -2928,6 +2928,42 @@ asyncTests.push(async function testFallout() {
   ok("audit.fr-wire", cf71.indexOf("require(\"./fallout\")") >= 0 && cf71.indexOf("fallout.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testBanquet() {
+  const banquet = require("../miniprogram/utils/banquet");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // banquetHit：应酬词命中；快乐局/戒酒/聊别人排除
+  eq("bq.hit-yingchou", banquet.banquetHit("今晚又得应酬，烦"), true);
+  eq("bq.hit-fanju", banquet.banquetHit("这破饭局躲不掉"), true);
+  eq("bq.hit-pei", banquet.banquetHit("陪客户喝了一晚上"), true);
+  eq("bq.hit-dangjiu", banquet.banquetHit("今天挡了三杯酒"), true);
+  eq("bq.no-friend", banquet.banquetHit("跟朋友喝酒挺开心"), false); // 快乐局不在域内（词表未收「喝酒」）
+  eq("bq.no-jiejiu", banquet.banquetHit("我决定戒酒了"), false); // 戒酒决心
+  eq("bq.no-third", banquet.banquetHit("他应酬挺多的"), false); // 聊别人
+  eq("bq.no-plain", banquet.banquetHit("今晚吃火锅"), false);
+  eq("bq.no-empty", banquet.banquetHit(""), false);
+
+  // banquetCount：窗口 3 条 12h + 失败/过期不算
+  eq("bq.cnt-0", banquet.banquetCount([mk("今天下班了", now - H)], now), 0);
+  eq("bq.cnt-1", banquet.banquetCount([mk("又得去陪领导吃饭", now - H)], now), 1);
+  eq("bq.cnt-2", banquet.banquetCount([mk("今晚有饭局", now - 3 * H), mk("刚陪完客户回来，累瘫了", now - H)], now), 2);
+  eq("bq.cnt-failed", banquet.banquetCount([mk("应酬去了", now - H, true)], now), 0);
+  eq("bq.cnt-empty", banquet.banquetCount([], now), 0);
+
+  // note：1 次=接身不由己+心疼不唠叨；≥2 次=多问少说+回来别追问
+  const b1 = banquet.note([mk("今晚又得陪客户喝酒", now - H)], now);
+  ok("bq.note-1", b1.indexOf("【他在应酬】") >= 0 && b1.indexOf("身不由己") >= 0 && b1.indexOf("别讲道理") >= 0);
+  const b2 = banquet.note([mk("今晚有饭局", now - 3 * H), mk("应酬完累死了", now - H)], now);
+  ok("bq.note-2", b2.indexOf("熬着呢") >= 0 && b2.indexOf("别追问细节") >= 0);
+  eq("bq.note-0", banquet.note([mk("今天下班了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他在应酬】软提示（纯软提示无硬门控）
+  const cf72 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.bq-wire", cf72.indexOf("require(\"./banquet\")") >= 0 && cf72.indexOf("banquet.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
