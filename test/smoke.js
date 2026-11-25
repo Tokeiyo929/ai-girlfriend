@@ -2153,6 +2153,45 @@ asyncTests.push(async function testCancel() {
   ok("audit.cn-wire", cf33.indexOf("require(\"./cancel\")") >= 0 && cf33.indexOf("cancel.note(history, now0)") >= 0);
 });
 
+// ---- 22n. drunk.js：她接他喝多了（v1.52.0，牵挂叮嘱不审讯，情绪当真话别全当真）----
+asyncTests.push(async function testDrunk() {
+  const drunk = require("../miniprogram/utils/drunk");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // drunkHit：当下醉态命中；过去时/聊别人/叮嘱排除
+  eq("dk.hit-duo", drunk.drunkHit("喝多了"), true);
+  eq("dk.hit-zui", drunk.drunkHit("我有点醉了"), true);
+  eq("dk.hit-weixun", drunk.drunkHit("微醺状态"), true);
+  eq("dk.hit-shangtou", drunk.drunkHit("这酒上头"), true);
+  eq("dk.hit-da", drunk.drunkHit("喝大了"), true);
+  eq("dk.no-past", drunk.drunkHit("昨晚喝多了头疼"), false);
+  eq("dk.no-other", drunk.drunkHit("他喝多了"), false);
+  eq("dk.no-plea", drunk.drunkHit("你少喝点"), false);
+  eq("dk.no-normal", drunk.drunkHit("今晚吃饭"), false);
+  eq("dk.no-empty", drunk.drunkHit(""), false);
+
+  // drunkCount：窗口 3 条 12h + 失败/过期不算
+  eq("dk.cnt-0", drunk.drunkCount([mk("今晚吃饭", now - H)], now), 0);
+  eq("dk.cnt-1", drunk.drunkCount([mk("喝多了", now - H)], now), 1);
+  eq("dk.cnt-2", drunk.drunkCount([mk("喝醉了", now - 3 * H), mk("上头", now - H)], now), 2);
+  eq("dk.cnt-failed", drunk.drunkCount([mk("喝多了", now - H, true)], now), 0);
+  eq("dk.cnt-expired", drunk.drunkCount([mk("喝多了", now - 13 * H)], now), 0);
+  eq("dk.cnt-empty", drunk.drunkCount([], now), 0);
+
+  // note：1 次=牵挂叮嘱；≥2 次=放轻陪着
+  const d1 = drunk.note([mk("喝多了", now - H)], now);
+  ok("dk.note-1", d1.indexOf("【他喝多了】") >= 0 && d1.indexOf("到家了说一声") >= 0 && d1.indexOf("别问「跟谁喝的") >= 0);
+  const d2 = drunk.note([mk("喝醉了", now - 3 * H), mk("上头", now - H)], now);
+  ok("dk.note-2", d2.indexOf("情绪要当真") >= 0 && d2.indexOf("话别全当真") >= 0 && d2.indexOf("明天记得惦记") >= 0);
+  eq("dk.note-0", drunk.note([mk("今晚吃饭", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他喝多了】软提示（纯软提示无硬门控）
+  const cf34 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.dk-wire", cf34.indexOf("require(\"./drunk\")") >= 0 && cf34.indexOf("drunk.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
