@@ -1370,6 +1370,47 @@ asyncTests.push(async function testPledge() {
   ok("audit.pl-wire", cf14.indexOf("require(\"./pledge\")") >= 0 && cf14.indexOf("pledge.fromText(text, now0)") >= 0 && cf14.indexOf("pledge.block(now0)") >= 0);
 });
 
+asyncTests.push(async function testBusy() {
+  // ---- busy.js：他的忙线（v1.33.0，事前声明→体谅收敛；与 will 事后推断正交）----
+  const busy = require("../miniprogram/utils/busy");
+  const now = Date.now();
+  const H = 3600 * 1000;
+  function mk(content, ts, failed) { return { role: "user", content: content, ts: ts, failed: !!failed }; }
+
+  // busyHit：高置信正事信号 + 否定排除
+  eq("bs.hit-ot", busy.busyHit("今晚要加班"), true);
+  eq("bs.hit-trip", busy.busyHit("下周去上海出差"), true);
+  eq("bs.hit-meet", busy.busyHit("下午要开会，晚上还有会"), true);
+  eq("bs.hit-sprint", busy.busyHit("项目冲刺期，忙疯了"), true);
+  eq("bs.hit-exam", busy.busyHit("期末周，天天泡图书馆通宵"), true);
+  eq("bs.no-negate", busy.busyHit("今晚不加班"), false);
+  eq("bs.no-negate2", busy.busyHit("最近不忙，闲得很"), false);
+  eq("bs.no-plain", busy.busyHit("有点事要忙"), false); // 裸「忙」不收
+  eq("bs.no-normal", busy.busyHit("刚吃完饭"), false);
+  eq("bs.no-empty", busy.busyHit(""), false);
+
+  // busyCount：窗口 3 条 12h + 分级
+  eq("bs.cnt-0", busy.busyCount([mk("刚吃完饭", now - H)], now), 0);
+  eq("bs.cnt-1", busy.busyCount([mk("今晚要加班", now - H)], now), 1);
+  eq("bs.cnt-2", busy.busyCount([mk("今晚要加班", now - 3 * H), mk("还赶项目", now - 2 * H)], now), 2);
+  eq("bs.cnt-negate", busy.busyCount([mk("今晚要加班", now - 3 * H), mk("算了不加班了", now - H)], now), 1);
+  eq("bs.cnt-failed", busy.busyCount([mk("今晚要加班", now - H, true)], now), 0);
+  eq("bs.cnt-expired", busy.busyCount([mk("今晚要加班", now - 13 * H)], now), 0);
+  eq("bs.cnt-ai", busy.busyCount([{ role: "ai", content: "你加班辛苦了", ts: now - H }], now), 0);
+  eq("bs.cnt-empty", busy.busyCount([], now), 0);
+
+  // note 分级
+  const n1 = busy.note([mk("今晚要加班", now - H)], now);
+  ok("bs.note-1", n1.indexOf("【他的忙线】") >= 0 && n1.indexOf("别追问细节") >= 0 && n1.indexOf("求他办") >= 0);
+  const n2 = busy.note([mk("今晚要加班", now - 3 * H), mk("还在赶项目", now - H)], now);
+  ok("bs.note-2", n2.indexOf("别发长篇") >= 0 && n2.indexOf("别表现出等待感") >= 0);
+  eq("bs.note-0", busy.note([mk("刚吃完饭", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他的忙线】软提示（纯软提示无硬门控）
+  const cf15 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.bs-wire", cf15.indexOf("require(\"./busy\")") >= 0 && cf15.indexOf("busy.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
