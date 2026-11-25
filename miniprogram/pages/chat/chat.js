@@ -7,6 +7,7 @@ const { buildChatView, nowBlock, shouldGreet } = require("../../utils/timeGroup"
 const { cleanDir } = require("../../utils/cleanup");
 const mood = require("../../utils/mood");
 const trending = require("../../utils/trending");
+const geo = require("../../utils/geo");
 
 let msgSeq = 1;
 
@@ -241,6 +242,7 @@ Page({
         mood.moodBlock(mood.loadMood()) +
         mood.vibeBlock(mood.loadMood(), new Date()) +
         trending.block(Date.now()) +
+        geo.placeBlock(geo.loadGeo()) +
         nowBlock(new Date()) +
         memory.memoryBlock(memory.loadMemory(), memory.loadProfile()) +
         (sysExtra || "")

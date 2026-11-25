@@ -1,0 +1,115 @@
+// 地理概念（v1.4.0 起）。调研落地的三个成熟做法：
+// ① Generative Agents：位置是显式状态字段（world:sector:arena），动作合法性由所在地过滤——
+//    翻译成纯文本聊天就是「体验谓词合法性」：地域限定的事物只有人在那个城市才可以说"正在体验"。
+// ② SillyTavern 世界书：人设级常驻位置事实每轮必注（constant），
+//    城市细节/特产按地名关键词触发注入（selective，v1.4.1 做）。
+// ③ mem0 教训：默认 fact 提取不抽城市，位置必须自己建模且带时间锚（since），
+//    否则「上周在北京」会被当成现居地。
+// 她的位置永远来自状态机（设置/旅行事件），模型只能消费不能发明——这是防穿帮的根本。
+"use strict";
+
+const GEO_KEY = "aigf_geo";
+
+const secret = (() => { try { return require("./secret"); } catch (e) { return {}; } })();
+
+const MODES = ["settled", "traveling", "visiting"];
+const PLACES = ["家", "公司", "外面", "路上"];
+
+// 个人专用写死文化：userCity/herCity/sameCity 可在 secret.js 配默认，设置页可改（v1.4.8）
+function defaultGeo() {
+  return {
+    herCity: secret.herCity || "",
+    userCity: secret.userCity || "",
+    sameCity: secret.sameCity !== false, // 默认同城（异地恋显式配 false）
+    place: "家",
+    mode: "settled",
+    since: 0,
+    trip: null,
+    wishes: []
+  };
+}
+
+// 钳制：mode/place 只认白名单，城市去空白，trip 结构完整
+function normalizeGeo(raw, now) {
+  const d = defaultGeo();
+  const g = raw && typeof raw === "object" ? raw : {};
+  const city = (v) => String(v || "").trim().slice(0, 12);
+  const out = {
+    herCity: city(g.herCity),
+    userCity: city(g.userCity),
+    sameCity: g.sameCity !== false,
+    place: PLACES.indexOf(g.place) >= 0 ? g.place : "家",
+    mode: MODES.indexOf(g.mode) >= 0 ? g.mode : "settled",
+    since: Number(g.since) || 0,
+    trip: g.trip && g.trip.dest ? { dest: city(g.trip.dest), arriveAt: Number(g.trip.arriveAt) || 0 } : null,
+    wishes: Array.isArray(g.wishes)
+      ? g.wishes.map((w) => String(w).trim()).filter((w) => w.length >= 2 && /[\u4e00-\u9fa5a-zA-Z]/.test(w)).slice(0, 8)
+      : []
+  };
+  // 结构性兜底：在路上必须有行程；visiting 的时间锚丢失就视作已长住
+  if (out.mode === "traveling" && !out.trip) out.mode = "settled";
+  if (!out.since || out.since > (now || Date.now())) out.since = out.since && out.since <= (now || Date.now()) ? out.since : (now || Date.now());
+  return Object.assign(d, out);
+}
+
+function loadGeo(now) {
+  return normalizeGeo(wx.getStorageSync(GEO_KEY), now);
+}
+
+function saveGeo(geo) {
+  wx.setStorageSync(GEO_KEY, normalizeGeo(geo));
+  return geo;
+}
+
+function resetGeo() {
+  wx.removeStorageSync(GEO_KEY);
+  return defaultGeo();
+}
+
+// 同城/异地分档：任一城市没设置 = unknown（铁律禁止编造）
+function sameRelation(geo) {
+  if (!geo.userCity || !geo.herCity) return "unknown";
+  if (geo.sameCity && geo.mode === "settled") return "same";
+  if (geo.sameCity && geo.mode !== "settled") return "same"; // 人在外地玩，常住仍同城
+  return "different";
+}
+
+// 到某地多久了（模糊词，prompt 卫生禁数字）：一周内刚到 / 一季内待了一阵 / 更久住了很久
+function sinceFuzzy(since, now) {
+  if (!since) return "";
+  const d = (now || Date.now()) - since;
+  if (d < 7 * 24 * 3600 * 1000) return "刚到没多久";
+  if (d < 90 * 24 * 3600 * 1000) return "待了一阵子";
+  return "住了很久";
+}
+
+const REL_TEXT = { same: "你们在同一个城市", different: "你们是异地", unknown: "你们没聊过彼此在哪个城市" };
+
+// 常驻注入块（SillyTavern constant 位）：她的位置 + 他的位置 + 关系 + 体验谓词合法性铁律。
+// 核心反穿帮：没设置的城市绝不许她自创——这正是「她凭空说在 B 城吃 A 城特产」的病根。
+function placeBlock(geo, now) {
+  const g = normalizeGeo(geo, now);
+  const lines = [];
+  if (g.herCity) {
+    lines.push("她现在在" + g.herCity + (g.mode === "settled" ? "（长居）" : g.mode === "traveling" ? "（正在去" + g.trip.dest + "的路上）" : "（在外地玩）") + "·" + g.place + (sinceFuzzy(g.since, now) ? "，" + sinceFuzzy(g.since, now) : ""));
+  }
+  if (g.userCity) {
+    lines.push("他现在在" + g.userCity);
+  }
+  const relKey = sameRelation(g);
+  const rel = REL_TEXT[relKey];
+  lines.push(rel + "。");
+  const iron =
+    "【地理一致性铁律】\n" +
+    "- 某样东西只在一个城市才有（特产/门店/景观/演出），你人在别处时绝不能说「我正在吃/逛/看」，" +
+    "只能说「听说过」「一直想去」「下次带我去」，回忆要讲明「上次在XX的时候」。\n" +
+    "- " + (g.herCity ? "你说话里的「这边/我们这儿」指的就是" + g.herCity + "，别提到别的城市当自己在的地方。" : "你还没定下自己在哪个城市，说话用「这边」模糊带过，绝不可以自己编一个城市名。") + "\n" +
+    "- " + (relKey === "different" ? "你们是异地，不能说「刚看到你」「顺路给你带」，见面只能是计划。「给你寄点本地吃的」可以说。" : relKey === "same" ? "你们同城，想见面随时可以约，别说见不着。" : "不确定同城还是异地，就别把见面说死。");
+  return "\n\n【位置状态】" + lines.join(" ") + "\n" + iron;
+}
+
+module.exports = {
+  GEO_KEY, MODES, PLACES,
+  defaultGeo, normalizeGeo, loadGeo, saveGeo, resetGeo,
+  sameRelation, sinceFuzzy, placeBlock
+};

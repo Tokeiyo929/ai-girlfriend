@@ -816,6 +816,64 @@ asyncTests.push(async function testTrending() {
   delete wx.request; // 还原，不影响其他用例
 });
 
+// ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
+(function testGeo() {
+  const geo = require("../miniprogram/utils/geo");
+  const now = new Date("2026-11-25T21:00:00").getTime();
+  const D = 24 * 3600 * 1000;
+
+  // 钳制：mode 白名单、traveling 无行程回落 settled、place 白名单、城市截断去空白、wishes 过滤
+  const n1 = geo.normalizeGeo({ herCity: "  成都 ", mode: "traveling", place: "太空", trip: null, wishes: ["", "想去看海", 123] }, now);
+  eq("geo.norm-mode", n1.mode, "settled");
+  eq("geo.norm-place", n1.place, "家");
+  eq("geo.norm-city", n1.herCity, "成都");
+  eq("geo.norm-wishes", n1.wishes, ["想去看海"]);
+  const n2 = geo.normalizeGeo({ herCity: "一个很长很长的城市名字超限了", mode: "visiting" }, now);
+  ok("geo.norm-len", n2.herCity.length <= 12);
+  ok("geo.norm-since", n2.since > 0 && n2.since <= now); // 时间锚必存在且不超现在
+
+  // 同城/异地/未知
+  eq("geo.rel-same", geo.sameRelation({ herCity: "成都", userCity: "成都", sameCity: true, mode: "settled" }), "same");
+  eq("geo.rel-same-travel", geo.sameRelation({ herCity: "成都", userCity: "成都", sameCity: true, mode: "traveling", trip: { dest: "北京" } }), "same"); // 出去玩常住还是同城
+  eq("geo.rel-diff", geo.sameRelation({ herCity: "成都", userCity: "北京", sameCity: false, mode: "settled" }), "different");
+  eq("geo.rel-unknown", geo.sameRelation({ herCity: "", userCity: "北京", sameCity: true, mode: "settled" }), "unknown");
+
+  // 到了多久（模糊词禁数字）
+  eq("geo.since-new", geo.sinceFuzzy(now - 3 * D, now), "刚到没多久");
+  eq("geo.since-mid", geo.sinceFuzzy(now - 30 * D, now), "待了一阵子");
+  eq("geo.since-old", geo.sinceFuzzy(now - 180 * D, now), "住了很久");
+  eq("geo.since-none", geo.sinceFuzzy(0, now), "");
+
+  // 注入块：双城齐备 → 常驻位置 + 关系 + 铁律齐全
+  const b1 = geo.placeBlock({ herCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: now - 3 * D }, now);
+  ok("geo.b-her", b1.indexOf("她现在在成都（长居）·家，刚到没多久") >= 0);
+  ok("geo.b-user", b1.indexOf("他现在在成都") >= 0);
+  ok("geo.b-rel", b1.indexOf("你们在同一个城市") >= 0);
+  ok("geo.b-iron", b1.indexOf("地理一致性铁律") >= 0 && b1.indexOf("绝不能说「我正在吃/逛/看」") >= 0);
+  ok("geo.b-anchor", b1.indexOf("「这边/我们这儿」指的就是成都") >= 0);
+  ok("geo.b-same", b1.indexOf("同城，想见面随时可以约") >= 0);
+
+  // 异地档：见面只能是计划 + 可以寄吃的
+  const b2 = geo.placeBlock({ herCity: "成都", userCity: "北京", sameCity: false, mode: "settled", place: "家", since: now - 100 * D }, now);
+  ok("geo.b-diff", b2.indexOf("你们是异地") >= 0 && b2.indexOf("不能说「刚看到你」") >= 0 && b2.indexOf("给你寄点本地吃的") >= 0);
+
+  // 城市未设置 → 禁止编造（用户痛点的另一半：她凭空说自己在 B 城）
+  const b3 = geo.placeBlock({ herCity: "", userCity: "", sameCity: true, mode: "settled", place: "家", since: now }, now);
+  ok("geo.b-noinvent", b3.indexOf("绝不可以自己编一个城市名") >= 0 && b3.indexOf("没聊过彼此在哪个城市") >= 0);
+
+  // 在路上：目的地只能期待（两城都不算"正在体验"）
+  const b4 = geo.placeBlock({ herCity: "成都", userCity: "成都", sameCity: true, mode: "traveling", place: "路上", trip: { dest: "北京", arriveAt: now + 2 * 3600 * 1000 }, since: now - D }, now);
+  ok("geo.b-traveling", b4.indexOf("正在去北京的路上") >= 0);
+
+  // load/save 往返 + reset
+  storage[geo.GEO_KEY] = { herCity: "上海", userCity: "上海", sameCity: true, mode: "x", place: "公司", since: now - 5 * D, wishes: [] };
+  const ld = geo.loadGeo(now);
+  eq("geo.load-mode", ld.mode, "settled"); // 非法 mode 落回
+  eq("geo.load-place", ld.place, "公司");
+  geo.resetGeo();
+  eq("geo.reset", geo.loadGeo(now).herCity, "");
+})();
+
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，
