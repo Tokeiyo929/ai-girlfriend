@@ -1611,6 +1611,44 @@ asyncTests.push(async function testSetback() {
   ok("audit.sb-wire", cf20.indexOf("require(\"./setback\")") >= 0 && cf20.indexOf("setback.note(history, now0)") >= 0);
 });
 
+// ---- 23f. advice.js：她认真接他的求助（v1.39.0，他求她拿主意她敢给真意见，讨好踢回=穿帮）----
+asyncTests.push(async function testAdvice() {
+  const advice = require("../miniprogram/utils/advice");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // adviceHit：求助信号；明确拒绝帮助排除
+  eq("ad.hit-pick", advice.adviceHit("这两个手机帮我选哪个"), true);
+  eq("ad.hit-what", advice.adviceHit("你说我该怎么办呀"), true);
+  eq("ad.hit-look", advice.adviceHit("帮我看看这份方案"), true);
+  eq("ad.hit-mind", advice.adviceHit("你帮我拿个主意吧"), true);
+  eq("ad.hit-view", advice.adviceHit("你觉得呢？"), true);
+  eq("ad.no-refuse", advice.adviceHit("不用你帮我，我自己来"), false); // 拒绝帮助
+  eq("ad.no-normal", advice.adviceHit("刚吃完晚饭"), false);
+  eq("ad.no-empty", advice.adviceHit(""), false);
+
+  // adviceCount：窗口 3 条 12h + 失败/过期不算
+  eq("ad.cnt-0", advice.adviceCount([mk("刚吃完晚饭", now - H)], now), 0);
+  eq("ad.cnt-1", advice.adviceCount([mk("帮我选哪个", now - H)], now), 1);
+  eq("ad.cnt-2", advice.adviceCount([mk("帮我看看这个", now - 3 * H), mk("到底怎么办啊", now - H)], now), 2);
+  eq("ad.cnt-mixed", advice.adviceCount([mk("帮我选哪个", now - 3 * H), mk("不用你帮这个", now - H)], now), 1);
+  eq("ad.cnt-failed", advice.adviceCount([mk("帮我选哪个", now - H, true)], now), 0);
+  eq("ad.cnt-expired", advice.adviceCount([mk("帮我选哪个", now - 13 * H)], now), 0);
+  eq("ad.cnt-empty", advice.adviceCount([], now), 0);
+
+  // note：1 次=敢表态别和稀泥；≥2 次=帮拆开给明确倾向
+  const a1 = advice.note([mk("帮我选哪个", now - H)], now);
+  ok("ad.note-1", a1.indexOf("【他的求助】") >= 0 && a1.indexOf("踢回给他") >= 0 && a1.indexOf("穿帮") >= 0);
+  const a2 = advice.note([mk("帮我看看这个", now - 3 * H), mk("到底怎么办啊", now - H)], now);
+  ok("ad.note-2", a2.indexOf("把选择拆开") >= 0 && a2.indexOf("明确的倾向") >= 0);
+  eq("ad.note-0", advice.note([mk("刚吃完晚饭", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他的求助】软提示（纯软提示无硬门控）
+  const cf21 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.ad-wire", cf21.indexOf("require(\"./advice\")") >= 0 && cf21.indexOf("advice.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");

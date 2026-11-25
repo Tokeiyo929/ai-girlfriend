@@ -22,6 +22,7 @@ const cheer = require("./cheer");
 const goodnight = require("./goodnight");
 const share = require("./share");
 const setback = require("./setback");
+const advice = require("./advice");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -265,6 +266,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     goodnight.note(history, now0) +
     share.note(history, now0) +
     setback.note(history, now0) +
+    advice.note(history, now0) +
     fuBlock +
     pmBlock +
     jkBlock +
