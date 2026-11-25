@@ -1498,6 +1498,17 @@ asyncTests.push(async function testResidue() {
   eq("rs.repeat-short", residue.detect("哈哈", ["哈哈"]), []);
   eq("rs.repeat-diff", residue.detect("今晚想吃什么好呢", ["中午吃过了呀"]), []);
 
+  // emoji 点缀（v1.13.0）：多句过半尾带 emoji / 总量爆表算 AI 味；脉冲式（单句连发、少数句尾）不算
+  eq("rs.emoji-spam", residue.detect("今天好累哦😊。下班了啦✨。想吃火锅🔥。你人呢🎉", []), ["emojispam"]);
+  eq("rs.emoji-burst", residue.detect("哈哈哈哈😂😂😂😂😂", []), ["emojispam"]);
+  eq("rs.emoji-pulse", residue.detect("救命明天周会又要过稿了😤😤。完了。没事，说完就好啦。", []), []);
+  ok("rs.block-emoji", (() => {
+    wx.setStorageSync(residue.KEY, { at: now, tells: ["emojispam"] });
+    const b = residue.block(now + 60 * 1000);
+    delete storage[residue.KEY];
+    return b.indexOf("每句话尾巴上都挂着 emoji") >= 0 && b.indexOf("别拿来当句号") >= 0;
+  })());
+
   // 脏记/净销 + 注入块：脏了带提醒，6 小时过期，干净回复即清
   delete storage[residue.KEY];
   eq("rs.record-dirty", residue.record(dirtyQ, [], now), ["endsQuestion"]);
@@ -1945,6 +1956,7 @@ asyncTests.push(async function testRetrieval() {
   ok("audit.app-pages", appJson.indexOf("pages/profile/profile") >= 0 && appJson.indexOf("pages/moments/moments") >= 0);
 
   const pj = read("miniprogram/pages/profile/profile.js");
+  ok("audit.persona-emoji-core", read("miniprogram/utils/persona.js").indexOf("你发 emoji 的度量衡") >= 0 && read("miniprogram/utils/residue.js").indexOf("emojispam") >= 0);
   ok("audit.profile-fact-src", pj.indexOf("persona.PROFILE") >= 0);
   ok("audit.profile-mood", pj.indexOf("mood.moodTier") >= 0);
   ok("audit.profile-city", pj.indexOf("herCity") >= 0);
