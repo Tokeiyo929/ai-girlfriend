@@ -37,6 +37,7 @@ const insomnia = require("./insomnia");
 const cancel = require("./cancel");
 const drunk = require("./drunk");
 const eve = require("./eve");
+const stoodup = require("./stoodup");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -295,6 +296,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     cancel.note(history, now0) +
     drunk.note(history, now0) +
     eve.note(history, now0) +
+    stoodup.note(history, now0) +
     fuBlock +
     pmBlock +
     jkBlock +

@@ -2231,6 +2231,48 @@ asyncTests.push(async function testEve() {
   ok("audit.ev-wire", cf35.indexOf("require(\"./eve\")") >= 0 && cf35.indexOf("eve.note(history, now0)") >= 0);
 });
 
+// ---- 22p. stoodup.js：她接他被放鸽子（v1.54.0，站队+接住憋屈+陪伴顶上，不替圆场不说教宽容）----
+asyncTests.push(async function testStoodup() {
+  const stoodup = require("../miniprogram/utils/stoodup");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // stoodHit：被鸽词命中；他主动鸽人/叮嘱玩笑/聊别人被鸽排除
+  eq("st.hit-beige", stoodup.stoodHit("被鸽了"), true);
+  eq("st.hit-gele", stoodup.stoodHit("朋友鸽了我"), true);
+  eq("st.hit-fang", stoodup.stoodHit("放我鸽子"), true);
+  eq("st.hit-shuang", stoodup.stoodHit("他爽约了"), true);
+  eq("st.hit-bawo", stoodup.stoodHit("同事把我鸽了"), true);
+  eq("st.hit-fangle", stoodup.stoodHit("被放了鸽子"), true);
+  eq("st.no-self", stoodup.stoodHit("我鸽了他一次"), false); // 他是鸽子方不是被打方
+  eq("st.no-shuang-self", stoodup.stoodHit("我爽约了"), false);
+  eq("st.no-fang-self", stoodup.stoodHit("我放他鸽子了"), false);
+  eq("st.no-joke", stoodup.stoodHit("你可别放我鸽子啊"), false); // 对她的撒娇叮嘱不是被鸽陈述
+  eq("st.no-other", stoodup.stoodHit("她被朋友鸽了"), false); // 聊别人被鸽他不是当事人
+  eq("st.no-normal", stoodup.stoodHit("公园喂鸽子"), false);
+  eq("st.no-empty", stoodup.stoodHit(""), false);
+
+  // stoodCount：窗口 3 条 12h + 失败/过期不算
+  eq("st.cnt-0", stoodup.stoodCount([mk("公园喂鸽子", now - H)], now), 0);
+  eq("st.cnt-1", stoodup.stoodCount([mk("说好七点结果他鸽了", now - H)], now), 1);
+  eq("st.cnt-2", stoodup.stoodCount([mk("被鸽了", now - 3 * H), mk("气死我了", now - H)], now), 1);
+  eq("st.cnt-2b", stoodup.stoodCount([mk("被鸽了", now - 3 * H), mk("又放我鸽子", now - H)], now), 2);
+  eq("st.cnt-failed", stoodup.stoodCount([mk("被鸽了", now - H, true)], now), 0);
+  eq("st.cnt-empty", stoodup.stoodCount([], now), 0);
+
+  // note：1 次=站队+接住憋屈+陪伴顶上；≥2 次=火气烧完再劝别追加说教
+  const s1 = stoodup.note([mk("说好的人没来，被鸽了", now - H)], now);
+  ok("st.note-1", s1.indexOf("【他被放鸽子了】") >= 0 && s1.indexOf("站他这边") >= 0 && s1.indexOf("二次背叛") >= 0);
+  const s2 = stoodup.note([mk("又被鸽了", now - 3 * H), mk("上周也放我鸽子", now - H)], now);
+  ok("st.note-2", s2.indexOf("火气先烧完") >= 0 && s2.indexOf("别追加说教") >= 0 && s2.indexOf("别怂恿绝交") >= 0);
+  eq("st.note-0", stoodup.note([mk("公园喂鸽子", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他被放鸽子了】软提示（纯软提示无硬门控）
+  const cf36 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.st-wire", cf36.indexOf("require(\"./stoodup\")") >= 0 && cf36.indexOf("stoodup.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
