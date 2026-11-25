@@ -280,6 +280,25 @@ function busyNote(act) {
   return "";
 }
 
+// 日程×情绪（v1.5.6）：此刻在做什么，决定他的话怎么落——
+// 忙里被逗像偷了口闲（正向加成），忙时被添堵更烦；闲着被凶有心思委屈；
+// 睡着了甜头接不住、被吵醒更不痛快。纯函数：原 delta 不动，改完按 applyDelta 兜底限幅。
+function tuneDelta(delta, lv) {
+  if (!delta) return null;
+  const d = Object.assign({}, delta);
+  const whys = [];
+  if (d.dv > 0) {
+    if (lv === 2) { d.dv += 0.04; whys.push("忙里被逗一下，像偷了口闲"); }
+    else if (lv === 3) { d.dv = d.dv * 0.5; whys.push("睡着了迷迷糊糊，甜头接不住多少"); }
+  } else if (d.dv < 0) {
+    if (lv === 2) { d.dv -= 0.04; whys.push("正忙还来添堵"); }
+    else if (lv === 0) { d.dv -= 0.06; whys.push("闲着还被凶，更有心思委屈"); }
+    else if (lv === 3) { d.dv -= 0.05; whys.push("睡着了还被吵，更不痛快"); }
+  }
+  if (whys.length) d.why = (delta.why || "") + "，" + whys.join("，");
+  return d;
+}
+
 // 注入块（v1.5.1 进度版 + v1.5.2 忙碌节奏）：此刻在做什么 + 做到哪了 + 接下来 + 回消息的节奏。
 function block(now) {
   const now0 = now || Date.now();
@@ -318,5 +337,6 @@ module.exports = {
   tomorrowNote: tomorrowNote,
   busyLevel: busyLevel,
   busyNote: busyNote,
+  tuneDelta: tuneDelta,
   block: block
 };

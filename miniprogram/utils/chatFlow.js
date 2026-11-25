@@ -74,12 +74,17 @@ function greetCheck(moodState, messages, lastSettledAt, now) {
   return { sysExtra, mood: cur, settledAt: settled ? settled.settledAt : lastSettledAt };
 }
 
-// 他发来一条文字：情绪规则评估 + 位置事实快判 + 愿望钩子 + 热点保鲜（全部静默）
+// 他发来一条文字：情绪规则评估（带日程×情绪联动）+ 位置事实快判 + 愿望钩子 + 热点保鲜（全部静默）
 function onUserText(text, now) {
   const now0 = now || Date.now();
   let m = mood.refreshMood(now0);
-  const delta = mood.appraiseRound(text, m, now0);
-  if (delta) m = mood.applyDelta(m, delta, now0, delta);
+  let delta = mood.appraiseRound(text, m, now0);
+  if (delta) {
+    // 日程×情绪（v1.5.6）：她此刻在忙什么，决定他的话怎么落
+    const lv = schedule.busyLevel(schedule.currentAct(schedule.linesForNow(now0), now0));
+    delta = schedule.tuneDelta(delta, lv);
+    m = mood.applyDelta(m, delta, now0, delta);
+  }
   mood.saveMood(m);
   const g = geo.loadGeo(now0);
   const city = geo.userCityFromText(text, now0);

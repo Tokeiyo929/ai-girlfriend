@@ -1490,6 +1490,54 @@ asyncTests.push(async function testResidue() {
   store.clearHistory();
 });
 
+// ---- 36. schedule.tuneDelta：日程×情绪（v1.5.6：忙里被逗是偷闲/忙时添堵更烦/闲着被凶更委屈/睡着接不住）----
+asyncTests.push(async function testTuneDelta() {
+  const schedule = require("../miniprogram/utils/schedule");
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const now = new Date("2026-11-26T10:00:00").getTime(); // 工作日上午
+  const pos = { dv: 0.12, de: 0.12, dc: 0.2, why: "他有好消息", src: "rule" };
+  const neg = { dv: -0.3, de: 0.12, dc: -1, why: "他冲你发火", src: "rule" };
+
+  // 忙（档2）：正向加成、负向更刺
+  const bp = schedule.tuneDelta(pos, 2);
+  eq("td.busy-pos-dv", Math.round(bp.dv * 100) / 100, 0.16);
+  ok("td.busy-pos-why", bp.why.indexOf("忙里被逗") >= 0);
+  const bn = schedule.tuneDelta(neg, 2);
+  eq("td.busy-neg-dv", Math.round(bn.dv * 100) / 100, -0.34);
+  ok("td.busy-neg-why", bn.why.indexOf("添堵") >= 0);
+  // 闲（档0）：被凶更委屈
+  eq("td.idle-neg-dv", Math.round(schedule.tuneDelta(neg, 0).dv * 100) / 100, -0.36);
+  ok("td.idle-neg-why", schedule.tuneDelta(neg, 0).why.indexOf("委屈") >= 0);
+  // 睡（档3）：甜头减半、被吵更不痛快
+  eq("td.asleep-pos-dv", schedule.tuneDelta(pos, 3).dv, 0.06);
+  eq("td.asleep-neg-dv", Math.round(schedule.tuneDelta(neg, 3).dv * 100) / 100, -0.35);
+  ok("td.asleep-neg-why", schedule.tuneDelta(neg, 3).why.indexOf("吵") >= 0);
+  // 普通（档1）不动；null 透传；纯函数不动原对象
+  eq("td.normal-pos", schedule.tuneDelta(pos, 1).dv, 0.12);
+  eq("td.normal-neg", schedule.tuneDelta(neg, 1).dv, -0.3);
+  eq("td.null", schedule.tuneDelta(null, 2), null);
+  eq("td.pure", pos.dv, 0.12);
+
+  // 编排接线：忙的时段里他说好话，事件账本带「忙里被逗」
+  delete storage[schedule.KEY];
+  const lines = schedule.templateLines(now); // 工作日模板，10:00 → 上午的活儿（档2）
+  wx.setStorageSync(schedule.KEY, { date: schedule.dayKey(now), lines: lines, src: "tpl" });
+  delete storage["aigf_mood"];
+  const r = chatFlow.onUserText("太棒了，搞定啦", now);
+  const ev = (r.mood.events || []).slice(-1)[0];
+  ok("td.cf-event", !!ev && ev.why.indexOf("忙里被逗") >= 0 && ev.dv > 0.12);
+  // 对照：同样的时刻换成睡着活动，甜头减半
+  const asleepLines = schedule.templateLines(now).map((l) =>
+    l.f <= 600 && l.t > 600 ? { f: l.f, t: l.t, a: "睡着" } : l);
+  wx.setStorageSync(schedule.KEY, { date: schedule.dayKey(now), lines: asleepLines, src: "tpl" });
+  delete storage["aigf_mood"];
+  const r2 = chatFlow.onUserText("太棒了，搞定啦", now);
+  const ev2 = (r2.mood.events || []).slice(-1)[0];
+  ok("td.cf-asleep", !!ev2 && ev2.why.indexOf("甜头接不住") >= 0 && ev2.dv < ev.dv);
+  delete storage[schedule.KEY];
+  store.clearHistory();
+});
+
 // 页面审计（v1.4.9 铁规）：chat.js 只许渲染+wx 胶水，引擎模块一律经 chatFlow——防逻辑又长回页面
 (function testPageAudit() {
   const fs = require("fs");
