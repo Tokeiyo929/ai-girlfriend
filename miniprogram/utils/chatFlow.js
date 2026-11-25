@@ -5,6 +5,7 @@
 
 const mood = require("./mood");
 const trending = require("./trending");
+const schedule = require("./schedule");
 const geo = require("./geo");
 const memory = require("./memory");
 const { buildApiMessages } = require("./chatPayload");
@@ -27,6 +28,7 @@ function pageOpen(now) {
     mood.saveMood(m);
   }
   trending.refresh(now0);
+  schedule.refresh(null, now0); // 她的一天：当天日程没有就惰性排一次（失败回退模板）
   geo.refreshWeather(geo.loadGeo(now0), now0);
   return { mood: m, arrived };
 }
@@ -83,6 +85,7 @@ function onUserText(text, now) {
   const withWish = geo.addWish(next || g, wish, now0);
   if (next || wish) geo.saveGeo(withWish);
   trending.refresh(now0); // 他提"最近很火的xx"之前保证榜单新鲜
+  schedule.refresh(null, now0); // 日程保鲜（跨天惰性重排）
   return { mood: m };
 }
 
@@ -113,6 +116,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     geo.cityBlock(geo.loadGeo(now0), lastUserMsg && lastUserMsg.content, now0) +
     geo.weatherBlock(now0) +
     nowBlock(new Date(now0)) +
+    schedule.block(now0) +
     memory.memoryBlock(memory.loadMemory(), memory.loadProfile()) +
     (sysExtra || "");
   return [{ role: "system", content: sys }].concat(apiRecent);

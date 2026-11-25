@@ -1,0 +1,263 @@
+"use strict";
+
+// 她的一天（v1.5.0）：日程骨架受 generative_agents 启发——日程是持久数组，当前活动纯查表
+// （累加分钟定位，零 LLM）；每天第一次打开时惰性生成一次大纲（1 次 DeepSeek 调用），
+// 失败回退内置模板（ai-town 的规则表思路）。生成失败永远有得用。
+// 存储形状：{ date: "YYYY-MM-DD", lines: [{ a: 活动, f: 起始分钟, t: 结束分钟 }], src: "tpl"|"llm" }
+// 铁律：活动文本不带数字（prompt 卫生，防口播时刻表），时间只活在 f/t 里。
+
+const KEY = "aigf_schedule";
+const MINDAY = 0;
+const MAXDAY = 24 * 60;
+
+// ---- 时间工具 ----
+
+function dayKey(now) {
+  const d = new Date(now);
+  const p = (n) => (n < 10 ? "0" + n : "" + n);
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+}
+
+function isWeekend(now) {
+  const w = new Date(now).getDay();
+  return w === 0 || w === 6;
+}
+
+// ---- 内置模板（兜底即骨架）----
+
+const TPL_WEEKDAY = [
+  [0, 480, "睡着"],
+  [480, 510, "醒来赖一会床"],
+  [510, 560, "洗漱换衣服"],
+  [560, 585, "走路去上班"],
+  [585, 700, "上午的活儿"],
+  [700, 750, "午饭"],
+  [750, 790, "趴着刷会儿手机"],
+  [790, 960, "下午的活儿"],
+  [960, 990, "摸鱼收尾"],
+  [990, 1050, "下班路上"],
+  [1050, 1110, "做晚饭"],
+  [1110, 1180, "吃完瘫着看剧"],
+  [1180, 1290, "追剧打游戏"],
+  [1290, 1350, "洗漱护肤"],
+  [1350, 1385, "玩会儿手机"],
+  [1385, 1440, "睡着"]
+];
+
+const TPL_WEEKEND = [
+  [0, 570, "睡着"],
+  [570, 630, "睡回笼觉"],
+  [630, 690, "赖床刷手机"],
+  [690, 750, "起床洗漱"],
+  [750, 810, "出门吃早午饭"],
+  [810, 960, "逛超市逛菜市场"],
+  [960, 1020, "回家收拾屋子"],
+  [1020, 1080, "午饭"],
+  [1080, 1140, "饭后瘫着"],
+  [1140, 1230, "看剧"],
+  [1230, 1290, "出门走走"],
+  [1290, 1350, "找个咖啡店坐坐"],
+  [1350, 1410, "吃晚饭追剧"],
+  [1410, 1440, "睡着"]
+];
+
+function tplToLines(tpl) {
+  return tpl.map((r) => ({ a: r[2], f: r[0], t: r[1] }));
+}
+
+function templateLines(now) {
+  return tplToLines(isWeekend(now) ? TPL_WEEKEND : TPL_WEEKDAY);
+}
+
+// ---- 解析与校验 ----
+
+// 解析 "7:30-8:30 活动" 一行；容忍中文冒号、长破折号、全角空格。返回 {a,f,t} 或 null。
+function parseLine(raw) {
+  if (!raw) return null;
+  let s = String(raw).trim().replace(/：/g, ":").replace(/[—–－]/g, "-").replace(/\u3000/g, " ");
+  const m = s.match(/^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s*[:：\s]\s*(.+)$/);
+  if (!m) return null;
+  const f = parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+  const t = parseInt(m[3], 10) * 60 + parseInt(m[4], 10);
+  const a = m[5].trim();
+  if (!a) return null;
+  return { a: a, f: f, t: t };
+}
+
+// 解析整段文本为行数组；出现任何坏行返回 null（LLM 输出宁可全弃，不要半截日程）。
+function parseSchedule(text) {
+  if (!text) return null;
+  const lines = [];
+  const raws = String(text).split(/\r?\n/);
+  for (let i = 0; i < raws.length; i++) {
+    const raw = raws[i].trim();
+    if (!raw) continue;
+    const seg = parseLine(raw);
+    if (!seg) return null;
+    lines.push(seg);
+  }
+  return lines.length ? lines : null;
+}
+
+// 校验：升序、首尾铺满 0..1440 无缝无叠、每段≥20 分钟、活动互异≥5 种、无数字、每条≤16 字。
+function validateLines(lines) {
+  if (!Array.isArray(lines) || lines.length < 5) return false;
+  let prev = MINDAY;
+  const seen = {};
+  let distinct = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (!l || typeof l.a !== "string" || !Number.isFinite(l.f) || !Number.isFinite(l.t)) return false;
+    const f = Math.floor(l.f);
+    const t = Math.floor(l.t);
+    const a = l.a.trim();
+    if (f !== l.f || t !== l.t) return false;
+    if (i === 0 && f !== MINDAY) return false;
+    if (f !== prev) return false; // 严格相接：不留缝、不重叠
+    if (t <= f || t - f < 20) return false;
+    if (t > MAXDAY) return false;
+    if (!a || a.length > 16) return false;
+    if (/\d/.test(a)) return false; // 活动文字里不准有数字
+    if (!seen[a]) {
+      seen[a] = true;
+      distinct++;
+    }
+    prev = t;
+  }
+  if (prev !== MAXDAY) return false;
+  return distinct >= 5; // Smallville 的 diversity 检查：少于五种活动整份拒绝
+}
+
+// ---- 存储 ----
+
+function loadSchedule() {
+  try {
+    const s = wx.getStorageSync(KEY);
+    return s || null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function saveSchedule(s) {
+  try {
+    wx.setStorageSync(KEY, s);
+  } catch (e) {}
+}
+
+function hasToday(s, now) {
+  return !!(s && s.date === dayKey(now) && Array.isArray(s.lines) && validateLines(s.lines));
+}
+
+// ---- 惰性刷新（异步，调用方 fire-and-forget）----
+
+function llmPrompt(now) {
+  const weekend = isWeekend(now);
+  return [
+    "给「她」排今天（" + (weekend ? "周末" : "工作日") + "）的活动线：从睡醒到入睡，一小时左右一段。",
+    "要求：每行「开始时间-结束时间 活动」；活动写具体的事（像「给手绘板里那张插画上色」「下楼取快递」），",
+    "不要写「工作」「休息」这种笼统词；一天至少五种不一样的活动；活动文字里不要出现数字。",
+    "只输出行，别的不要。",
+    "例：",
+    "7:30-8:30 赖床刷手机",
+    "8:30-9:00 洗漱换衣服"
+  ].join("\n");
+}
+
+function llmAsk(settings, prompt) {
+  return new Promise((resolve) => {
+    wx.request({
+      url: settings.apiBase,
+      method: "POST",
+      timeout: 60000,
+      header: {
+        "content-type": "application/json",
+        Authorization: "Bearer " + settings.apiKey
+      },
+      data: {
+        model: settings.model,
+        messages: [{ role: "user", content: prompt }],
+        stream: false,
+        temperature: 0.6
+      },
+      success(res) {
+        try {
+          const text = (res.data.choices[0].message.content || "").trim();
+          resolve(text || null);
+        } catch (e) {
+          resolve(null);
+        }
+      },
+      fail() {
+        resolve(null);
+      }
+    });
+  });
+}
+
+// 没有当天日程时请求一次 LLM；成败都落库（成 src=llm，败 src=tpl）。永不抛错。
+async function refresh(settings, now) {
+  const now0 = now || Date.now();
+  if (hasToday(loadSchedule(), now0)) return false;
+  let lines = null;
+  try {
+    if (settings && settings.apiBase && settings.apiKey) {
+      const text = await llmAsk(settings, llmPrompt(now0));
+      if (text) lines = parseSchedule(text);
+      if (lines && !validateLines(lines)) lines = null;
+    }
+  } catch (e) {
+    lines = null;
+  }
+  const fromLlm = !!lines;
+  if (!lines) lines = templateLines(now0);
+  saveSchedule({ date: dayKey(now0), lines: lines, src: fromLlm ? "llm" : "tpl" });
+  return true;
+}
+
+// ---- 查表定位当前活动（零 LLM）----
+
+// 同步取当天活动线：没有当天的就用模板（模板是纯函数，不落库，随用随算）。
+function linesForNow(now) {
+  const now0 = now || Date.now();
+  const s = loadSchedule();
+  if (hasToday(s, now0)) return s.lines;
+  return templateLines(now0);
+}
+
+function currentAct(lines, now) {
+  if (!Array.isArray(lines) || !lines.length) return "";
+  const d = new Date(now || Date.now());
+  const x = d.getHours() * 60 + d.getMinutes();
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (x >= l.f && x < l.t) return l.a;
+  }
+  return lines[lines.length - 1].a; // 24:00 整点等边界兜底
+}
+
+// 注入块：只说此刻在做什么，命令式最少话——防「汇报日程」式伪人感。
+function block(now) {
+  const act = currentAct(linesForNow(now), now);
+  if (!act) return "";
+  return (
+    "\n\n【你此刻的生活】你正在：" + act + "。这是你自己的日子，聊天时可以自然带一嘴在做什么" +
+    "（在忙、刚弄完、等会还要去），但别一开口就汇报，也别把全天安排背出来。"
+  );
+}
+
+module.exports = {
+  KEY: KEY,
+  dayKey: dayKey,
+  isWeekend: isWeekend,
+  templateLines: templateLines,
+  parseLine: parseLine,
+  parseSchedule: parseSchedule,
+  validateLines: validateLines,
+  loadSchedule: loadSchedule,
+  saveSchedule: saveSchedule,
+  refresh: refresh,
+  linesForNow: linesForNow,
+  currentAct: currentAct,
+  block: block
+};

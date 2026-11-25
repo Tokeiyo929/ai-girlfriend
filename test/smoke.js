@@ -1182,6 +1182,112 @@ asyncTests.push(async function testChatFlow() {
   store.clearHistory();
 });
 
+// ---- 32. schedule.js：她的一天（v1.5.0，GA 式活动线/查表定位/每日一次惰性排程/模板兜底）----
+asyncTests.push(async function testSchedule() {
+  const schedule = require("../miniprogram/utils/schedule");
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const THU = new Date("2026-11-26T21:00:00").getTime(); // 周四，21:00 → 1260 分钟
+  const SAT = new Date("2026-11-28T20:00:00").getTime(); // 周六
+
+  // 模板即骨架：工作日/周末都校验通过（铺满 0..1440、≥5 种活动、无数字）
+  eq("sc.weekend-flag", [schedule.isWeekend(THU), schedule.isWeekend(SAT)], [false, true]);
+  ok("sc.tpl-weekday", schedule.validateLines(schedule.templateLines(THU)));
+  ok("sc.tpl-weekend", schedule.validateLines(schedule.templateLines(SAT)));
+  ok("sc.tpl-differ", JSON.stringify(schedule.templateLines(THU)) !== JSON.stringify(schedule.templateLines(SAT)));
+  ok(
+    "sc.tpl-no-digit",
+    schedule.templateLines(SAT).every((l) => !/\d/.test(l.a))
+  );
+
+  // 解析：容忍中文冒号/长破折号；坏行整份拒绝
+  eq("sc.parse", schedule.parseLine("7:30-8:30 赖床刷手机"), { a: "赖床刷手机", f: 450, t: 510 });
+  eq("sc.parse-wide", schedule.parseLine("7：30—8：30 赖床"), { a: "赖床", f: 450, t: 510 });
+  eq("sc.parse-bad", schedule.parseLine("早上赖床"), null);
+  eq("sc.parse-sched-badline", schedule.parseSchedule("7:30-8:30 赖床\n垃圾行"), null);
+  ok("sc.parse-sched-ok", schedule.parseSchedule("7:30-8:30 赖床\n8:30-9:00 洗漱") !== null);
+
+  // 校验：缝隙/重叠/活动不足五种/带数字/越界/太短 全拒
+  const mk = (rows) => rows.map((r) => ({ a: r[0], f: r[1], t: r[2] }));
+  const good = [
+    ["睡着", 0, 480], ["醒来刷手机", 480, 540], ["洗漱换衣服", 540, 570],
+    ["上班干活", 570, 720], ["午饭", 720, 780], ["下午的活儿", 780, 1140],
+    ["做晚饭", 1140, 1200], ["看剧", 1200, 1380], ["洗漱", 1380, 1410], ["睡着", 1410, 1440]
+  ];
+  ok("sc.valid-ok", schedule.validateLines(mk(good)));
+  ok("sc.valid-gap", !schedule.validateLines(mk(good).map((l) => (l.a === "看剧" ? { a: l.a, f: l.f + 10, t: l.t } : l))));
+  ok("sc.valid-overlap", !schedule.validateLines(mk(good).map((l) => (l.a === "洗漱" ? { a: l.a, f: l.f - 10, t: l.t } : l))));
+  ok("sc.valid-few", !schedule.validateLines(mk(good.map((r) => ["看剧", r[1], r[2]])))); // 全天只剩一种活动
+  ok("sc.valid-digit", !schedule.validateLines(mk(good).map((l) => (l.a === "看剧" ? { a: "看第3集", f: l.f, t: l.t } : l))));
+  ok("sc.valid-overflow", !schedule.validateLines(mk(good).map((l) => (l.a === "洗漱" ? { a: l.a, f: l.f, t: 1450 } : l))));
+  ok("sc.valid-short", !schedule.validateLines(mk(good).map((l) => (l.a === "洗漱" ? { a: l.a, f: l.f, t: l.f + 10 } : l))));
+
+  // 查表定位：分钟累加，零 LLM；边界取后一段；1440 整点兜底到最后一段
+  const lines = schedule.templateLines(THU);
+  eq("sc.act-2100", schedule.currentAct(lines, THU), "追剧打游戏");
+  eq("sc.act-boundary", schedule.currentAct(lines, new Date("2026-11-26T08:00:00").getTime()), "醒来赖一会床");
+  eq("sc.act-midnight", schedule.currentAct(lines, new Date("2026-11-27T00:00:00").getTime()), "睡着");
+
+  // block：只说此刻在做什么；无活动空串；全文无数字（prompt 卫生）
+  const b = schedule.block(THU);
+  ok("sc.block-act", b.indexOf("追剧打游戏") >= 0 && b.indexOf("【你此刻的生活】") >= 0);
+  ok("sc.block-no-digit", !/\d/.test(b));
+  ok("sc.block-always", schedule.block(0).length > 0); // 任何时刻模板顶上，块不为空
+  const bak = schedule.loadSchedule();
+  try {
+    wx.setStorageSync(schedule.KEY, null);
+    ok("sc.block-nolines", schedule.block(THU).length > 0); // 没存档 → 模板顶上，不空块
+  } finally {
+    if (bak) wx.setStorageSync(schedule.KEY, bak);
+  }
+
+  // refresh：无网络无设置 → 模板落库 src=tpl；已有当天 → 直接跳过不发请求
+  delete storage[schedule.KEY];
+  let calls = 0;
+  wx.request = (opts) => { calls++; opts.fail({ errMsg: "request:fail no-mock" }); };
+  eq("sc.refresh-tpl", await schedule.refresh({ apiBase: "https://x", apiKey: "k", model: "m" }, THU), true);
+  eq("sc.refresh-src", storage[schedule.KEY].src, "tpl");
+  eq("sc.refresh-skip", await schedule.refresh({ apiBase: "https://x", apiKey: "k", model: "m" }, THU), false);
+  eq("sc.refresh-skip-calls", calls, 1);
+
+  // LLM 成功 → 解析校验入库 src=llm；LLM 输出垃圾 → 模板兜底 src=tpl
+  const okText =
+    "0:00-8:00 睡着\n8:00-8:40 醒来刷手机\n8:40-9:10 洗漱换衣服\n9:10-12:00 上班干活\n12:00-13:00 午饭\n" +
+    "13:00-18:00 下午的活儿\n18:00-19:00 下班路上\n19:00-20:00 做晚饭\n20:00-23:00 看剧\n23:00-24:00 睡着";
+  wx.request = (opts) => opts.success({ data: { choices: [{ message: { content: okText } }] } });
+  delete storage[schedule.KEY];
+  eq("sc.refresh-llm", await schedule.refresh({ apiBase: "https://x", apiKey: "k", model: "m" }, THU), true);
+  eq("sc.refresh-llm-src", storage[schedule.KEY].src, "llm");
+  eq("sc.refresh-llm-act", schedule.currentAct(storage[schedule.KEY].lines, THU), "看剧");
+  wx.request = (opts) => opts.success({ data: { choices: [{ message: { content: "今天天气不错" } }] } });
+  delete storage[schedule.KEY];
+  await schedule.refresh({ apiBase: "https://x", apiKey: "k", model: "m" }, THU);
+  eq("refresh-garbage-src", storage[schedule.KEY].src, "tpl");
+  delete wx.request;
+
+  // 跨天回退：存的是昨天的日程 → 同步读取直接用模板，不落旧账
+  wx.setStorageSync(schedule.KEY, { date: "2026-11-25", lines: schedule.templateLines(THU), src: "llm" });
+  eq("sc.stale-fallback", schedule.linesForNow(SAT), schedule.templateLines(SAT));
+  delete storage[schedule.KEY];
+
+  // 编排层接线：buildPayload 注入「你此刻的生活」；pageOpen 静默触发排程不抛错
+  const payloadNow = new Date("2026-11-27T21:30:00").getTime();
+  wx.setStorageSync(schedule.KEY, { date: "2026-11-27", lines: schedule.templateLines(payloadNow), src: "tpl" });
+  const p = await chatFlow.buildPayload(
+    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    [{ role: "user", content: "hi", ts: payloadNow - 60000 }],
+    async () => "",
+    "",
+    payloadNow
+  );
+  ok("cf.payload-life", p[0].content.indexOf("【你此刻的生活】") >= 0);
+  ok("cf.payload-life-act", p[0].content.indexOf(schedule.currentAct(schedule.templateLines(payloadNow), payloadNow)) >= 0);
+  wx.request = (opts) => opts.fail && opts.fail({ errMsg: "request:fail mock" }); // pageOpen 静默链路容错
+  chatFlow.pageOpen(new Date("2026-11-27T22:00:00").getTime()); // 已有当天 → 不发请求；链路静默
+  delete wx.request;
+  delete storage[schedule.KEY];
+  store.clearHistory();
+});
+
 // 页面审计（v1.4.9 铁规）：chat.js 只许渲染+wx 胶水，引擎模块一律经 chatFlow——防逻辑又长回页面
 (function testPageAudit() {
   const fs = require("fs");
