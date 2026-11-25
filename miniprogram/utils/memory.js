@@ -5,6 +5,10 @@
 // 冲突旧条带 until 落进过去账本（PAST_KEY），不消失。AI 式失忆（改口即断片）是穿帮点：
 // 真人记忆留痕，他问「你以前不是说……」她答得出时间线。现行事实照旧注入；过去账本
 // 压缩注入「以前的事」节（上限 PAST_INJECT 条），只当旧账不当现状。
+// v1.20.0 她的记忆有了轻重（Generative Agents poignancy 精神）：add 入库时模型顺手打
+// 重要级 w(1-5)，账本满仓淘汰不再走 FIFO——先挤最琐碎（w 最低，同分挤最旧）。重要事实
+//（过敏/家人/生日）不再被后到的琐事挤掉。淘汰=淡忘无痕（真消失）；封存=事实变了
+//（落过去账本留痕），两者语义分开。未打分的旧条目按默认 3 参与比较。
 const MEMORY_KEY = "aigf_memory";
 const PAST_KEY = "aigf_memory_past";
 const MAX_ITEMS = 120;
@@ -13,6 +17,14 @@ const PAST_INJECT = 12; // 注入上限（防 prompt 膨胀）
 
 function isPast(m) {
   return !!(m && m.until);
+}
+
+// 重要级 w(1-5)（v1.20.0）：缺省=3（MemGPT 式取中值，旧条目/字符串回写未打分按中间档）
+const DEFAULT_W = 3;
+
+function wOf(m) {
+  const w = Math.round(Number(m && m.w));
+  return w >= 1 && w <= 5 ? w : DEFAULT_W;
 }
 
 function loadMemory() {
@@ -39,7 +51,8 @@ function saveMemory(list) {
     .map((m) => (typeof m === "string" ? { text: m } : m))
     .filter((m) => m && m.text);
   const past = norm.filter(isPast);
-  const active = norm.filter((m) => !isPast(m)).slice(-MAX_ITEMS);
+  const allActive = norm.filter((m) => !isPast(m));
+  const active = capByImportance(allActive, MAX_ITEMS);
   try {
     wx.setStorageSync(MEMORY_KEY, active);
   } catch (e) {
@@ -58,6 +71,19 @@ function saveMemory(list) {
 function clearMemory() {
   wx.removeStorageSync(MEMORY_KEY);
   wx.removeStorageSync(PAST_KEY);
+}
+
+// 满仓淘汰（v1.20.0，GA poignancy 精神）：超容量时保 (w, ts) 最高的一批——先挤最琐碎，
+// 同分挤最旧（近似 FIFO 的 tie-break），再同分按原位置（确定性）。留下的条目保持原
+// 账本顺序（时间线不重排）。淘汰的条目真消失（淡忘无痕），不进过去账本——
+// 封存是「事实变了」要留痕，挤出是「不重要」，真人对琐事就是会忘。
+function capByImportance(list, cap) {
+  if (list.length <= cap) return list;
+  const rank = list.map((m, i) => ({ i, w: wOf(m), ts: m.ts || 0 }));
+  rank.sort((a, b) => b.w - a.w || b.ts - a.ts || a.i - b.i);
+  const keep = {};
+  rank.slice(0, cap).forEach((r) => { keep[r.i] = true; });
+  return list.filter((m, i) => keep[i]);
 }
 
 // 归一化去重比较：去空白/标点，忽略大小写
@@ -88,7 +114,10 @@ function applyOps(list, add, del, now) {
     if (idx >= 0) next[idx] = Object.assign({}, next[idx], { until: now0 });
   }
   for (let i = 0; i < (add || []).length; i += 1) {
-    const text = String(add[i] || "").trim();
+    // add 条目兼容字符串和 {text, w} 对象（v1.20.0 重要级入库；纯字符串=旧输出，按默认档）
+    const item = typeof add[i] === "string" ? { text: add[i] } : (add[i] && add[i].text ? add[i] : null);
+    if (!item) continue;
+    const text = String(item.text).trim();
     if (!text) continue;
     const na = normalize(text);
     const dup = activeIdx(next).some((i) => {
@@ -96,7 +125,12 @@ function applyOps(list, add, del, now) {
       return nm === na || nm.indexOf(na) >= 0 || na.indexOf(nm) >= 0;
     });
     if (!dup) {
-      next.push({ id: "k" + Date.now() + "_" + Math.floor(Math.random() * 1000), text, ts: now0 });
+      next.push({
+        id: "k" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+        text,
+        ts: now0,
+        w: wOf(item)
+      });
     }
   }
   return next;
@@ -128,8 +162,10 @@ function consolidate(settings, memoryList, exchange) {
       "你在维护女朋友「小雅」与男朋友之间的长期记忆库。\n" +
       "当前记忆列表：\n" + lines + "\n\n" +
       "最新对话：\n" + exchange + "\n\n" +
-      "对照列表输出变更，只输出 JSON：{\"add\":[\"新事实\"],\"del\":[\"已经过时的旧事实原文\"]}\n" +
+      "对照列表输出变更，只输出 JSON：{\"add\":[{\"text\":\"新事实\",\"w\":3}],\"del\":[\"已经过时的旧事实原文\"]}\n" +
       "规则：只记稳定/重要的事（他的称呼或名字、工作学业、家人朋友、喜好厌恶、重要日子、约定、身体状况、情绪模式、他告诉你的事）；" +
+      "add 每条带 w=重要级 1-5（身体状况、过敏、家人朋友、生日忌日、重要约定=5；工作学业、所在城市、明确喜好=3-4；日常琐事=1-2），" +
+      "越重要越该记，琐事宁可不记；" +
       "他提到所在城市/搬家/去哪时必须记下位置事实（如「他在北京工作」「他月底去上海出差」），地点专名一字不差、带时间词，" +
       "旧住址与新住址冲突时把旧条目放进 del；" +
       "不记寒暄、玩笑和「小雅」自己说的话；一条一句、简洁，用「他」开头的第三人称，如「他在杭州做程序员」「他对花生过敏」；" +
@@ -236,7 +272,9 @@ function tidy(settings, memoryList) {
 // 应用整理结果：全量替换现行账本。两条保险丝——空结果=整理疑似失败不动；
 // 原账本不小于 6 条而结果少于 3 条=大幅缩水疑似幻觉，不动。
 // 与旧条目同文的保留原记录时间（memoryBlock 里的 (YYYY-MM) 是记忆的年代感），
-// 合并出的新说法记当下时间。
+// 合并出的新说法记当下时间。重要级 w 同理保留（v1.20.0）：整理改写说法不改事实的
+// 分量——按包含关系（同 applyOps 去重的匹配法）找到旧条目取最高分（合并取最重源），
+// 找不到（全新说法）按默认档 3。
 function applyTidy(existing, tidied, now) {
   const now0 = now || Date.now();
   const arr = (tidied || []).map((t) => String(t || "").trim()).filter(Boolean);
@@ -245,7 +283,23 @@ function applyTidy(existing, tidied, now) {
   if (old.length >= 6 && arr.length < 3) return null;
   const tsByNorm = {};
   old.forEach((m) => { tsByNorm[normalize(m.text)] = m.ts || now0; });
-  return arr.map((text, i) => ({ id: "k" + now0 + "_" + i, text, ts: tsByNorm[normalize(text)] || now0 }));
+  const wFor = (text) => {
+    const nt = normalize(text);
+    let w = 0;
+    old.forEach((m) => {
+      const nm = normalize(m.text);
+      if (nm === nt || nm.indexOf(nt) >= 0 || nt.indexOf(nm) >= 0) {
+        w = Math.max(w, wOf(m));
+      }
+    });
+    return w || DEFAULT_W;
+  };
+  return arr.map((text, i) => ({
+    id: "k" + now0 + "_" + i,
+    text,
+    ts: tsByNorm[normalize(text)] || now0,
+    w: wFor(text)
+  }));
 }
 
 // ---- 用户人格画像（MemoryBank 式：定期由记忆汇总，随交互迭代）----

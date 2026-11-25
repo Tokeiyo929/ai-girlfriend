@@ -120,6 +120,31 @@ const store = require("../miniprogram/utils/store");
   for (let i = 0; i < memory.PAST_INJECT + 3; i += 1) bigPast.push({ text: "旧账第" + i + "条", until: i });
   const bigBlk = memory.memoryBlock([], "", bigPast);
   ok("mem.block-past-cap", bigBlk.indexOf("旧账第0条") < 0 && bigBlk.indexOf("旧账第2条") < 0 && bigBlk.indexOf("旧账第3条") >= 0 && bigBlk.indexOf("旧账第14条") >= 0);
+  // ---- 重要级（v1.20.0 她的记忆有了轻重，GA poignancy 精神）：入库打分 + 满仓看轻重淘汰 ----
+  const wList = memory.applyOps([], [{ text: "他对花生过敏", w: 5 }, "他喜欢猫", { text: "他今天想嗦粉", w: 1 }], [], tNow);
+  eq("mem.w-object", wList.map((x) => x.w).join(","), "5,3,1"); // 字符串=默认档3，对象保留
+  eq("mem.w-invalid", memory.applyOps([], [{ text: "甲", w: 9 }, { text: "乙", w: -2 }, { text: "丙", w: "4" }, { text: "丁", w: 5.4 }], [], tNow).map((x) => x.w).join(","), "3,3,4,5"); // 越界当默认档，不垃圾当核心
+  delete storage.aigf_memory;
+  const big = [{ text: "他对花生过敏", ts: 1, w: 5 }];
+  for (let i = 0; i < memory.MAX_ITEMS; i += 1) big.push({ text: "琐事" + i, ts: 10 + i, w: 1 }); // 1 重要 + 120 琐事，满仓挤 1 条
+  memory.saveMemory(big);
+  const kept = memory.loadMemory();
+  eq("mem.cap-evict", kept.length, memory.MAX_ITEMS);
+  ok("mem.cap-keep-vip", kept.some((x) => x.text === "他对花生过敏" && x.w === 5)); // 重要事实不被琐事挤掉
+  ok("mem.cap-evict-oldest", !kept.some((x) => x.text === "琐事0") && kept.some((x) => x.text === "琐事" + (memory.MAX_ITEMS - 1))); // 同分挤最旧
+  eq("mem.cap-order", kept.map((x) => x.text).join(","), "他对花生过敏," + Array.from({ length: memory.MAX_ITEMS - 1 }, (_, i) => "琐事" + (i + 1)).join(",")); // 时间线不重排
+  delete storage.aigf_memory;
+  const sameW = [];
+  for (let i = 0; i < memory.MAX_ITEMS + 2; i += 1) sameW.push({ text: "同分" + i, ts: i, w: 3 });
+  memory.saveMemory(sameW);
+  ok("mem.cap-tie-fifo", memory.loadMemory().length === memory.MAX_ITEMS && memory.loadMemory()[0].text === "同分2" && !memory.loadMemory().some((x) => x.text === "同分0" || x.text === "同分1"));
+  // 整理改写说法不改分量：同文/包含匹配保留 w，合并取最高源，全新说法默认档
+  const old2 = [{ text: "他对花生过敏", ts: tNow, w: 5 }, { text: "他喜欢猫", ts: tNow, w: 1 }, { text: "他养了只猫叫咪咪", ts: tNow, w: 4 }];
+  const tidied2 = memory.applyTidy(old2, ["他对花生过敏挺严重的", "他喜欢猫，他养了只猫叫咪咪", "他最近在学吉他"]);
+  eq("mem.tidy-w-keep", tidied2[0].w, 5);
+  eq("mem.tidy-w-merge", tidied2[1].w, 4); // 合并条目包含两个旧源，取最高分 4（1 也命中）
+  eq("mem.tidy-w-new", tidied2[2].w, 3);
+  delete storage.aigf_memory;
   eq("mem.json", memory.parseOps('{"add":["a"],"del":[]}'), { add: ["a"], del: [] });
   eq("mem.json-fence", memory.parseOps("```json\n{\"add\":[],\"del\":[\"x\"]}\n```"), { add: [], del: ["x"] });
   eq("mem.json-noise", memory.parseOps('好的：{"add":["b"]} 完毕'), { add: ["b"], del: [] });
@@ -175,14 +200,15 @@ asyncTests.push(async function testTidy() {
     { role: "ai", content: "你说", ts: now - 30 * 60 * 1000 }
   ];
   const pr = chatFlow.consolidateRound(settings, hist, 0, 7, now);
-  raw[0].success({ data: { choices: [{ message: { content: "{\"add\":[\"他下周三体检\"],\"del\":[]}" } }] } });
+  ok("tidy.prompt-w", raw[0].data.messages[0].content.indexOf("重要级") >= 0 && raw[0].data.messages[0].content.indexOf("\"w\":3") >= 0); // v1.20.0 入库打分指令
+  raw[0].success({ data: { choices: [{ message: { content: "{\"add\":[{\"text\":\"他下周三体检\",\"w\":4}],\"del\":[]}" } }] } });
   const r = await pr;
   eq("tidy.cf-counters", [r.llmAppraiseCount, r.consolidateCount], [1, 8]);
   ok("tidy.cf-fires", raw.length === 3 && raw[1].data.messages[0].content.indexOf("画像") >= 0 && raw[2].data.messages[0].content.indexOf("整理") >= 0);
   raw[1].success({ data: { choices: [{ message: { content: "他是个细致的人" } }] } });
   raw[2].success({ data: { choices: [{ message: { content: '["他下周三体检"]' } }] } });
   await new Promise((res) => setTimeout(res, 0)); // 等 .then 链跑完
-  ok("tidy.cf-tidied", memory.loadMemory().length === 1 && memory.loadMemory()[0].text === "他下周三体检");
+  ok("tidy.cf-tidied", memory.loadMemory().length === 1 && memory.loadMemory()[0].text === "他下周三体检" && memory.loadMemory()[0].w === 4); // 对象 add 全链路，整理后分量保留
   ok("tidy.cf-profile", memory.loadProfile() === "他是个细致的人");
   // 整理失败静默：账本保持原样，画像照常更新（两件事互不拖累）
   const pr2 = chatFlow.consolidateRound(settings, hist, 1, 7, now);
