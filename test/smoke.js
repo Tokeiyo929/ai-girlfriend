@@ -1730,6 +1730,44 @@ asyncTests.push(async function testRoad() {
   ok("audit.rd-wire", cf23.indexOf("require(\"./road\")") >= 0 && cf23.indexOf("road.note(history, now0)") >= 0);
 });
 
+// ---- 22d. vent.js：她站在他这边（v1.42.0，他抱怨他人→站队陪骂，不当公平裁判）----
+asyncTests.push(async function testVent() {
+  const vent = require("../miniprogram/utils/vent");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // ventHit：强被冒犯情绪；气到可爱撒娇排除
+  eq("vt.hit-angry", vent.ventHit("领导真的气死我了"), true);
+  eq("vt.hit-served", vent.ventHit("服了，这什么人啊"), true);
+  eq("vt.hit-absurd", vent.ventHit("太离谱了这个客户"), true);
+  eq("vt.hit-annoy", vent.ventHit("烦死了，又是他"), true);
+  eq("vt.hit-tolerate", vent.ventHit("受不了了，一天天的"), true);
+  eq("vt.no-cute", vent.ventHit("他气到可爱的样子好可爱"), false); // 撒娇不是吐槽
+  eq("vt.no-normal", vent.ventHit("刚吃完晚饭"), false);
+  eq("vt.no-empty", vent.ventHit(""), false);
+
+  // ventCount：窗口 3 条 12h + 失败/过期不算
+  eq("vt.cnt-0", vent.ventCount([mk("刚吃完晚饭", now - H)], now), 0);
+  eq("vt.cnt-1", vent.ventCount([mk("领导真的气死我了", now - H)], now), 1);
+  eq("vt.cnt-2", vent.ventCount([mk("太离谱了", now - 3 * H), mk("服了这个同事", now - H)], now), 2);
+  eq("vt.cnt-mixed", vent.ventCount([mk("气死我了", now - 3 * H), mk("好可爱", now - H)], now), 1);
+  eq("vt.cnt-failed", vent.ventCount([mk("气死我了", now - H, true)], now), 0);
+  eq("vt.cnt-expired", vent.ventCount([mk("气死我了", now - 13 * H)], now), 0);
+  eq("vt.cnt-empty", vent.ventCount([], now), 0);
+
+  // note：1 次=站他这边同仇敌忾；≥2 次=陪骂陪气他问了才给主意
+  const v1 = vent.note([mk("领导真的气死我了", now - H)], now);
+  ok("vt.note-1", v1.indexOf("【他在吐槽】") >= 0 && v1.indexOf("队友") >= 0 && v1.indexOf("同仇敌忾") >= 0);
+  const v2 = vent.note([mk("太离谱了", now - 3 * H), mk("服了这个同事", now - H)], now);
+  ok("vt.note-2", v2.indexOf("陪他站一边") >= 0 && v2.indexOf("别当裁判") >= 0);
+  eq("vt.note-0", vent.note([mk("刚吃完晚饭", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他在吐槽】软提示（纯软提示无硬门控）
+  const cf24 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.vt-wire", cf24.indexOf("require(\"./vent\")") >= 0 && cf24.indexOf("vent.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
