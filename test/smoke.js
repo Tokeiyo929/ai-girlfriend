@@ -3946,6 +3946,44 @@ asyncTests.push(async function testPhone() {
   ok("audit.ph-wire", cf98.indexOf("require(\"./phone\")") >= 0 && cf98.indexOf("phone.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testHairloss() {
+  const hairloss = require("../miniprogram/utils/hairloss");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // hairlossHit：脱发命中；缓解态/聊别人/剪头发排除
+  eq("hl.hit-diaofa", hairloss.hairlossHit("洗头掉一大把头发"), true);
+  eq("hl.hit-fajixian", hairloss.hairlossHit("发际线后移了"), true);
+  eq("hl.hit-tu", hairloss.hairlossHit("我要秃了"), true);
+  eq("hl.hit-tuding", hairloss.hairlossHit("斑秃突然秃了一块"), true);
+  eq("hl.hit-toufadiaole", hairloss.hairlossHit("头发越掉越少，下水口一团"), true);
+  eq("ph.no-relief-x", hairloss.hairlossHit("最近没那么掉了"), false); // 缓解态
+  eq("hl.no-changhui", hairloss.hairlossHit("头发长回来了"), false); // 缓解态
+  eq("hl.no-third", hairloss.hairlossHit("他脱发好严重"), false); // 聊别人
+  eq("hl.no-haircut", hairloss.hairlossHit("剪头发去了"), false); // haircut 域
+  eq("hl.no-empty", hairloss.hairlossHit(""), false);
+
+  // hairlossCount：窗口 3 条 12h + 失败/过期不算
+  eq("hl.cnt-0", hairloss.hairlossCount([mk("今天状态不错", now - H)], now), 0);
+  eq("hl.cnt-1", hairloss.hairlossCount([mk("发际线后移了", now - H)], now), 1);
+  eq("hl.cnt-2", hairloss.hairlossCount([mk("洗头掉了一大把头发", now - 3 * H), mk("我要秃了", now - H)], now), 2);
+  eq("hl.cnt-failed", hairloss.hairlossCount([mk("掉头发掉到怀疑人生", now - H, true)], now), 0);
+  eq("hl.cnt-empty", hairloss.hairlossCount([], now), 0);
+
+
+  // note：1 次=接慌+实用护法+接自嘲；≥2 次=递终点
+  const n1 = hairloss.note([mk("洗头掉一大把头发，吓死我了", now - H)], now);
+  ok("hl.note-1", n1.indexOf("【他掉头发】") >= 0 && n1.indexOf("偏方") >= 0 && n1.indexOf("别帮他数") >= 0);
+  const n2 = hairloss.note([mk("发际线后移了", now - 3 * H), mk("我要秃了", now - H)], now);
+  ok("hl.note-2", n2.indexOf("陪你高兴一下") >= 0 && n2.indexOf("别帮他数") >= 0);
+  eq("hl.note-0", hairloss.note([mk("今天到家了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他掉头发】软提示（纯软提示无硬门控）
+  const cf99 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.hl-wire", cf99.indexOf("require(\"./hairloss\")") >= 0 && cf99.indexOf("hairloss.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
