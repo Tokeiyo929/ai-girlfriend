@@ -4305,6 +4305,44 @@ asyncTests.push(async function testAlarm() {
 });
 
 
+
+// ---- 22b. heater.js：她接他屋里冷取暖之苦（v1.108.0）----
+asyncTests.push(async function testHeater() {
+    const heater = require("../miniprogram/utils/heater");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts: ts });
+  // 高置信正例
+  eq("ht.hit-1", heater.heatHit("暖气烧了三天还是不热"), true);
+  eq("ht.hit-2", heater.heatHit("屋里冷得像冰窖"), true);
+  eq("ht.hit-3", heater.heatHit("空调开了半天不制热"), true);
+  eq("ht.hit-4", heater.heatHit("排气阀放了一晚上水咕咕响"), true);
+  eq("ht.hit-5", heater.heatHit("小太阳开着电表转飞起"), true);
+  eq("ht.hit-6", heater.heatHit("供热费交了活没干"), true);
+  eq("ht.hit-7", heater.heatHit("屋里好冷不想出门"), true);
+  eq("ht.hit-8", heater.heatHit("湿冷魔法攻击受不了"), true);
+  // 反例：报喜缓解 / 聊别人 / 天气单字 / 语义杂
+  eq("ht.no-1", heater.heatHit("暖气来了屋里终于暖和了"), false);
+  eq("ht.no-2", heater.heatHit("她家暖气不热"), false);
+  eq("ht.no-3", heater.heatHit("今天降温好冷"), false);
+  eq("ht.no-4", heater.heatHit("出去吃火锅暖暖"), false);
+  eq("ht.no-5", heater.heatHit("装个空调要多少钱"), false);
+  // 过去时不排除（余威信号）
+  eq("ht.past", heater.heatHit("上周暖气坏了冻了三天"), true);
+  // 窗口
+  const hh = [mk("暖气还是不热", now - 5 * 60000), mk("屋里冷死了", now - 60000)];
+  eq("ht.count-2", heater.heatCount(hh, now), 2);
+  eq("ht.count-0", heater.heatCount([mk("到家了", now - 60000)], now), 0);
+  // note 分级
+  const hn1 = heater.note([mk("空调开半天不制热", now)], now);
+  ok("ht.note-1", hn1.indexOf("【他屋里冷】") >= 0 && hn1.indexOf("风口朝下") >= 0 && hn1.indexOf("别凡尔赛") >= 0);
+  const hn2 = heater.note([mk("暖气还是不热", now - 5 * 60000), mk("屋里冷死了", now - 60000)], now);
+  ok("ht.note-2", hn2.indexOf("【他屋里冷】") >= 0 && hn2.indexOf("云烤个火") >= 0);
+  eq("ht.note-0", heater.note([mk("到家了", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入【他屋里冷】软提示（纯软提示无硬门控）
+  const cf108 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.ht-wire", cf108.indexOf("require(\"./heater\")") >= 0 && cf108.indexOf("heater.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");

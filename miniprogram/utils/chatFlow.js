@@ -90,6 +90,7 @@ const pimple = require("./pimple");
 const motionsick = require("./motionsick");
 const mouthsore = require("./mouthsore");
 const coldhands = require("./coldhands");
+const heater = require("./heater");
 const alarm = require("./alarm");
 const residue = require("./residue");
 const diary = require("./diary");
@@ -402,6 +403,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     motionsick.note(history, now0) +
     mouthsore.note(history, now0) +
     coldhands.note(history, now0) +
+    heater.note(history, now0) +
     alarm.note(history, now0) +
     fuBlock +
     pmBlock +
