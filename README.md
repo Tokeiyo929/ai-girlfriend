@@ -2,7 +2,7 @@
 
 **个人专用**（就一个人用）：AI 陪伴聊天 + 心动相册，DeepSeek 接口密钥已内置，装上即聊，无需任何填写。
 
-## 功能（v1.3.0 情绪引擎 + 实时热点）
+## 功能（v1.4.x 情绪引擎 + 热点 + 地理概念）
 
 - **情绪引擎**（v1.2.0–v1.2.13，本项目核心迭代，设计对齐 moodmotion / MaiBot / FAtiMA / Gotchi / Generative Agents 的开源工程做法——调研报告见会话记录）：她不再是「无论你说什么都是一副态度」的静态人设，而是一个心情会自己动的真实的人。机制分三层：
   - **有原因的变化**（规则评估器 + LLM 精评）：甜言/夸她/怼她/敷衍/道歉/倾诉/担心/撩她各自有增量；「我好烦」（倾诉，她心疼）和「你好烦」（怼她，她受伤）分人称。规则只抓字面，每 6 轮再让 LLM 精评一次潜台词——**LLM 只报「事件类别+强度」，幅度查固定表**（moodmotion 模式：LLM 永远不直接产生数值），temperature 0 + 100 token 成本护栏，失败静默。
@@ -13,6 +13,15 @@
   - **被冷落**：缺席分档（半天无感/晾着问题才在意、隔夜委屈、几天失落带亲密扣除、一周+生分）；她问的话没被回加重委屈；主动打招呼的语气跟着心情和缺席时长走。
   - **情绪史**：只记伤痕（开心当场开心完不用账本），负面事件带相对时间注入 prompt 让她自然提缘由；真诚道歉能解开 48h 内的疙瘩（销账，她不再记这笔）。
   - **可视化**：设置页「她现在的心情」卡片（此刻档位/心情值/亲密度/情绪账），支持一键重置（不动记忆）。
+- **她有地理概念**（v1.4.0–v1.4.9，`utils/geo.js` + 编排层收编；设计对齐 Generative Agents 位置门控 / SillyTavern 世界书 / Gotchi 愿望钩子 / mem0 位置建模教训——调研为源码级核实）：
+  - **位置是显式状态字段，模型只能消费不能发明**（GA：状态即真相）：她的城/常住城/他的城/所在模式（长居·在路上·在外地玩）/到访时间锚，存 storage；没设置城市时她绝不允许自己编一个——「她说在 B 城吃 A 城特产」的病根就是位置靠模型脑补。
+  - **体验谓词铁律**（GA「行为合法性由所在地点过滤」的文本版）：某城限定物（烤鸭/茶颜悦色…8 城注册表），人在别处只能说「听说过/一直想去/回忆上次在XX」，绝不能说「我正在吃」；城市限定提示按关键词触发注入（SillyTavern selective），没聊到就不注（省 token 防播报）。
+  - **同城/异地按此刻事实判**：他出差北京，今晚就是异地（见不了面、只能寄吃的）；在路上 = 谁的城都够不着；同城随时可以约。
+  - **旅行不瞬移**（GA 先选址后生效）：出门玩路上要花几个小时（在途只能期待），到点自动落地「刚到没多久」，回家回常住城；到达后城市限定档随位置翻转。
+  - **愿望钩子**（Gotchi 需求短语移植）：他聊到别城限定物+想去 → 她记下愿望（去重、上限 8、FIFO），成为旅行/主动开话题素材；铁律「愿望不是经历」防她讲成去过。
+  - **天气感官锚点**（60s /v2/weather 免钥实测）：她所在城市实时天气进 prompt（温度数字允许念，天气块豁免 mood 的禁数字铁律——防的是念情绪值不是念天气）；雨雪酷暑严寒还会微调她的心情（幅度 ≤0.08 走惯性体系，有原因的无缘由）。
+  - **位置事实双通道**：规则层快判（「我在/搬到/回到某城」，只认注册城市宁漏勿错）+ consolidate 提炼加位置类规则（mem0 教训：地点专名保真+时间锚）。
+  - **设置页「她在哪」卡**：位置/关系/愿望可视化，手改城市、同城开关、让她出门玩（填目的地即出发）、让她回家。
 - **她知道最近什么火**（v1.3.0）：抖音热点/微博热搜/小红书热搜三榜聚合，30 分钟一刷缓存在手机；注入 prompt 时只给标题、显式标注「刚刷到的真实热榜，不是你记忆里的旧闻」，并限流「一次最多主动提一个，禁止播报员式罗列」（注入模式学 newsnow-mcp-server：条数封顶 + 防播报）。数据源为 vikiboss/60s 公共实例（5.9k★，免钥直连；调研 DailyHotApi 官方 demo 已死、newsnow 大陆直连被 reset 后选定），拉不到就静默降级——她只是「这会儿没刷手机」，聊天不受影响。**真机限制**：60s.viki.moe 未备案进不了 request 合法域名白名单，体验版需开调试模式（右上角菜单 → 开发调试）才能聊热点；换实例改 secret.js 的 trendingApiBase。
 - **她会先开口**（v1.1.6）：隔 4 小时以上回来，她结合时段、上次聊的事和此刻心情主动先打招呼。
 - **她知道现在几点**（v1.1.5）：每轮请求在 system 注入【当前时间】（年月日时分周X），她才能自然地说早安/晚安/深夜关心——mem0 时间感知的落地。
@@ -22,7 +31,7 @@
 - **存储卫生**（v1.1.2）：聊天照片/相册目录孤儿文件对账清理，防 200MB 本地配额被吃光。
 - **聊天时间条**（v1.1.0）：微信同款规则（>5 分钟插条、跨天日期、旧账本「更早」兼容）。
 - **聊天导出**（v1.0.9）：Markdown 文件转发（失败兜底剪贴板），消息带时间戳。
-- **实测体系**：`test/smoke.js` 262 项纯逻辑回归（utf8/memory/payload/config/store/backup/exporter/timeGroup/cleanup/mood 全模块，`node test/smoke.js`；异步用例统一 await 汇总——曾修过「收尾 process.exit 丢弃排在后面的异步断言」的基建坑）。微信开发者工具 + miniprogram-automator 用户视角实测（`test/automator.run.js`，secret 由 `test/with-test-secret.js` 临时注入本地 vLLM——测试不烧正式 key，注入测后即还原）。已验证：编译→聊天流式回复→记忆提炼落库→设置页对账→时间条。**automator 配方坑**：Node 24 spawn cli.bat 会 EINVAL，须 `execSync cli auto --trust-project` + `connect`（带 9420 重试，绕过 checkVersion 的 SDKVersion 兼容炸）；工具装在 `D:/Tencent/微信web开发者工具/`（静默安装 `/S`，registry 记 InstallLocation 为空）。`test/net.diag.js` 可单独诊断模拟器网络层。
+- **实测体系**：`test/smoke.js` 413 项纯逻辑回归（utf8/memory/payload/config/store/backup/exporter/timeGroup/cleanup/mood/trending/geo/chatFlow 全模块 + **页面审计**——chat.js 禁止出现引擎模块与业务调用，逻辑/渲染分离由测试钉死；异步套件为惰性 thunk 串行，多套各自装卸 wx.request 不互踩）。全部后台 Node 跑（`node test/smoke.js`），**不需要打开微信开发者工具**。微信开发者工具 + miniprogram-automator 用户视角实测（`test/automator.run.js`，secret 由 `test/with-test-secret.js` 临时注入本地 vLLM——测试不烧正式 key，注入测后即还原）。已验证：编译→聊天流式回复→记忆提炼落库→设置页对账→时间条。**automator 配方坑**：Node 24 spawn cli.bat 会 EINVAL，须 `execSync cli auto --trust-project` + `connect`（带 9420 重试，绕过 checkVersion 的 SDKVersion 兼容炸）；工具装在 `D:/Tencent/微信web开发者工具/`（静默安装 `/S`，registry 记 InstallLocation 为空）。`test/net.diag.js` 可单独诊断模拟器网络层。（utf8/memory/payload/config/store/backup/exporter/timeGroup/cleanup/mood 全模块，`node test/smoke.js`；异步用例统一 await 汇总——曾修过「收尾 process.exit 丢弃排在后面的异步断言」的基建坑）。微信开发者工具 + miniprogram-automator 用户视角实测（`test/automator.run.js`，secret 由 `test/with-test-secret.js` 临时注入本地 vLLM——测试不烧正式 key，注入测后即还原）。已验证：编译→聊天流式回复→记忆提炼落库→设置页对账→时间条。**automator 配方坑**：Node 24 spawn cli.bat 会 EINVAL，须 `execSync cli auto --trust-project` + `connect`（带 9420 重试，绕过 checkVersion 的 SDKVersion 兼容炸）；工具装在 `D:/Tencent/微信web开发者工具/`（静默安装 `/S`，registry 记 InstallLocation 为空）。`test/net.diag.js` 可单独诊断模拟器网络层。
 
 ### 情绪引擎迭代史（v1.2.0→v1.2.11，每版真实增量+回归全绿）
 
@@ -43,6 +52,17 @@
 | v1.2.12 | 她有自己的生活（随机小事事件表）+ LLM 精评改类别+强度查表（调研查漏） |
 | v1.2.13 | 收尾：README 文档化 + 上传体验版 |
 | v1.3.0 | 她知道最近什么火：抖音/微博/小红书三榜聚合注入（60s API 免钥直连，30min 缓存+去重封顶+防播报员；smoke 236→262 项） |
+| v1.4.0 | 位置是显式状态：geo.js 地基（她的城/他的城/同城异地/时间锚+体验谓词铁律+没设城市禁编造） |
+| v1.4.1 | 城市限定 selective 注入（8 城注册表按关键词触发，体验档按所在位置分：可体验/期待/回忆） |
+| v1.4.2 | 位置事实进记忆链路（consolidate 加位置类规则带时间锚；规则层快判宁漏勿错；同城异地改按此刻事实判，在路上=apart） |
+| v1.4.3 | 旅行叙事不瞬移（homeCity 常住城/trip 到点落地/visiting/settleHome，到达后限定档随位置翻转） |
+| v1.4.4 | 愿望钩子（Gotchi 移植：别城限定物+意图词记愿望，愿望≠经历铁律） |
+| v1.4.5 | 天气感官锚点（60s /v2/weather，30min 缓存失败静默，温度数字允许念） |
+| v1.4.6 | geo×mood 联动（在路兴奋/新鲜劲/雨雪酷暑严寒，幅度≤0.08 走惯性体系，why 无数字） |
+| v1.4.7 | 位置/愿望/天气成她主动开话题素材（接先开口机制，优先级：在路上>刚到>愿望>坏天气） |
+| v1.4.8 | 设置页「她在哪」卡（可视化+手改+出门玩/回家按钮） |
+| v1.4.9 | **逻辑渲染分离**：编排层 chatFlow 收编全部引擎调度，chat.js 只剩渲染+wx 胶水；**页面审计用例**钉死禁清单防逻辑回潮（smoke 413 项） |
+| v1.4.10 | 收尾：README + 上传体验版（地理概念 10 版迭代达成） |
 
 ### 历史功能（v1.0.5–v1.0.8）
 
