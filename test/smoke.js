@@ -5937,6 +5937,53 @@ asyncTests.push(async () => {
   const cf151 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
   ok("audit.giftmoney-wire", cf151.indexOf("require(\"./giftmoney\")") >= 0 && cf151.indexOf("giftmoney.note(history, now0)") >= 0);
 });
+
+// ---- 22ps. petstay.js：她接他宠物寄养分离之苦（v1.152.0）----
+asyncTests.push(async () => {
+  const petstay = require("../miniprogram/utils/petstay.js");
+  const pet = require("../miniprogram/utils/pet.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：寄养/应激/托运裸收（全家零撞）+ 猫狗它桥 + 接回桥 + 余威
+  ok("petstay.hit-1", petstay.petstayHit("把猫送去寄养了")); // 寄养裸收
+  ok("petstay.hit-2", petstay.petstayHit("寄养一天八十比猫粮还贵")); // 寄养费裸收
+  ok("petstay.hit-3", petstay.petstayHit("接回来应激得厉害")); // 应激裸收
+  ok("petstay.hit-4", petstay.petstayHit("宠物托运折腾了一整天")); // 托运裸收
+  ok("petstay.hit-5", petstay.petstayHit("猫住院了三天")); // 猫桥住院（人看病归 sick）
+  ok("petstay.hit-6", petstay.petstayHit("接回来它爱答不理")); // 它桥爱答不理
+  ok("petstay.hit-7", petstay.petstayHit("明天去接猫回家")); // 接回桥
+  ok("petstay.hit-8", petstay.petstayHit("猫寄养回来绝食了")); // 猫桥绝食
+  ok("petstay.hit-9", petstay.petstayHit("它一直躲在床底不出来")); // 它桥躲床底
+  ok("petstay.hit-10", petstay.petstayHit("上次寄养它瘦了一圈想起来还心疼")); // 过去时不排除（余威，同 nap 先例）
+  ok("petstay.hit-11", petstay.petstayHit("毛孩子寄养三天我不放心")); // 毛孩子桥
+  ok("petstay.hit-12", petstay.petstayHit("狗接回来认生得不行")); // 狗桥认生
+  // 不命中：喜态/非宠物托运寄存/聊别人/纯日常归 pet/人出差
+  ok("petstay.no-1", !petstay.petstayHit("接回来了！")); // 喜态（正向恢复，同 sick 好多了排除）
+  ok("petstay.no-2", !petstay.petstayHit("猫到家了开始撒欢")); // 喜态
+  ok("petstay.no-3", !petstay.petstayHit("行李托运超重要交钱")); // 行李托运非宠物场景
+  ok("petstay.no-4", !petstay.petstayHit("高铁站寄存了行李")); // 行李寄存（寄存不裸收）
+  ok("petstay.no-5", !petstay.petstayHit("我哥把他家猫送去寄养")); // 聊别人叠字（同全家先例）
+  ok("petstay.no-6", !petstay.petstayHit("他出差把狗寄养了")); // 聊别人他
+  ok("petstay.no-7", !petstay.petstayHit("她寄养了两只猫")); // 聊别人她
+  ok("petstay.no-8", !petstay.petstayHit("猫又拆家了")); // 纯日常归 pet
+  ok("petstay.no-9", !petstay.petstayHit("这个月都在出差")); // 人出差无宠物词面
+  ok("petstay.no-10", !petstay.petstayHit("买了一袋新猫粮")); // 猫粮购买非分离苦
+  ok("petstay.no-11", !petstay.petstayHit("它半夜跑酷")); // 纯它闹腾归 pet
+  // 分工：pet 双注并存（寄养回来猫拆家=分离语境+日常闹腾，同 plant×setback 先例）；pet 不理我让路；纯病态让路
+  ok("petstay.x-pet-both", petstay.petstayHit("寄养回来猫拆家") && pet.petHit("寄养回来猫拆家")); // 双注并存
+  ok("petstay.x-pet-yield", petstay.petstayHit("猫寄养三天回来不理我") && !pet.petHit("猫寄养三天回来不理我")); // pet NOT_RE 亲口排除不理我
+  ok("petstay.x-pet-sick", !petstay.petstayHit("猫不吃东西蔫蔫的") && pet.petHit("猫不吃东西蔫蔫的")); // 纯病态归 pet
+  // 窗口计数：3 条/12h
+  eq("petstay.count-2", petstay.petstayCount([mk("又寄养了", now), mk("应激得厉害", now - 1000)], now), 2);
+  eq("petstay.count-0", petstay.petstayCount([mk("今天天气不错", now - 60000)], now), 0);
+  // note 分级：1 次=接牵挂狼狈+蛋黄软肋桥+旧衣服实用招；≥2 次=递终点；0 次=空串
+  ok("petstay.note-1", petstay.note([mk("把猫寄养了", now)], now).indexOf("旧衣服") > 0);
+  ok("petstay.note-2", petstay.note([mk("送去寄养", now), mk("应激不吃", now - 1000)], now).indexOf("你的味道") > 0);
+  eq("petstay.note-0", petstay.note([mk("今天天气不错", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入软提示（纯软提示无硬门控）
+  const cf152 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.petstay-wire", cf152.indexOf("require(\"./petstay\")") >= 0 && cf152.indexOf("petstay.note(history, now0)") >= 0);
+});
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
   const now = new Date("2026-11-25T21:00:00").getTime();

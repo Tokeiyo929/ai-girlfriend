@@ -133,6 +133,7 @@ const ev = require("./ev"); // v1.148.0 电动车之苦（他电动车之苦）
 const cook = require("./cook"); // v1.149.0 做饭翻车之苦（他做饭之苦）
 const license = require("./license"); // v1.150.0 驾考挂科之苦（他驾考之苦）
 const giftmoney = require("./giftmoney"); // v1.151.0 人情份子钱之苦（他人情随礼之苦）
+const petstay = require("./petstay"); // v1.152.0 宠物寄养分离之苦（他宠物分离之苦）
 const alarm = require("./alarm");
 const residue = require("./residue");
 const diary = require("./diary");
@@ -488,6 +489,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     cook.note(history, now0) +
     license.note(history, now0) +
     giftmoney.note(history, now0) +
+    petstay.note(history, now0) +
     alarm.note(history, now0) +
     fuBlock +
     pmBlock +
