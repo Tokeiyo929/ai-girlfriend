@@ -1,6 +1,7 @@
 const config = require("../../utils/config");
 const store = require("../../utils/store");
 const memory = require("../../utils/memory");
+const mood = require("../../utils/mood");
 const { buildChatMarkdown } = require("../../utils/exporter");
 const { buildBackup, parseBackup } = require("../../utils/backup");
 const { cleanDir } = require("../../utils/cleanup");
@@ -28,18 +29,44 @@ Page({
     const form = config.loadSettings();
     const key = form.apiKey || "";
     const effortIdx = Math.max(0, EFFORTS.indexOf(form.effort || "high"));
+    // 她此刻的心情（先结算时间账再看，跟聊天页同一套引擎）
+    const m = mood.refreshMood();
+    const tier = mood.moodTier(m);
     this.setData({
       form,
-      memoryText: memory.loadMemory().map((m) => m.text).join("\n"),
+      memoryText: memory.loadMemory().map((x) => x.text).join("\n"),
       profileText: memory.loadProfile(),
       maskedKey: key ? key.slice(0, 5) + "****" + key.slice(-4) : "（未内置）",
       effortIndex: effortIdx,
       effortLabel: EFFORT_LABELS[EFFORTS[effortIdx]],
+      moodData: {
+        tierName: tier.name,
+        energyName: m.energy >= 0.55 ? "有精神" : m.energy >= 0.3 ? "状态一般" : "有点累",
+        valenceText: (m.valence >= 0 ? "+" : "") + m.valence.toFixed(2),
+        closenessText: Math.round(m.closeness),
+        eventLines: mood.eventLines(m)
+      },
       stats: {
         historyCount: store.loadHistory().length,
         memoryCount: memory.loadMemory().length,
         profileLen: (memory.loadProfile() || "").length,
         galleryCount: store.loadGallery().length
+      }
+    });
+  },
+
+  // 重置情绪状态（不动记忆/聊天）：调参或演示用
+  resetMood() {
+    wx.showModal({
+      title: "重置情绪状态",
+      content: "她的心情会回到平静基线，记忆和聊天记录不受影响。确定吗？",
+      confirmColor: "#ff7e9d",
+      success: (res) => {
+        if (res.confirm) {
+          mood.resetMood();
+          this.onShow();
+          wx.showToast({ title: "已重置", icon: "success" });
+        }
       }
     });
   },

@@ -25,6 +25,29 @@
     <view class="link" bindtap="restoreBackup">从备份文件恢复</view>
   </view>
 
+  <view class="group-title">她现在的心情</view>
+  <view class="card">
+    <view class="stat-row">
+      <text class="stat-k">此刻</text>
+      <text class="stat-v">{{moodData.tierName}} · {{moodData.energyName}}</text>
+    </view>
+    <view class="stat-row">
+      <text class="stat-k">心情值</text>
+      <text class="stat-v">{{moodData.valenceText}}（-1 ～ +1，随对话/时间/冷落自己变化）</text>
+    </view>
+    <view class="stat-row">
+      <text class="stat-k">亲密度</text>
+      <text class="stat-v">{{moodData.closenessText}} / 100 · 越亲近她越容易哄、被伤到也越疼</text>
+    </view>
+    <view class="stat-row">
+      <text class="stat-k">情绪账</text>
+      <text class="stat-v">{{moodData.eventLines.length ? '她记着这些' : '清白得很'}}</text>
+    </view>
+    <view class="hint" wx:for="{{moodData.eventLines}}" wx:key="index">{{item}}</view>
+    <view class="hint">她会带着这些情绪跟你说话：语气、主动程度、怼不怼人都会变；道歉说开了的疙瘩她不再记。</view>
+    <view class="link" bindtap="resetMood">重置她的情绪状态（回到平静基线，不动记忆）</view>
+  </view>
+
   <view class="group-title">她是谁</view>
   <view class="card">
     <view class="field">
