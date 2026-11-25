@@ -3273,6 +3273,44 @@ asyncTests.push(async function testBlunder() {
   ok("audit.bl-wire", cf80.indexOf("require(\"./blunder\")") >= 0 && cf80.indexOf("blunder.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testUtility() {
+  const utility = require("../miniprogram/utils/utility");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // utilityHit：断供命中；恢复/聊别人排除
+  eq("ut.hit-tingdian", utility.utilityHit("停电了，热得睡不着"), true);
+  eq("ut.hit-tiaozha", utility.utilityHit("跳闸了，全屋都黑了"), true);
+  eq("ut.hit-tingshui", utility.utilityHit("停水了，澡都洗不成"), true);
+  eq("ut.hit-duanwang", utility.utilityHit("断网了，游戏都上不去"), true);
+  eq("ut.hit-dianti", utility.utilityHit("电梯坏了，爬了十八楼"), true);
+  eq("ut.hit-wangduan", utility.utilityHit("网断了，正好在打游戏"), true);
+  eq("ut.no-laidian", utility.utilityHit("来电了，终于凉快了"), false); // 恢复
+  eq("ut.no-shouji", utility.utilityHit("手机没电了，充电宝也空了"), false); // 裸没电不收
+  eq("ut.no-kale", utility.utilityHit("网有点卡，急死"), false); // 卡了不是断供
+  eq("ut.no-third", utility.utilityHit("他们小区停电了，停了一晚上"), false); // 聊别人
+  eq("ut.no-empty", utility.utilityHit(""), false);
+
+  // utilityCount：窗口 3 条 12h + 失败/过期不算
+  eq("ut.cnt-0", utility.utilityCount([mk("今天挺顺的", now - H)], now), 0);
+  eq("ut.cnt-1", utility.utilityCount([mk("停电了，热死了", now - H)], now), 1);
+  eq("ut.cnt-2", utility.utilityCount([mk("跳闸了，全黑", now - 3 * H), mk("停电都仨小时了，热得受不了", now - H)], now), 2);
+  eq("ut.cnt-failed", utility.utilityCount([mk("停电了真烦", now - H, true)], now), 0);
+  eq("ut.cnt-empty", utility.utilityCount([], now), 0);
+
+  // note：1 次=先接烦+陪损物业别讲道理别比惨；≥2 次=让他倒烦+递实心关心
+  const u1 = utility.note([mk("停电了，热得睡不着", now - H)], now);
+  ok("ut.note-1", u1.indexOf("【他家里断供】") >= 0 && u1.indexOf("先接烦") >= 0 && u1.indexOf("别比惨") >= 0);
+  const u2 = utility.note([mk("跳闸了，全黑", now - 3 * H), mk("停电都仨小时了，热得受不了", now - H)], now);
+  ok("ut.note-2", u2.indexOf("让他把烦倒完") >= 0 && u2.indexOf("别催「快报修」") >= 0);
+  eq("ut.note-0", utility.note([mk("今天下班了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他家里断供】软提示（纯软提示无硬门控）
+  const cf81 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.ut-wire", cf81.indexOf("require(\"./utility\")") >= 0 && cf81.indexOf("utility.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");

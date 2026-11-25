@@ -64,6 +64,7 @@ const owe = require("./owe");
 const wasted = require("./wasted");
 const haircut = require("./haircut");
 const blunder = require("./blunder");
+const utility = require("./utility");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -349,6 +350,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     wasted.note(history, now0) +
     haircut.note(history, now0) +
     blunder.note(history, now0) +
+    utility.note(history, now0) +
     fuBlock +
     pmBlock +
     jkBlock +
