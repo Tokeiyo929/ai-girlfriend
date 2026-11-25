@@ -105,6 +105,71 @@ function applyDelta(m, delta, nowTs, meta) {
   return out;
 }
 
+// ---- 规则评估器（v1.2.1）：用户消息 → 情绪变化量（有原因的部分）----
+// 规则优先零成本；LLM 精评是 v1.2.7 的兜底。所有 delta 都会再过 applyDelta 的单次上限。
+// 关键难点：「我烦/好累」是倾诉（她心疼），「你烦/闭嘴」是怼她（她受伤）——必须按人称分。
+
+const RULES = [
+  {
+    name: "甜言",
+    re: /喜欢你|爱你|想你|好帅|好棒|你好厉害|真厉害|真棒|辛苦了|抱抱|亲亲|宝贝|老婆|老公爱你|么么哒|晚安好梦|早安/,
+    dv: 0.18, de: 0.12, dc: 0.5, why: "他的甜言蜜语"
+  },
+  {
+    name: "夸她",
+    re: /你.{0,4}(好|真|太|那么)(好看|漂亮|美|可爱|温柔|贴心|懂事|有趣)|好好看|怎么这么可爱|眼光真好|今天也好看/,
+    dv: 0.22, de: 0.1, dc: 0.5, why: "他夸她了"
+  },
+  {
+    name: "怼她",
+    re: /你(好|真|太|怎么这么)(烦|吵|啰嗦|烦人|讨厌|没用|蠢|傻)|你闭嘴|滚|废物|跟你说话真累|懒得理你|不想理你/,
+    dv: -0.3, de: 0.12, dc: -1, why: "他冲她发火"
+  },
+  {
+    name: "敷衍",
+    re: /^(哦+|嗯+|噢|呵|行|好吧|哦哦|嗯嗯|随便|无所谓|额|呵呵)\s*[。.！!～~]*$/,
+    dv: -0.1, de: -0.06, dc: -0.3, why: "他敷衍她"
+  },
+  {
+    name: "道歉",
+    re: /对不起|抱歉|我的错|我错了|原谅我|别生气了|是我不好/,
+    dv: 0.15, de: -0.05, dc: 0.3, why: "他道歉了"
+  },
+  {
+    name: "倾诉",
+    re: /我(好|太|真的|真的)(累|难|烦|难受到底|emo|丧|低落|难过|委屈|压力)|烦死了|累死了|压力大|加班|不高兴|好难受|睡不着|失眠|又被骂|被批/,
+    dv: -0.06, de: -0.12, dc: 0.4, why: "他跟她倒苦水"
+  },
+  {
+    name: "好消息",
+    re: /(太好了|太棒了|成功了|搞定了|通过了|涨|发了|中了)|哈哈哈哈+|哈哈[啊a]+|乐死|美死|爽/,
+    dv: 0.12, de: 0.12, dc: 0.2, why: "他有好消息"
+  },
+  {
+    name: "撩她",
+    re: /想你抱|想亲|亲一口|要抱抱|勾引|喜欢你的(声音|笑)|想在|今晚|被窝|抱你/,
+    dv: 0.15, de: 0.15, dc: 0.4, why: "他撩她"
+  }
+];
+
+// 纯函数：一条用户消息 → {dv, de, dc, why, src} 或 null（无情绪信号）。
+// 多类命中时叠加（why 拼接），交给 applyDelta 兜底限幅。
+function appraiseMessage(text) {
+  const s = String(text || "").trim();
+  if (!s) return null;
+  let dv = 0, de = 0, dc = 0;
+  const whys = [];
+  for (let i = 0; i < RULES.length; i += 1) {
+    const r = RULES[i];
+    if (r.re.test(s)) {
+      dv += r.dv; de += r.de; dc += r.dc;
+      whys.push(r.why);
+    }
+  }
+  if (!whys.length) return null;
+  return { dv, de, dc, why: whys.join("；"), src: "rule" };
+}
+
 // ---- 持久化（wx storage；读取时校验/补默认，脏数据不炸）----
 
 function loadMood(nowTs) {
@@ -141,6 +206,7 @@ module.exports = {
   clampMood,
   decayMood,
   applyDelta,
+  appraiseMessage,
   loadMood,
   saveMood,
   refreshMood,

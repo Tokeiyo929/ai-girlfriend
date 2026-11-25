@@ -333,6 +333,45 @@ const store = require("../miniprogram/utils/store");
   eq("mood.reset", mood.loadMood(3000).valence, mood.BASELINE.valence);
 })();
 
+// ---- 11. mood.js：规则评估器（有原因的情绪）----
+(function testAppraise() {
+  const mood = require("../miniprogram/utils/mood");
+  const a = (s) => mood.appraiseMessage(s);
+
+  // 无信号
+  eq("apr.none", a("今天天气不错"), null);
+  eq("apr.empty", a(""), null);
+
+  // 人称区分：我烦=倾诉（小幅负+亲密升），你烦=怼她（大幅负）
+  const vent = a("我好烦啊 烦死了");
+  ok("apr.vent", vent && vent.dv < 0 && vent.de < 0 && vent.dc > 0);
+  const mad = a("你好烦 别烦我");
+  ok("apr.mad", mad && mad.dv <= -0.25 && mad.dc < 0);
+  ok("apr.mad-worse", mad.dv < vent.dv);
+
+  // 甜言/夸她/道歉/好消息/撩她
+  ok("apr.sweet", a("宝贝我想你了").dv > 0.1);
+  ok("apr.praise", a("你今天也好好看").dv > 0.15);
+  ok("apr.sorry", a("对不起，是我不好").dv > 0);
+  ok("apr.goodnews", a("哈哈哈哈搞定了").dv > 0);
+  ok("apr.flirt", a("想你了 想要抱抱").dv > 0 && a("想你了 想要抱抱").de > 0);
+
+  // 敷衍：单字冷回复
+  const cold = a("哦");
+  ok("apr.cold", cold && cold.dv < 0 && cold.de < 0);
+  ok("apr.cold2", a("嗯嗯").dv < 0);
+  ok("apr.warm-ok", a("好呀好呀") === null); // 「好呀」不是敷衍（不命中单字规则）
+
+  // 叠加：甜言+夸她同句，dv 之和超单条上限时由 applyDelta 兜底
+  const combo = a("宝贝你真好看 我想你了");
+  ok("apr.combo-multi", combo.why.indexOf("；") >= 0);
+  const after = mood.applyDelta(mood.defaultMood(0), combo, 1000, combo);
+  ok("apr.combo-capped", after.valence <= mood.BASELINE.valence + mood.CAP.dv + 1e-9);
+
+  // 事件账本：why 记录的是组合原因
+  ok("apr.event-why", after.events.length === 1 && after.events[0].why.indexOf("他的甜言蜜语") >= 0);
+})();
+
 (async () => {
   // 等待异步用例（IIFE 已 await，这里只是收尾）
   console.log(`\nsmoke: ${pass} pass, ${fail} fail`);

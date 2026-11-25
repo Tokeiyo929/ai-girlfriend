@@ -5,6 +5,7 @@ const memory = require("../../utils/memory");
 const { buildApiMessages } = require("../../utils/chatPayload");
 const { buildChatView, nowBlock, shouldGreet } = require("../../utils/timeGroup");
 const { cleanDir } = require("../../utils/cleanup");
+const mood = require("../../utils/mood");
 
 let msgSeq = 1;
 
@@ -27,6 +28,8 @@ Page({
   onLoad() {
     this.settings = config.loadSettings();
     this.applyPersona();
+    // 情绪引擎：页面打开时先结算这段时间的自主衰减（v1.2.2 起漂移也挂这）
+    this.mood = mood.refreshMood();
     // 载入历史并重排 id（保证页面内唯一、可恢复滚动锚点）
     const history = store.loadHistory().map((m, i) => Object.assign({}, m, { id: "m" + (i + 1) }));
     msgSeq = history.length + 1;
@@ -111,6 +114,10 @@ Page({
         this.rebuildView();
         store.saveHistory(messages);
         this.scrollBottom(true);
+        // 给她看照片=分享，是正向互动（内容情绪等 vision 描述后 v1.2.7 再精评）
+        const cur = mood.refreshMood();
+        this.mood = mood.applyDelta(cur, { dv: 0.08, de: 0.05, dc: 0.3 }, Date.now(), { why: "他给她看了照片", src: "rule" });
+        mood.saveMood(this.mood);
         this.requestAi(messages);
       }
     });
@@ -174,7 +181,16 @@ Page({
     this.rebuildView();
     store.saveHistory(messages);
     this.scrollBottom(true);
+    this.trackMood(text);
     this.requestAi(messages);
+  },
+
+  // 情绪结算：先衰减时间账，再按规则评估这条消息的影响（静默，不阻塞聊天）
+  trackMood(text) {
+    const cur = mood.refreshMood();
+    const delta = mood.appraiseMessage(text);
+    this.mood = delta ? mood.applyDelta(cur, delta, Date.now(), delta) : cur;
+    mood.saveMood(this.mood);
   },
 
   async requestAi(history, sysExtra) {
