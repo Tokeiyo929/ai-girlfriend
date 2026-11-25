@@ -5847,6 +5847,48 @@ asyncTests.push(async () => {
   const cf149 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
   ok("audit.cook-wire", cf149.indexOf("require(\"./cook\")") >= 0 && cf149.indexOf("cook.note(history, now0)") >= 0);
 });
+
+// ---- 22li. license.js：她接他驾考挂科之苦（v1.150.0）----
+asyncTests.push(async () => {
+  const license = require("../miniprogram/utils/license.js");
+  const setback = require("../miniprogram/utils/setback.js");
+  const study = require("../miniprogram/utils/study.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：驾考苦高置信词（挂科/补考裸收 + 专名苦态桥 + 动作链 + 教练链 + 余威）
+  ok("license.hit-1", license.licenseHit("科二挂科了")); // 挂科裸收（study/setback 都不收「挂科」二字）
+  ok("license.hit-2", license.licenseHit("补考费三百八又没了")); // 补考裸收（全家零撞）
+  ok("license.hit-3", license.licenseHit("科二挂了")); // 专名+苦态桥
+  ok("license.hit-4", license.licenseHit("驾照没考过")); // 专名桥没考过
+  ok("license.hit-5", license.licenseHit("倒库又压线了")); // 动作链（倒库裸收）
+  ok("license.hit-6", license.licenseHit("起步就熄火")); // 熄火裸收（语义极专）
+  ok("license.hit-7", license.licenseHit("教练又骂我了")); // 教练链（fitness 健身教练零撞）
+  ok("license.hit-8", license.licenseHit("去年科二挂的那次想起来还堵")); // 过去时余威
+  // 不命中：喜态/无苦/聊别人/study 地盘/setback 地盘/不收词面
+  ok("license.no-1", !license.licenseHit("科二过了")); // 喜态
+  ok("license.no-2", !license.licenseHit("驾照拿到手了")); // 喜态（到手）
+  ok("license.no-3", !license.licenseHit("科三一把过")); // 喜态（一把过）
+  ok("license.no-4", !license.licenseHit("想考驾照")); // 还没考无苦
+  ok("license.no-5", !license.licenseHit("约了下周科二考试")); // 约考无苦
+  ok("license.no-6", !license.licenseHit("我哥科二挂了")); // 聊别人（叠字白名单）
+  ok("license.no-7", !license.licenseHit("她说她补考又挂了")); // 聊别人（她+链）
+  ok("license.no-8", !license.licenseHit("今天练科二")); // 纯进行时无苦归 study
+  ok("license.no-9", !license.licenseHit("面试挂了")); // 无驾考词面，纯 setback 地盘
+  ok("license.no-10", !license.licenseHit("驾照被吊销了")); // 吊销词面不收（宁漏勿滥）
+  // 分工交叉：setback/study 并存双注（同 plant×setback 先例）；脏话前缀防误杀
+  ok("license-x.setback", license.licenseHit("科二挂了") && setback.setbackHit("科二挂了")); // 双注：setback 心疼结果+license 接账理
+  ok("license-x.study", license.licenseHit("科二挂了") && study.studyHit("科二挂了")); // study 裸收科二并存零冲突
+  // 窗口计数
+  eq("license.count-2", license.licenseCount([mk("科二挂了", now), mk("教练骂我", now - 1000)], now), 2);
+  eq("license.count-0", license.licenseCount([mk("今天天气不错", now - 60000)], now), 0);
+  // note 分级：1 次=接挂了的懵+她科二挂过的台阶+实用点位招+接补考的悬；≥2 次=递终点；0 次=空串
+  ok("license.note-1", license.note([mk("科二挂了", now)], now).startsWith("\n\n【他驾考挂科之苦】先接挂了的懵"));
+  ok("license.note-2", license.note([mk("科二挂了", now), mk("倒库压线", now - 1000)], now).indexOf("第一个副驾留给我") > 0);
+  eq("license.note-0", license.note([mk("今天天气不错", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入软提示（纯软提示无硬门控）
+  const cf150 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.license-wire", cf150.indexOf("require(\"./license\")") >= 0 && cf150.indexOf("license.note(history, now0)") >= 0);
+});
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
   const now = new Date("2026-11-25T21:00:00").getTime();
