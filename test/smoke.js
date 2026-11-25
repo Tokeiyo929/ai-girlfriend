@@ -5555,6 +5555,48 @@ asyncTests.push(async () => {
   ok("audit.printer-wire", cf142.indexOf("require(\"./printer\")") >= 0 && cf142.indexOf("printer.note(history, now0)") >= 0);
 });
 
+// ---- 22dk. roommate.js：她接他室友合租之苦（v1.143.0）----
+asyncTests.push(async () => {
+  const roommate = require("../miniprogram/utils/roommate.js");
+  const neighbor = require("../miniprogram/utils/neighbor.js");
+  const vent = require("../miniprogram/utils/vent.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：合租苦高置信词（领主语 + 苦态链）
+  ok("roommate.hit-1", roommate.roommateHit("我的室友又开始半夜打游戏外放了")); // 领主语+外放
+  ok("roommate.hit-2", roommate.roommateHit("室友的垃圾堆了三天都不倒")); // 垃圾链
+  ok("roommate.hit-3", roommate.roommateHit("合租真是太糟了天天抢厕所")); // 合租+糟
+  ok("roommate.hit-4", roommate.roommateHit("室友把她男朋友带回来过夜")); // 带人回来
+  ok("roommate.hit-5", roommate.roommateHit("室友把我冰箱里贴名字的酸奶吃了")); // 冰箱被吃
+  ok("roommate.hit-6", roommate.roommateHit("跟室友抢厕所抢到迟到")); // 抢厕所
+  ok("roommate.hit-7", roommate.roommateHit("室友在屋里抽烟满屋子味")); // 烟
+  ok("roommate.hit-8", roommate.roommateHit("上周室友看剧外放吵得我没睡好")); // 过去时不排除（余威）
+  // 不命中：正面态/解决态/离场态/否定态/聊别人/中性提及/邻域
+  ok("roommate.no-1", !roommate.roommateHit("我室友人挺好的")); // 正面态
+  ok("roommate.no-2", !roommate.roommateHit("遇到个神仙室友")); // 神仙=正面
+  ok("roommate.no-3", !roommate.roommateHit("跟室友说好了轮流拖地")); // 解决态
+  ok("roommate.no-4", !roommate.roommateHit("室友搬走了终于能自己住了")); // 离场态
+  ok("roommate.no-5", !roommate.roommateHit("我室友不吵不闹很安静")); // 否定态
+  ok("roommate.no-6", !roommate.roommateHit("我姐的室友人不错")); // 聊别人
+  ok("roommate.no-7", !roommate.roommateHit("我室友是湖南人")); // 中性提及（无苦态）
+  ok("roommate.no-8", !roommate.roommateHit("新室友帮了我不少忙")); // 帮了我=正面
+  ok("roommate.no-9", !roommate.roommateHit("楼上装修电钻吵死了")); // 楼上归neighbor（不同屋檐）
+  ok("roommate.no-10", !roommate.roommateHit("电脑又卡死了")); // 电脑归pc
+  // 分工交叉：vent 管对人的当场火气（兼容双注入=帮腔+懂账不冲突）；neighbor 管不同屋檐不抢同屋
+  ok("roommate-x.vent", roommate.roommateHit("室友外放我受不了了") && vent.ventHit("室友外放我受不了了"));
+  ok("roommate-x.neighbor", neighbor.neighborHit("楼上装修电钻吵死了") && !roommate.roommateHit("楼上装修电钻吵死了"));
+  // 窗口计数
+  eq("roommate.count-2", roommate.roommateCount([mk("室友外放吵死了", now), mk("室友的垃圾也不倒", now - 1000)], now), 2);
+  eq("roommate.count-0", roommate.roommateCount([mk("今天天气不错", now - 60000)], now), 0);
+  // note 分级：1 次=接同屋檐的憋屈+实用止损招；≥2 次=递终点；0 次=空串
+  ok("roommate.note-1", roommate.note([mk("室友半夜外放", now)], now).startsWith("\n\n【他室友之苦】先接同屋檐的憋屈"));
+  ok("roommate.note-2", roommate.note([mk("室友外放吵死了", now), mk("室友的垃圾也不倒", now - 1000)], now).indexOf("这事了结了跟我说一声") > 0);
+  eq("roommate.note-0", roommate.note([mk("今天天气不错", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入软提示（纯软提示无硬门控）
+  const cf143 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.roommate-wire", cf143.indexOf("require(\"./roommate\")") >= 0 && cf143.indexOf("roommate.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
