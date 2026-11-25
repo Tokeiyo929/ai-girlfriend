@@ -2507,6 +2507,47 @@ asyncTests.push(async function testMoving() {
   ok("audit.mv-wire", cf42.indexOf("require(\"./moving\")") >= 0 && cf42.indexOf("moving.note(history, now0)") >= 0);
 });
 
+// ---- 22w. checkup.js：她陪他看体检报告（v1.61.0，接住慌+陪看+递具体下一步，别跟着吓别轻描淡写）----
+asyncTests.push(async function testCheckup() {
+  const checkup = require("../miniprogram/utils/checkup");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // checkupHit：报告/指标/异常发现命中；前夕归 eve/别人/重词让位/箭头函数/报平安排除
+  eq("cu.hit-report", checkup.checkupHit("体检报告出了"), true);
+  eq("cu.hit-jiejie", checkup.checkupHit("查出来一个甲状腺结节"), true);
+  eq("cu.hit-fucha", checkup.checkupHit("医生让复查"), true);
+  eq("cu.hit-xueya", checkup.checkupHit("体检说我血压高"), true);
+  eq("cu.hit-jiantou", checkup.checkupHit("报告出来有两个箭头"), true);
+  eq("cu.no-arrfun", checkup.checkupHit("代码里箭头函数怎么写"), false); // 程序员语境
+  eq("cu.no-eve", checkup.checkupHit("明天要去体检"), false);           // 前夕归 eve
+  eq("cu.no-eve2", checkup.checkupHit("要体检了"), false);
+  eq("cu.no-third", checkup.checkupHit("我妈体检报告出了"), false);
+  eq("cu.no-heavy", checkup.checkupHit("体检报告出来了，说是恶性"), false); // 重词让位 setback
+  eq("cu.no-fine", checkup.checkupHit("体检都正常，没问题了"), false);   // 报平安
+  eq("cu.no-normal", checkup.checkupHit("我到家了"), false);
+  eq("cu.no-empty", checkup.checkupHit(""), false);
+
+  // checkupCount：窗口 3 条 12h + 失败/过期不算
+  eq("cu.cnt-0", checkup.checkupCount([mk("我到家了", now - H)], now), 0);
+  eq("cu.cnt-1", checkup.checkupCount([mk("体检报告出了", now - H)], now), 1);
+  eq("cu.cnt-2", checkup.checkupCount([mk("报告出来了", now - 3 * H), mk("医生让复查", now - H)], now), 2);
+  eq("cu.cnt-failed", checkup.checkupCount([mk("体检报告出了", now - H, true)], now), 0);
+  eq("cu.cnt-empty", checkup.checkupCount([], now), 0);
+
+  // note：1 次=先接住再陪看+递具体下一步；≥2 次=接那层慌+变成行动
+  const c1 = checkup.note([mk("体检报告出了，有几个箭头", now - H)], now);
+  ok("cu.note-1", c1.indexOf("【他的体检报告】") >= 0 && c1.indexOf("别轻描淡写") >= 0 && c1.indexOf("逐条看") >= 0);
+  const c2 = checkup.note([mk("体检报告出了", now - 3 * H), mk("医生让复查", now - H)], now);
+  ok("cu.note-2", c2.indexOf("真慌了") >= 0 && c2.indexOf("别替他下结论") >= 0);
+  eq("cu.note-0", checkup.note([mk("我到家了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他的体检报告】软提示（纯软提示无硬门控）
+  const cf43 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.cu-wire", cf43.indexOf("require(\"./checkup\")") >= 0 && cf43.indexOf("checkup.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
