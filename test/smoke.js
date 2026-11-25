@@ -5889,6 +5889,54 @@ asyncTests.push(async () => {
   const cf150 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
   ok("audit.license-wire", cf150.indexOf("require(\"./license\")") >= 0 && cf150.indexOf("license.note(history, now0)") >= 0);
 });
+
+// ---- 22gm. giftmoney.js：她接他人情份子钱之苦（v1.151.0）----
+asyncTests.push(async () => {
+  const giftmoney = require("../miniprogram/utils/giftmoney.js");
+  const tight = require("../miniprogram/utils/tight.js");
+  const owe = require("../miniprogram/utils/owe.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：人情份子钱高置信词（随礼/份子/请帖/喜酒/礼金/人情债/红色炸弹裸收 + 婚礼账桥 + 请帖桥 + 随了钱桥 + 人情桥 + 余威）
+  ok("giftmoney.hit-1", giftmoney.giftmoneyHit("随礼随到心都凉了")); // 随礼裸收（全家零撞）
+  ok("giftmoney.hit-2", giftmoney.giftmoneyHit("这个月份子钱八百没了")); // 份子裸收
+  ok("giftmoney.hit-3", giftmoney.giftmoneyHit("又收到请帖了")); // 请帖裸收
+  ok("giftmoney.hit-4", giftmoney.giftmoneyHit("下周去喝喜酒")); // 喜酒裸收（banquet 零撞）
+  ok("giftmoney.hit-5", giftmoney.giftmoneyHit("人情债这辈子都还不完")); // 人情债裸收
+  ok("giftmoney.hit-6", giftmoney.giftmoneyHit("群里又蹦一个红色炸弹")); // 红色炸弹裸收（语义极专）
+  ok("giftmoney.hit-7", giftmoney.giftmoneyHit("同事结婚随了八百")); // 婚礼账桥
+  ok("giftmoney.hit-8", giftmoney.giftmoneyHit("他婚礼又要包红包肉疼")); // 婚礼账桥肉疼
+  ok("giftmoney.hit-9", giftmoney.giftmoneyHit("上周随了两千")); // 随了钱桥
+  ok("giftmoney.hit-10", giftmoney.giftmoneyHit("人情随不完快被吃穷了")); // 人情桥
+  ok("giftmoney.hit-11", giftmoney.giftmoneyHit("去年随的那两千想起来还肉疼")); // 过去时不排除（余威，同 nap 先例）
+  ok("giftmoney.hit-12", giftmoney.giftmoneyHit("礼金还没凑够")); // 礼金裸收
+  // 不命中：喜态（他自己的大喜事）/聊别人/娱乐/借还让路/纯聊
+  ok("giftmoney.no-1", !giftmoney.giftmoneyHit("我要结婚了！")); // 喜态（他自己的大喜事绝不接成苦，同 sick 好多了排除）
+  ok("giftmoney.no-2", !giftmoney.giftmoneyHit("我们下个月领证")); // 喜态
+  ok("giftmoney.no-3", !giftmoney.giftmoneyHit("她订婚了真开心")); // 喜态
+  ok("giftmoney.no-4", !giftmoney.giftmoneyHit("我哥结婚我随了两千")); // 聊别人叠字（同全家先例）
+  ok("giftmoney.no-5", !giftmoney.giftmoneyHit("他随礼随了两千")); // 聊别人他
+  ok("giftmoney.no-6", !giftmoney.giftmoneyHit("她收到请帖去了")); // 聊别人她
+  ok("giftmoney.no-7", !giftmoney.giftmoneyHit("群里抢红包抢了五十")); // 抢红包娱乐非人情苦
+  ok("giftmoney.no-8", !giftmoney.giftmoneyHit("借出去的钱还没还")); // 借还地盘 owe 让路
+  ok("giftmoney.no-9", !giftmoney.giftmoneyHit("婚礼现场布置得好漂亮")); // 纯婚礼聊不裸收
+  ok("giftmoney.no-10", !giftmoney.giftmoneyHit("买完游戏机彻底吃土了")); // 纯吃土归 tight（无人情词面）
+  ok("giftmoney.no-11", !giftmoney.giftmoneyHit("过年发红包真热闹")); // 过年红包非本域
+  // 分工：tight 双注并存（随礼随到吃土=人情账+钱包紧语义互补，同 plant×setback 双注先例）；owe 纯借让路；借钱随礼语境仍收
+  ok("giftmoney.x-tight", giftmoney.giftmoneyHit("随礼随到吃土了") && tight.tightHit("随礼随到吃土了")); // 双注并存
+  ok("giftmoney.x-owe", !giftmoney.giftmoneyHit("借了他八百还没还") && owe.oweHit("借了他八百还没还")); // 借字全让路 owe
+  ok("giftmoney.x-owe-gift", giftmoney.giftmoneyHit("借钱也要把这份随礼凑上")); // 借是手段随是苦，仍收
+  // 窗口计数：3 条/12h
+  eq("giftmoney.count-2", giftmoney.giftmoneyCount([mk("又收到请帖了", now), mk("份子钱八百", now - 1000)], now), 2);
+  eq("giftmoney.count-0", giftmoney.giftmoneyCount([mk("今天天气不错", now - 60000)], now), 0);
+  // note 分级：1 次=接账单狼狈+债务哲学账理+伴娘难友桥+接吃席小乐趣；≥2 次=递终点；0 次=空串
+  ok("giftmoney.note-1", giftmoney.note([mk("又收到请帖了", now)], now).indexOf("债务条") > 0);
+  ok("giftmoney.note-2", giftmoney.note([mk("收到请帖", now), mk("婚礼随了八百", now - 1000)], now).indexOf("把钱包补回来") > 0);
+  eq("giftmoney.note-0", giftmoney.note([mk("今天天气不错", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入软提示（纯软提示无硬门控）
+  const cf151 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.giftmoney-wire", cf151.indexOf("require(\"./giftmoney\")") >= 0 && cf151.indexOf("giftmoney.note(history, now0)") >= 0);
+});
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
   const now = new Date("2026-11-25T21:00:00").getTime();
