@@ -4225,6 +4225,46 @@ asyncTests.push(async function testMouth() {
   ok("audit.mo-wire", cf105.indexOf("require(\"./mouthsore\")") >= 0 && cf105.indexOf("mouthsore.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testCold() {
+  const coldhands = require("../miniprogram/utils/coldhands");
+  const now = Date.now();
+  const H = 3600 * 1000;
+  const mk = (t, ts) => ({ role: "user", content: t, ts: ts });
+
+  // 词表：裸收+态收
+  eq("cd.hit-1", coldhands.coldHit("手脚冰凉，捂半天都焐不热"), true);
+  eq("cd.hit-2", coldhands.coldHit("手凉透了，敲键盘都疼"), true);
+  eq("cd.hit-3", coldhands.coldHit("冻疮又痒了，一到暖和地方钻心的痒"), true);
+  eq("cd.hit-4", coldhands.coldHit("脚冻僵了，握笔都握不住"), true);
+  eq("cd.hit-5", coldhands.coldHit("脚半天暖不热"), true);
+  eq("cd.hit-6", coldhands.coldHit("暖水袋贴着睡一晚上，脚还是冰的"), true);
+  // NOT_RE：天气态天然不撞 / 缓解态 / 聊别人
+  eq("cd.no-1", coldhands.coldHit("今天天气好冷"), false);
+  eq("cd.no-2", coldhands.coldHit("冻死了外面"), false);
+  eq("cd.no-3", coldhands.coldHit("这杯奶茶凉了"), false);
+  eq("cd.no-4", coldhands.coldHit("心凉了"), false);
+  eq("cd.no-5", coldhands.coldHit("手回暖了，不凉了"), false);
+  eq("cd.no-6", coldhands.coldHit("她手脚冰凉"), false);
+  eq("cd.no-7", coldhands.coldHit("我妈冻疮犯了"), false);
+  // 过去时不排除（余威信号）
+  eq("cd.past", coldhands.coldHit("去年脚冻疮痒了一冬天"), true);
+  // 窗口
+  const h = [mk("手脚冰凉，捂半天都焐不热", now - 3 * H), mk("脚还是凉的", now - H)];
+  eq("cd.count-2", coldhands.coldCount(h, now), 2);
+  eq("cd.count-0", coldhands.coldCount([mk("今天到家了", now - H)], now), 0);
+  // note 分级
+  const n1 = coldhands.note([mk("手脚冰凉，捂半天都焐不热", now)], now);
+  ok("cd.note-1", n1.indexOf("【他冻手】") >= 0 && n1.indexOf("泡脚") >= 0 && n1.indexOf("多喝热水") >= 0);
+  const n2 = coldhands.note([mk("脚凉的睡不热", now - 3 * H), mk("手也是冰的", now - H)], now);
+  ok("cd.note-2", n2.indexOf("【他冻透】") >= 0 && n2.indexOf("冻疮有没有少长点") >= 0);
+  eq("cd.note-0", coldhands.note([mk("今天到家了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他冻手】软提示（纯软提示无硬门控）
+  const cf106 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.cd-wire", cf106.indexOf("require(\"./coldhands\")") >= 0 && cf106.indexOf("coldhands.note(history, now0)") >= 0);
+});
+
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
