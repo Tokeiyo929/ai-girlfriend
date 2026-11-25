@@ -1451,6 +1451,47 @@ asyncTests.push(async function testSick() {
   ok("audit.sk-wire", cf16.indexOf("require(\"./sick\")") >= 0 && cf16.indexOf("sick.note(history, now0)") >= 0);
 });
 
+// ---- 23b. cheer.js：她的报喜时刻（v1.35.0，busy/sick 的收束闭环——忙完了/退烧了/考过了她真心庆祝）----
+asyncTests.push(async function testCheer() {
+  const cheer = require("../miniprogram/utils/cheer");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // cheerHit：忙线解除+病痛解除+成绩喜讯，否定句整条排除
+  eq("ch.hit-done", cheer.cheerHit("终于忙完了"), true);
+  eq("ch.hit-fever", cheer.cheerHit("烧退了，好多了"), true);
+  eq("ch.hit-exam", cheer.cheerHit("考过了！"), true);
+  eq("ch.hit-offer", cheer.cheerHit("拿到offer了"), true);
+  eq("ch.hit-offwork", cheer.cheerHit("刚下班了"), true);
+  eq("ch.no-notyet", cheer.cheerHit("还没说考过了"), false); // NOT_RE「还没」整条排除
+  eq("ch.no-fail", cheer.cheerHit("涨薪没批，还没消息"), false);
+  eq("ch.no-pending", cheer.cheerHit("快考完了，有点紧张"), false); // 将考不算已考
+  eq("ch.no-sad", cheer.cheerHit("别提了，说好今天早点睡"), false);
+  eq("ch.no-normal", cheer.cheerHit("刚吃完晚饭"), false);
+  eq("ch.no-empty", cheer.cheerHit(""), false);
+
+  // cheerCount：窗口 3 条 12h + 失败/过期不算
+  eq("ch.cnt-0", cheer.cheerCount([mk("刚吃完晚饭", now - H)], now), 0);
+  eq("ch.cnt-1", cheer.cheerCount([mk("终于忙完了", now - H)], now), 1);
+  eq("ch.cnt-2", cheer.cheerCount([mk("项目上线了", now - 3 * H), mk("考过了", now - H)], now), 2);
+  eq("ch.cnt-mixed", cheer.cheerCount([mk("终于忙完了", now - 3 * H), mk("还没结束呢", now - H)], now), 1);
+  eq("ch.cnt-failed", cheer.cheerCount([mk("终于忙完了", now - H, true)], now), 0);
+  eq("ch.cnt-expired", cheer.cheerCount([mk("终于忙完了", now - 13 * H)], now), 0);
+  eq("ch.cnt-empty", cheer.cheerCount([], now), 0);
+
+  // note：1 次=庆祝一句按类型给分寸；≥2 次=围着高兴转
+  const c1 = cheer.note([mk("终于忙完了", now - H)], now);
+  ok("ch.note-1", c1.indexOf("【他的喜讯】") >= 0 && c1.indexOf("别趁机提要求") >= 0 && c1.indexOf("庆祝") >= 0);
+  const c2 = cheer.note([mk("项目上线了", now - 3 * H), mk("考过了", now - H)], now);
+  ok("ch.note-2", c2.indexOf("围着高兴转") >= 0 && c2.indexOf("别扫兴") >= 0);
+  eq("ch.note-0", cheer.note([mk("刚吃完晚饭", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他的喜讯】软提示（纯软提示无硬门控）
+  const cf17 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.ch-wire", cf17.indexOf("require(\"./cheer\")") >= 0 && cf17.indexOf("cheer.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
