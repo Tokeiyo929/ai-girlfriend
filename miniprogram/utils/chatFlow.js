@@ -13,6 +13,7 @@ const jokes = require("./jokes");
 const tact = require("./tact");
 const will = require("./will");
 const repair = require("./repair");
+const rhythm = require("./rhythm");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -247,6 +248,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     tact.note(history, now0) +
     will.note(history, now0) +
     repair.note(history, now0) +
+    rhythm.note(history, now0) +
     fuBlock +
     pmBlock +
     jkBlock +

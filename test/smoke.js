@@ -1237,6 +1237,50 @@ asyncTests.push(async function testRepair() {
   ok("audit.rp-note", cf11.indexOf("repair.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testRhythm() {
+  // ---- rhythm.js：他的作息（v1.30.0，时间戳→熬夜画像：连着深夜在线她心疼催睡）----
+  const rhythm = require("../miniprogram/utils/rhythm");
+  const now = new Date("2026-11-26T21:00:00").getTime();
+  const H = 3600 * 1000;
+  function mk(content, ts, failed) { return { role: "user", content: content, ts: ts, failed: !!failed }; }
+
+  // 深夜命中：00:00–05:30 算，5:30 后和白天不算（5 点后是早起不是熬夜）
+  eq("rh.hit-2am", rhythm.nightHit(now - 19 * H), true); // 今天凌晨 2 点
+  eq("rh.hit-529am", rhythm.nightHit(now - 15.5 * H - 60 * 1000), true); // 05:29 边界内
+  eq("rh.hit-530am", rhythm.nightHit(now - 15.5 * H), false); // 05:30 边界外
+  eq("rh.hit-day", rhythm.nightHit(now - 3 * H), false); // 白天
+  eq("rh.hit-late-night", rhythm.nightHit(now - 2 * H), false); // 前一晚 19 点不是深夜
+
+  // 画像现算：天数/条数/最近深夜小时
+  const late = rhythm.nightPattern([mk("睡不着", now - 19 * H), mk("嗯", now - 10 * H), mk("还是很精神", now - 43 * H), mk("今天吃了火锅", now - H)], now);
+  ok("rh.pat-late", !!late && late.days === 2 && late.nightCount === 2 && Math.abs(late.latestHour - 2) < 0.01);
+  const single = rhythm.nightPattern([mk("睡不着", now - 20 * H), mk("还不困", now - 19 * H)], now);
+  ok("rh.pat-single", !!single && single.days === 1 && single.nightCount === 2); // 同一夜多条只算一天
+  const three = rhythm.nightPattern([mk("睡不着", now - 19 * H), mk("嗯", now - 43 * H), mk("哦", now - 68 * H)], now);
+  ok("rh.pat-three", !!three && three.days === 3);
+  eq("rh.pat-none", rhythm.nightPattern([mk("早上好", now - H), mk("中午吃啥", now - 5 * H)], now), null);
+  eq("rh.pat-empty", rhythm.nightPattern([], now), null);
+  eq("rh.pat-failed", rhythm.nightPattern([mk("睡不着", now - 19 * H, true)], now), null);
+  eq("rh.pat-expired", rhythm.nightPattern([mk("睡不着", now - 100 * H)], now), null); // 超 3 天不算
+  eq("rh.pat-ai", rhythm.nightPattern([{ role: "ai", content: "你怎么还不睡", ts: now - 19 * H }], now), null); // 她的话不算
+
+  // 小时口语化：禁精确分
+  eq("rh.hour-pm", rhythm.hourFuzzy(2.0), "2点多");
+  eq("rh.hour-zero", rhythm.hourFuzzy(0.5), "刚过零点");
+  eq("rh.hour-dawn", rhythm.hourFuzzy(5.4), "快天亮");
+
+  // 分级软提示：连着 ≥2 天深夜=心疼催睡别唠叨；偶发=顺口一句；无=空串
+  const nLate = rhythm.note([mk("睡不着", now - 19 * H), mk("还是很精神", now - 43 * H)], now);
+  ok("rh.note-late", nLate.indexOf("【他的作息】") >= 0 && nLate.indexOf("心疼") >= 0 && nLate.indexOf("别说教") >= 0 && nLate.indexOf("2点多") >= 0);
+  const nSingle = rhythm.note([mk("睡不着", now - 20 * H)], now);
+  ok("rh.note-single", nSingle.indexOf("【他的作息】") >= 0 && nSingle.indexOf("顺口提一句") >= 0);
+  eq("rh.note-none", rhythm.note([mk("早上好", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他的作息】软提示（纯软提示无硬门控）
+  const cf12 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.rh-wire", cf12.indexOf("require(\"./rhythm\")") >= 0 && cf12.indexOf("rhythm.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
