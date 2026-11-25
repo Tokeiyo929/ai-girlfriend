@@ -5807,7 +5807,46 @@ asyncTests.push(async () => {
   ok("audit.ev-wire", cf148.indexOf("require(\"./ev\")") >= 0 && cf148.indexOf("ev.note(history, now0)") >= 0);
 });
 
-// ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
+// ---- 22ck. cook.js：她接他做饭翻车之苦（v1.149.0）----
+asyncTests.push(async () => {
+  const cook = require("../miniprogram/utils/cook.js");
+  const badmeal = require("../miniprogram/utils/badmeal.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：做饭翻车高置信词（动词糊链 + 咸淡链 + 盐链 + 油溅 + 翻车链 + 余威）
+  ok("cook.hit-1", cook.cookHit("菜炒糊了")); // 动词糊链
+  ok("cook.hit-2", cook.cookHit("汤炖咸了")); // 咸淡链+咸了（带食物宾语）
+  ok("cook.hit-3", cook.cookHit("盐放多了")); // 盐链
+  ok("cook.hit-4", cook.cookHit("做饭翻车了")); // 翻车链
+  ok("cook.hit-5", cook.cookHit("我就是黑暗料理界新星")); // 黑暗料理裸收（语义极专）
+  ok("cook.hit-6", cook.cookHit("被油溅了一身")); // 油溅链
+  ok("cook.hit-7", cook.cookHit("锅底烧焦了")); // 烧焦裸收
+  ok("cook.hit-8", cook.cookHit("上个月煮糊的那锅粥我到现在还惦记")); // 过去时余威
+  // 不命中：喜态/无苦/injury 地盘/聊别人/方案语境/感情淡
+  ok("cook.no-1", !cook.cookHit("第一次做红烧肉很成功")); // 喜态
+  ok("cook.no-2", !cook.cookHit("这菜真香")); // 夸赞
+  ok("cook.no-3", !cook.cookHit("想学做饭")); // 还没做无苦
+  ok("cook.no-4", !cook.cookHit("红烧肉怎么做")); // 求教程无苦
+  ok("cook.no-5", !cook.cookHit("切菜切到手了")); // injury 地盘（切到手）
+  ok("cook.no-6", !cook.cookHit("被开水烫了")); // injury 地盘（烫字整体让路）
+  ok("cook.no-7", !cook.cookHit("我妈妈炒糊了")); // 聊别人（妈妈叠字白名单）
+  ok("cook.no-8", !cook.cookHit("她说她炖汤翻车了")); // 聊别人（她+动词）
+  ok("cook.no-9", !cook.cookHit("方案做砸了")); // 做砸不裸收防项目语境
+  ok("cook.no-10", !cook.cookHit("感情太淡了")); // 太淡不裸收（咸淡链要食物宾语）
+  // 分工交叉：badmeal 并存零撞（难吃|夹生归 badmeal，糊|咸|翻车归 cook）；脏话前缀防误杀
+  ok("cook-x.badmeal", cook.cookHit("粥煮糊了") && badmeal.badmealHit("外卖吃出头发")); // 两域并存
+  ok("cook-x.profanity", cook.cookHit("我他妈煮糊了")); // 他妈≠我妈——他/她链排除中间「妈」
+  // 窗口计数
+  eq("cook.count-2", cook.cookCount([mk("菜炒糊了", now), mk("汤炖咸了", now - 1000)], now), 2);
+  eq("cook.count-0", cook.cookCount([mk("今天天气不错", now - 60000)], now), 0);
+  // note 分级：1 次=接这顿废了+实用救锅招；≥2 次=递终点；0 次=空串
+  ok("cook.note-1", cook.note([mk("菜炒糊了", now)], now).startsWith("\n\n【他做饭翻车之苦】先接这顿废了的狼狈"));
+  ok("cook.note-2", cook.note([mk("菜炒糊了", now), mk("盐放多了", now - 1000)], now).indexOf("我云监工") > 0);
+  eq("cook.note-0", cook.note([mk("今天天气不错", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入软提示（纯软提示无硬门控）
+  const cf149 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.cook-wire", cf149.indexOf("require(\"./cook\")") >= 0 && cf149.indexOf("cook.note(history, now0)") >= 0);
+});
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
   const now = new Date("2026-11-25T21:00:00").getTime();
