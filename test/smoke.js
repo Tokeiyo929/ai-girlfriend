@@ -4380,6 +4380,44 @@ asyncTests.push(async function testDryskin() {
   const cf109 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
   ok("audit.ds-wire", cf109.indexOf("require(\"./dryskin\")") >= 0 && cf109.indexOf("dryskin.note(history, now0)") >= 0);
 });
+// ---- 22d. slip.js：她接他冬天路滑（v1.110.0）----
+asyncTests.push(async function testSlip() {
+  const slip = require("../miniprogram/utils/slip");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts: ts });
+  // 高置信正例
+  eq("sl.hit-1", slip.slipHit("明天路面结冰不敢出门"), true);
+  eq("sl.hit-2", slip.slipHit("差点摔了个屁股蹲"), true);
+  eq("sl.hit-3", slip.slipHit("路上全是冰面走得跟企鹅似的"), true);
+  eq("sl.hit-4", slip.slipHit("早上踩滑了一下吓死"), true);
+  eq("sl.hit-5", slip.slipHit("走成企鹅步了"), true);
+  eq("sl.hit-6", slip.slipHit("车轮打滑"), true);
+  eq("sl.hit-7", slip.slipHit("下雪了路滑得很"), true);
+  eq("sl.hit-8", slip.slipHit("摔了没伤丢死人了"), true);
+  // 反例：已伤归 injury / 手机归 phone / 冰场运动 / 缓解 / 聊别人
+  eq("sl.no-1", slip.slipHit("摔了一跤膝盖淤青了"), false);
+  eq("sl.no-2", slip.slipHit("摔破皮了"), false);
+  eq("sl.no-3", slip.slipHit("手机摔了屏幕碎了"), false);
+  eq("sl.no-4", slip.slipHit("滑冰好玩"), false);
+  eq("sl.no-5", slip.slipHit("好多了不滑了"), false);
+  eq("sl.no-6", slip.slipHit("我哥摔了一跤"), false);
+  // 过去时不排除（余威信号）
+  eq("sl.past", slip.slipHit("昨天差点摔了一跤"), true);
+  // 窗口
+  const sh = [mk("路面结冰了", now - 5 * 60000), mk("差点摔了个屁股蹲", now - 60000)];
+  eq("sl.count-2", slip.slipCount(sh, now), 2);
+  eq("sl.count-0", slip.slipCount([mk("到家了", now - 60000)], now), 0);
+  // note 分级
+  const sn1 = slip.note([mk("路上全是冰面", now)], now);
+  ok("sl.note-1", sn1.indexOf("【他路滑】") >= 0 && sn1.indexOf("企鹅步") >= 0 && sn1.indexOf("别说教") >= 0);
+  const sn2 = slip.note([mk("路面结冰了", now - 5 * 60000), mk("踩滑了一下吓死", now - 60000)], now);
+  ok("sl.note-2", sn2.indexOf("【他滑透】") >= 0 && sn2.indexOf("到家了跟我说一声") >= 0);
+  eq("sl.note-0", slip.note([mk("到家了", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入【他路滑】软提示（纯软提示无硬门控）
+  const cf110 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.sl-wire", cf110.indexOf("require(\"./slip\")") >= 0 && cf110.indexOf("slip.note(history, now0)") >= 0);
+});
+
 
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {

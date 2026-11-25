@@ -92,6 +92,7 @@ const mouthsore = require("./mouthsore");
 const coldhands = require("./coldhands");
 const heater = require("./heater");
 const dryskin = require("./dryskin");
+const slip = require("./slip");
 const alarm = require("./alarm");
 const residue = require("./residue");
 const diary = require("./diary");
@@ -406,6 +407,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     coldhands.note(history, now0) +
     heater.note(history, now0) +
     dryskin.note(history, now0) +
+    slip.note(history, now0) +
     alarm.note(history, now0) +
     fuBlock +
     pmBlock +
