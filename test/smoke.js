@@ -4850,6 +4850,41 @@ asyncTests.push(async () => {
   ok("audit.hs-wire", cf121.indexOf("require(\"./headset\")") >= 0 && cf121.indexOf("headset.note(history, now0)") >= 0);
 });
 
+// ---- 22p. doorlock.js：她接他门锁钥匙之苦（v1.122.0）----
+asyncTests.push(async () => {
+  const dl = require("../miniprogram/utils/doorlock.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：锁外 / 钥匙断 / 锁芯涩 / 反锁出不去 / 落屋里 / 工具动作 / 余威
+  ok("dl.hit-1", dl.doorlockHit("被锁门外了"));
+  ok("dl.hit-2", dl.doorlockHit("钥匙断在锁里了"));
+  ok("dl.hit-3", dl.doorlockHit("锁芯涩拧不动"));
+  ok("dl.hit-4", dl.doorlockHit("反锁了出不去"));
+  ok("dl.hit-5", dl.doorlockHit("钥匙落在屋里了"));
+  ok("dl.hit-6", dl.doorlockHit("叫开锁师傅"));
+  ok("dl.hit-7", dl.doorlockHit("进不去家门"));
+  ok("dl.hit-8", dl.doorlockHit("昨晚被锁门外站了半小时"));
+  // 不命中：解决态 / 忘带归 forget / 数字身份归 account / 聊别人 / 上锁
+  ok("dl.no-1", !dl.doorlockHit("门开了"));
+  ok("dl.no-2", !dl.doorlockHit("换好了"));
+  ok("dl.no-3", !dl.doorlockHit("忘带钥匙了"));
+  ok("dl.no-4", !dl.doorlockHit("钥匙没带"));
+  ok("dl.no-5", !dl.doorlockHit("账号被锁"));
+  ok("dl.no-6", !dl.doorlockHit("密码锁了"));
+  ok("dl.no-7", !dl.doorlockHit("她钥匙丢了"));
+  ok("dl.no-8", !dl.doorlockHit("上锁了"));
+  // 计数：窗口内 2 命中 / 0 命中
+  eq("dl.count-2", dl.doorlockCount([mk("被锁门外了", now), mk("钥匙还断锁里了", now - 1000)], now), 2);
+  eq("dl.count-0", dl.doorlockCount([mk("到家了", now - 60000)], now), 0);
+  // note 分级：1 次=接锁外的窘+实用开门招；≥2 次=递终点；0 次=空串
+  ok("dl.note-1", dl.note([mk("被锁门外了", now)], now).startsWith("\n\n【他门锁钥匙】先接锁外的窘"));
+  ok("dl.note-2", dl.note([mk("被锁门外了", now), mk("钥匙还断锁里了", now - 1000)], now).indexOf("他连着在说") > 0);
+  eq("dl.note-0", dl.note([mk("到家了", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入【他门锁钥匙】软提示（纯软提示无硬门控）
+  const cf122 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.dl-wire", cf122.indexOf("require(\"./doorlock\")") >= 0 && cf122.indexOf("doorlock.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
