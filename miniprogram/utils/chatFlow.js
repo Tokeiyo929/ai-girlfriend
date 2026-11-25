@@ -42,6 +42,7 @@ const overtime = require("./overtime");
 const lost = require("./lost");
 const rain = require("./rain");
 const payday = require("./payday");
+const tight = require("./tight");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -305,6 +306,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     lost.note(history, now0) +
     rain.note(history, now0) +
     payday.note(history, now0) +
+    tight.note(history, now0) +
     fuBlock +
     pmBlock +
     jkBlock +

@@ -2431,6 +2431,45 @@ asyncTests.push(async function testPayday() {
   ok("audit.pd-wire", cf40.indexOf("require(\"./payday\")") >= 0 && cf40.indexOf("payday.note(history, now0)") >= 0);
 });
 
+// ---- 22u. tight.js：她接他吃土（v1.59.0，嘴上不放大+实际帮忙+护自尊，别玩梗别说教）----
+asyncTests.push(async function testTight() {
+  const tight = require("../miniprogram/utils/tight");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // tightHit：缺钱词命中；别人穷/公司破产/赌博/长期收入不满排除
+  eq("tg.hit-chitu", tight.tightHit("这个月吃土了"), true);
+  eq("tg.hit-qiong", tight.tightHit("穷死了，想买的东西都关掉"), true);
+  eq("tg.hit-meiqian", tight.tightHit("没钱了，钱包空了"), true);
+  eq("tg.hit-pochan", tight.tightHit("我破产了这个月"), true);
+  eq("tg.no-third", tight.tightHit("他穷得叮当响"), false);
+  eq("tg.no-company", tight.tightHit("公司破产了好多人失业"), false);
+  eq("tg.no-gamble", tight.tightHit("他赌得倾家荡产"), false);
+  eq("tg.no-lowpay", tight.tightHit("工资太低穷死了"), false); // 长期收入不满归 stress
+  eq("tg.no-rich", tight.tightHit("穷开心，发工资了"), false);
+  eq("tg.no-normal", tight.tightHit("我到家了"), false);
+  eq("tg.no-empty", tight.tightHit(""), false);
+
+  // tightCount：窗口 3 条 12h + 失败/过期不算
+  eq("tg.cnt-0", tight.tightCount([mk("我到家了", now - H)], now), 0);
+  eq("tg.cnt-1", tight.tightCount([mk("吃土了", now - H)], now), 1);
+  eq("tg.cnt-2", tight.tightCount([mk("吃土了", now - 3 * H), mk("没钱了", now - H)], now), 2);
+  eq("tg.cnt-failed", tight.tightCount([mk("吃土了", now - H, true)], now), 0);
+  eq("tg.cnt-empty", tight.tightCount([], now), 0);
+
+  // note：1 次=不放大+实际帮忙+别玩梗别说教；≥2 次=帮理优先级+护自尊
+  const t1 = tight.note([mk("这个月吃土了", now - H)], now);
+  ok("tg.note-1", t1.indexOf("【他吃土了】") >= 0 && t1.indexOf("我请你") >= 0 && t1.indexOf("理性消费") >= 0);
+  const t2 = tight.note([mk("吃土了", now - 3 * H), mk("真的没钱了", now - H)], now);
+  ok("tg.note-2", t2.indexOf("优先级") >= 0 && t2.indexOf("跟家里要钱") >= 0);
+  eq("tg.note-0", tight.note([mk("我到家了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他吃土了】软提示（纯软提示无硬门控）
+  const cf41 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.tg-wire", cf41.indexOf("require(\"./tight\")") >= 0 && cf41.indexOf("tight.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
