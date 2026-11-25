@@ -5098,6 +5098,42 @@ asyncTests.push(async () => {
   ok("audit.pk-wire", cf128.indexOf("require(\"./park\")") >= 0 && cf128.indexOf("park.note(history, now0)") >= 0);
 });
 
+
+// ---- 22w. overshot.js：她接他坐过站（v1.129.0）----
+asyncTests.push(async () => {
+  const os = require("../miniprogram/utils/overshot.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：坐过站 / 坐反 / 下错站 / 多坐 / 过站 / 余威 / 错方向 / 公交坐反
+  ok("os.hit-1", os.overshotHit("坐过站了"));
+  ok("os.hit-2", os.overshotHit("地铁坐反方向了"));
+  ok("os.hit-3", os.overshotHit("下错站了"));
+  ok("os.hit-4", os.overshotHit("多坐了一站"));
+  ok("os.hit-5", os.overshotHit("玩着手机过站了"));
+  ok("os.hit-6", os.overshotHit("刚才坐过站白走了两公里"));
+  ok("os.hit-7", os.overshotHit("车坐错方向了"));
+  ok("os.hit-8", os.overshotHit("公交坐反了"));
+  // 排除：解决态 / 票归 ticket / 经过站误中 / 聊别人 / 顺路中性
+  ok("os.no-1", !os.overshotHit("到站了马上出来"));
+  ok("os.no-2", !os.overshotHit("赶上了没耽误"));
+  ok("os.no-3", !os.overshotHit("抢票又没抢到"));
+  ok("os.no-4", !os.overshotHit("地铁经过站牌"));
+  ok("os.no-5", !os.overshotHit("他坐过站了吧"));
+  ok("os.no-6", !os.overshotHit("买票买错了"));
+  ok("os.no-7", !os.overshotHit("到家了"));
+  ok("os.no-8", !os.overshotHit("今天坐地铁挺顺"));
+  // 计数：窗口内 2 命中 / 0 命中
+  eq("os.count-2", os.overshotCount([mk("坐过站了", now), mk("还坐反了车", now - 1000)], now), 2);
+  eq("os.count-0", os.overshotCount([mk("到家了", now - 60000)], now), 0);
+  // note 分级：1 次=接坐错的懵；≥2 次=递终点；0 次=空串
+  ok("os.note-1", os.note([mk("坐过站了", now)], now).startsWith("\n\n【他坐过站】先接坐错车的懵"));
+  ok("os.note-2", os.note([mk("坐过站了", now), mk("还坐反了车", now - 1000)], now).indexOf("他连着在说") > 0);
+  eq("os.note-0", os.note([mk("到家了", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入【他坐过站】软提示（纯软提示无硬门控）
+  const cf129 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.os-wire", cf129.indexOf("require(\"./overshot\")") >= 0 && cf129.indexOf("overshot.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");

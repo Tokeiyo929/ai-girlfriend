@@ -111,6 +111,7 @@ const fishbone = require("./fishbone");
 const badmeal = require("./badmeal");
 const washbad = require("./washbad");
 const park = require("./park");
+const overshot = require("./overshot");
 const alarm = require("./alarm");
 const residue = require("./residue");
 const diary = require("./diary");
@@ -444,6 +445,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     badmeal.note(history, now0) +
     washbad.note(history, now0) +
     park.note(history, now0) +
+    overshot.note(history, now0) +
     alarm.note(history, now0) +
     fuBlock +
     pmBlock +
