@@ -372,6 +372,43 @@ const store = require("../miniprogram/utils/store");
   ok("apr.event-why", after.events.length === 1 && after.events[0].why.indexOf("他的甜言蜜语") >= 0);
 })();
 
+// ---- 12. mood.js：自主漂移（昼夜节律+随机波动，无缘由）----
+(function testDrift() {
+  const mood = require("../miniprogram/utils/mood");
+  const H = 3600 * 1000;
+  const at = (s) => new Date(s).getTime();
+  const rngHalf = () => 0.5; // 随机波动恰好为 0
+  const rngHigh = () => 1; // 随机波动最大正向
+
+  // 深夜 1 点 tick：能量很快被拉向 0.18（保底 10% + 无间隔时间拉力）
+  const base = mood.defaultMood(at("2026-11-25T01:00:00"));
+  base.updatedAt = at("2026-11-25T01:00:00");
+  const night = mood.driftTick(base, at("2026-11-25T01:00:00"), rngHalf);
+  ok("drift.night-energy-down", night.energy < base.energy - 0.03);
+  ok("drift.night-valence-down", night.valence < base.valence);
+  ok("drift.no-event", night.events.length === 0); // 无缘由不记账
+
+  // 晚上 21 点：能量目标 0.72 > 基线，能量被拉高
+  const day = mood.defaultMood(at("2026-11-25T21:00:00"));
+  day.updatedAt = at("2026-11-25T21:00:00");
+  const evening = mood.driftTick(day, at("2026-11-25T21:00:00"), rngHalf);
+  ok("drift.evening-energy-up", evening.energy > day.energy);
+
+  // 长间隔：隔夜 8h 回来，能量直接落到时段目标附近（时间拉力趋近 1）
+  const gone = mood.driftTick(day, at("2026-11-26T09:00:00"), rngHalf);
+  ok("drift.overnight", Math.abs(gone.energy - 0.62) < 0.05 && Math.abs(gone.valence - mood.BASELINE.valence) < 0.02);
+
+  // 随机波动有界且生效：rng 恒 1 时 valence 上偏
+  const lucky = mood.driftTick(day, at("2026-11-25T21:00:00"), rngHigh);
+  ok("drift.random-up", lucky.valence > evening.valence);
+
+  // refreshMood 全链路：衰减+漂移+落库
+  storage[mood.MOOD_KEY] = day;
+  const r = mood.refreshMood(at("2026-11-26T03:00:00"), rngHalf);
+  ok("drift.refresh-night", r.energy < 0.4);
+  mood.resetMood();
+})();
+
 (async () => {
   // 等待异步用例（IIFE 已 await，这里只是收尾）
   console.log(`\nsmoke: ${pass} pass, ${fail} fail`);

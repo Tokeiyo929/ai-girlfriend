@@ -53,6 +53,7 @@ Page({
   onShow() {
     // 从设置页回来后人设/接口配置可能变了
     this.applyPersona();
+    this.mood = mood.refreshMood(); // 回到页面也算她"过了一段自己的时间"
     this.maybeGreet();
   },
 

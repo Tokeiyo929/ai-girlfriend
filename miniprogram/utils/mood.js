@@ -170,6 +170,49 @@ function appraiseMessage(text) {
   return { dv, de, dc, why: whys.join("；"), src: "rule" };
 }
 
+// ---- 自主漂移（v1.2.2）：没有原因，她自己的心情也会动 ----
+// 1) 昼夜节律：能量和心态有个随时段的自然位置（深夜困且容易 emo、早起淡淡起床气、晚上最放松话多）。
+// 2) 随机微波动：心情自己晃一下。
+// 都不记事件账本（无缘由）；拉力 = max(按时间半衰期, 保底比例)，让夜里聊天很快有困意、
+// 隔夜回来直接到位。
+
+// 时段 → {energy: 能量目标, vBias: valence 微偏移}（小时用本地时间）
+function circadian(hour) {
+  if (hour >= 0 && hour < 6) return { energy: 0.18, vBias: -0.1 }; // 深夜：困，容易丧
+  if (hour < 9) return { energy: 0.45, vBias: -0.05 }; // 早起：起床气边缘
+  if (hour < 13) return { energy: 0.62, vBias: 0 };
+  if (hour < 15) return { energy: 0.5, vBias: 0 }; // 午后：饭困
+  if (hour < 19) return { energy: 0.66, vBias: 0 };
+  if (hour < 23) return { energy: 0.72, vBias: 0 }; // 晚上：最放松
+  return { energy: 0.4, vBias: -0.08 }; // 23点后：困意上来
+}
+
+const CIRCADIAN_HALF_ENERGY = 2 * 3600 * 1000; // 能量向时段目标回归的半衰期
+const CIRCADIAN_HALF_VALENCE = 3 * 3600 * 1000;
+const PULL_FLOOR_ENERGY = 0.1; // 每次 tick 保底拉 10%，隔夜/夜聊很快到位
+const PULL_FLOOR_VALENCE = 0.06;
+
+// 漂移一步（不记事件）：返回新对象。dtMs 可显式传（refreshMood 里 decayMood 会刷新
+// updatedAt，原始时间差必须先算好带进来，否则时间拉力永远只剩保底值）。
+function driftTick(m, nowTs, rng, dtMs) {
+  const now = nowTs || Date.now();
+  const r = rng || Math.random;
+  const out = clampMood(m);
+  const dt = dtMs != null
+    ? Math.min(DECAY_CAP_MS, Math.max(0, dtMs))
+    : Math.min(DECAY_CAP_MS, Math.max(0, now - (m.updatedAt || now)));
+  const c = circadian(new Date(now).getHours());
+  const kE = Math.max(PULL_FLOOR_ENERGY, 1 - Math.pow(0.5, dt / CIRCADIAN_HALF_ENERGY));
+  const kV = Math.max(PULL_FLOOR_VALENCE, 1 - Math.pow(0.5, dt / CIRCADIAN_HALF_VALENCE));
+  out.energy = clamp(out.energy + (c.energy - out.energy) * kE, E_MIN, E_MAX);
+  out.valence = clamp(out.valence + (BASELINE.valence + c.vBias - out.valence) * kV, V_MIN, V_MAX);
+  // 随机微波动：没有原因
+  out.valence = clamp(out.valence + (r() - 0.5) * 0.12, V_MIN, V_MAX);
+  out.energy = clamp(out.energy + (r() - 0.5) * 0.08, E_MIN, E_MAX);
+  out.updatedAt = now;
+  return out;
+}
+
 // ---- 持久化（wx storage；读取时校验/补默认，脏数据不炸）----
 
 function loadMood(nowTs) {
@@ -186,9 +229,12 @@ function saveMood(m) {
   }
 }
 
-// 读 + 衰减 + 存：页面/请求前 tick 一次即可（v1.2.2 起漂移也挂在这）
-function refreshMood(nowTs) {
-  const m = decayMood(loadMood(nowTs), nowTs);
+// 读 + 衰减 + 漂移 + 存：页面打开/每次发消息 tick 一次即可
+function refreshMood(nowTs, rng) {
+  const now = nowTs || Date.now();
+  const loaded = loadMood(now);
+  const dt = now - (loaded.updatedAt || now); // 原始时间差（decayMood 会刷新 updatedAt）
+  const m = driftTick(decayMood(loaded, now), now, rng, dt);
   saveMood(m);
   return m;
 }
@@ -205,6 +251,8 @@ module.exports = {
   defaultMood,
   clampMood,
   decayMood,
+  driftTick,
+  circadian,
   applyDelta,
   appraiseMessage,
   loadMood,
