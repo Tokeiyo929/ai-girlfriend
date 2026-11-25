@@ -108,6 +108,7 @@ const doorlock = require("./doorlock");
 const renter = require("./renter");
 const glasses = require("./glasses");
 const fishbone = require("./fishbone");
+const badmeal = require("./badmeal");
 const alarm = require("./alarm");
 const residue = require("./residue");
 const diary = require("./diary");
@@ -438,6 +439,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     renter.note(history, now0) +
     glasses.note(history, now0) +
     fishbone.note(history, now0) +
+    badmeal.note(history, now0) +
     alarm.note(history, now0) +
     fuBlock +
     pmBlock +

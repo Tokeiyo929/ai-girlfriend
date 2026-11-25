@@ -4990,6 +4990,42 @@ asyncTests.push(async () => {
   ok("audit.fb-wire", cf125.indexOf("require(\"./fishbone\")") >= 0 && cf125.indexOf("fishbone.note(history, now0)") >= 0);
 });
 
+
+// ---- 22t. badmeal.js：她接他外卖餐品踩雷（v1.126.0）----
+asyncTests.push(async () => {
+  const bm = require("../miniprogram/utils/badmeal.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：吃出物 / 物+餐倒装 / 馊 / 夹生 / 难吃 / 外卖吐态 / 这顿毁 / 余威
+  ok("bm.hit-1", bm.badmealHit("吃出头发了"));
+  ok("bm.hit-2", bm.badmealHit("外卖里吃出虫子"));
+  ok("bm.hit-3", bm.badmealHit("这碗面馊了"));
+  ok("bm.hit-4", bm.badmealHit("肉是夹生的"));
+  ok("bm.hit-5", bm.badmealHit("太难吃了根本没法吃"));
+  ok("bm.hit-6", bm.badmealHit("外卖吃一口就想吐"));
+  ok("bm.hit-7", bm.badmealHit("这顿饭毁了倒胃口"));
+  ok("bm.hit-8", bm.badmealHit("中午外卖吃出塑料到现在还反胃"));
+  // 排除：解决态 / 正面餐评 / 聊别人 / 无餐语境吐 / 等待态归 delivery
+  ok("bm.no-1", !bm.badmealHit("平台把钱退回来了"));
+  ok("bm.no-2", !bm.badmealHit("赔了五十块这事算了"));
+  ok("bm.no-3", !bm.badmealHit("这家真好吃"));
+  ok("bm.no-4", !bm.badmealHit("我妈炒的菜馊了"));
+  ok("bm.no-5", !bm.badmealHit("头有点晕想吐"));
+  ok("bm.no-6", !bm.badmealHit("外卖还没到超时了"));
+  ok("bm.no-7", !bm.badmealHit("他外卖被坑了吧"));
+  ok("bm.no-8", !bm.badmealHit("到我这顿了"));
+  // 计数：窗口内 2 命中 / 0 命中
+  eq("bm.count-2", bm.badmealCount([mk("外卖吃出虫子", now), mk("虫子还在饭里商家不认", now - 1000)], now), 2);
+  eq("bm.count-0", bm.badmealCount([mk("到家了", now - 60000)], now), 0);
+  // note 分级：1 次=接倒胃口+维权抓手；≥2 次=递终点；0 次=空串
+  ok("bm.note-1", bm.note([mk("外卖里吃出虫子", now)], now).startsWith("\n\n【他外卖踩雷】先接倒胃口"));
+  ok("bm.note-2", bm.note([mk("外卖里吃出虫子", now), mk("虫子还在饭里商家不认", now - 1000)], now).indexOf("他连着在说") > 0);
+  eq("bm.note-0", bm.note([mk("到家了", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入【他外卖踩雷】软提示（纯软提示无硬门控）
+  const cf126 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.bm-wire", cf126.indexOf("require(\"./badmeal\")") >= 0 && cf126.indexOf("badmeal.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
