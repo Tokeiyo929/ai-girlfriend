@@ -2021,6 +2021,46 @@ asyncTests.push(async function testLongtalk() {
   ok("audit.lt-wire", cf30.indexOf("require(\"./longtalk\")") >= 0 && cf30.indexOf("longtalk.note(history, now0)") >= 0);
 });
 
+// ---- 22k. selfmock.js：他自嘲她怎么接（v1.49.0，接挫败感+真实例外，不空喊不补刀不讲道理）----
+asyncTests.push(async function testSelfmock() {
+  const selfmock = require("../miniprogram/utils/selfmock");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // mockHit：自嘲词命中；聊别人/否认排除
+  eq("sm.hit-cai", selfmock.mockHit("我真菜"), true);
+  eq("sm.hit-waste", selfmock.mockHit("我太没用了"), true);
+  eq("sm.hit-ruoguo", selfmock.mockHit("我果然不行"), true);
+  eq("sm.hit-bai", selfmock.mockHit("感觉白学了"), true);
+  eq("sm.hit-pei", selfmock.mockHit("我根本不配"), true);
+  eq("sm.hit-jiu", selfmock.mockHit("我没救了"), true);
+  eq("sm.no-other", selfmock.mockHit("他真废"), false); // 聊别人
+  eq("sm.no-you", selfmock.mockHit("你不菜"), false); // 否认
+  eq("sm.no-normal", selfmock.mockHit("今天好累啊"), false);
+  eq("sm.no-empty", selfmock.mockHit(""), false);
+
+  // mockCount：窗口 3 条 12h + 失败/过期不算
+  eq("sm.cnt-0", selfmock.mockCount([mk("今天好累啊", now - H)], now), 0);
+  eq("sm.cnt-1", selfmock.mockCount([mk("我真菜", now - H)], now), 1);
+  eq("sm.cnt-2", selfmock.mockCount([mk("我太没用了", now - 3 * H), mk("我果然不行", now - H)], now), 2);
+  eq("sm.cnt-mixed", selfmock.mockCount([mk("我真菜", now - 3 * H), mk("他真废", now - H)], now), 1);
+  eq("sm.cnt-failed", selfmock.mockCount([mk("我真菜", now - H, true)], now), 0);
+  eq("sm.cnt-expired", selfmock.mockCount([mk("我真菜", now - 13 * H)], now), 0);
+  eq("sm.cnt-empty", selfmock.mockCount([], now), 0);
+
+  // note：1 次=接挫败感+真实例外；≥2 次=先捞上来
+  const m1 = selfmock.note([mk("我真菜", now - H)], now);
+  ok("sm.note-1", m1.indexOf("【他在自嘲】") >= 0 && m1.indexOf("别空喊") >= 0 && m1.indexOf("例外证据") >= 0);
+  const m2 = selfmock.note([mk("我太没用了", now - 3 * H), mk("我果然不行", now - H)], now);
+  ok("sm.note-2", m2.indexOf("把他捞上来") >= 0 && m2.indexOf("别顺着") >= 0);
+  eq("sm.note-0", selfmock.note([mk("今天好累啊", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他在自嘲】软提示（纯软提示无硬门控）
+  const cf31 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.sm-wire", cf31.indexOf("require(\"./selfmock\")") >= 0 && cf31.indexOf("selfmock.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");

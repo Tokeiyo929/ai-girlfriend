@@ -32,6 +32,7 @@ const praise = require("./praise");
 const back = require("./back");
 const knock = require("./knock");
 const longtalk = require("./longtalk");
+const selfmock = require("./selfmock");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -285,6 +286,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     back.note(history, now0) +
     knock.note(history, now0) +
     longtalk.note(history, now0) +
+    selfmock.note(history, now0) +
     fuBlock +
     pmBlock +
     jkBlock +
