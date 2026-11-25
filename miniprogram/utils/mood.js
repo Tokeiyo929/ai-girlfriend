@@ -429,6 +429,30 @@ function appraiseRound(text, m, nowTs) {
   return delta;
 }
 
+// ---- 主动行为的情绪逻辑（v1.2.8）：她不是永远在线的客服 ----
+
+// 此刻状态细节（每轮注入）：深夜困意、没力气时的说话形态
+function vibeBlock(m, date) {
+  if (!m) return "";
+  const hour = (date || new Date()).getHours();
+  const e = m.energy || 0;
+  const parts = [];
+  if ((hour >= 23 || hour < 6) && e < 0.35) {
+    parts.push("现在很晚，你也困了：回复自然带困意、比平时短，他没什么正经事的话可以想着去睡了（说一句就行，别演）。");
+  }
+  if (e < 0.2) {
+    parts.push("你现在没什么力气，长篇大论说不出来，能一个词说完就一个词。");
+  }
+  return parts.length ? "\n\n【此刻的状态细节】" + parts.join("") : "";
+}
+
+// 她睡了吗：深夜（1-7点）且能量见底 → 真的在睡觉，不主动开口
+function asleepNow(m, date) {
+  if (!m) return false;
+  const hour = (date || new Date()).getHours();
+  return hour >= 1 && hour < 7 && (m.energy || 0) < 0.35;
+}
+
 // ---- LLM 精评（v1.2.7）：规则漏判的复杂情绪，低频小调用兜底 ----
 // 每 N 轮一次、temperature 0、只输出 JSON；失败静默（规则评估已经兜住基本盘）。
 // 返回 {dv, de, dc, why, src:"llm"} 或 null。delta 会再过 applyDelta 的单次上限与滚动限幅。
@@ -544,6 +568,8 @@ module.exports = {
   eventLines,
   appraiseRound,
   appraiseWithLlm,
+  vibeBlock,
+  asleepNow,
   absenceDelta,
   pendingQuestion,
   greetTone,

@@ -591,6 +591,33 @@ asyncTests.push((async function testLlmAppraise() {
   delete wx.request; // 还原，不影响其他用例
 })());
 
+// ---- 18. mood.js：主动行为的情绪逻辑（深夜困/睡了不开口/没力气话短）----
+(function testVibe() {
+  const mood = require("../miniprogram/utils/mood");
+  const at = (s) => new Date(s).getTime();
+  const d = (s) => new Date(s);
+
+  // 深夜 + 低能量 → 困意指令
+  const late = mood.vibeBlock({ valence: 0.2, energy: 0.25 }, d("2026-11-25T23:40:00"));
+  ok("vibe.late-sleepy", late.indexOf("困了") >= 0 && late.indexOf("比平时短") >= 0);
+  // 白天同样能量 → 无深夜指令
+  eq("vibe.day", mood.vibeBlock({ valence: 0.2, energy: 0.25 }, d("2026-11-25T15:00:00")), "");
+  // 能量见底（任何时段）→ 没力气话短
+  const drained = mood.vibeBlock({ valence: 0.2, energy: 0.15 }, d("2026-11-25T15:00:00"));
+  ok("vibe.drained", drained.indexOf("没什么力气") >= 0);
+  // 正常状态 → 不注入
+  eq("vibe.normal", mood.vibeBlock({ valence: 0.3, energy: 0.6 }, d("2026-11-25T15:00:00")), "");
+  eq("vibe.null", mood.vibeBlock(null), "");
+
+  // 睡了判定：凌晨1-7点 + 能量<0.35
+  eq("slp.yes", mood.asleepNow({ valence: 0.2, energy: 0.2 }, d("2026-11-25T03:00:00")), true);
+  eq("slp.no-energy", mood.asleepNow({ valence: 0.2, energy: 0.5 }, d("2026-11-25T03:00:00")), false);
+  eq("slp.no-hour", mood.asleepNow({ valence: 0.2, energy: 0.2 }, d("2026-11-25T09:00:00")), false);
+  eq("slp.boundary-1am", mood.asleepNow({ valence: 0.2, energy: 0.2 }, d("2026-11-25T01:00:00")), true);
+  eq("slp.boundary-7am", mood.asleepNow({ valence: 0.2, energy: 0.2 }, d("2026-11-25T07:00:00")), false);
+  eq("slp.null", mood.asleepNow(null), false);
+})();
+
 (async () => {
   await Promise.all(asyncTests); // 先把所有异步用例等完再汇总（v1.2.7 修基建坑）
   console.log(`\nsmoke: ${pass} pass, ${fail} fail`);

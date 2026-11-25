@@ -64,6 +64,8 @@ Page({
     if (!msgs.length) return;
     const gap = shouldGreet(msgs[msgs.length - 1].ts, Date.now());
     if (!gap) return;
+    // 深夜她真的睡了：不主动开口（不标记 greeted，早上醒来再开）
+    if (mood.asleepNow(this.mood || mood.loadMood())) return;
     this.greeted = true;
     this.settleAbsence(); // 先结算被冷落，再按结算后的心情选语气
     const pending = mood.pendingQuestion(msgs);
@@ -228,6 +230,7 @@ Page({
       content:
         this.settings.personaPrompt +
         mood.moodBlock(mood.loadMood()) +
+        mood.vibeBlock(mood.loadMood(), new Date()) +
         nowBlock(new Date()) +
         memory.memoryBlock(memory.loadMemory(), memory.loadProfile()) +
         (sysExtra || "")
