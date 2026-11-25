@@ -2631,6 +2631,46 @@ asyncTests.push(async function testFamily() {
   ok("audit.fm-wire", cf45.indexOf("require(\"./family\")") >= 0 && cf45.indexOf("family.note(history, now0)") >= 0);
 });
 
+// ---- 22z. travel.js：她接他出去玩（v1.64.0，为他开心+让他尽兴，别查岗别念经别问归期）----
+asyncTests.push(async function testTravel() {
+  const travel = require("../miniprogram/utils/travel");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // travelHit：旅行词命中；考勤打卡/出差/回来了/聊别人/吐槽人挤排除
+  eq("tv.hit-chuquwan", travel.travelHit("这周末出去玩"), true);
+  eq("tv.hit-lvyou", travel.travelHit("去大理旅游了"), true);
+  eq("tv.hit-lvxing", travel.travelHit("明天开始旅行"), true);
+  eq("tv.hit-lu", travel.travelHit("自驾游去青海"), true);
+  eq("tv.hit-hai", travel.travelHit("到海边了"), true);
+  eq("tv.hit-ming", travel.travelHit("三亚好热"), true); // 目的地词
+  eq("tv.no-shangban", travel.travelHit("下班打卡了"), false); // 考勤语境
+  eq("tv.no-chuchai", travel.travelHit("这边出差第三天"), false); // 归 away 域
+  eq("tv.no-huila", travel.travelHit("旅行回来了"), false); // 归 back 域
+  eq("tv.no-third", travel.travelHit("她去旅游了"), false); // 聊别人
+  eq("tv.no-taiji", travel.travelHit("景点人太多不想去"), false); // 吐槽域
+  eq("tv.no-empty", travel.travelHit(""), false);
+
+  // travelCount：窗口 3 条 12h + 失败/过期不算
+  eq("tv.cnt-0", travel.travelCount([mk("下班打卡了", now - H)], now), 0);
+  eq("tv.cnt-1", travel.travelCount([mk("这周末出去玩", now - H)], now), 1);
+  eq("tv.cnt-2", travel.travelCount([mk("去大理旅游了", now - 3 * H), mk("民宿真不错", now - H)], now), 2);
+  eq("tv.cnt-failed", travel.travelCount([mk("这周末出去玩", now - H, true)], now), 0);
+  eq("tv.cnt-empty", travel.travelCount([], now), 0);
+
+  // note：1 次=为他开心+让他尽兴；≥2 次=参与式陪玩+惦记
+  const t1 = travel.note([mk("去大理旅游了，爽", now - H)], now);
+  ok("tv.note-1", t1.indexOf("【他出去玩】") >= 0 && t1.indexOf("尽兴") >= 0 && t1.indexOf("别查岗") >= 0);
+  const t2 = travel.note([mk("去大理旅游了", now - 3 * H), mk("民宿真不错", now - H)], now);
+  ok("tv.note-2", t2.indexOf("假期") >= 0 && t2.indexOf("返程") >= 0 && t2.indexOf("什么时候回来") >= 0);
+  eq("tv.note-0", travel.note([mk("下班打卡了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他出去玩】软提示（纯软提示无硬门控）
+  const cf46 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.tv-wire", cf46.indexOf("require(\"./travel\")") >= 0 && cf46.indexOf("travel.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
