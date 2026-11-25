@@ -129,6 +129,7 @@ const pie = require("./pie"); // v1.144.0 领导画饼之苦（他饼之苦）
 const blame = require("./blame"); // v1.145.0 背锅之苦（他锅之苦）
 const redo = require("./redo"); // v1.146.0 毙稿重做之苦（他毙稿之苦）
 const plant = require("./plant"); // v1.147.0 养绿植之苦（他养绿植之苦）
+const ev = require("./ev"); // v1.148.0 电动车之苦（他电动车之苦）
 const alarm = require("./alarm");
 const residue = require("./residue");
 const diary = require("./diary");
@@ -480,6 +481,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     blame.note(history, now0) +
     redo.note(history, now0) +
     plant.note(history, now0) +
+    ev.note(history, now0) +
     alarm.note(history, now0) +
     fuBlock +
     pmBlock +

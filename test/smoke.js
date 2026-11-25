@@ -5765,6 +5765,48 @@ asyncTests.push(async () => {
   ok("audit.plant-wire", cf147.indexOf("require(\"./plant\")") >= 0 && cf147.indexOf("plant.note(history, now0)") >= 0);
 });
 
+// ---- 22ev. ev.js：她接他电动车之苦（v1.148.0）----
+asyncTests.push(async () => {
+  const ev = require("../miniprogram/utils/ev.js");
+  const charging = require("../miniprogram/utils/charging.js");
+  const bike = require("../miniprogram/utils/bike.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：电动车苦高置信词（专名苦态桥 + 电瓶链 + 胎链 + 半路没电 + 被偷 + 充电桩 + 扎钉余威）
+  ok("ev.hit-1", ev.evHit("电动车没电了")); // 专名+没电
+  ok("ev.hit-2", ev.evHit("我的电动车又坏了")); // 专名桥+坏
+  ok("ev.hit-3", ev.evHit("电瓶鼓包了")); // 电瓶链+鼓包
+  ok("ev.hit-4", ev.evHit("车胎破了")); // 胎链+破
+  ok("ev.hit-5", ev.evHit("半路没电推了两公里")); // 半路没电裸收
+  ok("ev.hit-6", ev.evHit("电瓶被偷了")); // 被偷裸收（语义极专）
+  ok("ev.hit-7", ev.evHit("楼下充电桩全被占了")); // 充电桩链
+  ok("ev.hit-8", ev.evHit("上个月扎了钉子补了三十块")); // 扎钉链+过去时余威
+  // 不命中：喜态/解决态/无苦/四轮/bike 地盘/charging 地盘/rain 地盘/聊别人/slip 地盘/新车
+  ok("ev.no-1", !ev.evHit("电动车修好了")); // 解决态
+  ok("ev.no-2", !ev.evHit("想买辆电动车")); // 还没苦无苦
+  ok("ev.no-3", !ev.evHit("电动车哪个牌子好")); // 求推荐无苦
+  ok("ev.no-4", !ev.evHit("开车加油太贵了")); // 四轮语境
+  ok("ev.no-5", !ev.evHit("共享单车扫不开码")); // bike 地盘
+  ok("ev.no-6", !ev.evHit("手机充不进电了")); // charging 地盘
+  ok("ev.no-7", !ev.evHit("电动车淋雨了")); // rain 地盘
+  ok("ev.no-8", !ev.evHit("我同事的电动车被偷了")); // 聊别人
+  ok("ev.no-9", !ev.evHit("骑电动车打滑差点摔")); // slip 地盘（打滑|摔不收）
+  ok("ev.no-10", !ev.evHit("新买的电动车真快")); // 新车喜态
+  // 分工交叉：charging/bike 并存不冲突（各自词面零撞）；ev 与 bike 让路边界
+  ok("ev-x.charging", ev.evHit("电瓶车没电了") && charging.chargingHit("手机充不进电了")); // 两域并存
+  ok("ev-x.bike", !ev.evHit("哈啰单车调度费好贵") && bike.bikeHit("哈啰单车调度费好贵")); // bike 地盘让路
+  // 窗口计数
+  eq("ev.count-2", ev.evCount([mk("电动车没电了", now), mk("电瓶还鼓包了", now - 1000)], now), 2);
+  eq("ev.count-0", ev.evCount([mk("今天天气不错", now - 60000)], now), 0);
+  // note 分级：1 次=接车瘫日程乱+实用修车摊招；≥2 次=递终点；0 次=空串
+  ok("ev.note-1", ev.note([mk("电动车没电了", now)], now).startsWith("\n\n【他电动车之苦】先接车瘫日程乱"));
+  ok("ev.note-2", ev.note([mk("电动车没电了", now), mk("电瓶还鼓包了", now - 1000)], now).indexOf("我陪你等它满电") > 0);
+  eq("ev.note-0", ev.note([mk("今天天气不错", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入软提示（纯软提示无硬门控）
+  const cf148 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.ev-wire", cf148.indexOf("require(\"./ev\")") >= 0 && cf148.indexOf("ev.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
