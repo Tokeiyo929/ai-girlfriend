@@ -4920,6 +4920,41 @@ asyncTests.push(async () => {
   ok("audit.rn-wire", cf123.indexOf("require(\"./renter\")") >= 0 && cf123.indexOf("renter.note(history, now0)") >= 0);
 });
 
+// ---- 22r. glasses.js：她接他眼镜之苦（v1.124.0）----
+asyncTests.push(async () => {
+  const gl = require("../miniprogram/utils/glasses.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：断腿 / 歪框 / 花片 / 隐形滑移 / 配镜贵 / 验光 / 散架 / 余威
+  ok("gl.hit-1", gl.glassesHit("眼镜腿断了"));
+  ok("gl.hit-2", gl.glassesHit("眼镜摔歪了"));
+  ok("gl.hit-3", gl.glassesHit("镜片花了"));
+  ok("gl.hit-4", gl.glassesHit("隐形眼镜滑到眼皮上了"));
+  ok("gl.hit-5", gl.glassesHit("新配的眼镜贵死了"));
+  ok("gl.hit-6", gl.glassesHit("去验光了，度数涨了"));
+  ok("gl.hit-7", gl.glassesHit("眼镜散架了"));
+  ok("gl.hit-8", gl.glassesHit("上周眼镜摔坏了，花了八百"));
+  // 排除：解决态 / 丢归 lost / 起雾归 eyefog / 聊别人 / 镜头语境 / 手术
+  ok("gl.no-1", !gl.glassesHit("眼镜换好了，看清楚了"));
+  ok("gl.no-2", !gl.glassesHit("新眼镜戴上了"));
+  ok("gl.no-3", !gl.glassesHit("眼镜找不着了"));
+  ok("gl.no-4", !gl.glassesHit("眼镜起雾了全白"));
+  ok("gl.no-5", !gl.glassesHit("她眼镜好看"));
+  ok("gl.no-6", !gl.glassesHit("拍照镜头花了"));
+  ok("gl.no-7", !gl.glassesHit("去问近视手术了"));
+  ok("gl.no-8", !gl.glassesHit("眼镜不花了"));
+  // 计数：窗口内 2 命中 / 0 命中
+  eq("gl.count-2", gl.glassesCount([mk("眼镜腿断了", now), mk("镜片也花了", now - 1000)], now), 2);
+  eq("gl.count-0", gl.glassesCount([mk("到家了", now - 60000)], now), 0);
+  // note 分级：1 次=接戴镜的窘+实用眼镜招；≥2 次=递终点；0 次=空串
+  ok("gl.note-1", gl.note([mk("眼镜腿断了", now)], now).startsWith("\n\n【他眼镜之苦】先接戴镜的窘"));
+  ok("gl.note-2", gl.note([mk("眼镜腿断了", now), mk("镜片也花了", now - 1000)], now).indexOf("他连着在说") > 0);
+  eq("gl.note-0", gl.note([mk("到家了", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入【他眼镜之苦】软提示（纯软提示无硬门控）
+  const cf124 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.gl-wire", cf124.indexOf("require(\"./glasses\")") >= 0 && cf124.indexOf("glasses.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");

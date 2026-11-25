@@ -106,6 +106,7 @@ const pet = require("./pet");
 const headset = require("./headset");
 const doorlock = require("./doorlock");
 const renter = require("./renter");
+const glasses = require("./glasses");
 const alarm = require("./alarm");
 const residue = require("./residue");
 const diary = require("./diary");
@@ -434,6 +435,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     headset.note(history, now0) +
     doorlock.note(history, now0) +
     renter.note(history, now0) +
+    glasses.note(history, now0) +
     alarm.note(history, now0) +
     fuBlock +
     pmBlock +
