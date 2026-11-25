@@ -468,6 +468,47 @@ const store = require("../miniprogram/utils/store");
   ok("gt.no-paren", mood.greetTone({ valence: 0, energy: 0.6 }, 5).indexOf("（") < 0); // 外层括号由调用方包
 })();
 
+// ---- 15. mood.js：情绪惯性（滚动限幅+档位滞回）----
+(function testInertia() {
+  const mood = require("../miniprogram/utils/mood");
+  const H = 3600 * 1000;
+
+  // 连环夸：1 小时内同向累计封顶 RATE.dv
+  let m = mood.defaultMood(1000);
+  m = mood.applyDelta(m, { dv: 0.35 }, 2000, { why: "夸1" });
+  m = mood.applyDelta(m, { dv: 0.35 }, 3000, { why: "夸2" });
+  m = mood.applyDelta(m, { dv: 0.35 }, 4000, { why: "夸3" });
+  const sum = m.events.slice(-3).reduce((s, e) => s + e.dv, 0);
+  ok("inr.rate-capped", Math.abs(sum - mood.RATE.dv) < 1e-9);
+
+  // 过了 1 小时限幅重置（旧事件不计入）
+  m = mood.applyDelta(m, { dv: 0.35 }, 2000 + H + 1, { why: "隔小时再夸" });
+  ok("inr.rate-reset", m.events[m.events.length - 1].dv > 0.3);
+
+  // 反向回调不受同向限幅：刚被夸到顶，一条怼也能全扣回去（单条 CAP 内；衰减误差放宽）
+  const flat = mood.defaultMood(1000);
+  const up = mood.applyDelta(flat, { dv: 0.35 }, 2000);
+  const down = mood.applyDelta(up, { dv: -0.35 }, 3000);
+  ok("inr.reverse-ok", down.events[down.events.length - 1].dv === -0.35 && Math.abs(down.valence - up.valence + 0.35) < 1e-3);
+
+  // 档位滞回：上次「心情不错」(index1)，valence 刚过开心线 0.5 但没超过 +HYST，不换档
+  eq("inr.hyst-hold", mood.moodTier({ valence: 0.52, energy: 0.6, tier: 1 }).index, 1);
+  eq("inr.hyst-cross", mood.moodTier({ valence: 0.56, energy: 0.6, tier: 1 }).index, 0);
+  // 上次「挺高兴」(index0)，valence 0.47（raw 已是 good 区间）仍在滞回带内，留 happy
+  eq("inr.hyst-sticky-happy", mood.moodTier({ valence: 0.47, energy: 0.6, tier: 0 }).index, 0);
+  // 掉破 0.5-HYST 才真的降档
+  eq("inr.hyst-drop", mood.moodTier({ valence: 0.4, energy: 0.6, tier: 0 }).index, 1);
+
+  // saveMood 落库滞回档位
+  storage[mood.MOOD_KEY] = { valence: 0.52, energy: 0.6, closeness: 30, updatedAt: 1, events: [], tier: 1 };
+  mood.saveMood(mood.loadMood(2));
+  eq("inr.tier-persist", storage[mood.MOOD_KEY].tier, 1);
+  storage[mood.MOOD_KEY] = { valence: 0.6, energy: 0.6, closeness: 30, updatedAt: 1, events: [], tier: 1 };
+  mood.saveMood(mood.loadMood(2));
+  eq("inr.tier-persist2", storage[mood.MOOD_KEY].tier, 0);
+  mood.resetMood();
+})();
+
 (async () => {
   // 等待异步用例（IIFE 已 await，这里只是收尾）
   console.log(`\nsmoke: ${pass} pass, ${fail} fail`);

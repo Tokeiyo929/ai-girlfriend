@@ -25,6 +25,11 @@ const HALF_LIFE_ENERGY = 5 * 3600 * 1000;
 
 // 单次事件变化上限（防一条消息把她从暴怒打到心动，v1.2.1 评估器遵守）
 const CAP = { dv: 0.35, de: 0.3, dc: 2 };
+// 滚动 1 小时同向累计上限（v1.2.5 惯性）：连环夸/连环怼都不能无限推
+const RATE = { dv: 0.5, de: 0.4, dc: 3 };
+const RATE_WINDOW = 3600 * 1000;
+// 档位滞回带宽（v1.2.5）：换档要明显越过边界，防在边界上一夸一怼来回横跳
+const HYST = 0.06;
 
 // 事件账本容量：只留最近几条（v1.2.6 起给记忆/翻旧账用）
 const EVENTS_MAX = 8;
@@ -38,7 +43,8 @@ function defaultMood(nowTs) {
     energy: BASELINE.energy,
     closeness: BASELINE.closeness,
     updatedAt: nowTs || Date.now(),
-    events: []
+    events: [],
+    tier: 1 // 基线 valence 0.2 落在「心情不错」档
   };
 }
 
@@ -52,7 +58,8 @@ function clampMood(m) {
     energy: clamp(Number(m.energy) || 0, E_MIN, E_MAX),
     closeness: clamp(Number(m.closeness) || 0, C_MIN, C_MAX),
     updatedAt: Number(m.updatedAt) || Date.now(),
-    events: Array.isArray(m.events) ? m.events.slice(-EVENTS_MAX) : []
+    events: Array.isArray(m.events) ? m.events.slice(-EVENTS_MAX) : [],
+    tier: typeof m.tier === "number" ? m.tier : -1 // -1 = 旧档位无滞回
   };
 }
 
@@ -85,14 +92,28 @@ function decayMood(m, nowTs) {
   return out;
 }
 
-// 应用一次变化量：{dv, de, dc}（可缺省），带单次上限、clamp、事件入账。
+// 应用一次变化量：{dv, de, dc}（可缺省），带单次上限、滚动小时限幅、clamp、事件入账。
 // why 是给人看的原因（评估器写），src 区分 rule/llm/drift/absence。
 function applyDelta(m, delta, nowTs, meta) {
   const now = nowTs || Date.now();
   const out = decayMood(m, now); // 先衰减再叠加，保证时间账不乱
-  const dv = clamp(Number(delta && delta.dv) || 0, -CAP.dv, CAP.dv);
-  const de = clamp(Number(delta && delta.de) || 0, -CAP.de, CAP.de);
-  const dc = clamp(Number(delta && delta.dc) || 0, -CAP.dc, CAP.dc);
+  let dv = clamp(Number(delta && delta.dv) || 0, -CAP.dv, CAP.dv);
+  let de = clamp(Number(delta && delta.de) || 0, -CAP.de, CAP.de);
+  let dc = clamp(Number(delta && delta.dc) || 0, -CAP.dc, CAP.dc);
+  // 滚动小时限幅：1 小时内同向累计不超过 RATE（反向回调不受此限）
+  const hourAgo = now - RATE_WINDOW;
+  const sums = { dv: 0, de: 0, dc: 0 };
+  for (let i = 0; i < (out.events || []).length; i += 1) {
+    const e = out.events[i];
+    if ((e.t || 0) >= hourAgo) {
+      sums.dv += e.dv || 0;
+      sums.de += e.de || 0;
+      sums.dc += e.dc || 0;
+    }
+  }
+  dv = limitRate(sums.dv, dv, RATE.dv);
+  de = limitRate(sums.de, de, RATE.de);
+  dc = limitRate(sums.dc, dc, RATE.dc);
   out.valence = clamp(out.valence + dv, V_MIN, V_MAX);
   out.energy = clamp(out.energy + de, E_MIN, E_MAX);
   out.closeness = clamp(out.closeness + dc, C_MIN, C_MAX);
@@ -103,6 +124,13 @@ function applyDelta(m, delta, nowTs, meta) {
       .slice(-EVENTS_MAX);
   }
   return out;
+}
+
+// 同向滚动限幅：已有正向累计时正向增量受限；负向同理。反向变化不拦。
+function limitRate(sums, d, rate) {
+  if (d > 0 && sums >= 0) return Math.max(0, Math.min(d, rate - sums));
+  if (d < 0 && sums <= 0) return Math.min(0, Math.max(d, -rate - sums));
+  return d;
 }
 
 // ---- 规则评估器（v1.2.1）：用户消息 → 情绪变化量（有原因的部分）----
@@ -227,10 +255,21 @@ const TIERS = [
 
 function moodTier(m) {
   const v = (m && m.valence) || 0;
+  let idx = TIERS.length - 1;
   for (let i = 0; i < TIERS.length; i += 1) {
-    if (v >= TIERS[i].min) return { index: i, key: TIERS[i].key, name: TIERS[i].name };
+    if (v >= TIERS[i].min) { idx = i; break; }
   }
-  return { index: TIERS.length - 1, key: TIERS[TIERS.length - 1].key, name: TIERS[TIERS.length - 1].name };
+  // 滞回：有上次档位时，换档要明显越过相邻边界（升档须超过上一档下边界+HYST，
+  // 降档须低于当前档下边界-HYST），一次一步。
+  const prev = m && typeof m.tier === "number" ? m.tier : -1;
+  if (prev >= 0 && prev < TIERS.length && idx !== prev) {
+    if (idx < prev) {
+      idx = prev - 1 >= 0 && v >= TIERS[prev - 1].min + HYST ? prev - 1 : prev;
+    } else {
+      idx = v < TIERS[prev].min - HYST ? prev + 1 : prev;
+    }
+  }
+  return { index: idx, key: TIERS[idx].key, name: TIERS[idx].name };
 }
 
 // 活力形容词（档位之外的体感修饰）
@@ -331,7 +370,9 @@ function loadMood(nowTs) {
 
 function saveMood(m) {
   try {
-    wx.setStorageSync(MOOD_KEY, clampMood(m));
+    const c = clampMood(m);
+    c.tier = moodTier({ valence: c.valence, energy: c.energy, tier: m.tier }).index; // 滞回后的档位落库
+    wx.setStorageSync(MOOD_KEY, c);
   } catch (e) {
     // storage 异常静默：情绪状态丢了也不能影响聊天
   }
@@ -355,6 +396,9 @@ module.exports = {
   MOOD_KEY,
   BASELINE,
   CAP,
+  RATE,
+  HYST,
+  TIERS,
   EVENTS_MAX,
   defaultMood,
   clampMood,
