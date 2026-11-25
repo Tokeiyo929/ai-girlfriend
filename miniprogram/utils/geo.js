@@ -312,10 +312,41 @@ function refreshWeather(geo, now) {
   });
 }
 
+// ---- v1.4.6 geo×mood：位置与天气是「有原因的无缘由」情绪来源 ----
+// 幅度全部 ≤0.08：走 mood.applyDelta 既有惯性体系（CAP/衰减），小幅度也不入伤痕账（life 同规则）。
+// why 全文字无数字（moodmotion prompt 卫生铁律）。一次只取一个主导影响：行程 > 到达新鲜劲 > 天气。
+function geoMoodDelta(geo, weather, now) {
+  const g = normalizeGeo(geo, now);
+  const now0 = now || Date.now();
+  if (g.mode === "traveling") {
+    return { dv: 0.06, de: 0.08, dc: 0, why: "在路上的兴奋", src: "geo" };
+  }
+  if (g.mode === "visiting" && g.since && now0 - g.since < 48 * 3600 * 1000) {
+    return { dv: 0.05, de: 0.05, dc: 0, why: "到了新地方的新鲜劲", src: "geo" };
+  }
+  if (weather && weather.cond) {
+    const cond = weather.cond;
+    if (cond.indexOf("雪") >= 0) {
+      return { dv: -0.04, de: -0.05, dc: 0, why: "下雪天又冷又懒", src: "geo" };
+    }
+    if (cond.indexOf("雨") >= 0) {
+      return { dv: -0.06, de: -0.03, dc: 0, why: "下雨天有点闷", src: "geo" };
+    }
+    if (weather.temp >= 35) {
+      return { dv: -0.04, de: -0.06, dc: 0, why: "热得蔫蔫的", src: "geo" };
+    }
+    if (weather.temp <= 0) {
+      return { dv: -0.04, de: -0.05, dc: 0, why: "冻得懒得动", src: "geo" };
+    }
+  }
+  return null;
+}
+
 module.exports = {
   GEO_KEY, MODES, PLACES, CITY_TABLE, TRAVEL_HOURS, WISH_INTENT, WEATHER_KEY, WEATHER_TTL,
   defaultGeo, normalizeGeo, loadGeo, saveGeo, resetGeo,
   sameRelation, sinceFuzzy, placeBlock, pickCityHits, cityBlock,
   userCityFromText, applyUserCity, startTrip, tickTravel, settleHome,
-  wishFromText, addWish, weatherFromRes, weatherBlock, refreshWeather
+  wishFromText, addWish, weatherFromRes, weatherBlock, refreshWeather,
+  geoMoodDelta
 };

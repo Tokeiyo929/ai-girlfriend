@@ -35,6 +35,13 @@ Page({
     // 旅行到点落地（v1.4.3）：在途时间够了她就"到了"，块里的城市随状态走
     const arrived = geo.tickTravel(geo.loadGeo());
     if (arrived) geo.saveGeo(arrived.geo);
+    // geo×mood（v1.4.6）：在路上的兴奋/新鲜劲/坏天气，都是她此刻情绪的一部分
+    const gg = geo.loadGeo();
+    const gd = geo.geoMoodDelta(gg, geo.loadWeather());
+    if (gd) {
+      this.mood = mood.applyDelta(this.mood, gd, Date.now(), gd);
+      mood.saveMood(this.mood);
+    }
     // 顺手刷一下她"刷手机"看到的热点（异步不阻塞，失败静默；v1.3.0）+ 她所在城市的天气锚点（v1.4.5）
     trending.refresh();
     geo.refreshWeather(geo.loadGeo());

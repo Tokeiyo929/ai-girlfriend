@@ -1054,6 +1054,37 @@ asyncTests.push(async function testWeather() {
   delete wx.request;
 });
 
+// ---- 29. geo.js：geo×mood 联动（v1.4.6，位置天气做有原因的无缘由）----
+(function testGeoMood() {
+  const geo = require("../miniprogram/utils/geo");
+  const now = Date.now();
+  const H = 3600 * 1000;
+  const g0 = { herCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: now - 30 * 24 * H, wishes: [] };
+
+  // 行程优先：在路上的兴奋 > 到达新鲜劲 > 天气
+  const gt = geo.startTrip(g0, "北京", now, 2);
+  eq("gm.travel", geo.geoMoodDelta(gt, { cond: "小雨", temp: 5 }, now + H).why, "在路上的兴奋");
+  const gv = Object.assign({}, g0, { mode: "visiting", herCity: "北京", since: now - 20 * H });
+  eq("gm.visiting", geo.geoMoodDelta(gv, { cond: "小雨", temp: 5 }, now).why, "到了新地方的新鲜劲");
+  eq("gm.visiting-stale", geo.geoMoodDelta(Object.assign({}, gv, { since: now - 4 * 24 * H }), { cond: "小雨", temp: 5 }, now).why, "下雨天有点闷");
+
+  // 天气分档：雨尾字/雪/酷暑/严寒；晴与适温不折腾
+  eq("gm.rain", geo.geoMoodDelta(g0, { cond: "小雨", temp: 15 }, now).dv < 0, true);
+  eq("gm.rain-xue", geo.geoMoodDelta(g0, { cond: "中雨转大雨", temp: 12 }, now).why, "下雨天有点闷");
+  eq("gm.snow", geo.geoMoodDelta(g0, { cond: "小雪", temp: -2 }, now).why, "下雪天又冷又懒");
+  eq("gm.hot", geo.geoMoodDelta(g0, { cond: "晴", temp: 36 }, now).why, "热得蔫蔫的");
+  eq("gm.cold", geo.geoMoodDelta(g0, { cond: "晴", temp: -3 }, now).why, "冻得懒得动");
+  eq("gm.fine", geo.geoMoodDelta(g0, { cond: "晴", temp: 22 }, now), null);
+  eq("gm.noweather", geo.geoMoodDelta(g0, null, now), null);
+
+  // 幅度克制（小幅度不入伤痕账，走 mood 惯性体系）+ why 无数字
+  for (const w of [{ cond: "小雨", temp: 10 }, { cond: "小雪", temp: -1 }, { cond: "晴", temp: 36 }]) {
+    const d = geo.geoMoodDelta(g0, w, now);
+    ok("gm.small", Math.abs(d.dv) <= 0.08 && Math.abs(d.de) <= 0.08);
+    ok("gm.why-clean", !/[0-9]/.test(d.why) && d.src === "geo");
+  }
+})();
+
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，
