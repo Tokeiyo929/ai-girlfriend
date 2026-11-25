@@ -369,6 +369,6 @@ module.exports = {
   defaultGeo, normalizeGeo, loadGeo, saveGeo, resetGeo,
   sameRelation, sinceFuzzy, placeBlock, pickCityHits, cityBlock,
   userCityFromText, applyUserCity, startTrip, tickTravel, settleHome,
-  wishFromText, addWish, weatherFromRes, weatherBlock, refreshWeather,
+  wishFromText, addWish, weatherFromRes, loadWeather, weatherBlock, refreshWeather,
   geoMoodDelta, openTopic
 };

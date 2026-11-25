@@ -1,0 +1,168 @@
+// 编排层（v1.4.9 逻辑/渲染分离）：页面只做渲染和 wx 胶水（流式 UI/相册/剪贴板），
+// 所有引擎调度（情绪/地理/热点/记忆）收在这里——Node 无头可测，页面再也不长业务逻辑。
+// 调用约定：页面持有 moodState（渲染无关，纯透传），chatFlow 负责落库与状态迁移。
+"use strict";
+
+const mood = require("./mood");
+const trending = require("./trending");
+const geo = require("./geo");
+const memory = require("./memory");
+const { buildApiMessages } = require("./chatPayload");
+const { nowBlock, shouldGreet } = require("./timeGroup");
+
+// 回到聊天页（从设置页等）：也算她过了一段自己的时间
+function reenter(now) {
+  return { mood: mood.refreshMood(now) };
+}
+
+// 首次打开页面：时间账 + 旅行到点落地 + geo×mood + 热点/天气静默刷新
+function pageOpen(now) {
+  const now0 = now || Date.now();
+  let m = mood.refreshMood(now0);
+  const arrived = geo.tickTravel(geo.loadGeo(now0), now0);
+  if (arrived) geo.saveGeo(arrived.geo);
+  const gd = geo.geoMoodDelta(geo.loadGeo(now0), geo.loadWeather(now0), now0);
+  if (gd) {
+    m = mood.applyDelta(m, gd, now0, gd);
+    mood.saveMood(m);
+  }
+  trending.refresh(now0);
+  geo.refreshWeather(geo.loadGeo(now0), now0);
+  return { mood: m, arrived };
+}
+
+// 缺席结算：他重新出现时按消失多久+她的问题是否被晾着扣情绪（一段缺席只结一次）。
+// 返回 null = 没到结算条件（间隔短/已结算过/空账）；有账但无增量也返回 settledAt（标记已结）。
+function absenceSettle(moodState, messages, lastSettledAt, now) {
+  const now0 = now || Date.now();
+  if (!messages || !messages.length) return null;
+  const last = messages[messages.length - 1].ts || 0;
+  const gap = now0 - last;
+  if (gap < 4 * 3600 * 1000) return null;
+  if (lastSettledAt === last) return null;
+  const delta = mood.absenceDelta(gap, mood.pendingQuestion(messages));
+  if (!delta) return { settledAt: last, mood: moodState };
+  let m = mood.refreshMood(now0);
+  m = mood.applyDelta(m, delta, now0, delta);
+  mood.saveMood(m);
+  return { settledAt: last, mood: m };
+}
+
+// 她先开口判定（v1.1.6 机制 + v1.4.7 地理素材）：组装 sysExtra；深夜睡了不开口。
+// 返回 null = 这次不打招呼；否则 { sysExtra, mood, settledAt }（缺席已在内部结算）。
+function greetCheck(moodState, messages, lastSettledAt, now) {
+  const now0 = now || Date.now();
+  if (!messages || !messages.length) return null;
+  const gap = shouldGreet(messages[messages.length - 1].ts, now0);
+  if (!gap) return null;
+  if (mood.asleepNow(moodState || mood.loadMood(now0), new Date(now0))) return null;
+  const settled = absenceSettle(moodState, messages, lastSettledAt, now0);
+  const cur = settled && settled.mood ? settled.mood : (moodState || mood.loadMood(now0));
+  const pending = mood.pendingQuestion(messages);
+  const tone = mood.greetTone(cur, gap.hours);
+  const life = mood.latestLifeTopic(cur, now0);
+  const gtopic = geo.openTopic(geo.loadGeo(now0), geo.loadWeather(now0), now0);
+  const sysExtra =
+    "（" + (pending ? "你们上次是你在等他回话，他一直没回。" : "") + tone +
+    (life ? "另外，" + life + "，想分享的话自然带一句。" : "") +
+    (gtopic ? "还有，" + gtopic + "，想说就自然提。" : "") + "）";
+  return { sysExtra, mood: cur, settledAt: settled ? settled.settledAt : lastSettledAt };
+}
+
+// 他发来一条文字：情绪规则评估 + 位置事实快判 + 愿望钩子 + 热点保鲜（全部静默）
+function onUserText(text, now) {
+  const now0 = now || Date.now();
+  let m = mood.refreshMood(now0);
+  const delta = mood.appraiseRound(text, m, now0);
+  if (delta) m = mood.applyDelta(m, delta, now0, delta);
+  mood.saveMood(m);
+  const g = geo.loadGeo(now0);
+  const city = geo.userCityFromText(text, now0);
+  const next = geo.applyUserCity(g, city, now0);
+  const wish = geo.wishFromText(text, g, now0);
+  const withWish = geo.addWish(next || g, wish, now0);
+  if (next || wish) geo.saveGeo(withWish);
+  trending.refresh(now0); // 他提"最近很火的xx"之前保证榜单新鲜
+  return { mood: m };
+}
+
+// 他给她看照片：正向互动（内容情绪等 vision 描述后再说）
+function photoShare(now) {
+  const now0 = now || Date.now();
+  let m = mood.refreshMood(now0);
+  m = mood.applyDelta(m, { dv: 0.08, de: 0.05, dc: 0.3 }, now0, { why: "他给她看了照片", src: "rule" });
+  mood.saveMood(m);
+  return { mood: m };
+}
+
+// 组装请求 payload：系统提示词（人设+情绪+热点+地理+天气+时间+记忆+sysExtra）+ 最近 N 条（带图转 vision）
+async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
+  const now0 = now || Date.now();
+  const limit = Math.max(2, settings.contextLimit || 20);
+  const usable = (history || []).filter((m) => !m.failed);
+  const recent = usable.slice(-limit);
+  const apiRecent = await buildApiMessages(recent, readPhotoBase64, 3);
+  const lastUserMsg = (history || []).slice().reverse().find((m) => m.role === "user" && m.content);
+  const cur = mood.loadMood(now0);
+  const sys =
+    settings.personaPrompt +
+    mood.moodBlock(cur, now0) +
+    mood.vibeBlock(cur, new Date(now0)) +
+    trending.block(now0) +
+    geo.placeBlock(geo.loadGeo(now0), now0) +
+    geo.cityBlock(geo.loadGeo(now0), lastUserMsg && lastUserMsg.content, now0) +
+    geo.weatherBlock(now0) +
+    nowBlock(new Date(now0)) +
+    memory.memoryBlock(memory.loadMemory(), memory.loadProfile()) +
+    (sysExtra || "");
+  return [{ role: "system", content: sys }].concat(apiRecent);
+}
+
+// 每轮成功回复后的后台结算：LLM 精评（每 6 轮）+ 记忆提炼 + 画像刷新（每 8 轮）。全部失败静默。
+// 计数器由页面持有透传（会话级状态），返回更新后的计数器与可能被精评改动的 mood。
+async function consolidateRound(settings, messages, llmAppraiseCount, consolidateCount, now) {
+  const now0 = now || Date.now();
+  const out = { llmAppraiseCount: (llmAppraiseCount || 0) + 1, consolidateCount: consolidateCount || 0, mood: null };
+  const rev = (messages || []).slice().reverse();
+  const lastUser = rev.find((m) => m.role === "user" && m.content);
+  const lastAi = rev.find((m) => m.role === "ai" && m.content && !m.failed);
+  if (out.llmAppraiseCount % 6 === 0 && lastUser) {
+    const delta = await mood.appraiseWithLlm(settings, lastUser.content, lastAi && lastAi.content, mood.loadMood(now0));
+    if (delta) {
+      const cur = mood.refreshMood(now0);
+      out.mood = mood.applyDelta(cur, delta, now0, delta);
+      mood.saveMood(out.mood);
+    }
+  }
+  const usable = (messages || []).filter((m) => !m.failed && m.content).slice(-6);
+  if (!usable.length) return out;
+  const exchange = usable.map((m) => (m.role === "user" ? "他：" : "小雅：") + m.content).join("\n");
+  const existing = memory.loadMemory();
+  const ops = await memory.consolidate(settings, existing, exchange);
+  if (!ops || (!ops.add.length && !ops.del.length)) return out;
+  memory.saveMemory(memory.applyOps(existing, ops.add, ops.del));
+  out.consolidateCount += 1;
+  if (out.consolidateCount % 8 === 0) {
+    memory
+      .refreshProfile(settings, memory.loadProfile(), memory.loadMemory())
+      .then((p) => p && memory.saveProfile(p));
+  }
+  return out;
+}
+
+// 最近一张还没被 vision 描述过的照片（纯函数；页面负责读文件和把描述写进气泡）
+function nextUndescribedPhoto(messages) {
+  const msgs = messages || [];
+  for (let i = msgs.length - 1; i >= 0; i -= 1) {
+    const m = msgs[i];
+    if (!m.imgPath) continue;
+    if (m.content || m.failed) return null; // 已描述过/失败的不重复
+    return m;
+  }
+  return null;
+}
+
+module.exports = {
+  reenter, pageOpen, absenceSettle, greetCheck, onUserText, photoShare,
+  buildPayload, consolidateRound, nextUndescribedPhoto
+};

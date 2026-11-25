@@ -1,13 +1,9 @@
 const config = require("../../utils/config");
 const store = require("../../utils/store");
 const ai = require("../../utils/ai");
-const memory = require("../../utils/memory");
-const { buildApiMessages } = require("../../utils/chatPayload");
-const { buildChatView, nowBlock, shouldGreet } = require("../../utils/timeGroup");
+const { buildChatView } = require("../../utils/timeGroup");
 const { cleanDir } = require("../../utils/cleanup");
-const mood = require("../../utils/mood");
-const trending = require("../../utils/trending");
-const geo = require("../../utils/geo");
+const chatFlow = require("../../utils/chatFlow");
 
 let msgSeq = 1;
 
@@ -15,6 +11,8 @@ let msgSeq = 1;
 const fsm = wx.getFileSystemManager();
 const CHAT_PHOTO_DIR = wx.env.USER_DATA_PATH + "/aigf_chat";
 
+// 本页自 v1.4.9 起只做渲染与 wx 胶水（流式 UI/相册/剪贴板/滚动）：
+// 情绪/地理/热点/记忆的调度全部在 utils/chatFlow.js（Node 无头可测，见 smoke 页面审计用例）。
 Page({
   data: {
     messages: [],
@@ -30,21 +28,9 @@ Page({
   onLoad() {
     this.settings = config.loadSettings();
     this.applyPersona();
-    // 情绪引擎：页面打开时先结算这段时间的自主衰减（v1.2.2 起漂移也挂这）
-    this.mood = mood.refreshMood();
-    // 旅行到点落地（v1.4.3）：在途时间够了她就"到了"，块里的城市随状态走
-    const arrived = geo.tickTravel(geo.loadGeo());
-    if (arrived) geo.saveGeo(arrived.geo);
-    // geo×mood（v1.4.6）：在路上的兴奋/新鲜劲/坏天气，都是她此刻情绪的一部分
-    const gg = geo.loadGeo();
-    const gd = geo.geoMoodDelta(gg, geo.loadWeather());
-    if (gd) {
-      this.mood = mood.applyDelta(this.mood, gd, Date.now(), gd);
-      mood.saveMood(this.mood);
-    }
-    // 顺手刷一下她"刷手机"看到的热点（异步不阻塞，失败静默；v1.3.0）+ 她所在城市的天气锚点（v1.4.5）
-    trending.refresh();
-    geo.refreshWeather(geo.loadGeo());
+    // 引擎开屏：时间账+旅行落地+geo×mood+热点/天气刷新（编排层一手包办）
+    const opened = chatFlow.pageOpen();
+    this.mood = opened.mood;
     // 载入历史并重排 id（保证页面内唯一、可恢复滚动锚点）
     const history = store.loadHistory().map((m, i) => Object.assign({}, m, { id: "m" + (i + 1) }));
     msgSeq = history.length + 1;
@@ -68,48 +54,19 @@ Page({
   onShow() {
     // 从设置页回来后人设/接口配置可能变了
     this.applyPersona();
-    this.mood = mood.refreshMood(); // 回到页面也算她"过了一段自己的时间"
-    trending.refresh();
+    this.mood = chatFlow.reenter().mood;
     this.maybeGreet();
   },
 
-  // 隔了几小时回来，她先开口（时段+缺席+她此刻心情；一次页面生命周期最多一次，流式中不打断）
+  // 隔了几小时回来，她先开口（判定+缺席结算+语气素材全在编排层；一次生命周期最多一次，流式中不打断）
   maybeGreet() {
     if (this.greeted || this.data.streaming || this.unloaded) return;
-    const msgs = this.data.messages;
-    if (!msgs.length) return;
-    const gap = shouldGreet(msgs[msgs.length - 1].ts, Date.now());
-    if (!gap) return;
-    // 深夜她真的睡了：不主动开口（不标记 greeted，早上醒来再开）
-    if (mood.asleepNow(this.mood || mood.loadMood())) return;
+    const g = chatFlow.greetCheck(this.mood, this.data.messages, this._absenceSettledAt);
+    if (!g) return;
     this.greeted = true;
-    this.settleAbsence(); // 先结算被冷落，再按结算后的心情选语气
-    const cur = this.mood || mood.loadMood();
-    const pending = mood.pendingQuestion(msgs);
-    const tone = mood.greetTone(cur, gap.hours);
-    const life = mood.latestLifeTopic(cur); // 她自己的小事：主动分享的素材
-    const gtopic = geo.openTopic(geo.loadGeo(), geo.loadWeather()); // 位置/愿望/天气素材（v1.4.7）
-    const sysExtra =
-      "（" + (pending ? "你们上次是你在等他回话，他一直没回。" : "") + tone +
-      (life ? "另外，" + life + "，想分享的话自然带一句。" : "") +
-      (gtopic ? "还有，" + gtopic + "，想说就自然提。" : "") + "）";
-    this.requestAi(msgs, sysExtra);
-  },
-
-  // 缺席结算：他重新出现时按消失多久+她的问题是否被晾着扣情绪（一段缺席只结一次）
-  settleAbsence() {
-    const msgs = this.data.messages;
-    if (!msgs.length) return;
-    const last = msgs[msgs.length - 1].ts || 0;
-    const gap = Date.now() - last;
-    if (gap < 4 * 3600 * 1000) return;
-    if (this._absenceSettledAt === last) return;
-    this._absenceSettledAt = last;
-    const delta = mood.absenceDelta(gap, mood.pendingQuestion(msgs));
-    if (!delta) return;
-    const cur = mood.refreshMood();
-    this.mood = mood.applyDelta(cur, delta, Date.now(), delta);
-    mood.saveMood(this.mood);
+    this.mood = g.mood;
+    this._absenceSettledAt = g.settledAt;
+    this.requestAi(this.data.messages, g.sysExtra);
   },
 
   onUnload() {
@@ -155,10 +112,7 @@ Page({
         this.rebuildView();
         store.saveHistory(messages);
         this.scrollBottom(true);
-        // 给她看照片=分享，是正向互动（内容情绪等 vision 描述后 v1.2.7 再精评）
-        const cur = mood.refreshMood();
-        this.mood = mood.applyDelta(cur, { dv: 0.08, de: 0.05, dc: 0.3 }, Date.now(), { why: "他给她看了照片", src: "rule" });
-        mood.saveMood(this.mood);
+        this.mood = chatFlow.photoShare().mood; // 给她看照片=分享，正向互动
         this.requestAi(messages);
       }
     });
@@ -222,26 +176,14 @@ Page({
     this.rebuildView();
     store.saveHistory(messages);
     this.scrollBottom(true);
-    this.settleAbsence(); // 直接发消息也可能隔了大半天
-    this.trackMood(text);
-    trending.refresh(); // 他提"最近很火的xx"之前保证榜单新鲜（异步，不阻塞）
+    // 缺席结算 + 情绪/位置/愿望结算（直接发消息也可能隔了大半天）
+    const settled = chatFlow.absenceSettle(this.mood, this.data.messages, this._absenceSettledAt);
+    if (settled) {
+      this.mood = settled.mood;
+      this._absenceSettledAt = settled.settledAt;
+    }
+    this.mood = chatFlow.onUserText(text).mood;
     this.requestAi(messages);
-  },
-
-  // 情绪结算：先衰减时间账，再按规则评估这条消息的影响（静默，不阻塞聊天）
-  trackMood(text) {
-    const cur = mood.refreshMood();
-    const delta = mood.appraiseRound(text, cur);
-    this.mood = delta ? mood.applyDelta(cur, delta, Date.now(), delta) : cur;
-    mood.saveMood(this.mood);
-    // 位置事实规则层快判（v1.4.2）：他说"我在/搬到/回到某城"就更新他的城市（LLM 提炼兜底在 consolidate）
-    const g = geo.loadGeo();
-    const city = geo.userCityFromText(text);
-    const next = geo.applyUserCity(g, city);
-    // 愿望钩子（v1.4.4）：他聊到别城限定物+想去 → 她记下愿望（旅行/开话题素材）
-    const wish = geo.wishFromText(text, g);
-    const withWish = geo.addWish(next || g, wish);
-    if (next || wish) geo.saveGeo(withWish);
   },
 
   async requestAi(history, sysExtra) {
@@ -251,26 +193,13 @@ Page({
     this.rebuildView();
     this.scrollBottom(true);
 
-    // 系统人设(含记忆/画像) + 最近 N 条；带图消息转 vision content 数组
-    const limit = Math.max(2, this.settings.contextLimit || 20);
-    const usable = history.filter((m) => !m.failed);
-    const recent = usable.slice(-limit);
-    const apiRecent = await buildApiMessages(recent, (p) => this.readPhotoBase64(p), 3);
-    const lastUserMsg = history.slice().reverse().find((m) => m.role === "user" && m.content);
-    const payloadMessages = [{
-      role: "system",
-      content:
-        this.settings.personaPrompt +
-        mood.moodBlock(mood.loadMood()) +
-        mood.vibeBlock(mood.loadMood(), new Date()) +
-        trending.block(Date.now()) +
-        geo.placeBlock(geo.loadGeo()) +
-        geo.cityBlock(geo.loadGeo(), lastUserMsg && lastUserMsg.content) +
-        geo.weatherBlock(Date.now()) +
-        nowBlock(new Date()) +
-        memory.memoryBlock(memory.loadMemory(), memory.loadProfile()) +
-        (sysExtra || "")
-    }].concat(apiRecent);
+    // payload 组装全在编排层（系统提示词各块 + 最近 N 条带图转 vision）
+    const payloadMessages = await chatFlow.buildPayload(
+      this.settings,
+      history,
+      (p) => this.readPhotoBase64(p),
+      sysExtra
+    );
 
     // 打字机节流：AI 全文累积在 pending，每 120ms 刷一次 UI
     let pending = "";
@@ -321,43 +250,21 @@ Page({
     if (scroll) this.scrollBottom(true);
   },
 
-  // 每轮成功回复后，后台提炼长期记忆（静默、不阻塞、失败即弃）；每 8 轮刷新一次用户画像。
-  // 照片轮：先让 vision 把照片说成一句话（写进气泡+账本），她才能跨会话记得你发过什么。
+  // 每轮成功回复后：照片描述（视图侧）+ 后台结算（编排层：精评/记忆/画像，静默）
   async consolidate() {
     if (this.consolidating) return;
     this.consolidating = true;
     try {
       await this.describeLatestPhoto();
-      // v1.2.7 每 6 轮 LLM 精评一次潜台词冲击（规则评估只抓字面；失败静默）
-      this.llmAppraiseCount = (this.llmAppraiseCount || 0) + 1;
-      if (this.llmAppraiseCount % 6 === 0) {
-        const rev = this.data.messages.slice().reverse();
-        const lastUser = rev.find((m) => m.role === "user" && m.content);
-        const lastAi = rev.find((m) => m.role === "ai" && m.content && !m.failed);
-        if (lastUser) {
-          const delta = await mood.appraiseWithLlm(this.settings, lastUser.content, lastAi && lastAi.content, mood.loadMood());
-          if (delta) {
-            const cur = mood.refreshMood();
-            this.mood = mood.applyDelta(cur, delta, Date.now(), delta);
-            mood.saveMood(this.mood);
-          }
-        }
-      }
-      const usable = this.data.messages.filter((m) => !m.failed && m.content).slice(-6);
-      if (!usable.length) return;
-      const exchange = usable
-        .map((m) => (m.role === "user" ? "他：" : "小雅：") + m.content)
-        .join("\n");
-      const existing = memory.loadMemory();
-      const ops = await memory.consolidate(this.settings, existing, exchange);
-      if (!ops || (!ops.add.length && !ops.del.length)) return;
-      memory.saveMemory(memory.applyOps(existing, ops.add, ops.del));
-      this.consolidateCount = (this.consolidateCount || 0) + 1;
-      if (this.consolidateCount % 8 === 0) {
-        memory
-          .refreshProfile(this.settings, memory.loadProfile(), memory.loadMemory())
-          .then((p) => p && memory.saveProfile(p));
-      }
+      const res = await chatFlow.consolidateRound(
+        this.settings,
+        this.data.messages,
+        this.llmAppraiseCount,
+        this.consolidateCount
+      );
+      this.llmAppraiseCount = res.llmAppraiseCount;
+      this.consolidateCount = res.consolidateCount;
+      if (res.mood) this.mood = res.mood;
     } finally {
       this.consolidating = false;
     }
@@ -365,19 +272,14 @@ Page({
 
   // 最近一张没描述过的照片 → 一句话描述写进消息 content（气泡显示+进上下文/记忆）
   async describeLatestPhoto() {
-    const msgs = this.data.messages;
-    for (let i = msgs.length - 1; i >= 0; i -= 1) {
-      const m = msgs[i];
-      if (!m.imgPath) continue;
-      if (m.content || m.failed) return; // 已描述过/失败的不重复
-      const b64 = await this.readPhotoBase64(m.imgPath);
-      if (!b64) return;
-      const desc = await ai.describePhoto(this.settings, b64);
-      if (desc) {
-        this.updateAiBubble(i, desc, false);
-        store.saveHistory(this.data.messages);
-      }
-      return;
+    const m = chatFlow.nextUndescribedPhoto(this.data.messages);
+    if (!m) return;
+    const b64 = await this.readPhotoBase64(m.imgPath);
+    if (!b64) return;
+    const desc = await ai.describePhoto(this.settings, b64);
+    if (desc) {
+      this.updateAiBubble(this.data.messages.indexOf(m), desc, false);
+      store.saveHistory(this.data.messages);
     }
   },
 

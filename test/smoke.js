@@ -1104,6 +1104,96 @@ asyncTests.push(async function testWeather() {
   eq("ot.stale-visiting", geo.openTopic(Object.assign({}, gv, { since: now - 3 * 24 * H }), { cond: "晴", temp: 22 }, now), ""); // 玩了三天不再新鲜
 })();
 
+// ---- 31. chatFlow：编排层回归 + 逻辑/渲染分离审计（v1.4.9）----
+asyncTests.push(async function testChatFlow() {
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const geo = require("../miniprogram/utils/geo");
+  const mood = require("../miniprogram/utils/mood");
+  const store = require("../miniprogram/utils/store");
+  const now = new Date("2026-11-26T21:00:00").getTime();
+  const H = 3600 * 1000;
+
+  // 缺席结算：隔夜有账 → 结算并标记；同一段缺席只结一次；间隔短不结
+  mood.resetMood();
+  const msgs8h = [{ role: "user", content: "在干嘛", ts: now - 26 * H }];
+  const s1 = chatFlow.absenceSettle(null, msgs8h, 0, now);
+  ok("cf.absence", s1 && s1.settledAt === now - 26 * H && !!s1.mood);
+  eq("cf.absence-once", chatFlow.absenceSettle(s1.mood, msgs8h, s1.settledAt, now), null);
+  eq("cf.absence-short", chatFlow.absenceSettle(null, [{ role: "user", content: "hi", ts: now - H }], 0, now), null);
+  eq("cf.absence-empty", chatFlow.absenceSettle(null, [], 0, now), null);
+
+  // 先开口：深夜睡 → null；白天 → sysExtra 组装完成 + 缺席已在内部结算
+  eq("cf.greet-asleep", chatFlow.greetCheck({ valence: 0.2, energy: 0.2, tier: 1, events: [] }, msgs8h, 0, new Date("2026-11-26T03:00:00").getTime()), null);
+  const g1 = chatFlow.greetCheck({ valence: 0.2, energy: 0.6, tier: 1, events: [] }, msgs8h, 0, now);
+  ok("cf.greet-ok", g1 && g1.sysExtra.indexOf("（") === 0 && g1.settledAt === now - 26 * H);
+
+  // 他发消息：情绪规则评估落库 + 位置事实快判 + 愿望钩子（geo 更新持久化）
+  mood.resetMood();
+  geo.resetGeo();
+  const u1 = chatFlow.onUserText("我在北京出差，好想吃烤鸭", now);
+  ok("cf.user-mood", u1.mood && typeof u1.mood.valence === "number");
+  eq("cf.user-city", geo.loadGeo(now).userCity, "北京");
+  ok("cf.user-wish", geo.loadGeo(now).wishes.some((w) => w.indexOf("北京的烤鸭") >= 0));
+
+  // payload 组装：系统块齐全（人设/位置/时间/sysExtra）+ 失败消息被过滤
+  const payload = await chatFlow.buildPayload(
+    { personaPrompt: "人设正文", contextLimit: 20, apiKey: "k" },
+    [
+      { role: "user", content: "第一条", ts: now - 2 * H },
+      { role: "ai", content: "好的呀", ts: now - H, failed: true },
+      { role: "user", content: "你在哪个城市", ts: now - 30 * 60 * 1000 }
+    ],
+    async () => "",
+    "（测试注入）",
+    now
+  );
+  eq("cf.payload-role", payload[0].role, "system");
+  ok("cf.payload-persona", payload[0].content.indexOf("人设正文") >= 0);
+  ok("cf.payload-geo", payload[0].content.indexOf("位置状态") >= 0 && payload[0].content.indexOf("北京") >= 0);
+  ok("cf.payload-city-silent", payload[0].content.indexOf("城市限定提示") < 0); // 「哪个城市」没命中注册城 → selective 块静默
+  ok("cf.payload-extra", payload[0].content.indexOf("（测试注入）") >= 0);
+  ok("cf.payload-time", payload[0].content.indexOf("【当前时间】") >= 0);
+  eq("cf.payload-len", payload.length, 3); // system + 2 条（失败那条被滤掉）
+
+  // 后台结算：记忆提炼落库（LLM canned），计数器透传；失败消息/照片气泡不进 exchange
+  const raw = [];
+  wx.request = (opts) => raw.push(opts);
+  storage[require("../miniprogram/utils/memory").MEMORY_KEY] = [];
+  const settings = { apiBase: "https://x", apiKey: "k", model: "m" };
+  const p1 = chatFlow.consolidateRound(settings, payload.slice(1), 0, 0, now);
+  raw[0].success({ data: { choices: [{ message: { content: "{\"add\":[\"他在上海上班\"],\"del\":[]}" } }] } });
+  const r1 = await p1;
+  eq("cf.round-counters", [r1.llmAppraiseCount, r1.consolidateCount], [1, 1]);
+  eq("cf.round-mem", memory_loadTexts(), ["他在上海上班"]);
+  eq("cf.round-mood", r1.mood, null); // 第 1 轮不触发精评（%6）
+  function memory_loadTexts() { return require("../miniprogram/utils/memory").loadMemory().map((m) => m.text); }
+
+  // 照片挑选（沿原版语义）：从尾扫第一张，已描述/失败即停，不翻旧账
+  eq("cf.photo", chatFlow.nextUndescribedPhoto([
+    { role: "user", imgPath: "b", content: "已描述", ts: 1 },
+    { role: "user", imgPath: "a", content: "", ts: 2 }
+  ]).imgPath, "a");
+  eq("cf.photo-stop", chatFlow.nextUndescribedPhoto([
+    { role: "user", imgPath: "a", content: "", ts: 1 },
+    { role: "user", imgPath: "b", content: "已描述", ts: 2 }
+  ]), null);
+  eq("cf.photo-none", chatFlow.nextUndescribedPhoto([{ role: "user", imgPath: "b", content: "已描述", ts: 2 }]), null);
+  delete wx.request;
+  store.clearHistory();
+});
+
+// 页面审计（v1.4.9 铁规）：chat.js 只许渲染+wx 胶水，引擎模块一律经 chatFlow——防逻辑又长回页面
+(function testPageAudit() {
+  const fs = require("fs");
+  const src = fs.readFileSync("miniprogram/pages/chat/chat.js", "utf8");
+  const banned = [
+    "utils/mood", "utils/trending", "utils/geo", "utils/memory", "utils/chatPayload",
+    "wx.request", "appraiseRound", "applyDelta", "absenceDelta", "moodBlock", "placeBlock",
+    "cityBlock", "weatherBlock", "shouldGreet", "userCityFromText", "wishFromText"
+  ];
+  banned.forEach((bad, i) => ok("audit.chat-" + i, src.indexOf(bad) < 0));
+})();
+
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，
