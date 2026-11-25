@@ -95,6 +95,7 @@ const dryskin = require("./dryskin");
 const slip = require("./slip");
 const zap = require("./zap");
 const laundry = require("./laundry");
+const coldphone = require("./coldphone");
 const alarm = require("./alarm");
 const residue = require("./residue");
 const diary = require("./diary");
@@ -412,6 +413,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     slip.note(history, now0) +
     zap.note(history, now0) +
     laundry.note(history, now0) +
+    coldphone.note(history, now0) +
     alarm.note(history, now0) +
     fuBlock +
     pmBlock +

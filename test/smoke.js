@@ -4498,6 +4498,48 @@ asyncTests.push(async function testLaundry() {
   ok("audit.ld-wire", cf112.indexOf("require(\"./laundry\")") >= 0 && cf112.indexOf("laundry.note(history, now0)") >= 0);
 });
 
+// ---- 22g. coldphone.js：她接他手机冻关机（v1.113.0）----
+asyncTests.push(async function testColdphone() {
+  const coldphone = require("../miniprogram/utils/coldphone");
+  const phone = require("../miniprogram/utils/phone");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts: ts });
+  // 高置信正例
+  eq("cp.hit-1", coldphone.coldphoneHit("手机冻关机了"), true);
+  eq("cp.hit-2", coldphone.coldphoneHit("冻得开不了机"), true);
+  eq("cp.hit-3", coldphone.coldphoneHit("电量掉得飞快"), true);
+  eq("cp.hit-4", coldphone.coldphoneHit("零下手机直接关机"), true);
+  eq("cp.hit-5", coldphone.coldphoneHit("暖宝宝贴手机上"), true);
+  eq("cp.hit-6", coldphone.coldphoneHit("手机冻得黑屏了"), true);
+  eq("cp.hit-7", coldphone.coldphoneHit("手机冻得不敢拿出来导航"), true);
+  eq("cp.hit-8", coldphone.coldphoneHit("掉电太快了"), true);
+  // 反例：phone 域 / 缓解 / 否认 / 聊别人
+  eq("cp.no-1", coldphone.coldphoneHit("手机摔了屏幕碎了"), false);
+  eq("cp.no-2", coldphone.coldphoneHit("进屋手机捂热了开机了"), false);
+  eq("cp.no-3", coldphone.coldphoneHit("手机不怕冻"), false);
+  eq("cp.no-4", coldphone.coldphoneHit("手机充电很慢"), false);
+  eq("cp.no-5", coldphone.coldphoneHit("我哥手机冻关机了"), false);
+  eq("cp.no-6", coldphone.coldphoneHit("她手机电量还有八成"), false);
+  // 过去时不排除（余威信号）
+  eq("cp.past", coldphone.coldphoneHit("早上冻关机了一次"), true);
+  // 分工联动：冻态不进 phone，纯坏机照收
+  eq("cp.ph-no", phone.phoneHit("手机冻得开不了机"), false);
+  eq("cp.ph-yes", phone.phoneHit("手机开不了机了"), true);
+  // 窗口
+  const ch = [mk("手机冻关机了", now - 5 * 60000), mk("电池也狂掉", now - 60000)];
+  eq("cp.count-2", coldphone.coldphoneCount(ch, now), 2);
+  eq("cp.count-0", coldphone.coldphoneCount([mk("到家了", now - 60000)], now), 0);
+  // note 分级
+  const cn1 = coldphone.note([mk("手机冻关机了烦死", now)], now);
+  ok("cp.note-1", cn1.indexOf("【他冻机】") >= 0 && cn1.indexOf("内袋") >= 0 && cn1.indexOf("别科普") >= 0);
+  const cn2 = coldphone.note([mk("手机冻关机了", now - 5 * 60000), mk("电量掉得飞快", now - 60000)], now);
+  ok("cp.note-2", cn2.indexOf("【他冻透】") >= 0 && cn2.indexOf("我等你报个平安") >= 0);
+  eq("cp.note-0", coldphone.note([mk("到家了", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入【他冻机】软提示（纯软提示无硬门控）
+  const cf113 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.cp-wire", cf113.indexOf("require(\"./coldphone\")") >= 0 && cf113.indexOf("coldphone.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
