@@ -2855,6 +2855,42 @@ asyncTests.push(async function testStudy() {
   ok("audit.st-wire", cf51.indexOf("require(\"./study\")") >= 0 && cf51.indexOf("study.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testInvest() {
+  const invest = require("../miniprogram/utils/invest");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // lossHit：亏损词命中；摔跤跌/庆幸否定/聊别人排除
+  eq("inv.hit-kui", invest.lossHit("基金又亏了"), true);
+  eq("inv.hit-tao", invest.lossHit("股票被套牢了"), true);
+  eq("inv.hit-lv", invest.lossHit("今天又绿了，服了"), true);
+  eq("inv.hit-jiucai", invest.lossHit("我这韭菜当的"), true);
+  eq("inv.hit-zhuigao", invest.lossHit("又追高了，肉疼"), true);
+  eq("inv.no-shuai", invest.lossHit("一跤跌倒磕破皮"), false); // 摔跤的「跌」不是理财
+  eq("inv.no-xing", invest.lossHit("还好没买那只基金"), false); // 庆幸否定
+  eq("inv.no-third", invest.lossHit("他炒股亏了不少"), false); // 聊别人
+  eq("inv.no-empty", invest.lossHit(""), false);
+
+  // lossCount：窗口 3 条 12h + 失败/过期不算
+  eq("inv.cnt-0", invest.lossCount([mk("今天下班了", now - H)], now), 0);
+  eq("inv.cnt-1", invest.lossCount([mk("基金又绿了", now - H)], now), 1);
+  eq("inv.cnt-2", invest.lossCount([mk("股票被套了", now - 3 * H), mk("唉又跌了", now - H)], now), 2);
+  eq("inv.cnt-failed", invest.lossCount([mk("又跌了", now - H, true)], now), 0);
+  eq("inv.cnt-empty", invest.lossCount([], now), 0);
+
+  // note：1 次=接肉疼+嘴硬给台阶；≥2 次=陪看开+接自嘲
+  const i1 = invest.note([mk("基金又亏了，唉", now - H)], now);
+  ok("inv.note-1", i1.indexOf("【他亏钱了】") >= 0 && i1.indexOf("接肉疼") >= 0 && i1.indexOf("别马后炮") >= 0);
+  const i2 = invest.note([mk("股票被套了", now - 3 * H), mk("我这韭菜当的", now - H)], now);
+  ok("inv.note-2", i2.indexOf("跌得他不痛快") >= 0 && i2.indexOf("别趁机劝退") >= 0);
+  eq("inv.note-0", invest.note([mk("今天下班了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他亏钱了】软提示（纯软提示无硬门控）
+  const cf70 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.inv-wire", cf70.indexOf("require(\"./invest\")") >= 0 && cf70.indexOf("invest.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");

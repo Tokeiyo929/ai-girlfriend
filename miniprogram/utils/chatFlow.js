@@ -53,6 +53,7 @@ const quit = require("./quit");
 const nightmare = require("./nightmare");
 const fitness = require("./fitness");
 const study = require("./study");
+const invest = require("./invest");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -327,6 +328,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     nightmare.note(history, now0) +
     fitness.note(history, now0) +
     study.note(history, now0) +
+    invest.note(history, now0) +
     fuBlock +
     pmBlock +
     jkBlock +
