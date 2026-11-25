@@ -1893,6 +1893,49 @@ asyncTests.push(async function testPraise() {
   ok("audit.pr-wire", cf27.indexOf("require(\"./praise\")") >= 0 && cf27.indexOf("praise.note(history, now0)") >= 0);
 });
 
+// ---- 22h. back.js：她接他回来（v1.46.0，他归来→轻轻接住不查岗不翻旧账）----
+asyncTests.push(async function testBack() {
+  const back = require("../miniprogram/utils/back");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // backHit：归来词命中；还没回/气话/否定排除
+  eq("bk.hit-back", back.backHit("我回来了"), true);
+  eq("bk.hit-off", back.backHit("下班了"), true);
+  eq("bk.hit-home", back.backHit("到家了"), true);
+  eq("bk.hit-done", back.backHit("忙完了"), true);
+  eq("bk.hit-just", back.backHit("刚到家"), true);
+  eq("bk.hit-la", back.backHit("回来啦"), true);
+  eq("bk.hit-good", back.backHit("忙好了"), true);
+  eq("bk.no-notyet", back.backHit("还没忙完"), false); // 否定
+  eq("bk.no-soon", back.backHit("马上回来了"), false); // 在路上
+  eq("bk.no-sulk", back.backHit("别回来了"), false); // 气话
+  eq("bk.no-normal", back.backHit("今天好累啊"), false);
+  eq("bk.no-empty", back.backHit(""), false);
+
+  // backCount：窗口 3 条 12h + 失败/过期不算
+  eq("bk.cnt-0", back.backCount([mk("今天好累啊", now - H)], now), 0);
+  eq("bk.cnt-1", back.backCount([mk("下班了", now - H)], now), 1);
+  eq("bk.cnt-2", back.backCount([mk("去洗澡了", now - 3 * H), mk("回来了", now - H)], now), 1);
+  eq("bk.cnt-2b", back.backCount([mk("忙完了", now - 3 * H), mk("到家了", now - H)], now), 2);
+  eq("bk.cnt-mixed", back.backCount([mk("下班了", now - 3 * H), mk("还没到家", now - H)], now), 1);
+  eq("bk.cnt-failed", back.backCount([mk("下班了", now - H, true)], now), 0);
+  eq("bk.cnt-expired", back.backCount([mk("下班了", now - 13 * H)], now), 0);
+  eq("bk.cnt-empty", back.backCount([], now), 0);
+
+  // note：1 次=轻轻接住不查岗；≥2 次=更轻地接
+  const b1 = back.note([mk("下班了", now - H)], now);
+  ok("bk.note-1", b1.indexOf("【他回来了】") >= 0 && b1.indexOf("轻轻接住") >= 0 && b1.indexOf("别连环查岗") >= 0);
+  const b2 = back.note([mk("忙完了", now - 3 * H), mk("到家了", now - H)], now);
+  ok("bk.note-2", b2.indexOf("更轻地接") >= 0 && b2.indexOf("像什么都没发生过") >= 0);
+  eq("bk.note-0", back.note([mk("今天好累啊", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他回来了】软提示（纯软提示无硬门控）
+  const cf28 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.bk-wire", cf28.indexOf("require(\"./back\")") >= 0 && cf28.indexOf("back.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");

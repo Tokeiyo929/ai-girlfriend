@@ -29,6 +29,7 @@ const vent = require("./vent");
 const stress = require("./stress");
 const leave = require("./leave");
 const praise = require("./praise");
+const back = require("./back");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -279,6 +280,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     stress.note(history, now0) +
     leave.note(history, now0) +
     praise.note(history, now0) +
+    back.note(history, now0) +
     fuBlock +
     pmBlock +
     jkBlock +
