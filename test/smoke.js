@@ -977,6 +977,88 @@ asyncTests.push(async function testTrending() {
   delete wx.request; // 还原，不影响其他用例
 });
 
+// ---- 22b. trending.js 开场分享（v1.26.0，whale 抽签节流 + bili 一次性消费精神）----
+// greetShare 是纯存储+抽签，不需要网络 mock；rand 参数注入保证用例确定性
+asyncTests.push(async function testTrendingShare() {
+  const trending = require("../miniprogram/utils/trending");
+  const now = new Date("2026-11-25T18:00:00").getTime(); // 18 点：不在安静时段
+  const MIN = 60 * 1000;
+  const seed = (topics, at) => { storage[trending.CACHE_KEY] = { at: at || now, topics: topics }; };
+  delete storage[trending.SHARE_KEY];
+  delete storage[trending.USED_KEY];
+
+  // 门控：无榜 / 超 3 天旧榜 / 安静时段（23~8 点）都不分享
+  delete storage[trending.CACHE_KEY];
+  eq("tr.share-no-cache", trending.greetShare(now, 0.01), "");
+  seed([{ p: "douyin", t: "抖0" }], now - 4 * 24 * 3600 * 1000);
+  eq("tr.share-stale", trending.greetShare(now, 0.01), "");
+  seed([{ p: "douyin", t: "抖0" }]);
+  eq("tr.share-quiet-late", trending.greetShare(new Date("2026-11-25T23:00:00").getTime(), 0.01), "");
+  eq("tr.share-quiet-early", trending.greetShare(new Date("2026-11-25T07:59:00").getTime(), 0.01), "");
+  // 8 点整就不算安静时段了
+  const hit0 = trending.greetShare(new Date("2026-11-25T08:00:00").getTime(), 0.01);
+  ok("tr.share-quiet-edge", hit0.indexOf("【刷到的热点】") >= 0 && hit0.indexOf("「抖0」") >= 0 && hit0.indexOf("抖音榜") >= 0);
+  ok("tr.share-hit-rec", storage[trending.SHARE_KEY].at === new Date("2026-11-25T08:00:00").getTime()
+    && storage[trending.SHARE_KEY].dayCount === 1 && storage[trending.SHARE_KEY].misses === 0);
+  eq("tr.share-hit-used", storage[trending.USED_KEY], ["抖0"]);
+
+  // 冷却：刚分享过 3 小时内不再分享（哪怕抽中）
+  eq("tr.share-cooldown", trending.greetShare(new Date("2026-11-25T08:30:00").getTime(), 0.01), "");
+
+  // 一次性消费（bili-topics used 表）：冷却过了挑下一条没分享过的，同一热点绝不复读
+  const t2 = new Date("2026-11-25T08:00:00").getTime() + 181 * MIN;
+  seed([{ p: "douyin", t: "抖0" }, { p: "weibo", t: "微1" }], t2);
+  const hit2 = trending.greetShare(t2, 0.01);
+  ok("tr.share-consume", hit2.indexOf("「微1」") >= 0 && hit2.indexOf("微博榜") >= 0);
+  eq("tr.share-consume-used", storage[trending.USED_KEY], ["抖0", "微1"]);
+
+  // 榜上的都分享过了：这轮不分享、状态也不动（不烧机会）
+  const atBefore = storage[trending.SHARE_KEY].at;
+  storage[trending.SHARE_KEY].dayCount = 0; // 前面已分享两次顶满每日上限，重置以测「无货可挑」门控
+  seed([{ p: "rednote", t: "红0" }], t2);
+  storage[trending.USED_KEY] = ["抖0", "微1", "红0"];
+  eq("tr.share-allused", trending.greetShare(t2 + 181 * MIN, 0.01), "");
+  eq("tr.share-allused-at", storage[trending.SHARE_KEY].at, atBefore);
+
+  // 消费账本容量：封 60 条丢最旧
+  storage[trending.USED_KEY] = Array.from({ length: 60 }, (_, i) => "旧" + i);
+  storage[trending.SHARE_KEY].dayCount = 0;
+  seed([{ p: "douyin", t: "抖9" }], t2);
+  ok("tr.share-usedcap", trending.greetShare(t2 + 181 * MIN, 0.01) !== "");
+  eq("tr.share-usedcap-len", storage[trending.USED_KEY].length, 60);
+  ok("tr.share-usedcap-drop", storage[trending.USED_KEY][0] === "旧1" && storage[trending.USED_KEY][59] === "抖9");
+
+  // 每日上限：一天最多 2 次；跨天自动重置
+  delete storage[trending.SHARE_KEY];
+  delete storage[trending.USED_KEY];
+  seed([{ p: "weibo", t: "微1" }]);
+  storage[trending.SHARE_KEY] = { at: now - 10 * 3600 * 1000, misses: 0, day: "2026-11-25", dayCount: 2 };
+  eq("tr.share-daily", trending.greetShare(now, 0.01), "");
+  storage[trending.SHARE_KEY].day = "2026-11-24"; // 昨天的账：今天上限重置
+  ok("tr.share-dayreset", trending.greetShare(now, 0.01) !== "");
+  eq("tr.share-dayreset-count", storage[trending.SHARE_KEY].dayCount, 1);
+
+  // 加注：misses=10 → 概率封顶 0.35（0.15+0.20）
+  delete storage[trending.SHARE_KEY];
+  delete storage[trending.USED_KEY];
+  seed([{ p: "douyin", t: "抖0" }]);
+  storage[trending.SHARE_KEY] = { at: now - 10 * 3600 * 1000, misses: 10, day: "2026-11-25", dayCount: 0 };
+  ok("tr.share-cap-hit", trending.greetShare(now, 0.34) !== "");
+  storage[trending.SHARE_KEY] = { at: now - 10 * 3600 * 1000, misses: 10, day: "2026-11-25", dayCount: 0 };
+  eq("tr.share-cap-miss", trending.greetShare(now, 0.36), "");
+  eq("tr.share-cap-miss-rec", storage[trending.SHARE_KEY].misses, 11);
+
+  // 标签互异：主动分享的【刷到的热点】与被动块的【刚刚刷到的热点】等不撞锚点
+  seed([{ p: "douyin", t: "抖0" }]);
+  ok("audit-share-tag", trending.block(now).indexOf("【刷到的热点】") < 0);
+
+  // 接线审计：chatFlow.greetCheck 朋友故事优先、抽中的热点顶替空槽
+  delete storage[trending.SHARE_KEY];
+  delete storage[trending.USED_KEY];
+  const cf8 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.chatflow-share", cf8.indexOf("trending.greetShare(now0)") >= 0 && cf8.indexOf("frTopic ? \"\" : trending.greetShare") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");

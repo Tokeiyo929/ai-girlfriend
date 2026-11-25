@@ -101,11 +101,15 @@ function greetCheck(moodState, messages, lastSettledAt, now) {
   const actLine = !actM ? "" : actM.phase === "just-finished"
     ? "你刚忙完「" + actM.act + "」，跟他打招呼时可以顺口提一句刚做完什么。"
     : "你刚睡醒，正" + actM.act + "，打招呼时可以顺口说一句你的状态。";
+  // 她主动分享热点（v1.26.0，whale-speakup 抽签节流 + bili-topics 一次性消费精神）：
+  // 抽中且没有朋友故事可讲时，把刚刷到的一条热点当开场顺口分享——朋友的具体事件
+  // 比热搜值得开口，同一开场槽位朋友优先；抽签/冷却/每日上限都在模块里管。
+  const hot = frTopic ? "" : trending.greetShare(now0);
   const sysExtra =
     "（" + (pending ? "你们上次是你在等他回话，他一直没回。" : "") + tone +
     (topic ? "另外，" + topic + "，想分享的话自然带一句。" : "") +
     (gtopic ? "还有，" + gtopic + "，想说就自然提。" : "") +
-    (actLine ? actLine : "") + "）";
+    (actLine ? actLine : "") + "）" + hot;
   return { sysExtra, mood: cur, settledAt: settled ? settled.settledAt : lastSettledAt };
 }
 

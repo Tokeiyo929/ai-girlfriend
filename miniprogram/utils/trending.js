@@ -103,6 +103,89 @@ function block(now) {
   );
 }
 
+// ---- 她主动分享热点（v1.26.0）----
+// 调研结论（源码级）：whale-speakup shareService——本地抽签决定要不要主动分享，
+// 不烧 token（基础概率 0.15、没发出去的尝试下次 +5pp 封顶 +20pp、冷却 180 分钟、
+// 安静时段 23~8 点不打扰、每日上限、失败静默）；bili-topics pick_topic——used 表
+// 一次性消费（同一条热点只主动推一次，不复读）+ 3 天时效（这里复用 STALE_MAX，
+// 旧闻不当新闻）。只在开场发（chatFlow.greetCheck 接线），日常聊天仍走 block() 的
+// 被动注入——主动分享是她"刚刷到想讲给他听"，不是每轮都要播报。
+const SHARE_KEY = "aigf_trend_share"; // {at: 上次分享, misses: 连续没发出去几次, day, dayCount}
+const USED_KEY = "aigf_trend_used";   // 分享过的热点标题（小写），一次性消费
+const SHARE_COOLDOWN = 180 * 60 * 1000; // 两次分享至少隔 3 小时
+const SHARE_CHANCE = 0.15;            // 基础抽中概率
+const SHARE_BONUS = 0.05;             // 每次没发出去，下次 +5pp
+const SHARE_CAP_MAX = 0.35;           // 加注封顶 +20pp（0.15+0.20）
+const SHARE_DAILY = 2;                // 一天最多主动分享 2 次
+const USED_MAX = 60;                  // 消费账本容量（榜 30 分钟换血，60 条足够）
+
+function loadShare() {
+  try {
+    const v = wx.getStorageSync(SHARE_KEY);
+    return v && typeof v === "object" ? v : { at: 0, misses: 0, day: "", dayCount: 0 };
+  } catch (e) {
+    return { at: 0, misses: 0, day: "", dayCount: 0 };
+  }
+}
+
+function loadUsed() {
+  try {
+    const v = wx.getStorageSync(USED_KEY);
+    return Array.isArray(v) ? v : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function dayKey(now0) {
+  const d = new Date(now0);
+  return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+}
+
+// 开场分享判定：抽中 → 返回分享指令块并把这条热点消费掉；没抽中/门控不过 → 空串。
+// rand 参数留给测试注入（生产走 Math.random）；门控不过/没抽中都不烧任何请求。
+// 顺序：有榜→够新鲜→不在安静时段→没超每日上限→过了冷却→抽签→挑没分享过的一条。
+function greetShare(now, rand) {
+  const now0 = now || Date.now();
+  const cache = loadCache();
+  if (!cache || !cache.topics.length) return "";
+  const when = freshWhen(cache.at, now0);
+  if (!when) return ""; // 超 3 天的榜不当新闻讲
+  const h = new Date(now0).getHours();
+  if (h >= 23 || h < 8) return ""; // 安静时段：深夜她不来找他分享热搜
+  const st = loadShare();
+  const today = dayKey(now0);
+  if (st.day !== today) { st.day = today; st.dayCount = 0; } // 跨天重置每日上限
+  if (st.dayCount >= SHARE_DAILY) return "";
+  if (st.at && now0 - st.at < SHARE_COOLDOWN) return "";
+  const chance = Math.min(SHARE_CHANCE + st.misses * SHARE_BONUS, SHARE_CAP_MAX);
+  const roll = typeof rand === "number" ? rand : Math.random();
+  if (roll >= chance) {
+    st.misses += 1; // 没发出去的尝试给下次加注（whale missed attempt 机制）
+    try { wx.setStorageSync(SHARE_KEY, st); } catch (e) {}
+    return "";
+  }
+  const used = loadUsed();
+  const seen = {};
+  for (let i = 0; i < used.length; i++) seen[used[i]] = 1;
+  let pick = null;
+  for (let i = 0; i < cache.topics.length; i++) {
+    if (!seen[cache.topics[i].t.toLowerCase()]) { pick = cache.topics[i]; break; }
+  }
+  if (!pick) return ""; // 榜上的都分享过了：这轮不分享，状态也不动
+  st.at = now0;
+  st.misses = 0; // 发出去了就清加注
+  st.dayCount += 1;
+  try { wx.setStorageSync(SHARE_KEY, st); } catch (e) {}
+  used.push(pick.t.toLowerCase());
+  try { wx.setStorageSync(USED_KEY, used.slice(-USED_MAX)); } catch (e) {}
+  return (
+    "\n\n【刷到的热点】你刚看到一条热点「" + pick.t + "」（" + BOARD_NAMES[pick.p] + "榜上的）。" +
+    "打招呼时可以顺口把这条分享给他，带上你自己的看法（该吐槽就吐槽，别像播报员念新闻；" +
+    "就聊这一条，别把整个榜都罗列出来）。"
+  );
+}
+
 // 状态卡用：{count, when}（失败/无缓存时 count=0）
 function status(now) {
   const cache = loadCache();
@@ -134,6 +217,7 @@ function refresh(now) {
 
 module.exports = {
   API_BASE, CACHE_KEY, TTL, CAPS,
+  SHARE_KEY, USED_KEY, SHARE_COOLDOWN, SHARE_CHANCE, SHARE_BONUS, SHARE_CAP_MAX, SHARE_DAILY, USED_MAX,
   extractItems, normalizeItems, mergeTopics, freshWhen,
-  loadCache, isFresh, block, status, refresh
+  loadCache, isFresh, block, greetShare, status, refresh
 };
