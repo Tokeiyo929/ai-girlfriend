@@ -210,6 +210,7 @@ Page({
       role: "system",
       content:
         this.settings.personaPrompt +
+        mood.moodBlock(mood.loadMood()) +
         nowBlock(new Date()) +
         memory.memoryBlock(memory.loadMemory(), memory.loadProfile()) +
         (sysExtra || "")

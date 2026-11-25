@@ -409,6 +409,34 @@ const store = require("../miniprogram/utils/store");
   mood.resetMood();
 })();
 
+// ---- 13. mood.js：心情档位与表达注入 ----
+(function testTier() {
+  const mood = require("../miniprogram/utils/mood");
+  const t = (v, e) => mood.moodTier({ valence: v, energy: e == null ? 0.6 : e });
+  const at = (s) => new Date(s).getTime();
+
+  eq("tier.happy", t(0.8).key, "happy");
+  eq("tier.good", t(0.3).key, "good");
+  eq("tier.flat", t(0).key, "flat");
+  eq("tier.low", t(-0.3).key, "low");
+  eq("tier.upset", t(-0.8).key, "upset");
+  eq("tier.boundary", t(0.5).key, "happy");
+  eq("tier.missing-m", mood.moodTier(null).key, "flat");
+
+  // 平淡不注入；其他档注入状态与表达规则
+  eq("block.flat", mood.moodBlock({ valence: 0, energy: 0.6 }), "");
+  eq("block.null", mood.moodBlock(null), "");
+  const low = mood.moodBlock({ valence: -0.3, energy: 0.4, updatedAt: at("2026-11-25T21:00:00") });
+  ok("block.low", low.indexOf("有点低落") >= 0 && low.indexOf("句子更短") >= 0);
+  ok("block.low-no-energy-word", low.indexOf("有点累") < 0); // energy 0.4 处于中间带，不加体感
+  const tired = mood.moodBlock({ valence: -0.3, energy: 0.2 });
+  ok("block.tired", tired.indexOf("人有点累") >= 0);
+  const upset = mood.moodBlock({ valence: -0.7, energy: 0.6 });
+  ok("block.upset", upset.indexOf("带刺") >= 0 && upset.indexOf("别立刻当没事") >= 0);
+  const good = mood.moodBlock({ valence: 0.3, energy: 0.6 });
+  ok("block.good", good.indexOf("心情不错") >= 0 && good.indexOf("立场") >= 0); // 心情好也不许迎合
+})();
+
 (async () => {
   // 等待异步用例（IIFE 已 await，这里只是收尾）
   console.log(`\nsmoke: ${pass} pass, ${fail} fail`);

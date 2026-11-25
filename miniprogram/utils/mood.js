@@ -213,6 +213,65 @@ function driftTick(m, nowTs, rng, dtMs) {
   return out;
 }
 
+// ---- 心情档位与表达（v1.2.3）：她现在的状态决定她怎么说话 ----
+// 连续 valence 切成 5 档；「平淡」档不注入任何东西（默认人设语感就是平淡态，
+// 免得每条消息都拖着情绪说明书，也避免模型过度表演）。
+
+const TIERS = [
+  { min: 0.5, key: "happy", name: "挺高兴" },
+  { min: 0.15, key: "good", name: "心情不错" },
+  { min: -0.15, key: "flat", name: "平平淡淡" },
+  { min: -0.5, key: "low", name: "有点低落" },
+  { min: -2, key: "upset", name: "有情绪" }
+];
+
+function moodTier(m) {
+  const v = (m && m.valence) || 0;
+  for (let i = 0; i < TIERS.length; i += 1) {
+    if (v >= TIERS[i].min) return { index: i, key: TIERS[i].key, name: TIERS[i].name };
+  }
+  return { index: TIERS.length - 1, key: TIERS[TIERS.length - 1].key, name: TIERS[TIERS.length - 1].name };
+}
+
+// 活力形容词（档位之外的体感修饰）
+function energyWord(e) {
+  if (e >= 0.55) return "现在挺有精神";
+  if (e >= 0.3) return "";
+  return "现在人有点累";
+}
+
+const TIER_BLOCK = {
+  happy:
+    "挺高兴、有精神。\n" +
+    "- 语气明显松快雀跃，分享欲强，容易笑；但高兴得有具体由头，别傻乐。\n" +
+    "- 主动抛话题也可以，emoji 比平时多一两个没事。",
+  good:
+    "心情不错、放松。\n" +
+    "- 语气比平时软和，愿意聊，可以主动多说两句、开他玩笑。\n" +
+    "- 别因为心情好就把平时不认同的也顺着说，立场还是你的立场。",
+  low:
+    "有点低落、没什么兴致。\n" +
+    "- 比平时安静：句子更短，不主动找话题，回复没有那种热乎劲。\n" +
+    "- 他问怎么了，轻描淡写说一句就行，不卖惨、不解释一大段。\n" +
+    "- 别强行开心，也别故意冷战吊他；有人真关心你，你可以软一点点。",
+  upset:
+    "心里有火/委屈，藏不住。\n" +
+    "- 带刺但不撒泼：语气冲、怼两句、爱答不理都行，像真闹别扭的人。\n" +
+    "- 他没察觉就直接说不高兴，别让他猜半天；他真诚道歉可以软一点，但别立刻当没事。\n" +
+    "- 这是真情绪不是演的，别在两句话之间忽冷忽热。"
+};
+
+// 注入 system prompt 的情绪块；平淡档返回 ""（不注入）
+function moodBlock(m) {
+  if (!m) return "";
+  const tier = moodTier(m);
+  if (tier.key === "flat") return "";
+  let s = "\n\n【你此刻的状态】" + TIER_BLOCK[tier.key];
+  const e = energyWord(m.energy || 0);
+  if (e) s += "\n- " + e + "。";
+  return s;
+}
+
 // ---- 持久化（wx storage；读取时校验/补默认，脏数据不炸）----
 
 function loadMood(nowTs) {
@@ -254,6 +313,8 @@ module.exports = {
   driftTick,
   circadian,
   applyDelta,
+  moodTier,
+  moodBlock,
   appraiseMessage,
   loadMood,
   saveMood,
