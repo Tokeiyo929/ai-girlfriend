@@ -5477,6 +5477,43 @@ asyncTests.push(async () => {
   ok("audit.pc-yield-wire", cf140.indexOf("require(\"./wasted\")") >= 0 && cf140.indexOf("require(\"./pc\")") >= 0);
 });
 
+// ---- 22di. storage.js：她接他手机存储告急之苦（v1.141.0）----
+asyncTests.push(async () => {
+  const storage = require("../miniprogram/utils/storage.js");
+  const photo = require("../miniprogram/utils/photo.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：存苦高置信词（裸收 + 领着主语）
+  ok("storage.hit-1", storage.storageHit("手机内存满了，照片都没法拍了")); // 手机+内存+满
+  ok("storage.hit-2", storage.storageHit("存储空间不足，App都装不下了")); // 裸收
+  ok("storage.hit-2b", storage.storageHit("存储空间不足App装不下了")); // 装不下了不踩装下了排除
+  ok("storage.hit-3", storage.storageHit("微信缓存几十个G清不掉")); // 缓存+清不掉
+  ok("storage.hit-4", storage.storageHit("清了一遍缓存，过两天又满了")); // 徒劳打转（桥可跨逗号）
+  ok("storage.hit-5", storage.storageHit("换个手机太麻烦了，数据怕丢")); // 换机迁移
+  ok("storage.hit-6", storage.storageHit("手机空间不够了，微信都打不开")); // 手机+空间+不够
+  ok("storage.hit-7", storage.storageHit("内存爆了，一直在转圈")); // 裸收
+  // 不命中：解决态/购买语境/硬件语境/聊别人/邻域
+  ok("storage.no-1", !storage.storageHit("缓存清完了，腾出20G")); // 解决态
+  ok("storage.no-2", !storage.storageHit("买了新手机，内存大多了")); // 购买语境
+  ok("storage.no-3", !storage.storageHit("想买个手机内存大点的")); // 想买
+  ok("storage.no-4", !storage.storageHit("内存卡坏了照片读不出来")); // 内存卡硬件语境
+  ok("storage.no-5", !storage.storageHit("我哥手机内存满了，让我帮他看看")); // 聊别人
+  ok("storage.no-6", !storage.storageHit("手机屏幕摔碎了")); // 摔碎屏归phone
+  ok("storage.no-7", !storage.storageHit("照片糊了删不动")); // 拍废的片子归photo
+  // 让路交叉：photo 接拍废的片子、不抢存苦账（防双注入，教训同 v1.140 pc×wasted）
+  ok("storage-yield.photo", photo.photoHit("照片糊了删不动") && !photo.photoHit("手机内存满了"));
+  // 窗口计数
+  eq("storage.count-2", storage.storageCount([mk("手机内存满了", now), mk("微信缓存还是清不掉", now - 1000)], now), 2);
+  eq("storage.count-0", storage.storageCount([mk("缓存清完了", now - 60000)], now), 0);
+  // note 分级：1 次=接删的肉疼+实用止损招；≥2 次=递终点；0 次=空串
+  ok("storage.note-1", storage.note([mk("手机内存满了", now)], now).startsWith("\n\n【他存之苦】先接删的肉疼"));
+  ok("storage.note-2", storage.note([mk("手机内存满了", now), mk("微信缓存还是清不掉", now - 1000)], now).indexOf("他连着在说") > 0);
+  eq("storage.note-0", storage.note([mk("缓存清完了", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入软提示（纯软提示无硬门控）
+  const cf141 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.storage-wire", cf141.indexOf("require(\"./storage\")") >= 0 && cf141.indexOf("storage.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");

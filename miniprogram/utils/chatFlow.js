@@ -122,6 +122,7 @@ const net = require("./net");
 const fix = require("./fix");
 const job = require("./job");
 const pc = require("./pc"); // v1.139.0 电脑罢工之苦（他电之苦）
+const storage = require("./storage"); // v1.141.0 存储告急之苦（他存之苦）
 const alarm = require("./alarm");
 const residue = require("./residue");
 const diary = require("./diary");
@@ -466,6 +467,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     fix.note(history, now0) +
     job.note(history, now0) +
     pc.note(history, now0) +
+    storage.note(history, now0) +
     alarm.note(history, now0) +
     fuBlock +
     pmBlock +
