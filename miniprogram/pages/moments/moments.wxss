@@ -159,9 +159,112 @@
   color: var(--wx-fg-weak);
 }
 
+/* v1.17.0 互动区（微信朋友圈同构）：「…」圆角灰钮浮层 + 评论区灰块 */
+.menu-dot {
+  display: inline-block;
+  margin-top: 12rpx;
+  padding: 0 14rpx;
+  height: 40rpx;
+  line-height: 38rpx;
+  border-radius: 8rpx;
+  background: var(--wx-line, rgba(0, 0, 0, 0.05));
+  color: var(--wx-fg-sub);
+  font-size: 30rpx;
+  font-weight: 700;
+  letter-spacing: 2rpx;
+}
+
+.menu-pop {
+  position: relative;
+  margin-top: 12rpx;
+  display: inline-flex;
+  align-items: center;
+  background: #f7f7f7;
+  border-radius: 10rpx;
+  padding: 0 6rpx;
+}
+
+.menu-pop::before {
+  content: "";
+  position: absolute;
+  top: -8rpx;
+  left: 36rpx;
+  border-left: 10rpx solid transparent;
+  border-right: 10rpx solid transparent;
+  border-bottom: 8rpx solid #f7f7f7;
+}
+
+.menu-item {
+  padding: 12rpx 26rpx;
+  font-size: 26rpx;
+  color: var(--wx-link);
+}
+
+.menu-sep {
+  width: 2rpx;
+  height: 26rpx;
+  background: rgba(0, 0, 0, 0.1);
+}
+
+.comment-box {
+  display: flex;
+  align-items: center;
+  margin-top: 14rpx;
+  gap: 16rpx;
+}
+
+.comment-input {
+  flex: 1;
+  height: 56rpx;
+  padding: 0 18rpx;
+  border-radius: 8rpx;
+  background: var(--wx-line, rgba(0, 0, 0, 0.05));
+  font-size: 26rpx;
+  color: var(--wx-fg);
+}
+
+.comment-send {
+  font-size: 26rpx;
+  color: var(--wx-link);
+  padding: 8rpx 4rpx;
+}
+
+/* 点赞/评论灰块：微信同款 rgba(0,0,0,0.05)，点赞行与评论行同块分层 */
+.interact {
+  margin-top: 12rpx;
+  background: var(--wx-line, rgba(0, 0, 0, 0.05));
+  border-radius: 6rpx;
+  padding: 12rpx 16rpx;
+}
+
+.like-line {
+  font-size: 26rpx;
+  color: var(--wx-link);
+  padding-bottom: 6rpx;
+}
+
+.cmt-line {
+  font-size: 26rpx;
+  line-height: 1.7;
+  color: var(--wx-fg);
+  word-break: break-all;
+}
+
+.cmt-name {
+  color: var(--wx-link);
+}
+
 @media (prefers-color-scheme: dark) {
   .post-avatar,
   .cover-avatar {
     background: #3a3042;
+  }
+
+  .menu-pop {
+    background: #2c2c2c;
+  }
+
+  .menu-pop::before {
+    border-bottom-color: #2c2c2c;
   }
 }

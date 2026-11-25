@@ -2274,6 +2274,86 @@ asyncTests.push(async function testCorrectPayload() {
   store.clearHistory();
 });
 
+// ── v1.17.0 她发朋友圈：feed 动态账本 + 互动闭环 + chatFlow 双接线 ──
+(() => {
+  const fs5 = require("fs");
+  const read5 = (p) => fs5.readFileSync(p, "utf8");
+  const fd = require("../miniprogram/utils/feed");
+  const dk = "2026-11-25";
+  const t0 = new Date("2026-11-25T20:00:00").getTime();
+  const mkTs = (h) => new Date("2026-11-25T" + ("0" + h).slice(-2) + ":00:00").getTime();
+
+  // 确定性根基：hash 同输入同输出、dayKey 成形
+  eq("fd.hash-det", fd.hash(dk + "|roll|noon"), fd.hash(dk + "|roll|noon"));
+  eq("fd.daykey", fd.dayKey(new Date("2026-11-25T13:00:00").getTime()), dk);
+
+  // makePost：确定性 + 池路由（时段池/upset 专属池/节日池优先）+ 雨雪缀语 + upset 不拼缀语
+  eq("fd.make-det", fd.makePost(dk, "night", "flat", null, null), fd.makePost(dk, "night", "flat", null, null));
+  ok("fd.make-pool", fd.POOLS.night.indexOf(fd.makePost(dk, "night", "flat", null, null)) >= 0);
+  ok("fd.make-upset", fd.POOLS.upset.indexOf(fd.makePost(dk, "night", "upset", null, null)) >= 0);
+  eq("fd.make-festival", fd.makePost(dk, "night", "flat", null, "冬至"), fd.FESTIVAL_POSTS["冬至"]);
+  ok("fd.make-rain", fd.WEATHER_LINES.rain.some((w) => fd.makePost(dk, "noon", "flat", { cond: "小雨" }, null).indexOf(w) >= 0));
+  ok("fd.make-snow", fd.WEATHER_LINES.snow.some((w) => fd.makePost(dk, "noon", "flat", { cond: "小雪" }, null).indexOf(w) >= 0));
+  ok("fd.make-upset-noweather", fd.POOLS.upset.indexOf(fd.makePost(dk, "noon", "upset", { cond: "小雨" }, null)) >= 0);
+
+  // refresh：上午两时点都没到不发；中午按 roll 判定（确定性）；发帖 at=时点时刻；当天幂等
+  wx.setStorageSync(fd.KEY, []);
+  eq("fd.refresh-morning", fd.refresh("flat", null, null, mkTs(9)), 0);
+  const wantNoon = fd.hash(dk + "|roll|noon") % 10 < fd.SLOTS[0].threshold;
+  eq("fd.refresh-noon", fd.refresh("flat", null, null, mkTs(13)), wantNoon ? 1 : 0);
+  ok("fd.refresh-at", fd.load().every((p) => p.id !== dk + "-noon" || p.at === new Date(2026, 10, 25, 12, 30).getTime()));
+  eq("fd.refresh-idem", fd.refresh("flat", null, null, mkTs(13)), 0);
+  const wantNight = fd.hash(dk + "|roll|night") % 10 < fd.SLOTS[1].threshold;
+  eq("fd.refresh-night", fd.refresh("flat", null, null, mkTs(21)), wantNight ? 1 : 0);
+
+  // like/取消（取消撤回未回应的赞）+ comment（空白不入账）；直接种一条动态（不依赖当天 roll）
+  const pid = dk + "-noon";
+  fd.save([{ id: pid, at: mkTs(13), text: "午休一小时，一杯冰美式救我狗命", liked: 0, likeNote: null, comments: [] }]);
+  ok("fd.like", fd.like(pid, t0) === 1 && fd.load().find((p) => p.id === pid).liked === 1);
+  ok("fd.like-note", fd.load().find((p) => p.id === pid).likeNote && fd.load().find((p) => p.id === pid).likeNote.served === 0);
+  ok("fd.unlike", fd.like(pid, t0 + 1000) === 0 && !fd.load().find((p) => p.id === pid).likeNote);
+  fd.like(pid, t0);
+  ok("fd.comment", fd.comment(pid, "又喝冰美式", t0) === 1 && fd.comment(pid, "   ", t0) === 0);
+
+  // block：点赞+评论全量带出，注完 served 不重复
+  const b = fd.block(t0 + 2000);
+  ok("fd.block-text", b.indexOf("【他看到你的朋友圈了】") >= 0 && b.indexOf("点了赞") >= 0 && b.indexOf("又喝冰美式") >= 0 && b.indexOf("别汇报机制") >= 0);
+  ok("fd.block-served", fd.block(t0 + 3000) === "");
+  // PENDING_CAP：6 条未回应只注 5，剩下的下轮继续
+  const six = [];
+  for (let i = 0; i < 6; i += 1) six.push({ id: "p" + i, at: t0, text: "动态" + i, liked: 0, likeNote: null, comments: [{ text: "评" + i, at: t0, served: 0 }] });
+  wx.setStorageSync(fd.KEY, six);
+  const bc = fd.block(t0);
+  eq("fd.block-cap", (bc.match(/评论了/g) || []).length, fd.PENDING_CAP);
+  ok("fd.block-cap-rest", fd.load()[5].comments[0].served === 0 && fd.block(t0).indexOf("评5") >= 0);
+  wx.setStorageSync(fd.KEY, []);
+
+  // 双接线审计：pageOpen 惰性补发 + buildPayload 注入；moments 页互动 UI 契约
+  const cf6 = read5("miniprogram/utils/chatFlow.js");
+  ok("audit.chatflow-feed", cf6.indexOf("require(\"./feed\")") >= 0 && cf6.indexOf("feed.refresh(") >= 0 && cf6.indexOf("feed.block(now0)") >= 0);
+  const mw = read5("miniprogram/pages/moments/moments.wxml");
+  ok("audit.moments-feed-ui", mw.indexOf("onMenu") >= 0 && mw.indexOf("onLike") >= 0 && mw.indexOf("onCommentSend") >= 0 && mw.indexOf("item.kind === 'post'") >= 0);
+  const mj = read5("miniprogram/pages/moments/moments.js");
+  ok("audit.moments-require-feed", mj.indexOf("require(\"../../utils/feed\")") >= 0 && mj.indexOf("feed.load()") >= 0);
+})();
+
+asyncTests.push(async function testFeedPayload() {
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const store = require("../miniprogram/utils/store");
+  const fd = require("../miniprogram/utils/feed");
+  const now = new Date("2026-11-26T20:00:00").getTime();
+  const u = (ts) => ({ role: "user", content: "在吗", ts: ts });
+  wx.setStorageSync(fd.KEY, [{ id: "p1", at: now - 3600 * 1000, text: "下班了！", liked: 1, likeNote: { at: now - 3000 * 1000, served: 0 }, comments: [{ text: "又吃好的", at: now - 2000 * 1000, served: 0 }] }]);
+  const payload = await chatFlow.buildPayload(
+    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    [u(now - 7200 * 1000), u(now)],
+    async () => "", "", now
+  );
+  ok("fd.cf-payload", payload[0].content.indexOf("【他看到你的朋友圈了】") >= 0 && payload[0].content.indexOf("下班了！") >= 0 && payload[0].content.indexOf("又吃好的") >= 0);
+  wx.setStorageSync(fd.KEY, []);
+  store.clearHistory();
+});
+
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，

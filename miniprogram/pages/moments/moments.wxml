@@ -20,7 +20,7 @@
 
   <view wx:if="{{empty}}" class="empty">
     <view class="empty-text">还没有动态</view>
-    <view class="empty-sub">她每天聊完天，会在这里留一句心里话</view>
+    <view class="empty-sub">她有了自己的生活，会在这里晒一晒</view>
   </view>
 
   <view wx:for="{{items}}" wx:key="key" class="post">
@@ -31,7 +31,37 @@
     <view class="post-main">
       <view class="post-name">{{name}}</view>
       <view class="post-text">{{item.text}}</view>
-      <view class="post-time">{{item.date}}</view>
+      <view class="post-time">{{item.time}}</view>
+
+      <!-- 动态才有互动（心里话只读）：微信同款「…」浮层 + 评论区灰块 -->
+      <block wx:if="{{item.kind === 'post'}}">
+        <view class="menu-dot" data-id="{{item.key}}" bindtap="onMenu">⋯</view>
+        <view class="menu-pop" wx:if="{{menuKey === item.key}}">
+          <view class="menu-item" data-id="{{item.key}}" bindtap="onLike">{{item.liked ? '取消' : '赞'}}</view>
+          <view class="menu-sep"></view>
+          <view class="menu-item" data-id="{{item.key}}" bindtap="onComment">评论</view>
+        </view>
+
+        <view class="comment-box" wx:if="{{commentKey === item.key}}">
+          <input
+            class="comment-input"
+            value="{{draft}}"
+            placeholder="评论"
+            confirm-type="send"
+            bindinput="onDraft"
+            bindconfirm="onCommentSend"
+            data-id="{{item.key}}"
+          />
+          <view class="comment-send" data-id="{{item.key}}" bindtap="onCommentSend">发送</view>
+        </view>
+
+        <view class="interact" wx:if="{{item.liked || item.comments.length}}">
+          <view class="like-line" wx:if="{{item.liked}}">他觉得赞</view>
+          <view class="cmt-line" wx:for="{{item.comments}}" wx:for-item="c" wx:key="index">
+            <text class="cmt-name">他：</text><text class="cmt-text">{{c.text}}</text>
+          </view>
+        </view>
+      </block>
     </view>
   </view>
 </view>

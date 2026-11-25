@@ -17,6 +17,7 @@ const milestone = require("./milestone");
 const festivals = require("./festivals");
 const petname = require("./petname");
 const correct = require("./correct");
+const feed = require("./feed");
 const geo = require("./geo");
 const memory = require("./memory");
 const historySearch = require("./historySearch");
@@ -44,6 +45,13 @@ function pageOpen(now) {
   const cfg = config.loadSettings();
   schedule.refresh(cfg, now0); // 她的一天：当天日程没有就惰性排一次（失败回退模板）
   diary.refresh(cfg, store.loadHistory(), now0); // 她的小日记：当天没复盘过就写一句心里话（失败当天不再试）
+  const fm = festivals.match(now0);
+  feed.refresh(
+    mood.moodTier(m).key,
+    geo.loadWeather(now0),
+    fm && fm.when === "today" ? fm.name : null,
+    now0
+  ); // 她发朋友圈：当天到点的动态惰性补发（确定性伪随机，v1.17.0）
   geo.refreshWeather(geo.loadGeo(now0), now0);
   return { mood: m, arrived };
 }
@@ -202,6 +210,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     followup.block(now0) +
     promises.block(now0) +
     correct.block(now0) +
+    feed.block(now0) +
     residue.block(now0) +
     diary.block(now0) +
     milestone.block(history, now0) +
