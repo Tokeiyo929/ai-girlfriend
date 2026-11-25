@@ -3490,6 +3490,46 @@ asyncTests.push(async function testAccount() {
   ok("audit.ac-wire", cf86.indexOf("require(\"./account\")") >= 0 && cf86.indexOf("account.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testNap() {
+  const nap = require("../miniprogram/utils/nap");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // napHit：睡砸命中；爽态/裸没睡成/聊别人排除
+  eq("np.hit-meishuicheng", nap.napHit("午觉没睡成，下午人都是飘的"), true);
+  eq("np.hit-miyihui", nap.napHit("想眯一会都没睡成"), true);
+  eq("np.hit-shuiguto", nap.napHit("一觉睡到下午四点，头昏脑涨"), true);
+  eq("np.hit-yixiaxiawu", nap.napHit("睡了一下午，起来更晕了"), true);
+  eq("np.hit-shuimeng", nap.napHit("睡蒙了，醒来看天都黑了"), true);
+  eq("np.hit-yueshuiyuekun", nap.napHit("越睡越困，干脆不睡了"), true);
+  eq("np.hit-zhanle", nap.napHit("午睡被开会占了"), true);
+  eq("np.hit-tangle", nap.napHit("躺了一小时没睡着"), true);
+  eq("np.no-shuang", nap.napHit("昨晚睡得挺好的"), false); // 爽态
+  eq("np.no-ziranxing", nap.napHit("周末睡到自然醒，爽"), false); // 爽态
+  eq("np.no-zuowan", nap.napHit("昨晚没睡成，头疼"), false); // 裸没睡成不收（sick 语境）
+  eq("np.no-third", nap.napHit("他睡了一下午，真舒服"), false); // 聊别人
+  eq("np.no-empty", nap.napHit(""), false);
+
+  // napCount：窗口 3 条 12h + 失败/过期不算
+  eq("np.cnt-0", nap.napCount([mk("今天挺顺的", now - H)], now), 0);
+  eq("np.cnt-1", nap.napCount([mk("午觉没睡成，好困", now - H)], now), 1);
+  eq("np.cnt-2", nap.napCount([mk("睡了一下午", now - 3 * H), mk("越睡越困，头昏", now - H)], now), 2);
+  eq("np.cnt-failed", nap.napCount([mk("午觉睡砸了烦", now - H, true)], now), 0);
+  eq("np.cnt-empty", nap.napCount([], now), 0);
+
+  // note：1 次=分清哪种砸（没睡成接困/睡过头卸自责）；≥2 次=今晚早点睡+下午轻着过
+  const n1 = nap.note([mk("一觉睡到下午四点，头昏脑涨", now - H)], now);
+  ok("np.note-1", n1.indexOf("【他午觉睡砸】") >= 0 && n1.indexOf("先分清哪种砸") >= 0 && n1.indexOf("别笑话他") >= 0);
+  const n2 = nap.note([mk("睡了一下午", now - 3 * H), mk("越睡越困", now - H)], now);
+  ok("np.note-2", n2.indexOf("今晚早点睡，我陪你") >= 0 && n2.indexOf("别帮着算") >= 0);
+  eq("np.note-0", nap.note([mk("今天下班了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他午觉睡砸】软提示（纯软提示无硬门控）
+  const cf87 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.np-wire", cf87.indexOf("require(\"./nap\")") >= 0 && cf87.indexOf("nap.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
