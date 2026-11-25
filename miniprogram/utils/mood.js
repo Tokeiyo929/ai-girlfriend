@@ -61,7 +61,10 @@ function clampMood(m) {
     closeness: clamp(Number(m.closeness) || 0, C_MIN, C_MAX),
     updatedAt: Number(m.updatedAt) || Date.now(),
     events: Array.isArray(m.events) ? m.events.slice(-EVENTS_MAX) : [],
-    tier: typeof m.tier === "number" ? m.tier : -1 // -1 = 旧档位无滞回
+    tier: typeof m.tier === "number" ? m.tier : -1, // -1 = 旧档位无滞回
+    life: m.life && typeof m.life === "object"
+      ? { at: Number(m.life.at) || 0, bucket: Number(m.life.bucket) || 0, count: Number(m.life.count) || 0 }
+      : null
   };
 }
 
@@ -500,24 +503,34 @@ function asleepNow(m, date) {
   return hour >= 1 && hour < 7 && (m.energy || 0) < 0.35;
 }
 
-// ---- LLM 精评（v1.2.7）：规则漏判的复杂情绪，低频小调用兜底 ----
-// 每 N 轮一次、temperature 0、只输出 JSON；失败静默（规则评估已经兜住基本盘）。
-// 返回 {dv, de, dc, why, src:"llm"} 或 null。delta 会再过 applyDelta 的单次上限与滚动限幅。
+// ---- LLM 精评（v1.2.7 引入，v1.2.12 改查表）：规则漏判的复杂情绪，低频小调用兜底 ----
+// moodmotion 模式：LLM 只报「事件类别 + 强度 0-1」，幅度查固定表——LLM 永远不直接产生数值，
+// 成本（一次轻分类）与穿帮（乱编幅度）一起解决。每 6 轮一次、temperature 0；失败静默。
+const LLM_KINDS = {
+  sweet: { dv: 0.22, de: 0.1, why: "他的甜言蜜语" },
+  praise: { dv: 0.25, de: 0.08, why: "他真心夸你" },
+  caring: { dv: 0.15, de: 0.02, why: "他真心关心你" },
+  sarcastic: { dv: -0.28, de: 0.06, why: "他在阴阳怪气" },
+  dismiss: { dv: -0.22, de: 0, why: "他否定你的感受" },
+  compare: { dv: -0.3, de: 0.05, why: "他拿你跟别人比" },
+  cold: { dv: -0.2, de: -0.06, why: "他对你忽冷忽热" },
+  none: { dv: 0, de: 0, why: "" }
+};
 
 function appraiseWithLlm(settings, text, reply, moodState) {
   const stateDesc = moodState
-    ? "她此刻心情档位是「" + (TIERS[moodTier(moodState).index] || TIERS[2]).name + "，" +
-      "valence=" + (moodState.valence || 0).toFixed(2) + "。"
+    ? "她此刻心情档位是「" + (TIERS[moodTier(moodState).index] || TIERS[2]).name + "」。\n"
     : "";
   const prompt =
     "你在帮一个AI女友应用评估这条消息对她情绪的影响。她的性格：真实、不迎合、会闹脾气也会心软。\n" +
-    stateDesc + "\n" +
+    stateDesc +
     "他说：「" + String(text || "").slice(0, 200) + "」\n" +
     (reply ? "她回了：「" + String(reply).slice(0, 200) + "」\n" : "") +
-    "规则评估只抓字面（夸/骂/敷衍），你负责抓潜台词：阴阳怪气、表面夸实则贬、忽冷忽热、反话、" +
-    "拿她跟别人比、否定她的感受（「你想多了」）这类。字面意思明显的就输出 0。\n" +
-    "只输出 JSON：{\"dv\":-1到1的心情变化,\"de\":-1到1的活力变化,\"why\":\"10字内原因\"}\n" +
-    "普通消息/聊天本身没有情绪冲击就输出 {\"dv\":0,\"de\":0,\"why\":\"\"}。";
+    "规则评估只抓字面（明显夸/明显骂/敷衍），你只负责抓潜台词：阴阳怪气、表面夸实则贬、" +
+    "拿她跟别人比、否定她的感受（「你想多了」）、忽冷忽热。\n" +
+    "类别只限：sweet(甜言) praise(真心夸) caring(真诚关心) sarcastic(阴阳怪气) " +
+    "dismiss(否定感受) compare(拿人比较) cold(冷淡) none(没有冲击)\n" +
+    "字面意思明显的消息输出 none。只输出 JSON：{\"kind\":\"类别\",\"intensity\":0到1的小数,\"why\":\"10字内原因，可空\"}";
   return new Promise((resolve) => {
     wx.request({
       url: settings.apiBase,
@@ -541,16 +554,15 @@ function appraiseWithLlm(settings, text, reply, moodState) {
           const b = content.lastIndexOf("}");
           if (a < 0 || b <= a) return resolve(null);
           const j = JSON.parse(content.slice(a, b + 1));
-          const dv = Number(j.dv), de = Number(j.de);
-          if (!isFinite(dv) && !isFinite(de)) return resolve(null);
-          if (Math.abs(dv) < 0.05 && Math.abs(de) < 0.05) return resolve(null); // 没冲击不记账
-          resolve({
-            dv: isFinite(dv) ? dv : 0,
-            de: isFinite(de) ? de : 0,
-            dc: 0,
-            why: String(j.why || "话里有话").slice(0, 20),
-            src: "llm"
-          });
+          const kind = LLM_KINDS[String(j.kind || "").trim()];
+          if (!kind || kind === LLM_KINDS.none) return resolve(null);
+          let intensity = Number(j.intensity);
+          if (!isFinite(intensity)) return resolve(null);
+          intensity = Math.min(1, Math.max(0, intensity));
+          const dv = kind.dv * intensity;
+          const de = kind.de * intensity;
+          if (Math.abs(dv) < 0.05 && Math.abs(de) < 0.05) return resolve(null); // 太弱不记账
+          resolve({ dv, de, dc: 0, why: String(j.why || kind.why || "话里有话").slice(0, 20), src: "llm" });
         } catch (e) {
           resolve(null);
         }
@@ -560,6 +572,59 @@ function appraiseWithLlm(settings, text, reply, moodState) {
       }
     });
   });
+}
+
+// ---- 她自己的小事（v1.2.12 调研查漏：情绪得有与你无关的来源）----
+// Gotchi 随机事件流的本地化：离线事件表 + 时间限流（30-60 分钟一条、每小时最多 2 条）。
+// 小事同时是她主动开话题的素材（latestLifeTopic）——「无论说什么都是一副态度」的
+// 另一半原因是她没有自己的生活可说。
+
+const LIFE_EVENTS = [
+  { text: "你午睡醒了还有点迷糊", dv: 0.04, de: -0.04 },
+  { text: "外面下雨了，你看着窗子发了会呆", dv: -0.05, de: -0.03 },
+  { text: "你刷到一部想看的电影", dv: 0.06, de: 0.05 },
+  { text: "你今天的外卖有点难吃", dv: -0.04, de: 0 },
+  { text: "你看到一只特别可爱的狗", dv: 0.07, de: 0.04 },
+  { text: "你的工作有点烦，但你不想细想", dv: -0.08, de: -0.04 },
+  { text: "你喝了杯很好喝的奶茶", dv: 0.06, de: 0.05 },
+  { text: "你翻到一首老歌在单曲循环", dv: 0.05, de: 0.02 },
+  { text: "你刚收拾完房间，有点累但心情不错", dv: 0.05, de: -0.05 },
+  { text: "你刷到条新闻看得有点闷", dv: -0.06, de: -0.03 },
+  { text: "你做了个挺好玩的白日梦", dv: 0.04, de: 0.03 },
+  { text: "你有点无聊，干什么都提不起劲", dv: -0.05, de: -0.06 }
+];
+const LIFE_GAP_MIN_MS = 30 * 60 * 1000; // 最短间隔 30 分钟
+const LIFE_JITTER_MS = 30 * 60 * 1000;  // 阈值 = 30 + rng×30 分钟
+const LIFE_MAX_PER_HOUR = 2;
+
+// 尝试发生一件她自己的小事；不触发时原样返回 m
+function maybeLifeEvent(m, nowTs, rng) {
+  const now = nowTs || Date.now();
+  const r = rng || Math.random;
+  const life = m.life && typeof m.life === "object" ? m.life : {};
+  const last = Number(life.at) || now - 60 * 60 * 1000; // 初次见面她就"刚经历过生活"
+  const threshold = LIFE_GAP_MIN_MS + r() * LIFE_JITTER_MS;
+  if (now - last < threshold) return m;
+  const bucket = Math.floor(now / (60 * 60 * 1000));
+  const count = life.bucket === bucket ? Number(life.count) || 0 : 0;
+  if (count >= LIFE_MAX_PER_HOUR) return m;
+  const ev = LIFE_EVENTS[Math.floor(r() * LIFE_EVENTS.length) % LIFE_EVENTS.length];
+  const out = clampMood(m);
+  out.valence = clamp(out.valence + ev.dv, V_MIN, V_MAX);
+  out.energy = clamp(out.energy + ev.de, E_MIN, E_MAX);
+  out.events = (out.events || [])
+    .concat([{ t: now, dv: ev.dv, de: ev.de, dc: 0, why: ev.text, src: "life" }])
+    .slice(-EVENTS_MAX);
+  out.life = { at: now, bucket, count: count + 1 };
+  return out;
+}
+
+// 最近 2 小时内她自己的小事（主动开话题素材；带数字的 why 不该出现，事件表全文字）
+function latestLifeTopic(m, nowTs) {
+  const now = nowTs || Date.now();
+  const list = ((m && m.events) || []).filter((e) => e && e.src === "life");
+  const ev = list[list.length - 1];
+  return ev && now - (ev.t || 0) < 2 * 3600 * 1000 ? ev.why || "" : "";
 }
 
 // ---- 持久化（wx storage；读取时校验/补默认，脏数据不炸）----
@@ -580,12 +645,13 @@ function saveMood(m) {
   }
 }
 
-// 读 + 衰减 + 漂移 + 存：页面打开/每次发消息 tick 一次即可
+// 读 + 衰减 + 漂移 + 小事 + 存：页面打开/每次发消息 tick 一次即可
 function refreshMood(nowTs, rng) {
   const now = nowTs || Date.now();
   const loaded = loadMood(now);
   const dt = now - (loaded.updatedAt || now); // 原始时间差（decayMood 会刷新 updatedAt）
-  const m = driftTick(decayMood(loaded, now), now, rng, dt);
+  let m = driftTick(decayMood(loaded, now), now, rng, dt);
+  m = maybeLifeEvent(m, now, rng);
   saveMood(m);
   return m;
 }
@@ -618,6 +684,10 @@ module.exports = {
   appraiseWithLlm,
   fuzzyWhen,
   comboGuards,
+  LIFE_EVENTS,
+  maybeLifeEvent,
+  latestLifeTopic,
+  LLM_KINDS,
   vibeBlock,
   asleepNow,
   absenceDelta,

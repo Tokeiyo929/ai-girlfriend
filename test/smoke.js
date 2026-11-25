@@ -570,23 +570,31 @@ asyncTests.push((async function testLlmAppraise() {
     opts.success({ data: { choices: [{ message: { content: canned } }] } });
   };
 
-  canned = "好的：{\"dv\":-0.3,\"de\":0.1,\"why\":\"阴阳怪气\"} 完毕";
+  // 查表模式：LLM 只报「类别+强度」，幅度由 LLM_KINDS 查表得出（LLM 永远不产生数值）
+  canned = "好的：{\"kind\":\"sarcastic\",\"intensity\":0.8,\"why\":\"阴阳怪气\"} 完毕";
   const hit = await mood.appraiseWithLlm(settings, "呵呵 你可真厉害", "", null);
-  ok("llm.hit", hit && hit.dv === -0.3 && hit.src === "llm" && hit.why === "阴阳怪气");
+  ok("llm.hit", hit && Math.abs(hit.dv - mood.LLM_KINDS.sarcastic.dv * 0.8) < 1e-9 && hit.src === "llm" && hit.why === "阴阳怪气");
   ok("llm.cost-guard", captured.data.temperature === 0 && captured.data.max_tokens === 100 && !captured.data.stream);
+  ok("llm.kindlist", captured.data.messages[0].content.indexOf("sarcastic") >= 0);
 
-  canned = "{\"dv\":0,\"de\":0,\"why\":\"\"}";
-  eq("llm.no-hit", await mood.appraiseWithLlm(settings, "今天吃了没", "", null), null); // 无冲击不记账
-
+  canned = "{\"kind\":\"none\",\"intensity\":0.9}";
+  eq("llm.none", await mood.appraiseWithLlm(settings, "今天吃了没", "", null), null); // 无冲击不记账
+  canned = "{\"kind\":\"unknown_kind\",\"intensity\":0.9}";
+  eq("llm.badkind", await mood.appraiseWithLlm(settings, "x", "", null), null);
   canned = "不是json";
   eq("llm.bad", await mood.appraiseWithLlm(settings, "x", "", null), null);
-  canned = "{\"dv\":\"abc\"}";
+  canned = "{\"kind\":\"sweet\",\"intensity\":\"abc\"}";
   eq("llm.nan", await mood.appraiseWithLlm(settings, "x", "", null), null);
+  canned = "{\"kind\":\"caring\",\"intensity\":0.2}"; // 强度太弱（0.03<0.05）不记账
+  eq("llm.weak", await mood.appraiseWithLlm(settings, "x", "", null), null);
+  canned = "{\"kind\":\"sweet\",\"intensity\":5}"; // 强度钳制到 1
+  const clamped = await mood.appraiseWithLlm(settings, "想你", "", null);
+  ok("llm.clamp", clamped && Math.abs(clamped.dv - 0.22) < 1e-9);
 
   // 提示词带她当前档位（精评要有处境）
-  canned = "{\"dv\":-0.2,\"de\":0,\"why\":\"否定感受\"}";
+  canned = "{\"kind\":\"dismiss\",\"intensity\":1}";
   const ctx = await mood.appraiseWithLlm(settings, "你想多了", "", { valence: -0.3, energy: 0.5, tier: 3 });
-  ok("llm.ctx", ctx && ctx.dv === -0.2 && captured.data.messages[0].content.indexOf("有点低落") >= 0);
+  ok("llm.ctx", ctx && Math.abs(ctx.dv - (-0.22)) < 1e-9 && captured.data.messages[0].content.indexOf("有点低落") >= 0);
 
   delete wx.request; // 还原，不影响其他用例
 })());
@@ -689,6 +697,48 @@ asyncTests.push((async function testLlmAppraise() {
     mood.vibeBlock({ valence: 0.2, energy: 0.2 }, new Date("2026-11-25T23:40:00"))
   ];
   blocks.forEach((b, i) => ok("ph.no-digits-" + i, !!b && !/[0-9]/.test(b)));
+})();
+
+// ---- 21. mood.js：她自己的小事（随机事件表+限流）+ 到点开话题 ----
+(function testLife() {
+  const mood = require("../miniprogram/utils/mood");
+  const rng0 = () => 0; // 阈值=30min、事件固定选第一条
+  const MIN = 60 * 1000;
+
+  // 事件表全文字（prompt 卫生）且幅度都很小（她的私事不该大起大落）
+  mood.LIFE_EVENTS.forEach((e) => ok("life.no-digits", !/[0-9]/.test(e.text)));
+  ok("life.small", mood.LIFE_EVENTS.every((e) => Math.abs(e.dv) <= 0.1 && Math.abs(e.de) <= 0.08));
+
+  const mk = (agoMin, count, bucketOff) => ({
+    valence: 0.2, energy: 0.6, closeness: 30, updatedAt: 1, tier: 2, events: [],
+    life: { at: now0 - agoMin * MIN, bucket: Math.floor(now0 / (60 * MIN)) + (bucketOff || 0), count }
+  });
+  const now0 = new Date("2026-11-25T21:00:00").getTime();
+
+  // 到点触发：40min ≥ 30min 阈值 → 事件落账、幅度生效、限流计数更新
+  const fired = mood.maybeLifeEvent(mk(40, 0), now0, rng0);
+  const ev = fired.events[fired.events.length - 1];
+  ok("life.fired", ev.src === "life" && ev.why === mood.LIFE_EVENTS[0].text);
+  ok("life.applied", Math.abs(fired.valence - (0.2 + mood.LIFE_EVENTS[0].dv)) < 1e-9);
+  eq("life.count", fired.life.count, 1);
+
+  // 不到点不触发；每小时 ≤2 条；换小时计数重置
+  ok("life.not-yet", mood.maybeLifeEvent(mk(20, 0), now0, rng0).events.length === 0);
+  ok("life.hourly-cap", mood.maybeLifeEvent(mk(40, 2), now0, rng0).events.length === 0);
+  const reset = mood.maybeLifeEvent(mk(40, 2, -1), now0, rng0); // 上个小时计满，本小时重新计
+  ok("life.bucket-reset", reset.events.length === 1);
+
+  // 她的小事不入伤痕账（|dv| ≤ 0.1 且非缺席），但可做话题素材（2h 内）
+  const withLife = { valence: 0.2, energy: 0.6, tier: 2, events: [{ t: now0 - 30 * MIN, dv: -0.08, de: 0, dc: 0, why: mood.LIFE_EVENTS[1].text, src: "life" }] };
+  eq("life.no-wound", mood.eventLines(withLife, now0).length, 0);
+  ok("life.topic", mood.latestLifeTopic(withLife, now0) === mood.LIFE_EVENTS[1].text);
+  eq("life.topic-stale", mood.latestLifeTopic({ events: [{ t: now0 - 3 * 60 * MIN, dv: -0.08, de: 0, dc: 0, why: "x", src: "life" }] }, now0), "");
+
+  // refreshMood 全链路：life 状态透传 clampMood 落库
+  storage[mood.MOOD_KEY] = mk(60, 0);
+  const r = mood.refreshMood(now0, rng0);
+  ok("life.refresh", r.life && r.life.count === 1 && r.events.some((e) => e.src === "life"));
+  mood.resetMood();
 })();
 
 (async () => {

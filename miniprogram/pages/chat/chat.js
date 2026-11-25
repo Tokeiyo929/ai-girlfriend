@@ -68,9 +68,13 @@ Page({
     if (mood.asleepNow(this.mood || mood.loadMood())) return;
     this.greeted = true;
     this.settleAbsence(); // 先结算被冷落，再按结算后的心情选语气
+    const cur = this.mood || mood.loadMood();
     const pending = mood.pendingQuestion(msgs);
-    const tone = mood.greetTone(this.mood || mood.loadMood(), gap.hours);
-    const sysExtra = "（" + (pending ? "你们上次是你在等他回话，他一直没回。" : "") + tone + "）";
+    const tone = mood.greetTone(cur, gap.hours);
+    const life = mood.latestLifeTopic(cur); // 她自己的小事：主动分享的素材
+    const sysExtra =
+      "（" + (pending ? "你们上次是你在等他回话，他一直没回。" : "") + tone +
+      (life ? "另外，" + life + "，想分享的话自然带一句。" : "") + "）";
     this.requestAi(msgs, sysExtra);
   },
 
