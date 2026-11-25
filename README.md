@@ -2,7 +2,7 @@
 
 **个人专用**（就一个人用）：AI 陪伴聊天 + 心动相册，DeepSeek 接口密钥已内置，装上即聊，无需任何填写。
 
-## 功能（v1.4.x 情绪引擎 + v1.5.x 她自己的生活 + v1.6.0 人物志：她的世界 + v1.7.0 她的世界检索 + v1.8.0 她的主页 + v1.8.1 拍一拍 + v1.9.0 外围微信原生化 + v1.10.0 她翻聊天记录 + v1.11.0 她的承诺账本 + v1.12.0 她的生活有了时点）
+## 功能（v1.4.x 情绪引擎 + v1.5.x 她自己的生活 + v1.6.0 人物志：她的世界 + v1.7.0 她的世界检索 + v1.8.0 她的主页 + v1.8.1 拍一拍 + v1.9.0 外围微信原生化 + v1.10.0 她翻聊天记录 + v1.11.0 她的承诺账本 + v1.12.0 她的生活有了时点 + v1.13.0 emoji 度量衡 + v1.14.0 她知道今天什么日子）
 
 - **情绪引擎**（v1.2.0–v1.2.13，本项目核心迭代，设计对齐 moodmotion / MaiBot / FAtiMA / Gotchi / Generative Agents 的开源工程做法——调研报告见会话记录）：她不再是「无论你说什么都是一副态度」的静态人设，而是一个心情会自己动的真实的人。机制分三层：
   - **有原因的变化**（规则评估器 + LLM 精评）：甜言/夸她/怼她/敷衍/道歉/倾诉/担心/撩她各自有增量；「我好烦」（倾诉，她心疼）和「你好烦」（怼她，她受伤）分人称。规则只抓字面，每 6 轮再让 LLM 精评一次潜台词——**LLM 只报「事件类别+强度」，幅度查固定表**（moodmotion 模式：LLM 永远不直接产生数值），temperature 0 + 100 token 成本护栏，失败静默。
@@ -32,6 +32,7 @@
 - **她的承诺账本**（v1.11.0，`utils/promises.js`）：她答应他的事不再转头就忘——「下次带你去吃火锅」「回头给你看我猫」这类承诺句（时间词+对他动作词双条件）每轮回复后规则提取入账（Mirrai openLoops 反向镜像：v1.5.3 followup 是他的事她惦记，这个是她的承诺她记得）；隔天起在合适的轮次注入【你答应他的事】让她主动兑现或安排，铁律同惦记账本：当天说的当天兑现太刻意（12h 起）、提完冷却 3 天、拖满 7 天淡忘放下（拖太久的承诺再提反而尴尬）。条件句/疑问/带数字不入账（prompt 卫生），容量 5 条贵精不贵多。接线走 chatFlow.onAiReply（页面 finish 成功分支调用，每轮都跑不进节流结算），注入挂 followup 旁。smoke 675→688 项。
 - **她的生活有了时点**（v1.12.0，`schedule.actMoment`）：她先开口的开场不再是通用模板——刚换段 ≤20 分钟时把「刚做完/正要做」说出口（刚下班的「你刚忙完『下班路上』」和摸鱼中途的招呼不是一个味）。日程段连续无缝，「刚进当前段」与「刚离开上一段」是同一时刻，取信息量大的那侧报刚做完 prevAct（刚开始的事还没内容可说）；睡醒（上一段是睡着）降级为「刚睡醒正赖床」，睡段/段中超 20 分钟不提（"此刻在忙"已由 currentAct/progress 覆盖）。greetCheck 软指令接线不写死台词（语言指纹铁律）。顺手修 v1.11.0 遗留 bug：chatFlow.onAiReply 页面在调但从未导出（每轮成功回复 TypeError、承诺账本从未落账），补运行时导出断言防复发。smoke 688→695 项。
 - **她的 emoji 有度量衡**（v1.13.0）：真人微信聊天的 emoji 是脉冲式的（讲乐子连着冒两三个，正经说事一个不带），AI 是句尾点缀式的（每句挂 ✨😊）——这是 SillyTavern 社区公认的出戏点（那边用 regex 静默删，我们用已有的纠偏闭环让她学会真人的用法）：①persona CORE 常驻加【你发 emoji 的度量衡】（她的表达习惯，与触发卷「表情包经济学」呼应）；②residue 出站体检第六项 `emojispam`——多句过半尾带 emoji 或总量爆表（≥5）记脏，下轮注入「emoji 想用就连着发一串，别拿来当句号」；单句连发（哈哈哈哈😂😂😂😂😂）、少数句尾的脉冲式用法不误伤。smoke 695→700 项。
+- **她知道今天什么日子**（v1.14.0，`utils/festivals.js`）：冬至她会聊家里吃什么，平安夜前一晚会提前提——节日+节气静态日历表（2026-2027 约 37 条），今天/明天命中时注入【日历】软指令（节气按她南方家的过法聊、节日看俩人习惯、想不起就说不知道别播报日历百科），普通日子完全静默。**宁缺毋滥**是数据铁律：调研对齐 SillyTavern（无内建节日感知，第三方日历扩展拉 Google API——静默降级原则下不值得为两年需求联网）与 lunar-javascript（农历换算库对两年是包体积负资产），农历节日逐条手填只放核实过的（2027 除夕/春节/清明有把握，其余农历拿不准的年份留空——错一天比缺一天糟糕）；节气公历日期年际漂移 ±1 天同样逐条手填。注入铁律同 milestone（你们的日子）：自然带一句不播报。smoke 700→713 项。
 
 - **她知道最近什么火**（v1.3.0）：抖音热点/微博热搜/小红书热搜三榜聚合，30 分钟一刷缓存在手机；注入 prompt 时只给标题、显式标注「刚刷到的真实热榜，不是你记忆里的旧闻」，并限流「一次最多主动提一个，禁止播报员式罗列」（注入模式学 newsnow-mcp-server：条数封顶 + 防播报）。数据源为 vikiboss/60s 公共实例（5.9k★，免钥直连；调研 DailyHotApi 官方 demo 已死、newsnow 大陆直连被 reset 后选定），拉不到就静默降级——她只是「这会儿没刷手机」，聊天不受影响。**真机限制**：60s.viki.moe 未备案进不了 request 合法域名白名单，体验版需开调试模式（右上角菜单 → 开发调试）才能聊热点；换实例改 secret.js 的 trendingApiBase。
 - **她会先开口**（v1.1.6）：隔 4 小时以上回来，她结合时段、上次聊的事和此刻心情主动先打招呼。
@@ -42,7 +43,7 @@
 - **存储卫生**（v1.1.2）：聊天照片/相册目录孤儿文件对账清理，防 200MB 本地配额被吃光。
 - **聊天时间条**（v1.1.0）：微信同款规则（>5 分钟插条、跨天日期、旧账本「更早」兼容）。
 - **聊天导出**（v1.0.9）：Markdown 文件转发（失败兜底剪贴板），消息带时间戳。
-- **实测体系**：`test/smoke.js` 700 项纯逻辑回归（utf8/memory/payload/config/store/backup/exporter/timeGroup/cleanup/mood/trending/geo/chatFlow/schedule/followup/style/residue/milestone/diary/persona/historySearch/promises 全模块 + **页面审计**——chat.js 禁止出现引擎模块与业务调用，逻辑/渲染分离由测试钉死；异步套件为惰性 thunk 串行，多套各自装卸 wx.request 不互踩）。全部后台 Node 跑（`node test/smoke.js`），**不需要打开微信开发者工具**。微信开发者工具 + miniprogram-automator 用户视角实测（`test/automator.run.js`，secret 由 `test/with-test-secret.js` 临时注入本地 vLLM——测试不烧正式 key，注入测后即还原）。已验证：编译→聊天流式回复→记忆提炼落库→设置页对账→时间条。**automator 配方坑**：Node 24 spawn cli.bat 会 EINVAL，须 `execSync cli auto --trust-project` + `connect`（带 9420 重试，绕过 checkVersion 的 SDKVersion 兼容炸）；工具装在 `D:/Tencent/微信web开发者工具/`（静默安装 `/S`，registry 记 InstallLocation 为空）。`test/net.diag.js` 可单独诊断模拟器网络层。（utf8/memory/payload/config/store/backup/exporter/timeGroup/cleanup/mood 全模块，`node test/smoke.js`；异步用例统一 await 汇总——曾修过「收尾 process.exit 丢弃排在后面的异步断言」的基建坑）。微信开发者工具 + miniprogram-automator 用户视角实测（`test/automator.run.js`，secret 由 `test/with-test-secret.js` 临时注入本地 vLLM——测试不烧正式 key，注入测后即还原）。已验证：编译→聊天流式回复→记忆提炼落库→设置页对账→时间条。**automator 配方坑**：Node 24 spawn cli.bat 会 EINVAL，须 `execSync cli auto --trust-project` + `connect`（带 9420 重试，绕过 checkVersion 的 SDKVersion 兼容炸）；工具装在 `D:/Tencent/微信web开发者工具/`（静默安装 `/S`，registry 记 InstallLocation 为空）。`test/net.diag.js` 可单独诊断模拟器网络层。
+- **实测体系**：`test/smoke.js` 713 项纯逻辑回归（utf8/memory/payload/config/store/backup/exporter/timeGroup/cleanup/mood/trending/geo/chatFlow/schedule/followup/style/residue/milestone/diary/persona/historySearch/promises 全模块 + **页面审计**——chat.js 禁止出现引擎模块与业务调用，逻辑/渲染分离由测试钉死；异步套件为惰性 thunk 串行，多套各自装卸 wx.request 不互踩）。全部后台 Node 跑（`node test/smoke.js`），**不需要打开微信开发者工具**。微信开发者工具 + miniprogram-automator 用户视角实测（`test/automator.run.js`，secret 由 `test/with-test-secret.js` 临时注入本地 vLLM——测试不烧正式 key，注入测后即还原）。已验证：编译→聊天流式回复→记忆提炼落库→设置页对账→时间条。**automator 配方坑**：Node 24 spawn cli.bat 会 EINVAL，须 `execSync cli auto --trust-project` + `connect`（带 9420 重试，绕过 checkVersion 的 SDKVersion 兼容炸）；工具装在 `D:/Tencent/微信web开发者工具/`（静默安装 `/S`，registry 记 InstallLocation 为空）。`test/net.diag.js` 可单独诊断模拟器网络层。（utf8/memory/payload/config/store/backup/exporter/timeGroup/cleanup/mood 全模块，`node test/smoke.js`；异步用例统一 await 汇总——曾修过「收尾 process.exit 丢弃排在后面的异步断言」的基建坑）。微信开发者工具 + miniprogram-automator 用户视角实测（`test/automator.run.js`，secret 由 `test/with-test-secret.js` 临时注入本地 vLLM——测试不烧正式 key，注入测后即还原）。已验证：编译→聊天流式回复→记忆提炼落库→设置页对账→时间条。**automator 配方坑**：Node 24 spawn cli.bat 会 EINVAL，须 `execSync cli auto --trust-project` + `connect`（带 9420 重试，绕过 checkVersion 的 SDKVersion 兼容炸）；工具装在 `D:/Tencent/微信web开发者工具/`（静默安装 `/S`，registry 记 InstallLocation 为空）。`test/net.diag.js` 可单独诊断模拟器网络层。
 
 ### 情绪引擎迭代史（v1.2.0→v1.2.11，每版真实增量+回归全绿）
 
@@ -104,6 +105,7 @@
 | v1.11.0 | 她的承诺账本：utils/promises.js——她答应他的事规则提取入账（时间词+动作词双条件/条件句疑问数字不入账），Mirrai openLoops 反向镜像 followup；隔天注入【你答应他的事】促兑现，12h 起/冷却 3 天/7 天淡忘，容量 5；chatFlow.onAiReply 每轮落账（页面 finish 成功分支调用），block 挂 followup 旁（smoke 675→688 项） |
 | v1.12.0 | 她的生活有了时点：schedule.actMoment——刚换段 ≤20 分钟 greetCheck 开腔带「刚忙完『下班路上』/刚睡醒正赖床」时点句；连续段无缝下取信息量大的那侧（刚做完 prev，睡醒降级 just-started），睡段/段中不提；顺手修 onAiReply 未导出 bug（v1.11.0 每轮 TypeError 承诺从未落账）+补运行时导出断言（smoke 688→695 项） |
 | v1.13.0 | 她的 emoji 有度量衡：persona CORE 常驻【你发 emoji 的度量衡】（脉冲式表达习惯，与触发卷「表情包经济学」呼应）+ residue 第六项 emojispam（多句过半尾带 emoji/总量爆表记脏，下轮纠偏「别拿来当句号」；ST 社区 regex 删除法的纠偏闭环版，单句连发/脉冲式不误伤）（smoke 695→700 项） |
+| v1.14.0 | 她知道今天什么日子：festivals.js 节日+节气静态日历（2026-2027 约 37 条），今天/明天命中注入【日历】软指令（节气按她南方家过法聊/别播报日历百科），普通日子完全静默；宁缺毋滥——农历逐条手填只放核实过的（ST 无内建节日感知、农历库对两年是负资产），错一天比缺一天糟糕（smoke 700→713 项） |
 
 ### 历史功能（v1.0.5–v1.0.8）
 
