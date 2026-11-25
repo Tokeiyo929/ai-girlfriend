@@ -2487,6 +2487,90 @@ asyncTests.push(async function testFeedPayload() {
   store.clearHistory();
 });
 
+asyncTests.push(async function testFriends() {
+  const fr = require("../miniprogram/utils/friends");
+  const t0 = new Date("2026-11-26T20:00:00").getTime();
+
+  // roster 形体：六人字段齐、名字唯一、事件池跟 roster 对齐、注入文本零阿拉伯数字
+  eq("fr.roster-n", fr.ROSTER.length, 6);
+  ok("fr.roster-shape", fr.ROSTER.every((r) => r.name && r.rel && r.tag && r.bio));
+  const names = fr.ROSTER.map((r) => r.name);
+  ok("fr.roster-unique", new Set(names).size === names.length);
+  ok("fr.events-pools", names.every((n) => Array.isArray(fr.EVENTS[n]) && fr.EVENTS[n].length >= 3));
+  ok("fr.no-digits", names.every((n) => !/[0-9]/.test(n + fr.EVENTS[n].join(""))));
+
+  // refresh：确定性（同日同判定）+ 幂等（id=日期，重复调用不重记）+ cap 淘汰
+  wx.setStorageSync(fr.KEY, []);
+  const dk = fr.dayKey(t0);
+  const rollHit = fr.hash(dk + "|roll|friend") % 10 < 5;
+  eq("fr.refresh-roll", fr.refresh(t0), rollHit ? 1 : 0);
+  eq("fr.refresh-once", fr.refresh(t0 + 60000), 0);
+  const seeded = fr.load();
+  ok("fr.refresh-shape", !seeded.length || (seeded[0].id === dk && seeded[0].who && seeded[0].text && seeded[0].at > 0 && seeded[0].served === 0));
+  // 找一个 roll 命中的日子验证 cap：CAP+1 条旧账挤掉最旧的
+  let capDay = t0;
+  for (let i = 0; i < 30; i += 1) {
+    if (fr.hash(fr.dayKey(capDay) + "|roll|friend") % 10 < 5) break;
+    capDay += 86400000;
+  }
+  const over = [];
+  for (let i = 0; i < fr.CAP + 1; i += 1) over.push({ id: "f" + i, who: "默默", text: "动态" + i, at: i, served: 1 });
+  wx.setStorageSync(fr.KEY, over);
+  ok("fr.cap-trim", fr.refresh(capDay) === 1 && fr.load().length === fr.CAP && fr.load()[0].id === "f2");
+
+  // block：常驻名单+防编造句在场；软素材一次带最近一条，served 闭环不复读
+  wx.setStorageSync(fr.KEY, [
+    { id: "a", who: "默默", text: "跟默默吃了火锅", at: 1, served: 0 },
+    { id: "b", who: "老白", text: "跟老白互批图", at: 2, served: 0 }
+  ]);
+  const b1 = fr.block(t0);
+  ok("fr.block-roster", names.every((n) => b1.indexOf(n) >= 0) && b1.indexOf("别现编名字") >= 0);
+  ok("fr.block-latest", b1.indexOf("你跟老白互批图") >= 0 && b1.indexOf("跟默默吃了火锅") < 0);
+  ok("fr.block-served", fr.load().find((x) => x.id === "b").served === 1);
+  ok("fr.block-next", fr.block(t0).indexOf("你跟默默吃了火锅") >= 0);
+  ok("fr.block-drained", fr.block(t0).indexOf("朋友动态") < 0);
+  ok("fr.block-nodigits", !/[0-9]/.test(b1));
+
+  // selectBlock：名字命中展开档案+最近三条（并标 served）；未命中/空串不注入
+  wx.setStorageSync(fr.KEY, [
+    { id: "a", who: "默默", text: "跟默默吃了火锅", at: 1, served: 0 },
+    { id: "b", who: "老白", text: "跟老白互批图", at: 2, served: 1 }
+  ]);
+  const sb = fr.selectBlock("我今天碰到默默了");
+  ok("fr.sel-hit", sb.indexOf("【他提到了默默】") >= 0 && sb.indexOf("UI设计") >= 0 && sb.indexOf("你们最近：") >= 0);
+  ok("fr.sel-served", fr.load().find((x) => x.id === "a").served === 1);
+  eq("fr.sel-miss", fr.selectBlock("今天好累啊"), "");
+  eq("fr.sel-empty", fr.selectBlock(""), "");
+  const seed5 = [];
+  for (let i = 0; i < 5; i += 1) seed5.push({ id: "m" + i, who: "默默", text: "事件" + i, at: i, served: 1 });
+  wx.setStorageSync(fr.KEY, seed5);
+  const sb2 = fr.selectBlock("默默最近咋样");
+  ok("fr.sel-cap3", sb2.indexOf("事件2") >= 0 && sb2.indexOf("事件1") < 0 && sb2.indexOf("事件4") >= 0);
+  wx.setStorageSync(fr.KEY, []);
+
+  // 双接线审计：pageOpen 惰性补记 + buildPayload 常驻/selective 双注入
+  const fsFr = require("fs");
+  const readFr = (p) => fsFr.readFileSync(p, "utf8");
+  const cf7 = readFr("miniprogram/utils/chatFlow.js");
+  ok("audit.chatflow-friends", cf7.indexOf("require(\"./friends\")") >= 0 && cf7.indexOf("friends.refresh(now0)") >= 0 && cf7.indexOf("friends.block(now0)") >= 0 && cf7.indexOf("friends.selectBlock(triggerText)") >= 0);
+});
+
+asyncTests.push(async function testFriendsPayload() {
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const store = require("../miniprogram/utils/store");
+  const fr = require("../miniprogram/utils/friends");
+  const now = new Date("2026-11-26T20:00:00").getTime();
+  wx.setStorageSync(fr.KEY, [{ id: "p", who: "老白", text: "跟老白互批图", at: now, served: 0 }]);
+  const payload = await chatFlow.buildPayload(
+    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    [{ role: "user", content: "老白最近怎么样", ts: now }],
+    async () => "", "", now
+  );
+  ok("fr.cf-payload", payload[0].content.indexOf("【你的朋友们】") >= 0 && payload[0].content.indexOf("【他提到了老白】") >= 0 && payload[0].content.indexOf("画圈网友") >= 0 && payload[0].content.indexOf("你跟老白互批图") >= 0);
+  wx.setStorageSync(fr.KEY, []);
+  store.clearHistory();
+});
+
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，

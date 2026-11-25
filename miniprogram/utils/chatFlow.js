@@ -10,6 +10,7 @@ const schedule = require("./schedule");
 const followup = require("./followup");
 const residue = require("./residue");
 const diary = require("./diary");
+const friends = require("./friends");
 const config = require("./config");
 const store = require("./store");
 const style = require("./style");
@@ -52,6 +53,7 @@ function pageOpen(now) {
     fm && fm.when === "today" ? fm.name : null,
     now0
   ); // 她发朋友圈：当天到点的动态惰性补发（确定性伪随机，v1.17.0）
+  friends.refresh(now0); // 她的朋友：当天和朋友的日常惰性补记（确定性伪随机，v1.21.0）
   geo.refreshWeather(geo.loadGeo(now0), now0);
   return { mood: m, arrived };
 }
@@ -213,6 +215,8 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     feed.block(now0) +
     residue.block(now0) +
     diary.block(now0) +
+    friends.block(now0) +
+    friends.selectBlock(triggerText) +
     milestone.block(history, now0) +
     festivals.block(now0) +
     (sysExtra || "");
