@@ -4955,6 +4955,41 @@ asyncTests.push(async () => {
   ok("audit.gl-wire", cf124.indexOf("require(\"./glasses\")") >= 0 && cf124.indexOf("glasses.note(history, now0)") >= 0);
 });
 
+// ---- 22s. fishbone.js：她接他鱼刺卡喉（v1.125.0）----
+asyncTests.push(async () => {
+  const fb = require("../miniprogram/utils/fishbone.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：鱼刺裸收 / 刺扎 / 卡刺 / 吃鱼语境 / 喉咙卡 / 吞饭踩坑 / 喝醋踩坑 / 余威
+  ok("fb.hit-1", fb.fishboneHit("鱼刺卡嗓子了"));
+  ok("fb.hit-2", fb.fishboneHit("被刺扎了，咽不下去"));
+  ok("fb.hit-3", fb.fishboneHit("卡了根刺，吐不出来"));
+  ok("fb.hit-4", fb.fishboneHit("吃鱼卡了"));
+  ok("fb.hit-5", fb.fishboneHit("喉咙卡了个异物"));
+  ok("fb.hit-6", fb.fishboneHit("在吞饭团压"));
+  ok("fb.hit-7", fb.fishboneHit("我妈让我喝醋"));
+  ok("fb.hit-8", fb.fishboneHit("中午被鱼刺卡了到现在"));
+  // 排除：解决态 / 卡顿语义 / 仙人掌 / 聊别人
+  ok("fb.no-1", !fb.fishboneHit("刺取出来了，没事了"));
+  ok("fb.no-2", !fb.fishboneHit("鱼刺咽下去了"));
+  ok("fb.no-3", !fb.fishboneHit("网又卡顿了"));
+  ok("fb.no-4", !fb.fishboneHit("显卡烧了"));
+  ok("fb.no-5", !fb.fishboneHit("仙人掌的刺扎手"));
+  ok("fb.no-6", !fb.fishboneHit("喉咙有痰"));
+  ok("fb.no-7", !fb.fishboneHit("他鱼刺卡了吧"));
+  ok("fb.no-8", !fb.fishboneHit("到我下班了"));
+  // 计数：窗口内 2 命中 / 0 命中
+  eq("fb.count-2", fb.fishboneCount([mk("鱼刺卡嗓子了", now), mk("还在吞饭压", now - 1000)], now), 2);
+  eq("fb.count-0", fb.fishboneCount([mk("到家了", now - 60000)], now), 0);
+  // note 分级：1 次=接卡住的悬+拦偏方递正招；≥2 次=递终点；0 次=空串
+  ok("fb.note-1", fb.note([mk("鱼刺卡嗓子了", now)], now).startsWith("\n\n【他鱼刺卡喉】先接卡住的悬"));
+  ok("fb.note-2", fb.note([mk("鱼刺卡嗓子了", now), mk("还在吞饭压", now - 1000)], now).indexOf("他连着在说") > 0);
+  eq("fb.note-0", fb.note([mk("到家了", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入【他鱼刺卡喉】软提示（纯软提示无硬门控）
+  const cf125 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.fb-wire", cf125.indexOf("require(\"./fishbone\")") >= 0 && cf125.indexOf("fishbone.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
