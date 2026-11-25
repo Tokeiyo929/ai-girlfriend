@@ -5427,37 +5427,54 @@ asyncTests.push(async () => {
   ok("audit.jb-wire", cf138.indexOf("require(\"./job\")") >= 0 && cf138.indexOf("job.note(history, now0)") >= 0);
 });
 
-// ---- 22dg. pc.js：她接他电脑罢工之苦（v1.139.0）----
+// ---- 22dg. pc.js：她接他电脑罢工之苦（v1.140.0 让路 wasted：只管机器趴窝账）----
 asyncTests.push(async () => {
   const pc = require("../miniprogram/utils/pc.js");
   const now = Date.now();
   const mk = (t, ts) => ({ role: "user", content: t, ts });
-  // 命中：电脑罢工语境各形态
-  ok("pc.hit-1", pc.pcHit("电脑蓝屏了稿子没保存")); // 裸收蓝屏
-  ok("pc.hit-2", pc.pcHit("电脑死机了，鼠标都动不了")); // 电脑+死机
-  ok("pc.hit-3", pc.pcHit("画了三小时没保存，电脑崩了")); // 电脑+崩了
-  ok("pc.hit-4", pc.pcHit("笔记本开不了机了")); // 笔记本+开不了机
-  ok("pc.hit-5", pc.pcHit("文档丢了白干一下午")); // 文件+丢了
-  ok("pc.hit-6", pc.pcHit("表格没存，全没了")); // 表格+没存
-  ok("pc.hit-7", pc.pcHit("软件闪退又闪退")); // 裸收闪退
+  // 命中：机器趴窝语境各形态（蓝屏/死机/闪退/没保存/文件丢已让路 wasted，见 22dh）
+  ok("pc.hit-1", pc.pcHit("电脑卡死了，急死了")); // 电脑+卡死
+  ok("pc.hit-2", pc.pcHit("笔记本开不了机了")); // 笔记本+开不了机
+  ok("pc.hit-3", pc.pcHit("电脑崩了，重启也没用")); // 电脑+崩了
+  ok("pc.hit-4", pc.pcHit("电脑跑不动了，开个网页都转圈")); // 电脑+跑不动
+  ok("pc.hit-5", pc.pcHit("主机烧了")); // 主机+烧了
+  ok("pc.hit-6", pc.pcHit("电脑太卡了，动不动就卡住")); // 电脑+太卡/卡住
+  ok("pc.hit-7", pc.pcHit("台式机花屏了，上周才修过")); // 台式机+花屏
   // 不命中：解决态/购买语境/聊别人/邻域
   ok("pc.no-1", !pc.pcHit("电脑修好了，重启就好了")); // 解决态
   ok("pc.no-2", !pc.pcHit("新买的电脑到了，挺流畅")); // 购买语境
   ok("pc.no-3", !pc.pcHit("他电脑坏了送去修了")); // 聊别人
   ok("pc.no-4", !pc.pcHit("天黑了屋里黑屏一片没开灯")); // 黑屏不裸收
-  ok("pc.no-5", !pc.pcHit("我没保存他微信")); // 没保存必须领文件
+  ok("pc.no-5", !pc.pcHit("我没保存他微信")); // 没保存归wasted域
   ok("pc.no-6", !pc.pcHit("打游戏300延迟又掉线了")); // 游戏/延迟归net
   ok("pc.no-7", !pc.pcHit("洗衣机坏了衣服泡一缸")); // 家电归fix
   // 窗口计数
-  eq("pc.count-2", pc.pcCount([mk("电脑蓝屏了", now), mk("文件没保存", now - 1000)], now), 2);
+  eq("pc.count-2", pc.pcCount([mk("电脑卡死了", now), mk("电脑还是卡住了", now - 1000)], now), 2);
   eq("pc.count-0", pc.pcCount([mk("电脑修好了", now - 60000)], now), 0);
   // note 分级：1 次=接罢工的冤+实用止损招；≥2 次=递终点；0 次=空串
-  ok("pc.note-1", pc.note([mk("电脑蓝屏了", now)], now).startsWith("\n\n【他电之苦】先接罢工的冤"));
-  ok("pc.note-2", pc.note([mk("电脑蓝屏了", now), mk("文件没保存", now - 1000)], now).indexOf("他连着在说") > 0);
+  ok("pc.note-1", pc.note([mk("电脑卡死了", now)], now).startsWith("\n\n【他电之苦】先接罢工的冤"));
+  ok("pc.note-2", pc.note([mk("电脑卡死了", now), mk("电脑还是卡住了", now - 1000)], now).indexOf("他连着在说") > 0);
   eq("pc.note-0", pc.note([mk("电脑修好了", now - 60000)], now), "");
   // 接线审计：buildPayload 注入软提示（纯软提示无硬门控）
   const cf139 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
   ok("audit.pc-wire", cf139.indexOf("require(\"./pc\")") >= 0 && cf139.indexOf("pc.note(history, now0)") >= 0);
+});
+
+// ---- 22dh. pc.js×wasted.js 让路边界（v1.140.0）：归零账归 wasted，机器趴窝账归 pc ----
+asyncTests.push(async () => {
+  const pc = require("../miniprogram/utils/pc.js");
+  const wasted = require("../miniprogram/utils/wasted.js");
+  // 让路：归零账语境 pc 不接、wasted 接（WASTED_RE 裸收蓝屏/死机/闪退/没保存/白干）
+  ok("pc-yield.lanping", !pc.pcHit("电脑蓝屏了稿子没保存") && wasted.wastedHit("电脑蓝屏了稿子没保存"));
+  ok("pc-yield.siji", !pc.pcHit("电脑死机了，鼠标都动不了") && wasted.wastedHit("电脑死机了，鼠标都动不了"));
+  ok("pc-yield.baocun", !pc.pcHit("画了三小时没保存，电脑崩了") && wasted.wastedHit("画了三小时没保存，电脑崩了"));
+  ok("pc-yield.shantui", !pc.pcHit("软件闪退又闪退") && wasted.wastedHit("软件闪退又闪退"));
+  ok("pc-yield.baigan", !pc.pcHit("文档丢了白干一下午") && wasted.wastedHit("文档丢了白干一下午"));
+  // 反向确认：wasted 不抢机器趴窝账（卡死/开不了机不在 WASTED_RE）
+  ok("pc-yield.reverse", !wasted.wastedHit("电脑卡死了") && !wasted.wastedHit("笔记本开不了机了"));
+  // 接线审计：让路成立=两边引擎都在 chatFlow 挂载
+  const cf140 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.pc-yield-wire", cf140.indexOf("require(\"./wasted\")") >= 0 && cf140.indexOf("require(\"./pc\")") >= 0);
 });
 
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
