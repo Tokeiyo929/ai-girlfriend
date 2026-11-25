@@ -3346,6 +3346,41 @@ asyncTests.push(async function testNeighbor() {
   ok("audit.nb-wire", cf82.indexOf("require(\"./neighbor\")") >= 0 && cf82.indexOf("neighbor.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testTicket() {
+  const ticket = require("../miniprogram/utils/ticket");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // ticketHit：扑空命中；成功/聊别人排除
+  eq("tk.hit-miaomei", ticket.ticketHit("票秒没了，抢了三次都没抢到"), true);
+  eq("tk.hit-huangniu", ticket.ticketHit("黄牛加价三千，根本抢不到"), true);
+  eq("tk.hit-houbu", ticket.ticketHit("候补排着呢，一直没消息"), true);
+  eq("tk.hit-shougu", ticket.ticketHit("开票就售罄了"), true);
+  eq("tk.no-ok", ticket.ticketHit("抢到了！内场第三排"), false); // 成功
+  eq("tk.no-hongbao", ticket.ticketHit("抢了个红包，五毛"), false); // 裸抢不收
+  eq("tk.no-third", ticket.ticketHit("她没抢到演唱会的票，好可惜"), false); // 聊别人
+  eq("tk.no-empty", ticket.ticketHit(""), false);
+
+  // ticketCount：窗口 3 条 12h + 失败/过期不算
+  eq("tk.cnt-0", ticket.ticketCount([mk("今天挺顺的", now - H)], now), 0);
+  eq("tk.cnt-1", ticket.ticketCount([mk("票秒没了，气死", now - H)], now), 1);
+  eq("tk.cnt-2", ticket.ticketCount([mk("抢了三次都没抢到", now - 3 * H), mk("黄牛还要加价三千", now - H)], now), 2);
+  eq("tk.cnt-failed", ticket.ticketCount([mk("没抢到，烦", now - H, true)], now), 0);
+  eq("tk.cnt-empty", ticket.ticketCount([], now), 0);
+
+  // note：1 次=先接落差+陪骂黄牛别算账；≥2 次=倒不甘+递实心陪伴
+  const t1 = ticket.note([mk("票秒没了，抢了三次都没抢到", now - H)], now);
+  ok("tk.note-1", t1.indexOf("【他抢票扑空】") >= 0 && t1.indexOf("先接落差") >= 0 && t1.indexOf("算加价票值不值") >= 0);
+  const t2 = ticket.note([mk("抢了三次都没抢到", now - 3 * H), mk("黄牛还要加价三千", now - H)], now);
+  ok("tk.note-2", t2.indexOf("让他把不甘倒完") >= 0 && t2.indexOf("陪你去") >= 0);
+  eq("tk.note-0", ticket.note([mk("今天下班了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他抢票扑空】软提示（纯软提示无硬门控）
+  const cf83 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.tk-wire", cf83.indexOf("require(\"./ticket\")") >= 0 && cf83.indexOf("ticket.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
