@@ -2061,6 +2061,58 @@ asyncTests.push(async function testSelfmock() {
   ok("audit.sm-wire", cf31.indexOf("require(\"./selfmock\")") >= 0 && cf31.indexOf("selfmock.note(history, now0)") >= 0);
 });
 
+// ---- 22l. insomnia.js：她陪他失眠（v1.50.0，深夜时点窗+陪伴在位，不催睡不讲道理不审心事）----
+asyncTests.push(async function testInsomnia() {
+  const insomnia = require("../miniprogram/utils/insomnia");
+  const sick = require("../miniprogram/utils/sick");
+  const H = 3600 * 1000;
+  // 深夜 23:00（本地）与白天 14:00 的 timestamp
+  const night = new Date(); night.setHours(23, 0, 0, 0); const nightTs = night.getTime();
+  const day = new Date(); day.setHours(14, 0, 0, 0); const dayTs = day.getTime();
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // inNightWindow：21~05 含边界
+  eq("ins.win-21", insomnia.inNightWindow(new Date(nightTs).setHours(21, 0, 0, 0)), true);
+  eq("ins.win-20", insomnia.inNightWindow(new Date(nightTs).setHours(20, 0, 0, 0)), false);
+  eq("ins.win-5", insomnia.inNightWindow(new Date(nightTs).setHours(5, 0, 0, 0)), false);
+  eq("ins.win-4", insomnia.inNightWindow(new Date(nightTs).setHours(4, 0, 0, 0)), true);
+  eq("ins.win-23", insomnia.inNightWindow(nightTs), true);
+
+  // insomniaHit：高置信当下失眠词；清醒选择/聊别人排除
+  eq("ins.hit-shuibuzhao", insomnia.insomniaHit("睡不着"), true);
+  eq("ins.hit-shimian", insomnia.insomniaHit("我失眠了"), true);
+  eq("ins.hit-fan", insomnia.insomniaHit("翻来覆去睡不着"), true);
+  eq("ins.hit-hao", insomnia.insomniaHit("毫无睡意"), true);
+  eq("ins.no-aoye", insomnia.insomniaHit("我要熬夜赶方案"), false); // 「熬夜」太宽（加班/玩）不收，只收当下失眠高置信词
+  eq("ins.no-busy2", insomnia.insomniaHit("他失眠了"), false);
+  eq("ins.no-choice", insomnia.insomniaHit("我不想睡"), false);
+  eq("ins.no-normal", insomnia.insomniaHit("今天好累啊"), false);
+  eq("ins.no-empty", insomnia.insomniaHit(""), false);
+
+  // insomniaCount：只看深夜窗+12h 窗内
+  eq("ins.cnt-night", insomnia.insomniaCount([mk("睡不着", nightTs - H)], nightTs), 1);
+  eq("ins.cnt-2", insomnia.insomniaCount([mk("我失眠了", nightTs - 3 * H), mk("翻来覆去", nightTs - H)], nightTs), 2);
+  eq("ins.cnt-day", insomnia.insomniaCount([mk("睡不着", dayTs - H)], dayTs), 0); // 白天不归本引擎
+  eq("ins.cnt-failed", insomnia.insomniaCount([mk("睡不着", nightTs - H, true)], nightTs), 0);
+  eq("ins.cnt-empty", insomnia.insomniaCount([], nightTs), 0);
+
+  // note：1 次=陪伴在位；≥2 次=更轻地陪+轻话题
+  const n1 = insomnia.note([mk("睡不着", nightTs - H)], nightTs);
+  ok("ins.note-1", n1.indexOf("【他睡不着】") >= 0 && n1.indexOf("别催他睡") >= 0 && n1.indexOf("别急着问是不是有心事") >= 0);
+  const n2 = insomnia.note([mk("我失眠了", nightTs - 3 * H), mk("翻来覆去", nightTs - H)], nightTs);
+  ok("ins.note-2", n2.indexOf("更轻地陪着他") >= 0 && n2.indexOf("别反复问") >= 0);
+  eq("ins.note-day", insomnia.note([mk("睡不着", dayTs - H)], dayTs), "");
+
+  // 正交让位回归：深夜「睡不着/失眠」sick 不接（归本引擎），白天 sick 照常接
+  eq("ins.sick-night-yield", sick.sickCount([mk("我睡不着", nightTs - H)], nightTs), 0);
+  eq("ins.sick-day-keep", sick.sickCount([mk("昨晚失眠了头疼", dayTs - H)], dayTs), 1);
+  eq("ins.sick-night-other", sick.sickCount([mk("我头疼", nightTs - H)], nightTs), 1); // 深夜其他病痛照常
+
+  // 接线审计：buildPayload 注入【他睡不着】软提示（纯软提示无硬门控）
+  const cf32 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.ins-wire", cf32.indexOf("require(\"./insomnia\")") >= 0 && cf32.indexOf("insomnia.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
