@@ -5062,6 +5062,42 @@ asyncTests.push(async () => {
   ok("audit.wb-wire", cf127.indexOf("require(\"./washbad\")") >= 0 && cf127.indexOf("washbad.note(history, now0)") >= 0);
 });
 
+
+// ---- 22v. park.js：她接他停车之苦（v1.128.0）----
+asyncTests.push(async () => {
+  const pk = require("../miniprogram/utils/park.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：贴条 / 罚单 / 占位 / 绕圈 / 被堵 / 挪车 / 违停 / 余威
+  ok("pk.hit-1", pk.parkHit("被贴条了"));
+  ok("pk.hit-2", pk.parkHit("收到一张罚单"));
+  ok("pk.hit-3", pk.parkHit("车位被别人占了"));
+  ok("pk.hit-4", pk.parkHit("绕了三圈没车位"));
+  ok("pk.hit-5", pk.parkHit("被堵住出不来了"));
+  ok("pk.hit-6", pk.parkHit("打挪车电话没人接"));
+  ok("pk.hit-7", pk.parkHit("违停了被拍"));
+  ok("pk.hit-8", pk.parkHit("昨天被贴条了到现在还堵心"));
+  // 排除：解决态 / 中性购车学车 / 聊别人 / 堵车归 commute / 换车中性
+  ok("pk.no-1", !pk.parkHit("处理好了交完了"));
+  ok("pk.no-2", !pk.parkHit("挪开了"));
+  ok("pk.no-3", !pk.parkHit("买个新车"));
+  ok("pk.no-4", !pk.parkHit("他在学考驾照"));
+  ok("pk.no-5", !pk.parkHit("我妈说小区车位难找"));
+  ok("pk.no-6", !pk.parkHit("堵车堵了一个小时"));
+  ok("pk.no-7", !pk.parkHit("想换车了"));
+  ok("pk.no-8", !pk.parkHit("停好车吃饭"));
+  // 计数：窗口内 2 命中 / 0 命中
+  eq("pk.count-2", pk.parkCount([mk("被贴条了", now), mk("挪车电话打不通", now - 1000)], now), 2);
+  eq("pk.count-0", pk.parkCount([mk("到家了", now - 60000)], now), 0);
+  // note 分级：1 次=接停车的烦；≥2 次=递终点；0 次=空串
+  ok("pk.note-1", pk.note([mk("被贴条了", now)], now).startsWith("\n\n【他停车之苦】先接停车的烦"));
+  ok("pk.note-2", pk.note([mk("被贴条了", now), mk("挪车电话打不通", now - 1000)], now).indexOf("他连着在说") > 0);
+  eq("pk.note-0", pk.note([mk("到家了", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入【他停车之苦】软提示（纯软提示无硬门控）
+  const cf128 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.pk-wire", cf128.indexOf("require(\"./park\")") >= 0 && cf128.indexOf("park.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
