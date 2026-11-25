@@ -4,6 +4,7 @@
 "use strict";
 
 const mood = require("./mood");
+const persona = require("./persona");
 const trending = require("./trending");
 const schedule = require("./schedule");
 const followup = require("./followup");
@@ -124,6 +125,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
   const cur = mood.loadMood(now0);
   const sys =
     settings.personaPrompt +
+    persona.block(lastUserMsg && lastUserMsg.content, now0) +
     mood.moodBlock(cur, now0) +
     mood.vibeBlock(cur, new Date(now0)) +
     mood.echoBlock(cur, now0) +

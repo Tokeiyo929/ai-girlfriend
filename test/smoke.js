@@ -1719,6 +1719,57 @@ asyncTests.push(async function testDiary() {
   store.clearHistory();
 });
 
+// ---- 40. persona.js：她的世界（v1.6.0 人物志：量级 100× + selective 注入 + 轮换在场）----
+asyncTests.push(async function testPersona() {
+  const persona = require("../miniprogram/utils/persona");
+  // 量级账本：旧 personaPrompt 基线 710 字 × 100（用户批「设定太单薄」的治病底线）
+  ok("ps.scale-100x", persona.totalLen() >= 71000);
+  ok("ps.lore-count", persona.LORE.length >= 60);
+  const t1 = new Date("2026-11-25T21:00:00").getTime();
+  // 卷形体检：id/keys 齐全、单卷 ≥300 字、无编辑残留脏串、id 唯一
+  const ids = new Set();
+  let shape = true, clean = true;
+  persona.LORE.forEach((v) => {
+    if (!v.id || !v.keys || !v.keys.length || !v.text || v.text.length < 300) shape = false;
+    if (v.text && (v.text.indexOf("LORE.push") >= 0 || v.text.indexOf("}));") >= 0)) clean = false;
+    ids.add(v.id);
+  });
+  ok("ps.vol-shape", shape);
+  ok("ps.vol-no-stray", clean);
+  ok("ps.vol-id-unique", ids.size === persona.LORE.length);
+  // 常驻：CORE 总纲 + FAQ 答问铁律永远在（治打转转的对照教材不许缺席）
+  const base = persona.block(null, t1);
+  ok("ps.block-core", base.indexOf("【你是谁") >= 0);
+  ok("ps.block-faq", base.indexOf("【问话怎么接") >= 0);
+  // selective（SillyTavern 世界书模式）：聊到家里人才翻家庭卷；没聊到不带
+  ok("ps.block-hit-fam", persona.block("我妈最近身体不太好，想回趟老家", t1).indexOf("【你的家庭】") >= 0);
+  ok("ps.block-no-leak", base.indexOf("【你的家庭】") < 0);
+  // hits：返回卷 id 数组；空输入零命中；同卷多关键词只算一命
+  ok("ps.hits-shape", persona.hits("我爸妈").indexOf("family") >= 0);
+  ok("ps.hits-empty", persona.hits("").length === 0 && persona.hits(null).length === 0);
+  const dhit = persona.hits("我爸我妈老家过年亲戚弟弟外婆");
+  ok("ps.hits-dedup", dhit.length === new Set(dhit).size);
+  // 上限三卷防 prompt 失控：拼 6 个不同卷的首关键词，命中 ≥4 也最多带三卷
+  const seedKeys = [];
+  persona.LORE.forEach((v) => { const k = v.keys[0]; if (seedKeys.indexOf(k) < 0 && seedKeys.length < 6) seedKeys.push(k); });
+  ok("ps.hits-many", persona.hits(seedKeys.join("")).length >= 4);
+  const big = persona.block(seedKeys.join(""), t1);
+  let carried = 0;
+  persona.LORE.slice(0, 8).forEach((v) => { if (big.indexOf(v.text.slice(0, 12)) >= 0) carried += 1; });
+  ok("ps.block-cap3", carried <= 3);
+  // 轮换在场（ai-town 记忆在场的人物志版）：一卷不命中时按小时带一卷，同小时稳定
+  ok("ps.rotate-stable", persona.rotate(t1) === persona.rotate(t1 + 5 * 60000));
+  ok("ps.rotate-reg", persona.LORE.indexOf(persona.rotate(t1)) >= 0);
+  // 纯函数：同输入同输出，她的世界不掷骰子
+  ok("ps.block-pure", persona.block("我爸妈", t1) === persona.block("我爸妈", t1));
+  // 编排接线：buildPayload 系统提示词带着她的世界（防 require 被哪次重构摘掉）
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const pay = await chatFlow.buildPayload(
+    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" }, [], async () => "", "", t1
+  );
+  ok("ps.cf-wired", pay[0].content.indexOf("【她的世界】") >= 0);
+});
+
 // 页面审计（v1.4.9 铁规）：chat.js 只许渲染+wx 胶水，引擎模块一律经 chatFlow——防逻辑又长回页面
 (function testPageAudit() {
   const fs = require("fs");
