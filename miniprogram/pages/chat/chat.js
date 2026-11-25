@@ -3,7 +3,7 @@ const store = require("../../utils/store");
 const ai = require("../../utils/ai");
 const memory = require("../../utils/memory");
 const { buildApiMessages } = require("../../utils/chatPayload");
-const { buildChatView } = require("../../utils/timeGroup");
+const { buildChatView, nowBlock } = require("../../utils/timeGroup");
 const { cleanDir } = require("../../utils/cleanup");
 
 let msgSeq = 1;
@@ -175,7 +175,10 @@ Page({
     const apiRecent = await buildApiMessages(recent, (p) => this.readPhotoBase64(p), 3);
     const payloadMessages = [{
       role: "system",
-      content: this.settings.personaPrompt + memory.memoryBlock(memory.loadMemory(), memory.loadProfile())
+      content:
+        this.settings.personaPrompt +
+        nowBlock(new Date()) +
+        memory.memoryBlock(memory.loadMemory(), memory.loadProfile())
     }].concat(apiRecent);
 
     // 打字机节流：AI 全文累积在 pending，每 120ms 刷一次 UI

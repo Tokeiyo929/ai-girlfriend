@@ -226,6 +226,14 @@ const store = require("../miniprogram/utils/store");
   const v3 = buildChatView([{ id: "a", content: "1" }, { id: "b", content: "2", ts: now }], now);
   eq("tg.no-ts", v3.renderList.map((x) => x.kind), ["time", "msg", "time", "msg"]);
   eq("tg.earlier", v3.renderList[0].label, "更早");
+  // 时间感知块（注入 system prompt）
+  const { nowBlock } = require("../miniprogram/utils/timeGroup");
+  const nb = nowBlock(new Date("2026-11-25T23:14:00"));
+  ok("tg.nowblock.date", nb.indexOf("2026年11月25日") >= 0);
+  ok("tg.nowblock.time", nb.indexOf("23:14") >= 0);
+  ok("tg.nowblock.week", nb.indexOf("周") >= 0);
+  ok("tg.nowblock.leading", nb.indexOf("\n\n【当前时间】") === 0);
+  ok("tg.nowblock.default", nowBlock().indexOf("【当前时间】") >= 0);
 })();
 
 // ---- 8. backup.js：roundtrip + 校验 ----

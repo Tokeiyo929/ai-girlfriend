@@ -27,6 +27,19 @@ function label(ts, now) {
   return y + (d.getMonth() + 1) + "月" + d.getDate() + "日 " + hm;
 }
 
+// 她的时间感知（mem0「时间感知」的落地）：每轮请求注入当前时间，她才能自然地说早安/晚安/深夜关心
+const WEEK = ["日", "一", "二", "三", "四", "五", "六"];
+
+function nowBlock(date) {
+  const d = toDate(date || new Date());
+  return (
+    "\n\n【当前时间】" +
+    d.getFullYear() + "年" + (d.getMonth() + 1) + "月" + d.getDate() + "日 " +
+    two(d.getHours()) + ":" + two(d.getMinutes()) +
+    " 周" + WEEK[d.getDay()]
+  );
+}
+
 // 返回 {renderList, indexById}：
 // renderList 元素 = {kind:"time", label, key} | {kind:"msg", msg, key}
 // indexById: msg.id → renderList 下标（流式更新双路径用）
@@ -55,4 +68,4 @@ function buildChatView(messages, nowTs, gapMs) {
   return { renderList, indexById };
 }
 
-module.exports = { buildChatView, label };
+module.exports = { buildChatView, label, nowBlock };
