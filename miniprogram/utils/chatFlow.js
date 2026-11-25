@@ -86,6 +86,7 @@ const hairloss = require("./hairloss");
 const injury = require("./injury");
 const eye = require("./eye");
 const burn = require("./burn");
+const pimple = require("./pimple");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -393,6 +394,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     injury.note(history, now0) +
     eye.note(history, now0) +
     burn.note(history, now0) +
+    pimple.note(history, now0) +
     fuBlock +
     pmBlock +
     jkBlock +

@@ -4101,6 +4101,46 @@ asyncTests.push(async function testBurn() {
   ok("audit.brn-wire", cf102.indexOf("require(\"./burn\")") >= 0 && cf102.indexOf("burn.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testPimple() {
+  const pimple = require("../miniprogram/utils/pimple");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // pimpleHit：爆痘命中；缓解态/水痘/挤地铁/聊别人排除
+  eq("pmp.hit-changdou", pimple.pimpleHit("下巴长痘了，又疼又红"), true);
+  eq("pmp.hit-baodou", pimple.pimpleHit("最近爆痘爆得离谱"), true);
+  eq("pmp.hit-ji", pimple.pimpleHit("忍不住挤了颗痘，后悔死了"), true);
+  eq("pmp.hit-yin", pimple.pimpleHit("痘印好难消，还有痘坑"), true);
+  eq("pmp.hit-mao", pimple.pimpleHit("熬夜第二天冒痘"), true);
+  eq("pmp.hit-qu", pimple.pimpleHit("买了祛痘的产品试试"), true);
+  eq("pmp.hit-men", pimple.pimpleHit("戴口罩闷痘了"), true);
+  eq("pmp.hit-bikou", pimple.pimpleHit("有几颗闭口粉刺"), true);
+  eq("pmp.no-relief", pimple.pimpleHit("痘痘消了，平了"), false); // 缓解态
+  eq("pmp.no-shuidou", pimple.pimpleHit("小时候长过水痘"), false); // 病归 sick
+  eq("pmp.no-jiditie", pimple.pimpleHit("早上挤地铁累死"), false); // 挤地铁语义杂
+  eq("pmp.no-third", pimple.pimpleHit("她脸上长痘了"), false); // 聊别人
+  eq("pmp.no-empty", pimple.pimpleHit(""), false);
+
+  // pimpleCount：窗口 3 条 12h + 失败/过期不算
+  eq("pmp.cnt-0", pimple.pimpleCount([mk("今天皮肤安分", now - H)], now), 0);
+  eq("pmp.cnt-1", pimple.pimpleCount([mk("长痘了", now - H)], now), 1);
+  eq("pmp.cnt-2", pimple.pimpleCount([mk("爆痘了", now - 3 * H), mk("痘印难消", now - H)], now), 2);
+  eq("pmp.cnt-failed", pimple.pimpleCount([mk("痘烂到没眼看", now - H, true)], now), 0);
+  eq("pmp.cnt-empty", pimple.pimpleCount([], now), 0);
+
+  // note：1 次=接冤+实用战痘+接挤痘循环；≥2 次=递终点
+  const n1 = pimple.note([mk("下巴爆痘了，照镜子都烦", now - H)], now);
+  ok("pmp.note-1", n1.indexOf("【他爆痘】") >= 0 && n1.indexOf("痘痘贴") >= 0 && n1.indexOf("别说教") >= 0);
+  const n2 = pimple.note([mk("又冒痘了", now - 3 * H), mk("痘印难消", now - H)], now);
+  ok("pmp.note-2", n2.indexOf("痘平了那天") >= 0 && n2.indexOf("别再讲挤痘的道理") >= 0);
+  eq("pmp.note-0", pimple.note([mk("今天到家了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他爆痘】软提示（纯软提示无硬门控）
+  const cf103 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.pmp-wire", cf103.indexOf("require(\"./pimple\")") >= 0 && cf103.indexOf("pimple.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
