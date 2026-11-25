@@ -36,7 +36,7 @@
           <view class="avatar user-avatar">我</view>
         </view>
         <view wx:else class="row ai-row">
-          <view class="avatar ai-avatar">🌸</view>
+          <view class="avatar ai-avatar" bindtap="goProfile">🌸</view>
           <view
             class="bubble ai-bubble {{item.msg.failed ? 'failed' : ''}} {{item.msg.content === '' ? 'pending' : ''}}"
             data-id="{{item.msg.id}}"

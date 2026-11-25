@@ -1,0 +1,16 @@
+<view class="page">
+  <view wx:if="{{empty}}" class="empty">
+    <view class="empty-emoji">🌤</view>
+    <view class="empty-text">还没有动态</view>
+    <view class="empty-sub">她每天聊完天，会在这里留一句心里话</view>
+  </view>
+
+  <view wx:for="{{items}}" wx:key="key" class="post">
+    <view class="post-avatar">🌸</view>
+    <view class="post-main">
+      <view class="post-name">{{name}}</view>
+      <view class="post-text">{{item.text}}</view>
+      <view class="post-time">{{item.date}}</view>
+    </view>
+  </view>
+</view>

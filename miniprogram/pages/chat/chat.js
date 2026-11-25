@@ -88,6 +88,10 @@ Page({
     wx.navigateTo({ url: "/pages/gallery/gallery" });
   },
 
+  goProfile() {
+    wx.navigateTo({ url: "/pages/profile/profile" });
+  },
+
   goSettings() {
     wx.navigateTo({ url: "/pages/settings/settings" });
   },

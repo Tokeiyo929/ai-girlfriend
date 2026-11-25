@@ -1255,6 +1255,17 @@ function block(triggerText, now) {
   return assemble(selectVolumes(triggerText, now).volumes);
 }
 
+// 微信主页静态资料（v1.8.0）：只放展示层需要的极简事实，文案一律取自 CORE 自介
+// （本文件「我是小雅，江西人，画插画的…嘴硬心软…」段）——不另造人设文本。
+// 常量而非函数：主页资料是静态名片，不随情绪/地点变；城市动态值在页面里用 geo 的 herCity 覆盖。
+const PROFILE = {
+  name: "小雅",
+  sign: "画插画的，嘴硬心软",
+  region: "江西",
+  job: "游戏公司插画师",
+  birth: "十月十七"
+};
+
 // 量级账本：全部正文总字数（smoke 用它钉死 ≥ 100× 旧 personaPrompt 基线）
 function totalLen() {
   let n = CORE.length + FAQ.length;
@@ -1266,6 +1277,7 @@ module.exports = {
   CORE: CORE,
   FAQ: FAQ,
   LORE: LORE,
+  PROFILE: PROFILE,
   hits: hits,
   rank: rank,
   isTrivial: isTrivial,

@@ -2,7 +2,9 @@
   "pages": [
     "pages/chat/chat",
     "pages/gallery/gallery",
-    "pages/settings/settings"
+    "pages/settings/settings",
+    "pages/profile/profile",
+    "pages/moments/moments"
   ],
   "window": {
     "navigationBarTitleText": "小雅",

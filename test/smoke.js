@@ -1889,6 +1889,36 @@ asyncTests.push(async function testRetrieval() {
   banned.forEach((bad, i) => ok("audit.chat-" + i, src.indexOf(bad) < 0));
 })();
 
+// 页面审计·主页/朋友圈（v1.8.0）：新页同样只做渲染+wx 胶水；人设事实必须走 persona.PROFILE，
+// 页面与 wxml 不许复制人设文本（「小雅」「画插画的」等只许在 persona.js 出现一份）。
+(function testProfileMomentsAudit() {
+  const fs = require("fs");
+  const read = (p) => {
+    try { return fs.readFileSync(p, "utf8"); } catch (e) { return ""; }
+  };
+  const appJson = read("miniprogram/app.json");
+  ok("audit.app-pages", appJson.indexOf("pages/profile/profile") >= 0 && appJson.indexOf("pages/moments/moments") >= 0);
+
+  const pj = read("miniprogram/pages/profile/profile.js");
+  ok("audit.profile-fact-src", pj.indexOf("persona.PROFILE") >= 0);
+  ok("audit.profile-mood", pj.indexOf("mood.moodTier") >= 0);
+  ok("audit.profile-city", pj.indexOf("herCity") >= 0);
+  ok("audit.profile-diary", pj.indexOf("diary.loadArchive") >= 0);
+  ok("audit.profile-gallery", pj.indexOf("store.loadGallery") >= 0);
+  ["小雅", "画插画的", "游戏公司插画师", "十月十七"].forEach((bad, i) =>
+    ok("audit.profile-no-dup-" + i, pj.indexOf(bad) < 0));
+
+  const mj = read("miniprogram/pages/moments/moments.js");
+  ok("audit.moments-diary-src", mj.indexOf("diary.loadArchive") >= 0);
+  ok("audit.moments-name-src", mj.indexOf("persona.PROFILE.name") >= 0);
+
+  const mw = read("miniprogram/pages/moments/moments.wxml");
+  ok("audit.moments-wxml-bind", mw.indexOf("{{name}}") >= 0 && mw.indexOf("{{item.text}}") >= 0);
+
+  const cw = read("miniprogram/pages/chat/chat.wxml");
+  ok("audit.chat-avatar-entry", cw.indexOf('bindtap="goProfile"') >= 0);
+})();
+
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，

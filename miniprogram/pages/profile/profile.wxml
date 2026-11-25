@@ -1,0 +1,48 @@
+<view class="page">
+  <!-- 名片区：头像 + 名字 + 心情（微信资料页头部同构） -->
+  <view class="head">
+    <view class="avatar">🌸</view>
+    <view class="head-main">
+      <view class="name">{{profile.name}}</view>
+      <view class="mood">此刻：{{moodName}}</view>
+    </view>
+  </view>
+
+  <!-- 资料行：label 灰 value 黑，微信资料页经典三栏 -->
+  <view class="cell">
+    <view class="row"><text class="label">个性签名</text><text class="value">{{profile.sign}}</text></view>
+    <view class="row"><text class="label">地区</text><text class="value">{{city}}</text></view>
+    <view class="row"><text class="label">职业</text><text class="value">{{profile.job}}</text></view>
+    <view class="row"><text class="label">生日</text><text class="value">{{profile.birth}}</text></view>
+  </view>
+
+  <!-- 朋友圈入口：预览最近一条动态 -->
+  <view class="cell link" bindtap="goMoments">
+    <view class="row">
+      <text class="label">朋友圈</text>
+      <view class="preview">
+        <text class="diary-text">{{latestDiary}}</text>
+        <text class="chevron">›</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 相册入口：前三张缩略图 + 计数 -->
+  <view class="cell link" bindtap="goGallery">
+    <view class="row">
+      <text class="label">相册</text>
+      <view class="preview">
+        <view class="thumbs">
+          <view wx:for="{{photoThumbs}}" wx:key="*this" class="thumb">
+            <image src="{{item}}" mode="aspectFill" />
+          </view>
+          <text wx:if="{{!photoThumbs.length}}" class="empty-hint">还没有照片</text>
+        </view>
+        <text wx:if="{{photoCount}}" class="count">{{photoCount}}张</text>
+        <text class="chevron">›</text>
+      </view>
+    </view>
+  </view>
+
+  <view class="chat-btn" bindtap="goChat">发消息</view>
+</view>

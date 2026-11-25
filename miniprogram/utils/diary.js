@@ -6,8 +6,12 @@
 // 与 GA 的 reflection 对齐：记忆 → 洞察；这里把洞察压成一句话。失败当天落空标记
 // （不再烧第二次调用），没有兜底文本——没心里话就正常聊，宁缺毋滥。
 // 存储：{ date: "YYYY-MM-DD", text: "..." }；text 为空串 = 今天试过但没写成。
+// v1.8.0 归档：写成的日记顺手进 aigf_diary_arc（她的朋友圈动态源），只留最近
+// 30 条、按日期去重——失败/空的不进档案，朋友圈宁缺毋滥。
 
 const KEY = "aigf_diary";
+const ARC_KEY = "aigf_diary_arc";
+const ARC_CAP = 30;
 
 function dayKey(now) {
   const d = new Date(now);
@@ -27,6 +31,26 @@ function load() {
 function save(v) {
   try {
     wx.setStorageSync(KEY, v);
+  } catch (e) {}
+}
+
+// 归档（朋友圈动态源）：新的成功日记追加进档案，同日期只留一条，超量从头砍
+function loadArchive() {
+  try {
+    const v = wx.getStorageSync(ARC_KEY);
+    return Array.isArray(v) ? v : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function archiveOne(date, text) {
+  if (!text) return;
+  const arc = loadArchive().filter((d) => d.date !== date);
+  arc.push({ date: date, text: text });
+  while (arc.length > ARC_CAP) arc.shift();
+  try {
+    wx.setStorageSync(ARC_KEY, arc);
   } catch (e) {}
 }
 
@@ -99,6 +123,7 @@ async function refresh(settings, messages, now) {
     text = null;
   }
   save({ date: dayKey(now0), text: text || "" });
+  if (text) archiveOne(dayKey(now0), text); // 写成才进朋友圈档案
   return true;
 }
 
@@ -115,8 +140,12 @@ function block(now) {
 
 module.exports = {
   KEY: KEY,
+  ARC_KEY: ARC_KEY,
+  ARC_CAP: ARC_CAP,
   dayKey: dayKey,
   load: load,
+  loadArchive: loadArchive,
+  archiveOne: archiveOne,
   exchangeOf: exchangeOf,
   llmPrompt: llmPrompt,
   validDiary: validDiary,

@@ -1,0 +1,48 @@
+// 微信同款联系人主页（v1.8.0）：她的静态名片 + 朋友圈/相册两个入口。
+// 事实源铁律：名字/签名/老家/职业/生日全部取自 persona.PROFILE（文案即 CORE 自介原文），
+// 页面不造人设文本；城市动态值用 geo.herCity 覆盖；心情用 mood.js 的五档档位名。
+const persona = require("../../utils/persona");
+const mood = require("../../utils/mood");
+const geo = require("../../utils/geo");
+const diary = require("../../utils/diary");
+const store = require("../../utils/store");
+
+Page({
+  data: {
+    profile: {},
+    moodName: "",
+    city: "",
+    latestDiary: "",
+    photoThumbs: [],
+    photoCount: 0
+  },
+
+  onShow() {
+    const m = mood.loadMood();
+    const g = geo.loadGeo();
+    const arc = diary.loadArchive();
+    const latest = arc.length ? arc[arc.length - 1] : null;
+    const photos = store.loadGallery();
+    this.setData({
+      profile: persona.PROFILE,
+      moodName: mood.moodTier(m).name,
+      city: g.herCity || persona.PROFILE.region,
+      latestDiary: latest ? "「" + latest.text + "」" : "还没有动态",
+      photoThumbs: photos.slice(0, 3),
+      photoCount: photos.length
+    });
+    wx.setNavigationBarTitle({ title: "详细资料" });
+  },
+
+  goChat() {
+    wx.navigateBack({ fail: () => wx.redirectTo({ url: "/pages/chat/chat" }) });
+  },
+
+  goMoments() {
+    wx.navigateTo({ url: "/pages/moments/moments" });
+  },
+
+  goGallery() {
+    wx.navigateTo({ url: "/pages/gallery/gallery" });
+  }
+});
