@@ -4419,6 +4419,47 @@ asyncTests.push(async function testSlip() {
 });
 
 
+
+// ---- 22e. zap.js：她接他冬天被静电电到（v1.111.0）----
+asyncTests.push(async function testZap() {
+  const zap = require("../miniprogram/utils/zap");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts: ts });
+  // 高置信正例
+  eq("zp.hit-1", zap.zapHit("摸门把手又被电了"), true);
+  eq("zp.hit-2", zap.zapHit("冬天静电烦死了"), true);
+  eq("zp.hit-3", zap.zapHit("开门被电了一下"), true);
+  eq("zp.hit-4", zap.zapHit("一碰门就电"), true);
+  eq("zp.hit-5", zap.zapHit("今天第四次被电了"), true);
+  eq("zp.hit-6", zap.zapHit("头发全是静电炸毛"), true);
+  eq("zp.hit-7", zap.zapHit("开车门被电了一下"), true);
+  eq("zp.hit-8", zap.zapHit("脱衣服起电噼里啪啦的"), true);
+  // 反例：电家族杂义 / 触电就医 / 缓解 / 聊别人
+  eq("zp.no-1", zap.zapHit("手机没电了"), false);
+  eq("zp.no-2", zap.zapHit("停电了屋里黑的"), false);
+  eq("zp.no-3", zap.zapHit("修电闸差点触电"), false);
+  eq("zp.no-4", zap.zapHit("电费这个月又涨了"), false);
+  eq("zp.no-5", zap.zapHit("电脑又死机了"), false);
+  eq("zp.no-6", zap.zapHit("今天没被电"), false);
+  eq("zp.no-7", zap.zapHit("我妹今天被电了好几下"), false);
+  eq("zp.no-8", zap.zapHit("他打来电话了"), false);
+  // 过去时不排除（余威信号）
+  eq("zp.past", zap.zapHit("刚才开门被电了三回"), true);
+  // 窗口
+  const zh = [mk("摸门把手又被电了", now - 5 * 60000), mk("一碰就电烦死", now - 60000)];
+  eq("zp.count-2", zap.zapCount(zh, now), 2);
+  eq("zp.count-0", zap.zapCount([mk("到家了", now - 60000)], now), 0);
+  // note 分级
+  const zn1 = zap.note([mk("开门被电了一下", now)], now);
+  ok("zp.note-1", zn1.indexOf("【他被电】") >= 0 && zn1.indexOf("钥匙尖") >= 0 && zn1.indexOf("别科普") >= 0);
+  const zn2 = zap.note([mk("摸门把手又被电了", now - 5 * 60000), mk("脱衣服起电噼里啪啦", now - 60000)], now);
+  ok("zp.note-2", zn2.indexOf("【他电透】") >= 0 && zn2.indexOf("被电的账我听你算") >= 0);
+  eq("zp.note-0", zap.note([mk("到家了", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入【他被电】软提示（纯软提示无硬门控）
+  const cf111 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.zp-wire", cf111.indexOf("require(\"./zap\")") >= 0 && cf111.indexOf("zap.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
