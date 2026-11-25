@@ -274,6 +274,65 @@ const store = require("../miniprogram/utils/store");
   eq("clp.missing-dir", n2, 0);
 })();
 
+// ---- 10. mood.js：情绪状态地基 ----
+(function testMood() {
+  const mood = require("../miniprogram/utils/mood");
+  const H = 3600 * 1000;
+
+  // 默认态 = 基线
+  const d = mood.defaultMood(1000);
+  eq("mood.default", [d.valence, d.energy, d.closeness], [mood.BASELINE.valence, mood.BASELINE.energy, mood.BASELINE.closeness]);
+  eq("mood.default-events", d.events, []);
+
+  // 衰减：高于基线 6h 后约减半（正向半衰期），不 overshoot 基线
+  const above = mood.applyDelta(d, { dv: 0.4 }, 2000, { why: "被夸", src: "rule" });
+  ok("mood.delta-applied", above.valence > mood.BASELINE.valence);
+  ok("mood.delta-capped", mood.applyDelta(d, { dv: 5 }, 2000).valence <= mood.BASELINE.valence + mood.CAP.dv + 1e-9);
+  ok("mood.event-logged", above.events.length === 1 && above.events[0].why === "被夸");
+  const decayed = mood.decayMood(above, 2000 + 6 * H);
+  const off0 = above.valence - mood.BASELINE.valence;
+  const off1 = decayed.valence - mood.BASELINE.valence;
+  ok("mood.decay-half", Math.abs(off1 - off0 / 2) < 1e-9);
+  ok("mood.decay-no-overshoot", off1 > 0);
+
+  // 负向半衰期更长：同样 6h，低于基线的恢复 < 一半路程
+  const below = mood.applyDelta(d, { dv: -0.4 }, 2000, { why: "被怼" });
+  const back = mood.decayMood(below, 2000 + 6 * H);
+  const offB0 = mood.BASELINE.valence - below.valence;
+  const offB1 = mood.BASELINE.valence - back.valence;
+  ok("mood.neg-slower", Math.abs(offB1 - offB0 / 2) > 1e-9);
+  ok("mood.neg-partial", offB1 < offB0);
+
+  // 能量/亲密度也在衰减链上；closeness 半衰期同正向（v1.2.9 前不动它，基线处不动）
+  const mixed = mood.applyDelta(d, { de: 0.3, dc: 1 }, 2000);
+  const m2 = mood.decayMood(mixed, 2000 + 5 * H);
+  ok("mood.energy-decay", mixed.energy - m2.energy > 0.1 && m2.energy > mood.BASELINE.energy);
+
+  // 超长间隔直接回基线（7 天封顶）
+  const far = mood.decayMood(above, 2000 + 30 * 24 * H);
+  ok("mood.decay-cap", Math.abs(far.valence - mood.BASELINE.valence) < 1e-6);
+
+  // applyDelta 自带衰减（时间账不乱）：8h 前被夸，现在被怼，先衰减再叠加
+  const seq = mood.applyDelta(above, { dv: -0.1 }, 2000 + 8 * H);
+  ok("mood.seq-decay-first", seq.valence < above.valence);
+
+  // 持久化 roundtrip + 脏数据兜底
+  mood.saveMood(above);
+  eq("mood.roundtrip", mood.loadMood(3000).valence, above.valence);
+  storage[mood.MOOD_KEY] = "垃圾";
+  eq("mood.dirty", mood.loadMood(3000).valence, mood.BASELINE.valence);
+  storage[mood.MOOD_KEY] = { valence: 99, energy: -3, closeness: "x", events: "no" };
+  const cleaned = mood.loadMood(3000);
+  ok("mood.dirty-clamp", cleaned.valence <= 1 && cleaned.energy >= 0 && cleaned.closeness === 0 && cleaned.events.length === 0);
+  storage[mood.MOOD_KEY] = above; // 留个正常态给后面用例
+
+  // refreshMood：load+decay+save 一体
+  const r = mood.refreshMood(2000 + 12 * H);
+  ok("mood.refresh", r.updatedAt === 2000 + 12 * H);
+  mood.resetMood();
+  eq("mood.reset", mood.loadMood(3000).valence, mood.BASELINE.valence);
+})();
+
 (async () => {
   // 等待异步用例（IIFE 已 await，这里只是收尾）
   console.log(`\nsmoke: ${pass} pass, ${fail} fail`);
