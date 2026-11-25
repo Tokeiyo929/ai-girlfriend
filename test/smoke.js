@@ -3081,6 +3081,45 @@ asyncTests.push(async function testGame() {
   ok("audit.gm-wire", cf75.indexOf("require(\"./game\")") >= 0 && cf75.indexOf("game.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testRefund() {
+  const refund = require("../miniprogram/utils/refund");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // refundHit：踩坑维权词命中；快乐局/收尾/聊别人排除
+  eq("rf.hit-buhuodui", refund.refundHit("货不对板，跟图片差远了"), true);
+  eq("rf.hit-tuikuan", refund.refundHit("退款申请三天了客服一直踢皮球"), true);
+  eq("rf.hit-jiuhuo", refund.refundHit("买到假货了，气死"), true);
+  eq("rf.hit-xinmai", refund.refundHit("刚买的外套就开线"), true);
+  eq("rf.hit-diaose", refund.refundHit("洗一次就掉色"), true);
+  eq("rf.hit-cha", refund.refundHit("想给差评，商家还不让"), true);
+  eq("rf.hit-caikeng", refund.refundHit("这店真踩坑"), true);
+  eq("rf.no-zhenxiang", refund.refundHit("这家店真香，划算"), false); // 快乐局
+  eq("rf.no-shouhuo", refund.refundHit("快递到了，拆快递去"), false); // 收货快乐局
+  eq("rf.no-third", refund.refundHit("她踩坑买了一堆假货"), false); // 聊别人
+  eq("rf.no-plain", refund.refundHit("周末去商场逛逛"), false);
+  eq("rf.no-empty", refund.refundHit(""), false);
+
+  // refundCount：窗口 3 条 12h + 失败/过期不算
+  eq("rf.cnt-0", refund.refundCount([mk("今天加班到八点", now - H)], now), 0);
+  eq("rf.cnt-1", refund.refundCount([mk("买的东西货不对板", now - H)], now), 1);
+  eq("rf.cnt-2", refund.refundCount([mk("客服一直踢皮球", now - 3 * H), mk("气得我想打假", now - H)], now), 2);
+  eq("rf.cnt-failed", refund.refundCount([mk("退货烦死了", now - H, true)], now), 0);
+  eq("rf.cnt-empty", refund.refundCount([], now), 0);
+
+  // note：1 次=接火不评他+别马后炮别教维权；≥2 次=陪骂+扯不扯他自己定
+  const r1 = refund.note([mk("刚买就开线，气死", now - H)], now);
+  ok("rf.note-1", r1.indexOf("【他网购踩坑】") >= 0 && r1.indexOf("别马后炮") >= 0 && r1.indexOf("别教维权") >= 0);
+  const r2 = refund.note([mk("客服踢皮球", now - 3 * H), mk("不想再跟他们扯皮了", now - H)], now);
+  ok("rf.note-2", r2.indexOf("维权扯皮") >= 0 && r2.indexOf("别催他") >= 0);
+  eq("rf.note-0", refund.note([mk("今天下班了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他网购踩坑】软提示（纯软提示无硬门控）
+  const cf76 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.rf-wire", cf76.indexOf("require(\"./refund\")") >= 0 && cf76.indexOf("refund.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
