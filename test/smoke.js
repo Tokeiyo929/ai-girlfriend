@@ -4578,6 +4578,45 @@ asyncTests.push(async function testShower() {
   ok("audit.sw-wire", cf114.indexOf("require(\"./shower\")") >= 0 && cf114.indexOf("shower.note(history, now0)") >= 0);
 });
 
+// ---- 22i. eyefog.js：她接他镜片起雾（v1.115.0）----
+asyncTests.push(async function testEyefog() {
+  const eyefog = require("../miniprogram/utils/eyefog");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts: ts });
+  // 高置信正例
+  eq("ef.hit-1", eyefog.eyefogHit("从外面进屋眼镜瞬间全白"), true);
+  eq("ef.hit-2", eyefog.eyefogHit("戴口罩哈气镜片全是雾"), true);
+  eq("ef.hit-3", eyefog.eyefogHit("擦镜布永远找不到"), true);
+  eq("ef.hit-4", eyefog.eyefogHit("镜片起雾了烦死"), true);
+  eq("ef.hit-5", eyefog.eyefogHit("眼镜糊了什么都看不见"), true);
+  eq("ef.hit-6", eyefog.eyefogHit("买了防雾喷雾"), true);
+  eq("ef.hit-7", eyefog.eyefogHit("口罩戴上眼镜就蒙"), true);
+  eq("ef.hit-8", eyefog.eyefogHit("进门镜片一层雾"), true);
+  // 反例：天气雾 / 消费手术摘镜 / 缓解 / 聊别人
+  eq("ef.no-1", eyefog.eyefogHit("外面雾霾大别出门"), false);
+  eq("ef.no-2", eyefog.eyefogHit("想配副新眼镜"), false);
+  eq("ef.no-3", eyefog.eyefogHit("近视手术做了就不糊了"), false);
+  eq("ef.no-4", eyefog.eyefogHit("摘了眼镜看不清了"), false);
+  eq("ef.no-5", eyefog.eyefogHit("大雾天开车慢点"), false);
+  eq("ef.no-6", eyefog.eyefogHit("今天雾散了看得清了"), false);
+  eq("ef.no-7", eyefog.eyefogHit("她眼镜挺好看的"), false);
+  // 过去时不排除（余威信号）
+  eq("ef.past", eyefog.eyefogHit("昨天进屋眼镜全白吓一跳"), true);
+  // 窗口
+  const ch = [mk("戴口罩哈气镜片全是雾", now - 5 * 60000), mk("眼镜糊了", now - 60000)];
+  eq("ef.count-2", eyefog.eyefogCount(ch, now), 2);
+  eq("ef.count-0", eyefog.eyefogCount([mk("到家了", now - 60000)], now), 0);
+  // note 分级
+  const en1 = eyefog.note([mk("镜片起雾了烦死了", now)], now);
+  ok("ef.note-1", en1.indexOf("【他雾镜】") >= 0 && en1.indexOf("洗洁精") >= 0 && en1.indexOf("别科普") >= 0);
+  const en2 = eyefog.note([mk("戴口罩哈气镜片全是雾", now - 5 * 60000), mk("镜片起雾了", now - 60000)], now);
+  ok("ef.note-2", en2.indexOf("【他雾镜】") >= 0 && en2.indexOf("看清路了心里就有底") >= 0);
+  eq("ef.note-0", eyefog.note([mk("到家了", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入【他雾镜】软提示（纯软提示无硬门控）
+  const cf115 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.ef-wire", cf115.indexOf("require(\"./eyefog\")") >= 0 && cf115.indexOf("eyefog.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
