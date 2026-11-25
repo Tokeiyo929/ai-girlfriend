@@ -5026,6 +5026,42 @@ asyncTests.push(async () => {
   ok("audit.bm-wire", cf126.indexOf("require(\"./badmeal\")") >= 0 && cf126.indexOf("badmeal.note(history, now0)") >= 0);
 });
 
+
+// ---- 22u. washbad.js：她接他洗坏衣服（v1.127.0）----
+asyncTests.push(async () => {
+  const wb = require("../miniprogram/utils/washbad.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：白衣变粉 / 缩水 / 洗衣机吞袜 / 洗褪色 / 染上色 / 洗丢 / 余威 / 串色
+  ok("wb.hit-1", wb.washbadHit("白卫衣洗成粉色了"));
+  ok("wb.hit-2", wb.washbadHit("毛衣缩水成童装了"));
+  ok("wb.hit-3", wb.washbadHit("洗衣机把袜子吞了"));
+  ok("wb.hit-4", wb.washbadHit("新牛仔裤洗褪色了"));
+  ok("wb.hit-5", wb.washbadHit("白T恤被染上色了"));
+  ok("wb.hit-6", wb.washbadHit("袜子洗丢了"));
+  ok("wb.hit-7", wb.washbadHit("中午洗坏的白卫衣到现在还心疼"));
+  ok("wb.hit-8", wb.washbadHit("昨天那缸衣服串色了"));
+  // 排除：解决态 / 染发 / 聊别人 / 商品质量归 refund / 晾不干归 laundry / 无苦语境
+  ok("wb.no-1", !wb.washbadHit("衣服洗好了"));
+  ok("wb.no-2", !wb.washbadHit("白回来了"));
+  ok("wb.no-3", !wb.washbadHit("染了个头发"));
+  ok("wb.no-4", !wb.washbadHit("我妈说我衣服洗坏了"));
+  ok("wb.no-5", !wb.washbadHit("外套起球了刚买就掉色"));
+  ok("wb.no-6", !wb.washbadHit("衣服晾不干回南天"));
+  ok("wb.no-7", !wb.washbadHit("他卫衣洗坏了"));
+  ok("wb.no-8", !wb.washbadHit("洗衣机嗡嗡响"));
+  // 计数：窗口内 2 命中 / 0 命中
+  eq("wb.count-2", wb.washbadCount([mk("白卫衣洗成粉色了", now), mk("红袜子串色害的", now - 1000)], now), 2);
+  eq("wb.count-0", wb.washbadCount([mk("到家了", now - 60000)], now), 0);
+  // note 分级：1 次=接毁色的痛；≥2 次=递终点；0 次=空串
+  ok("wb.note-1", wb.note([mk("白卫衣洗成粉色了", now)], now).startsWith("\n\n【他洗坏衣服】先接毁色的痛"));
+  ok("wb.note-2", wb.note([mk("白卫衣洗成粉色了", now), mk("红袜子串色害的", now - 1000)], now).indexOf("他连着在说") > 0);
+  eq("wb.note-0", wb.note([mk("到家了", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入【他洗坏衣服】软提示（纯软提示无硬门控）
+  const cf127 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.wb-wire", cf127.indexOf("require(\"./washbad\")") >= 0 && cf127.indexOf("washbad.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
