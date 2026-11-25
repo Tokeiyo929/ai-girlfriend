@@ -2548,6 +2548,42 @@ asyncTests.push(async function testCheckup() {
   ok("audit.cu-wire", cf43.indexOf("require(\"./checkup\")") >= 0 && cf43.indexOf("checkup.note(history, now0)") >= 0);
 });
 
+// ---- 22x. away.js：她接他出差（v1.62.0，接住漂+问具体+听见闻，别问什么时候回来）----
+asyncTests.push(async function testAway() {
+  const away = require("../miniprogram/utils/away");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // awayHit：出差/在外地命中；别人出差/出差回来/旅行工具排除
+  eq("aw.hit-chuchai", away.awayHit("下周要出差了"), true);
+  eq("aw.hit-waidi", away.awayHit("还在外地呢"), true);
+  eq("aw.hit-bian", away.awayHit("这边出差第三天"), true);
+  eq("aw.no-third", away.awayHit("领导出差去了深圳"), false);
+  eq("aw.no-back", away.awayHit("出差回来了"), false); // 归 back 域
+  eq("aw.no-hotel", away.awayHit("酒店的自助餐不错"), false); // 旅行语境不收
+  eq("aw.no-normal", away.awayHit("我到家了"), false);
+  eq("aw.no-empty", away.awayHit(""), false);
+
+  // awayCount：窗口 3 条 12h + 失败/过期不算
+  eq("aw.cnt-0", away.awayCount([mk("我到家了", now - H)], now), 0);
+  eq("aw.cnt-1", away.awayCount([mk("要出差了", now - H)], now), 1);
+  eq("aw.cnt-2", away.awayCount([mk("下周要出差", now - 3 * H), mk("还在外地", now - H)], now), 2);
+  eq("aw.cnt-failed", away.awayCount([mk("要出差了", now - H, true)], now), 0);
+  eq("aw.cnt-empty", away.awayCount([], now), 0);
+
+  // note：1 次=接住漂+问具体+听见闻；≥2 次=提醒照顾自己+惦记具体
+  const a1 = away.note([mk("这周要出差，烦", now - H)], now);
+  ok("aw.note-1", a1.indexOf("【他出差在外】") >= 0 && a1.indexOf("住的地方还行吗") >= 0 && a1.indexOf("别只说") >= 0);
+  const a2 = away.note([mk("要出差了", now - 3 * H), mk("还在外地呢", now - H)], now);
+  ok("aw.note-2", a2.indexOf("更漂") >= 0 && a2.indexOf("什么时候回来") >= 0);
+  eq("aw.note-0", away.note([mk("我到家了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他出差在外】软提示（纯软提示无硬门控）
+  const cf44 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.aw-wire", cf44.indexOf("require(\"./away\")") >= 0 && cf44.indexOf("away.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
