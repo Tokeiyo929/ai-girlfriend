@@ -1056,7 +1056,63 @@ asyncTests.push(async function testTrendingShare() {
   delete storage[trending.SHARE_KEY];
   delete storage[trending.USED_KEY];
   const cf8 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  ok("audit.chatflow-share", cf8.indexOf("trending.greetShare(now0)") >= 0 && cf8.indexOf("frTopic ? \"\" : trending.greetShare") >= 0);
+  ok("audit.chatflow-share", cf8.indexOf("trending.greetShare(now0)") >= 0 && cf8.indexOf("(frTopic || tact.downWindow(messages, now0)) ? \"\" : trending.greetShare") >= 0);
+});
+
+asyncTests.push(async function testTact() {
+  // ---- tact.js：她的分寸感（v1.27.0，Mirrai 情绪引擎精神：软提示管语气 + 硬门控管行为）----
+  const tact = require("../miniprogram/utils/tact");
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const jokes = require("../miniprogram/utils/jokes");
+  const fu = require("../miniprogram/utils/followup");
+  const pmm = require("../miniprogram/utils/photoMemory");
+  const now = new Date("2026-11-26T20:00:00").getTime();
+  const H = 3600 * 1000;
+  const mk = (c, ts, failed) => ({ role: "user", content: c, ts: ts, failed: failed || undefined });
+
+  // 词表：Mirrai melancholy 本地化 + 加强式；笑哭假阳性单独排除
+  ok("tc.words", tact.DOWN_WORDS.indexOf("难过") >= 0 && tact.DOWN_WORDS.indexOf("emo") >= 0 && tact.DOWN_WORDS.indexOf("累死") >= 0 && tact.DOWN_WORDS.indexOf("想哭") >= 0);
+  ok("tc.fp", tact.CRY_FALSE_POS.indexOf("笑哭") >= 0);
+  eq("tc.hit", tact.downHit("我今天有点难过"), "难过");
+  eq("tc.hit-emo", tact.downHit("好emo"), "emo");
+  eq("tc.hit-strength", tact.downHit("今天烦死了"), "烦死");
+  eq("tc.no-hit-plain", tact.downHit("好烦啊，别惹我"), ""); // 「烦」单独出现太宽不收
+  eq("tc.no-hit-crylaugh", tact.downHit("哈哈哈哈笑哭了"), ""); // 笑哭是笑不是哭
+  eq("tc.no-hit-empty", tact.downHit(""), "");
+
+  // 窗口：最近 3 条他的消息（12h 内）任一命中；超时/窗口外/她的话/失败消息都不算
+  eq("tc.win-hit", tact.downWindow([mk("难过死了", now - H)], now), "难过");
+  eq("tc.win-expired", tact.downWindow([mk("难过死了", now - 13 * H)], now), "");
+  eq("tc.win-scope", tact.downWindow([mk("难过", now - 2 * H), { role: "ai", content: "抱抱" }, mk("嗯嗯", now - H)], now), "难过");
+  eq("tc.win-outside", tact.downWindow([mk("难过", now - 2 * H), { role: "ai", content: "抱抱" }, mk("嗯嗯", now - 1.5 * H), { role: "ai", content: "抱抱" }, mk("开心的事", now - H), { role: "ai", content: "抱抱" }, mk("还行吧", now - 0.5 * H)], now), ""); // 命中在第 4 条他的消息之外
+  eq("tc.win-latest", tact.downWindow([mk("昨天难过", now - 20 * H), { role: "ai", content: "抱抱" }, mk("好多了哈哈", now - H)], now), ""); // 窗口内最晚一条没命中就不算
+  eq("tc.win-failed", tact.downWindow([mk("难过", now - H, true)], now), "");
+  eq("tc.win-ai-only", tact.downWindow([{ role: "ai", content: "他难过" }, mk("哈哈", now - H)], now), ""); // 她自己的语气不算他的状态
+
+  // 软提示：引用他真说过的词做锚 + Mirrai「别主动给建议」逐句对齐
+  const n1 = tact.note([mk("我很委屈", now - H)], now);
+  ok("tc.note", n1.indexOf("【他的状态】") >= 0 && n1.indexOf("「委屈」") >= 0 && n1.indexOf("别主动给建议") >= 0);
+  eq("tc.note-none", tact.note([mk("哈哈", now - H)], now), "");
+
+  // 硬门控：低落窗口内玩笑类主动行为（主动玩梗 block/语境回用 selectJoke）确定性关闭，
+  // 软提示【他的状态】保留——他聊到梗的主题词也不递
+  delete storage[fu.KEY];
+  delete storage[pmm.KEY];
+  const downHist = [mk("昨天还好", now - 2 * H), { role: "ai", content: "怎么了" }, mk("有点难过，想看点测试的东西", now - H)];
+  wx.setStorageSync(jokes.KEY, [{ phrase: "测试梗", k: ["测试"], at: now - 3 * 24 * H, m: 0 }]);
+  const pd = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, apiKey: "k" }, downHist, async () => "", "", now);
+  ok("tc.gate-down", pd[0].content.indexOf("【他的状态】") >= 0 && pd[0].content.indexOf("【你们的梗】") < 0);
+  // 控制组：没低落时同一条梗正常递出（block 点亮）
+  wx.setStorageSync(jokes.KEY, [{ phrase: "测试梗", k: ["测试"], at: now - 3 * 24 * H, m: 0 }]);
+  const ph = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, apiKey: "k" }, [mk("今天吃了火锅", now - H)], async () => "", "", now);
+  ok("tc.gate-ok", ph[0].content.indexOf("【你们的梗】") >= 0 && ph[0].content.indexOf("测试梗") >= 0 && ph[0].content.indexOf("【他的状态】") < 0);
+  delete storage[jokes.KEY];
+
+  // 接线审计：greetCheck 低落不开场分享热搜；buildPayload 玩梗双路门控 + 软提示注入
+  const cf9 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.tc-wire", cf9.indexOf("frTopic || tact.downWindow") >= 0 && cf9.indexOf("? \"\" : trending.greetShare(now0)") >= 0);
+  ok("audit.tc-gate", cf9.indexOf("const down = tact.downWindow(history, now0)") >= 0 && cf9.indexOf("(fuBlock || pmBlock || down) ? \"\" : jokes.block") >= 0 && cf9.indexOf("(down ? \"\" : jokes.selectJoke") >= 0);
+  ok("audit.tc-note", cf9.indexOf("tact.note(history, now0)") >= 0);
 });
 
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
@@ -2968,7 +3024,7 @@ asyncTests.push(async function testJokes() {
   const fsJk = require("fs");
   const cfJk = fsJk.readFileSync("miniprogram/utils/chatFlow.js", "utf8");
   const pageJk = fsJk.readFileSync("miniprogram/pages/chat/chat.js", "utf8");
-  ok("audit.chatflow-jokes", cfJk.indexOf("require(\"./jokes\")") >= 0 && cfJk.indexOf("jokes.mine(cfg, text, now0)") >= 0 && cfJk.indexOf("const jkBlock = (fuBlock || pmBlock) ? \"\" : jokes.block(now0)") >= 0 && cfJk.indexOf("jokes.selectJoke(triggerText, now0)") >= 0);
+  ok("audit.chatflow-jokes", cfJk.indexOf("require(\"./jokes\")") >= 0 && cfJk.indexOf("jokes.mine(cfg, text, now0)") >= 0 && cfJk.indexOf("const jkBlock = (fuBlock || pmBlock || down) ? \"\" : jokes.block(now0)") >= 0 && cfJk.indexOf("(down ? \"\" : jokes.selectJoke(triggerText, now0))") >= 0);
   ok("audit.chat-nojokes", pageJk.indexOf("jokes") < 0);
 
   wx.setStorageSync(jk.KEY, []);
