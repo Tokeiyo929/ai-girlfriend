@@ -4734,6 +4734,46 @@ asyncTests.push(async function testEyelid() {
   ok("audit.el-wire", cf118.indexOf("require(\"./eyelid\")") >= 0 && cf118.indexOf("eyelid.note(history, now0)") >= 0);
 });
 
+// ---- 22m. toilet.js：她接他下水堵（v1.119.0）----
+asyncTests.push(async function testToilet() {
+  const toilet = require("../miniprogram/utils/toilet");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts: ts });
+  // 高置信正例
+  eq("tl.hit-1", toilet.toiletHit("马桶堵了"), true);
+  eq("tl.hit-2", toilet.toiletHit("马桶堵了半天冲不下去"), true);
+  eq("tl.hit-3", toilet.toiletHit("下水道返味"), true);
+  eq("tl.hit-4", toilet.toiletHit("地漏往上返水"), true);
+  eq("tl.hit-5", toilet.toiletHit("洗手池下水慢"), true);
+  eq("tl.hit-6", toilet.toiletHit("搋子怼了半天没通"), true);
+  eq("tl.hit-7", toilet.toiletHit("买了管道疏通剂"), true);
+  eq("tl.hit-8", toilet.toiletHit("通马桶通到半夜"), true);
+  // 反例：路上堵归 commute / 解决态 / 刷马桶 / 聊别人 / 停水归 utility
+  eq("tl.no-1", toilet.toiletHit("路上堵车"), false);
+  eq("tl.no-2", toilet.toiletHit("又堵在路上"), false);
+  eq("tl.no-3", toilet.toiletHit("下水通了"), false);
+  eq("tl.no-4", toilet.toiletHit("地漏不返味了"), false);
+  eq("tl.no-5", toilet.toiletHit("马桶刷干净了"), false);
+  eq("tl.no-6", toilet.toiletHit("他马桶堵了"), false);
+  eq("tl.no-7", toilet.toiletHit("停电了"), false);
+  eq("tl.no-8", toilet.toiletHit("水停了"), false);
+  // 过去时不排除（余威信号）
+  eq("tl.past", toilet.toiletHit("昨晚马桶堵了折腾到一点"), true);
+  // 窗口
+  const tl = [mk("马桶堵了", now - 5 * 60000), mk("地漏还在返水", now - 60000)];
+  eq("tl.count-2", toilet.toiletCount(tl, now), 2);
+  eq("tl.count-0", toilet.toiletCount([mk("到家了", now - 60000)], now), 0);
+  // note 分级
+  const tn1 = toilet.note([mk("马桶堵了冲不下去", now)], now);
+  ok("tl.note-1", tn1.indexOf("【他下水堵】") >= 0 && tn1.indexOf("搋子先怼别冲水") >= 0 && tn1.indexOf("别科普") >= 0 && tn1.indexOf("别笑话他") >= 0);
+  const tn2 = toilet.note([mk("马桶堵了", now - 5 * 60000), mk("地漏还在返水", now - 60000)], now);
+  ok("tl.note-2", tn2.indexOf("【他下水堵】") >= 0 && tn2.indexOf("别自己跟它耗到半夜") >= 0);
+  eq("tl.note-0", toilet.note([mk("到家了", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入【他下水堵】软提示（纯软提示无硬门控）
+  const cf119 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.tl-wire", cf119.indexOf("require(\"./toilet\")") >= 0 && cf119.indexOf("toilet.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
