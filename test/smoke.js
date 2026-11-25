@@ -5514,6 +5514,47 @@ asyncTests.push(async () => {
   ok("audit.storage-wire", cf141.indexOf("require(\"./storage\")") >= 0 && cf141.indexOf("storage.note(history, now0)") >= 0);
 });
 
+// ---- 22dj. printer.js：她接他打印机罢工之苦（v1.142.0）----
+asyncTests.push(async () => {
+  const printer = require("../miniprogram/utils/printer.js");
+  const pc = require("../miniprogram/utils/pc.js");
+  const photo = require("../miniprogram/utils/photo.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：印苦高置信词（裸收 + 领着主语 + 打出来锚）
+  ok("printer.hit-1", printer.printerHit("打印机又卡纸了")); // 打印机+卡
+  ok("printer.hit-2", printer.printerHit("没墨了打出来全是白的")); // 裸收没墨
+  ok("printer.hit-3", printer.printerHit("硒鼓用完了换一个两百多")); // 裸收硒鼓
+  ok("printer.hit-4", printer.printerHit("打印机连不上电脑一直脱机")); // 连不上+裸收脱机
+  ok("printer.hit-5", printer.printerHit("打出来全是歪的一道一道")); // 打出来锚（无打印二字）
+  ok("printer.hit-6", printer.printerHit("打印稿颜色跟屏幕上差十万八千里全是色差")); // 裸收色差
+  ok("printer.hit-7", printer.printerHit("加墨加一次五六十真坑")); // 裸收加墨
+  ok("printer.hit-8", printer.printerHit("上周打印机卡纸害我交稿差点迟到")); // 过去时不排除（余威）
+  // 不命中：解决态/购买语境/聊别人/中性提及/邻域
+  ok("printer.no-1", !printer.printerHit("终于打好了不卡了")); // 解决态
+  ok("printer.no-2", !printer.printerHit("修好了清晰多了")); // 解决态
+  ok("printer.no-3", !printer.printerHit("换了新墨盒挺清楚的")); // 换墨盒+正面态
+  ok("printer.no-4", !printer.printerHit("想买个打印机放家里")); // 购买语境
+  ok("printer.no-5", !printer.printerHit("新打印机就是好使")); // 购买语境
+  ok("printer.no-6", !printer.printerHit("我姐打印店里上班")); // 聊别人
+  ok("printer.no-7", !printer.printerHit("公司打印机随便用")); // 中性提及（无苦态）
+  ok("printer.no-8", !printer.printerHit("我把合同打印出来签了")); // 打印动作（无苦态）
+  ok("printer.no-9", !printer.printerHit("Wi-Fi连不上了")); // 断网归net
+  // 分工交叉：pc 管电脑趴窝不抢打印设备；photo 管拍废的片子不抢打印出来糊
+  ok("printer-x.pc", pc.pcHit("电脑卡死了开不了机") && !pc.pcHit("打印机卡纸了"));
+  ok("printer-x.photo", photo.photoHit("照片糊得删不动") && printer.printerHit("照片打印出来糊成一片"));
+  // 窗口计数
+  eq("printer.count-2", printer.printerCount([mk("打印机又卡纸了", now), mk("卡纸抽出来一半撕滚轮里了", now - 1000)], now), 2);
+  eq("printer.count-0", printer.printerCount([mk("终于打好了", now - 60000)], now), 0);
+  // note 分级：1 次=接专挑急时卡的烦+实用止损招；≥2 次=递终点；0 次=空串
+  ok("printer.note-1", printer.note([mk("打印机卡纸了", now)], now).startsWith("\n\n【他印之苦】先接专挑急时卡的烦"));
+  ok("printer.note-2", printer.note([mk("打印机又卡纸了", now), mk("越弄越糟", now - 1000)], now).indexOf("打印机救回来了跟我说一声") > 0);
+  eq("printer.note-0", printer.note([mk("终于打好了", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入软提示（纯软提示无硬门控）
+  const cf142 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.printer-wire", cf142.indexOf("require(\"./printer\")") >= 0 && cf142.indexOf("printer.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
