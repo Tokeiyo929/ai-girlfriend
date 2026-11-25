@@ -2314,6 +2314,47 @@ asyncTests.push(async function testOvertime() {
   ok("audit.ot-wire", cf37.indexOf("require(\"./overtime\")") >= 0 && cf37.indexOf("overtime.note(history, now0)") >= 0);
 });
 
+// ---- 22r. lost.js：她接他丢了东西（v1.56.0，稳住+帮他倒推+具体补救止慌，不指责不翻旧账）----
+asyncTests.push(async function testLost() {
+  const lost = require("../miniprogram/utils/lost");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // lostHit：遗失词三模式命中；工作挫折型丢/找回态排除
+  eq("ls.hit-shouji", lost.lostHit("手机丢了"), true);
+  eq("ls.hit-yaoshi", lost.lostHit("钥匙找不到了"), true);
+  eq("ls.hit-wode", lost.lostHit("找不到我的耳机"), true);
+  eq("ls.hit-qianbao", lost.lostHit("钱包不见了"), true);
+  eq("ls.hit-gongpai", lost.lostHit("工牌没了"), true);
+  eq("ls.hit-san", lost.lostHit("丢了伞"), true);
+  eq("ls.no-work", lost.lostHit("丢了工作"), false); // 工作挫折归 setback 域
+  eq("ls.no-client", lost.lostHit("丢了客户"), false);
+  eq("ls.no-project", lost.lostHit("项目丢了"), false);
+  eq("ls.no-found", lost.lostHit("手机找到了"), false); // 找回态不触发
+  eq("ls.no-normal", lost.lostHit("我到家了"), false);
+  eq("ls.no-empty", lost.lostHit(""), false);
+
+  // lostCount：窗口 3 条 12h + 失败/过期不算
+  eq("ls.cnt-0", lost.lostCount([mk("我到家了", now - H)], now), 0);
+  eq("ls.cnt-1", lost.lostCount([mk("手机丢了", now - H)], now), 1);
+  eq("ls.cnt-1b", lost.lostCount([mk("钥匙找不到了", now - 3 * H), mk("急死了", now - H)], now), 1);
+  eq("ls.cnt-2", lost.lostCount([mk("手机丢了", now - 3 * H), mk("门卡丢了", now - H)], now), 2);
+  eq("ls.cnt-failed", lost.lostCount([mk("手机丢了", now - H, true)], now), 0);
+  eq("ls.cnt-empty", lost.lostCount([], now), 0);
+
+  // note：1 次=稳住+帮他倒推+别翻旧账；≥2 次=理顺序+具体补救止慌
+  const l1 = lost.note([mk("手机丢了，急死了", now - H)], now);
+  ok("ls.note-1", l1.indexOf("【他丢了东西】") >= 0 && l1.indexOf("倒推") >= 0 && l1.indexOf("别翻旧账") >= 0);
+  const l2 = lost.note([mk("手机丢了", now - 3 * H), mk("钥匙丢了", now - H)], now);
+  ok("ls.note-2", l2.indexOf("具体补救") >= 0 && l2.indexOf("早跟你说过") >= 0 && l2.indexOf("替他高兴") >= 0);
+  eq("ls.note-0", lost.note([mk("我到家了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他丢了东西】软提示（纯软提示无硬门控）
+  const cf38 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.ls-wire", cf38.indexOf("require(\"./lost\")") >= 0 && cf38.indexOf("lost.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
