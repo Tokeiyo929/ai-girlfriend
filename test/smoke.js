@@ -3909,6 +3909,43 @@ asyncTests.push(async function testRoach() {
   ok("audit.rc-wire", cf97.indexOf("require(\"./roach\")") >= 0 && cf97.indexOf("roach.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testPhone() {
+  const phone = require("../miniprogram/utils/phone");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // phoneHit：设备伤命中；解决态/俗语/聊别人排除
+  eq("ph.hit-suiping", phone.phoneHit("手机摔了屏碎了"), true);
+  eq("ph.hit-pingmu", phone.phoneHit("屏幕裂了个口子"), true);
+  eq("ph.hit-jinshui", phone.phoneHit("手机进水了，开不了机"), true);
+  eq("ph.hit-heiping", phone.phoneHit("电脑黑屏了，里面的文档还在跑"), true); // 设备死接法通用
+  eq("ph.hit-shuiping", phone.phoneHit("昨天刚贴的膜，屏幕碎了"), true); // 屏+碎态
+  eq("ph.no-meiandian", phone.phoneHit("手机没电了"), false); // 没电归 forget 语境
+  eq("ph.no-suyu", phone.phoneHit("你是不是脑子进水"), false); // 俗语
+  eq("ph.no-relief", phone.phoneHit("手机修好了，不耽误用"), false); // 解决态
+  eq("ph.no-third", phone.phoneHit("他的手机屏碎了"), false); // 聊别人
+  eq("ph.no-empty", phone.phoneHit(""), false);
+
+  // phoneCount：窗口 3 条 12h + 失败/过期不算
+  eq("ph.cnt-0", phone.phoneCount([mk("今天手机挺正常", now - H)], now), 0);
+  eq("ph.cnt-1", phone.phoneCount([mk("手机摔了", now - H)], now), 1);
+  eq("ph.cnt-2", phone.phoneCount([mk("屏碎了一个角", now - 3 * H), mk("碎屏险查了下没买", now - H)], now), 2);
+  eq("ph.cnt-failed", phone.phoneCount([mk("手机摔到怀疑人生", now - H, true)], now), 0);
+  eq("ph.cnt-empty", phone.phoneCount([], now), 0);
+
+  // note：1 次=接那一秒+实用招+接钱包之痛；≥2 次=递终点
+  const n1 = phone.note([mk("手机摔了，屏全碎了，心都凉了", now - H)], now);
+  ok("ph.note-1", n1.indexOf("【他手机伤】") >= 0 && n1.indexOf("碎屏险") >= 0 && n1.indexOf("别马后炮") >= 0);
+  const n2 = phone.note([mk("屏碎了一个角", now - 3 * H), mk("碎屏险查了下没买", now - H)], now);
+  ok("ph.note-2", n2.indexOf("新膜压压惊") >= 0 && n2.indexOf("别催他") >= 0);
+  eq("ph.note-0", phone.note([mk("今天到家了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他手机伤】软提示（纯软提示无硬门控）
+  const cf98 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.ph-wire", cf98.indexOf("require(\"./phone\")") >= 0 && cf98.indexOf("phone.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
