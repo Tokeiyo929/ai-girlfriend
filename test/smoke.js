@@ -1770,6 +1770,113 @@ asyncTests.push(async function testPersona() {
   ok("ps.cf-wired", pay[0].content.indexOf("【她的世界】") >= 0);
 });
 
+// ---- 41. 检索升级（v1.7.0，对齐 SillyTavern vectorized / mem0 multi-signal）----
+// bigram 相关度评分 + vecstore 语义召回（关键词的附加路径）+ 失败静默降级
+asyncTests.push(async function testRetrieval() {
+  const persona = require("../miniprogram/utils/persona");
+  const vecstore = require("../miniprogram/utils/vecstore");
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const t1 = new Date("2026-11-26T10:00:00").getTime();
+
+  // 评分：卷文自相似必居首；空/超短不出分；再多命中也只取前三
+  const self = persona.rank(persona.LORE[0].text.slice(0, 60), 3);
+  ok("rt.rank-self", self.length > 0 && self[0].id === persona.LORE[0].id);
+  ok("rt.rank-short", persona.rank("").length === 0 && persona.rank("嗯").length === 0);
+  const five = persona.rank(persona.LORE.slice(0, 5).map((v) => v.text.slice(0, 40)).join(""), 3);
+  ok("rt.rank-cap3", five.length === 3);
+
+  // 三级选择：命中走 keyword；两手空空走 rotate；废话免检索
+  const svKw = persona.selectVolumes(persona.LORE[0].keys[0] || persona.LORE[0].text.slice(0, 20), t1);
+  ok("rt.select-kw", svKw.source === "keyword" && svKw.volumes.length >= 1);
+  const svRot = persona.selectVolumes("", t1);
+  ok("rt.select-rotate", svRot.source === "rotate" && svRot.volumes.length === 1);
+  ok("rt.trivial", persona.isTrivial("嗯嗯好的") && persona.isTrivial("哦哦") && !persona.isTrivial("外婆最近身体怎么样"));
+
+  // vecstore.cosine 数学正确性
+  ok("rt.cos", vecstore.cosine([1, 0], [1, 0]) === 1 && vecstore.cosine([1, 0], [0, 1]) === 0 && vecstore.cosine([1, 0], [-1, 0]) === -1);
+
+  // 语义召回（假 embedding：按「画/外婆/球」出现次数定向）：关键词零命中也能捞回家庭卷
+  delete storage[vecstore.KEY];
+  function occ(t, w) {
+    let n = 0;
+    for (let i = t.indexOf(w); i >= 0; i = t.indexOf(w, i + 1)) n += 1;
+    return n;
+  }
+  function fakeVec(t) {
+    return [occ(t, "画"), occ(t, "外婆"), occ(t, "球")];
+  }
+  const vols = persona.LORE.map((v) => ({ id: v.id, text: v.text }));
+  let apiCalls = [];
+  function fakeApi(opts) {
+    apiCalls.push(opts);
+    const data = opts.data.input.map((t, i) => ({ index: i, embedding: fakeVec(t) }));
+    opts.success({ data: { data } });
+  }
+  wx.request = fakeApi;
+  // 检索机制（合成向量直注缓存，钉死 cosine 排序/门槛/截断）：查 [1,0,0] → va(1.0)、
+  // vb(0.9) 过门槛，vc 正交、vd 零向量被滤掉
+  const synth = [{ id: "va", text: "aaa" }, { id: "vb", text: "bbb" }, { id: "vc", text: "ccc" }, { id: "vd", text: "ddd" }];
+  storage[vecstore.KEY] = { v: vecstore.VERSION, n: 4, len: 12, at: 0, items: [
+    { id: "va", vec: [1, 0, 0] }, { id: "vb", vec: [0.9, 0.1, 0] }, { id: "vc", vec: [0, 0, 1] }, { id: "vd", vec: [0, 0, 0] }
+  ] };
+  wx.request = (opts) => {
+    apiCalls.push(opts);
+    opts.success({ data: { data: [{ index: 0, embedding: [1, 0, 0] }] } });
+  };
+  const picked = await vecstore.pick("查询", synth, { siliconKey: "k" });
+  ok("rt.pick-top", JSON.stringify(picked) === '["va","vb"]');
+  // 端到端 semanticPick：真 70 卷 + 真（词面假）embedding，返回合法卷对象数组
+  delete storage[vecstore.KEY];
+  wx.request = fakeApi;
+  const sem = await persona.semanticPick("外婆身体还好吗", { siliconKey: "k" });
+  ok("rt.semantic-recall", sem !== null && sem.length <= 3 && sem.every((v) => v.text.indexOf("【") === 0));
+  // 缓存生效：第二次查询只多 1 个请求（卷向量不重建）
+  const afterFirst = apiCalls.length;
+  await persona.semanticPick("还是说外婆", { siliconKey: "k" });
+  ok("rt.semantic-cache", apiCalls.length === afterFirst + 1);
+  // 降级三连：请求失败 / 无 key → null 或空，不抛错不发请求
+  wx.request = () => { throw new Error("net"); };
+  ok("rt.semantic-nonet", (await persona.semanticPick("外婆", { siliconKey: "k" })) === null);
+  apiCalls = [];
+  wx.request = fakeApi;
+  ok("rt.semantic-nokey", (await persona.semanticPick("外婆", {})) === null && apiCalls.length === 0);
+
+  // 编排接线：轮换态且非废话 → 语义召回发起（建索引 7 批 + 查询 1 次）；命中/废话不发请求
+  delete storage[vecstore.KEY];
+  apiCalls = [];
+  const hist1 = [{ role: "user", content: "qwertyuiop", ts: t1 }];
+  const pay1 = await chatFlow.buildPayload(
+    { personaPrompt: "人设", contextLimit: 20, apiKey: "k", siliconKey: "k" }, hist1, async () => "", "", t1
+  );
+  ok("rt.cf-semantic-fired", apiCalls.length >= 8 && pay1[0].content.indexOf("【她的世界】") >= 0);
+  const after2 = apiCalls.length;
+  await chatFlow.buildPayload(
+    { personaPrompt: "人设", contextLimit: 20, apiKey: "k", siliconKey: "k" }, hist1, async () => "", "", t1
+  );
+  ok("rt.cf-cache", apiCalls.length === after2 + 1); // 只多查询那次
+  apiCalls = [];
+  const hist2 = [{ role: "user", content: "我妈最近身体不太好", ts: t1 }];
+  await chatFlow.buildPayload(
+    { personaPrompt: "人设", contextLimit: 20, apiKey: "k", siliconKey: "k" }, hist2, async () => "", "", t1
+  );
+  ok("rt.cf-kw-skip", apiCalls.length === 0); // 关键词命中走快路径，不发 embedding 请求
+  const hist3 = [{ role: "user", content: "嗯嗯好的", ts: t1 }];
+  await chatFlow.buildPayload(
+    { personaPrompt: "人设", contextLimit: 20, apiKey: "k", siliconKey: "k" }, hist3, async () => "", "", t1
+  );
+  ok("rt.cf-trivial-skip", apiCalls.length === 0);
+  // scan depth（ST 对应项）：关键词命中看的是最近 3 条，不只最后一条
+  const hist4 = [
+    { role: "user", content: "嗯嗯好的", ts: t1 - 2 * 60000 },
+    { role: "user", content: "我妈最近身体不太好", ts: t1 - 60000 },
+    { role: "user", content: "qwertyuiop", ts: t1 }
+  ];
+  const pay4 = await chatFlow.buildPayload(
+    { personaPrompt: "人设", contextLimit: 20, apiKey: "k", siliconKey: "k" }, hist4, async () => "", "", t1
+  );
+  ok("rt.cf-scan-depth", pay4[0].content.indexOf("【你的家庭】") >= 0);
+});
+
 // 页面审计（v1.4.9 铁规）：chat.js 只许渲染+wx 胶水，引擎模块一律经 chatFlow——防逻辑又长回页面
 (function testPageAudit() {
   const fs = require("fs");

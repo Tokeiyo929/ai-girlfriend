@@ -43,6 +43,7 @@ function loadSettings() {
   s.apiBase = DEFAULTS.apiBase;
   s.apiKey = DEFAULTS.apiKey;
   s.model = DEFAULTS.model;
+  s.siliconKey = DEFAULTS.siliconKey; // 语义检索 key 同样只认内置配置（不填=语义召回关闭）
   return s;
 }
 

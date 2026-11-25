@@ -123,9 +123,25 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
   const apiRecent = await buildApiMessages(recent, readPhotoBase64, 3);
   const lastUserMsg = (history || []).slice().reverse().find((m) => m.role === "user" && m.content);
   const cur = mood.loadMood(now0);
+  // 她的世界检索（v1.7.0，SillyTavern 模式）：触发文本学 scan depth 取最近 3 条
+  // 用户消息；关键词/擦边命中直接注入，落到轮换态且不是废话时用 bge-m3 语义召回
+  // 补位（vecstore，无 key/失败静默落回轮换，ST 原文：向量只是关键词的附加路径）
+  const triggerText = (history || [])
+    .filter((m) => m.role === "user" && m.content && !m.failed)
+    .slice(-3)
+    .map((m) => m.content)
+    .join(" ");
+  const sel = persona.selectVolumes(triggerText, now0);
+  let loreBlock;
+  if (sel.source === "rotate" && triggerText && !persona.isTrivial(triggerText)) {
+    const sem = await persona.semanticPick(triggerText, settings);
+    loreBlock = persona.assemble(sem || sel.volumes);
+  } else {
+    loreBlock = persona.assemble(sel.volumes);
+  }
   const sys =
     settings.personaPrompt +
-    persona.block(lastUserMsg && lastUserMsg.content, now0) +
+    loreBlock +
     mood.moodBlock(cur, now0) +
     mood.vibeBlock(cur, new Date(now0)) +
     mood.echoBlock(cur, now0) +

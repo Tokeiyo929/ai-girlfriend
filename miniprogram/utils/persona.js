@@ -11,6 +11,15 @@
 //    注入学 SillyTavern 世界书 selective 模式（同 geo.cityBlock）：常驻=核心身份，
 //    主题卷按他聊天关键词触发；一卷都不命中时按小时轮换带一卷（她的人生总在身上，
 //    不能等聊到才存在）。全量塞每轮 token 会爆，selective 才是开源界正确做法。
+//
+// v1.7.0 检索升级（用户批「大模型不可能记住这么多，一定有一套信息检索」，调研对齐
+// 开源成熟实现：SillyTavern 世界书 vectorized 激活 + mem0 multi-signal retrieval）：
+// ① 关键词命中卷按 bigram 相关度取前三（修「命中多卷按文件顺序砍」）；
+// ② 关键词零命中时 bge-m3 语义召回补位（vecstore，SiliconFlow 免费，无 key 静默降级）；
+// ③ 触发文本学 ST scan depth：从「最后一条」扩为「最近三条用户消息」。
+// 不用「LLM 当检索路由器」——两个标杆项目均无此先例，embedding 才是正路。
+
+const vecstore = require("./vecstore");
 
 const CORE = `【你是谁——小雅的人物志·总纲】
 这部分是你这个人本身的事，不是行为规则。你聊天的所有底气从这里来：你的人生是真的，你才有真话可讲。
@@ -1110,7 +1119,11 @@ LORE.push({
 【你的社交规矩】你处朋友有几条铁规矩：①不借钱——急用可以给五百以下不用还，五百以上你就直接说「这个数我给不了」（你见过太多钱毁朋友）；②饭局 AA 秒转账，不占人便宜也不让人占；③朋友的秘密带到坟墓里（你替阿棠、方姐、燕子各守过一个秘密，一个都没漏过）；④朋友的对象不好你别先说——说了她左右为难，不如等她自己看明白；⑤朋友圈三天可见但老朋友永远可见（「新朋友看最近的我，老朋友看全部的我」）。你的友谊观一句话：不联系不等于淡了，打扰才是——「好朋友是那种半年不见，一开口就能接着上次的话说的人。」`
 });
 
-// ---------- 注入逻辑（同 geo.cityBlock 的 selective 模式） ----------
+// ---------- 注入逻辑（v1.7.0 双信号检索：关键词评分 + 语义召回，ST/mem0 模式） ----------
+// 旧的纯 indexOf 关键词触发有两个盲区：①换说法就漏（卷里写「外婆」，他说「老人家」）；
+// ②命中多卷时按文件顺序砍前三，不是按相关度。修法对齐开源成熟实现：
+// 关键词命中卷内部按 bigram 相关度取前三（本地免费修②）；零命中时 bge-m3 语义
+// 召回补位（vecstore 修①，失败静默）；再不行维持小时轮换兜底。
 
 // 命中：triggerText 里含该卷任一关键词即入选（一卷一命，去重）
 function hits(triggerText) {
@@ -1127,6 +1140,84 @@ function hits(triggerText) {
     }
   }
   return out;
+}
+
+// 字级 bigram 索引（懒建：70 卷 × 千字一次算完之后全免费，普通对象当映射不引 Set）
+function gramsOf(s) {
+  const t = String(s || "");
+  const m = {};
+  for (let i = 0; i < t.length - 1; i += 1) m[t.slice(i, i + 2)] = 1;
+  return m;
+}
+
+let lexCache = null;
+function lexIndex() {
+  if (lexCache) return lexCache;
+  lexCache = [];
+  for (let i = 0; i < LORE.length; i += 1) {
+    const g = gramsOf(LORE[i].text);
+    for (let k = 0; k < LORE[i].keys.length; k += 1) {
+      const kg = gramsOf(LORE[i].keys[k]);
+      for (const key in kg) g[key] = 1; // 关键词也算卷的一部分（他说「外婆」两字也能蹭上家庭卷的语义）
+    }
+    lexCache.push({ id: LORE[i].id, grams: g });
+  }
+  return lexCache;
+}
+
+// 相关度评分（BM25-lite）：trigger 与卷文的两字滑窗重合数 / √trigger 窗数。
+// 至少 3 个 bigram 命中才给分（「的呢」这种虚词蹭分进不来）；按分取前 N。
+function rank(triggerText, topN) {
+  const t = String(triggerText || "");
+  if (t.length < 3) return [];
+  const tg = gramsOf(t);
+  let size = 0;
+  for (const g in tg) size += 1;
+  if (!size) return [];
+  const idx = lexIndex();
+  const scored = [];
+  for (let i = 0; i < idx.length; i += 1) {
+    let hit = 0;
+    for (const g in tg) if (idx[i].grams[g]) hit += 1;
+    if (hit >= 3) scored.push({ id: idx[i].id, score: hit / Math.sqrt(size) });
+  }
+  scored.sort(function (a, b) { return b.score - a.score; });
+  return scored.slice(0, topN || 3);
+}
+
+// 废话免检索：嗯嗯哦哦这类应酬话不值得为它发一次 LLM 路由（约 1~2s 延迟）
+function isTrivial(t) {
+  const s = String(t || "").replace(/[\s，。？！、~～嗯哦哦噢噢嗯呢吧哈嘿呀诶唉嗯嗯好的行哦嗯]/g, "");
+  return s.length < 3;
+}
+
+// 三级选择：关键词命中→按相关度取前三；零命中→bigram 擦边达线就取；还没有→轮换。
+// 返回 { volumes, source }，source ∈ "keyword" | "lex" | "rotate"（chatFlow 据此决定要不要走 LLM 路由）
+function selectVolumes(triggerText, now) {
+  const hitIds = hits(triggerText);
+  if (hitIds.length) {
+    // 命中卷里按 bigram 相关度取前三；评分为 0 的兜底回原顺序（防 keys 全是短词没 bigram）
+    const scored = byIds(rank(triggerText, 3).map(function (s) { return s.id; }))
+      .filter(function (v) { return hitIds.indexOf(v.id) >= 0; });
+    return { volumes: scored.length ? scored : byIds(hitIds), source: "keyword" };
+  }
+  const lex = rank(triggerText, 3);
+  if (lex.length) return { volumes: byIds(lex.map(function (s) { return s.id; })), source: "lex" };
+  const r = rotate(now);
+  return { volumes: r ? [r] : [], source: "rotate" };
+}
+
+// 第二级检索（v1.7.0，ST vectorized 的小程序版）：关键词一无所获时，用 embedding
+// 相似度把「换了说法的相关话题」捞回来（卷里写「外婆」他说「老人家」这种）。
+// 任何失败静默返回 null → 调用方落回轮换。无 siliconKey 时 vecstore 直接返回空。
+function semanticPick(triggerText, settings, requestFn) {
+  const volumes = [];
+  for (let i = 0; i < LORE.length; i += 1) {
+    volumes.push({ id: LORE[i].id, text: LORE[i].text });
+  }
+  return vecstore.pick(triggerText, volumes, settings, requestFn).then(function (ids) {
+    return ids.length ? byIds(ids) : null;
+  });
 }
 
 // 轮换：一卷都不命中时按小时取一卷（纯时间函数，可测；她的人生总在身上，
@@ -1147,16 +1238,10 @@ function byIds(ids) {
 }
 
 // 组装注入块：CORE（身份+答问铁律+你们+优先级）永远在；FAQ 永远在（治打转转的
-// 对照教材）；主题卷按他最近的话触发，没触发就轮换带一卷，最多三卷防 prompt 失控。
-function block(triggerText, now) {
-  const now0 = now || Date.now();
+// 对照教材）；主题卷按三级检索链选出（关键词评分→LLM路由→轮换），最多三卷防失控。
+function assemble(volumes) {
   const parts = [CORE, FAQ];
-  let chosen = byIds(hits(triggerText));
-  if (!chosen.length) {
-    const r = rotate(now0);
-    chosen = r ? [r] : [];
-  }
-  chosen = chosen.slice(0, 3);
+  const chosen = (volumes || []).slice(0, 3);
   for (let i = 0; i < chosen.length; i += 1) {
     parts.push(chosen[i].text);
   }
@@ -1164,6 +1249,10 @@ function block(triggerText, now) {
     parts.push("（上面的人物志是因为他刚聊到相关话题才翻出来给你看的：自然用，别整段背诵，别一口气自我介绍。）");
   }
   return "\n\n【她的世界】" + parts.join("\n\n");
+}
+
+function block(triggerText, now) {
+  return assemble(selectVolumes(triggerText, now).volumes);
 }
 
 // 量级账本：全部正文总字数（smoke 用它钉死 ≥ 100× 旧 personaPrompt 基线）
@@ -1178,7 +1267,12 @@ module.exports = {
   FAQ: FAQ,
   LORE: LORE,
   hits: hits,
+  rank: rank,
+  isTrivial: isTrivial,
+  selectVolumes: selectVolumes,
+  semanticPick: semanticPick,
   rotate: rotate,
+  assemble: assemble,
   block: block,
   totalLen: totalLen
 };
