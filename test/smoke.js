@@ -3984,6 +3984,45 @@ asyncTests.push(async function testHairloss() {
   ok("audit.hl-wire", cf99.indexOf("require(\"./hairloss\")") >= 0 && cf99.indexOf("hairloss.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testInjury() {
+  const injury = require("../miniprogram/utils/injury");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // injuryHit：皮外伤命中；缓解态/摔的是东西/聊别人排除
+  eq("inj.hit-waijiao", injury.injuryHit("崴脚了，走路一瘸一拐"), true);
+  eq("inj.hit-shuaijiao", injury.injuryHit("刚才下楼梯摔了一跤"), true);
+  eq("inj.hit-geDao", injury.injuryHit("切菜割到手了"), true);
+  eq("inj.hit-capo", injury.injuryHit("膝盖擦破皮了"), true);
+  eq("inj.hit-yuqing", injury.injuryHit("小腿淤青了一大块"), true);
+  eq("inj.hit-kedao", injury.injuryHit("磕到桌角了，起了个包"), true); // 家具磕碰同苦
+  eq("inj.hit-chuangketie", injury.injuryHit("买了创可贴先贴上"), true); // 处理伤口语境
+  eq("inj.hit-dianfu", injury.injuryHit("用碘伏消了消毒"), true);
+  eq("inj.no-relief", injury.injuryHit("不疼了，结痂了"), false); // 缓解态
+  eq("inj.no-shouji", injury.injuryHit("手机摔了，屏幕碎了"), false); // phone 域
+  eq("inj.no-third", injury.injuryHit("他崴脚了让我陪他去拍片子"), false); // 聊别人
+  eq("inj.no-empty", injury.injuryHit(""), false);
+
+  // injuryCount：窗口 3 条 12h + 失败/过期不算
+  eq("inj.cnt-0", injury.injuryCount([mk("今天走位风骚", now - H)], now), 0);
+  eq("inj.cnt-1", injury.injuryCount([mk("崴脚了", now - H)], now), 1);
+  eq("inj.cnt-2", injury.injuryCount([mk("下楼梯摔了一跤", now - 3 * H), mk("膝盖擦破皮了", now - H)], now), 2);
+  eq("inj.cnt-failed", injury.injuryCount([mk("摔得惨不忍睹", now - H, true)], now), 0);
+  eq("inj.cnt-empty", injury.injuryCount([], now), 0);
+
+  // note：1 次=接那一疼+问伤情+实用处理+接逞强；≥2 次=递终点
+  const n1 = injury.note([mk("崴脚了，疼得不敢踩地", now - H)], now);
+  ok("inj.note-1", n1.indexOf("【他摔伤】") >= 0 && n1.indexOf("冰敷") >= 0 && n1.indexOf("别说教") >= 0);
+  const n2 = injury.note([mk("摔了一跤", now - 3 * H), mk("切菜划破了手", now - H)], now);
+  ok("inj.note-2", n2.indexOf("掉痂") >= 0 && n2.indexOf("别替他喊疼") >= 0);
+  eq("inj.note-0", injury.note([mk("今天到家了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他摔伤】软提示（纯软提示无硬门控）
+  const cf100 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.inj-wire", cf100.indexOf("require(\"./injury\")") >= 0 && cf100.indexOf("injury.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
