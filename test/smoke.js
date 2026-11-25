@@ -4617,6 +4617,45 @@ asyncTests.push(async function testEyefog() {
   ok("audit.ef-wire", cf115.indexOf("require(\"./eyefog\")") >= 0 && cf115.indexOf("eyefog.note(history, now0)") >= 0);
 });
 
+// ---- 22j. charging.js：她接他充电折腾（v1.116.0）----
+asyncTests.push(async function testCharging() {
+  const charging = require("../miniprogram/utils/charging");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts: ts });
+  // 高置信正例
+  eq("cg.hit-1", charging.chargingHit("充电线要摆一个角度才充得进"), true);
+  eq("cg.hit-2", charging.chargingHit("充了一晚上才充到20%"), true);
+  eq("cg.hit-3", charging.chargingHit("数据线又断了"), true);
+  eq("cg.hit-4", charging.chargingHit("充电口接触不良"), true);
+  eq("cg.hit-5", charging.chargingHit("充电慢死了"), true);
+  eq("cg.hit-6", charging.chargingHit("线要缠着胶布凑合用"), true);
+  eq("cg.hit-7", charging.chargingHit("手机充不进电"), true);
+  eq("cg.hit-8", charging.chargingHit("充电口松了插不紧"), true);
+  eq("cg.hit-9", charging.chargingHit("一晚上没充进去多少"), true);
+  // 反例：忘带归 forget / 充电宝 / 缓解 / 聊别人 / 断电归 utility
+  eq("cg.no-1", charging.chargingHit("充电宝忘带了"), false);
+  eq("cg.no-2", charging.chargingHit("没带数据线出门"), false);
+  eq("cg.no-3", charging.chargingHit("线换新了能充了"), false);
+  eq("cg.no-4", charging.chargingHit("充满了够了"), false);
+  eq("cg.no-5", charging.chargingHit("她充电线挺好看"), false);
+  eq("cg.no-6", charging.chargingHit("家里没电了停电了"), false);
+  // 过去时不排除（余威信号）
+  eq("cg.past", charging.chargingHit("昨晚充了一宿才充到一半"), true);
+  // 窗口
+  const ch = [mk("充电线要摆角度才充得进", now - 5 * 60000), mk("数据线又断了", now - 60000)];
+  eq("cg.count-2", charging.chargingCount(ch, now), 2);
+  eq("cg.count-0", charging.chargingCount([mk("到家了", now - 60000)], now), 0);
+  // note 分级
+  const gn1 = charging.note([mk("充电线又要摆角度烦死了", now)], now);
+  ok("cg.note-1", gn1.indexOf("【他充电】") >= 0 && gn1.indexOf("牙签") >= 0 && gn1.indexOf("别科普") >= 0);
+  const gn2 = charging.note([mk("充电线要摆角度才充得进", now - 5 * 60000), mk("充了一晚上才充到20%", now - 60000)], now);
+  ok("cg.note-2", gn2.indexOf("【他充电】") >= 0 && gn2.indexOf("充得快了出门才有底气") >= 0);
+  eq("cg.note-0", charging.note([mk("到家了", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入【他充电】软提示（纯软提示无硬门控）
+  const cf116 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.cg-wire", cf116.indexOf("require(\"./charging\")") >= 0 && cf116.indexOf("charging.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");

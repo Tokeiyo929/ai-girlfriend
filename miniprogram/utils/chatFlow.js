@@ -98,6 +98,7 @@ const laundry = require("./laundry");
 const coldphone = require("./coldphone");
 const shower = require("./shower");
 const eyefog = require("./eyefog");
+const charging = require("./charging");
 const alarm = require("./alarm");
 const residue = require("./residue");
 const diary = require("./diary");
@@ -418,6 +419,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     coldphone.note(history, now0) +
     shower.note(history, now0) +
     eyefog.note(history, now0) +
+    charging.note(history, now0) +
     alarm.note(history, now0) +
     fuBlock +
     pmBlock +
