@@ -2355,6 +2355,45 @@ asyncTests.push(async function testLost() {
   ok("audit.ls-wire", cf38.indexOf("require(\"./lost\")") >= 0 && cf38.indexOf("lost.note(history, now0)") >= 0);
 });
 
+// ---- 22s. rain.js：她接他淋雨（v1.57.0，心疼+实用动作止寒防感冒，别翻旧账）----
+asyncTests.push(async function testRain() {
+  const rain = require("../miniprogram/utils/rain");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // rainHit：淋字系/伞字系命中；聊天气/第三人称排除
+  eq("rn.hit-linyu", rain.rainHit("淋雨了"), true);
+  eq("rn.hit-linshi", rain.rainHit("淋湿了"), true);
+  eq("rn.hit-beiyulin", rain.rainHit("被雨淋了"), true);
+  eq("rn.hit-luotangji", rain.rainHit("淋成落汤鸡了"), true);
+  eq("rn.hit-meidai-san", rain.rainHit("没带伞，急死了"), true);
+  eq("rn.hit-guoyu", rain.rainHit("淋过雨才知道"), true);
+  eq("rn.no-weather", rain.rainHit("明天要下雨了"), false); // 聊天气不是淋雨
+  eq("rn.no-qingxu", rain.rainHit("下雨天心情不好"), false);
+  eq("rn.no-third", rain.rainHit("他淋雨了都没打伞"), false);
+  eq("rn.no-normal", rain.rainHit("我到家了"), false);
+  eq("rn.no-empty", rain.rainHit(""), false);
+
+  // rainCount：窗口 3 条 12h + 失败/过期不算
+  eq("rn.cnt-0", rain.rainCount([mk("我到家了", now - H)], now), 0);
+  eq("rn.cnt-1", rain.rainCount([mk("淋雨了", now - H)], now), 1);
+  eq("rn.cnt-2", rain.rainCount([mk("淋雨了", now - 3 * H), mk("还在淋雨没带伞", now - H)], now), 2);
+  eq("rn.cnt-failed", rain.rainCount([mk("淋雨了", now - H, true)], now), 0);
+  eq("rn.cnt-empty", rain.rainCount([], now), 0);
+
+  // note：1 次=心疼+催处理身体+别翻旧账；≥2 次=先催躲+到家赶紧换洗
+  const r1 = rain.note([mk("淋雨了，冷死了", now - H)], now);
+  ok("rn.note-1", r1.indexOf("【他淋雨了】") >= 0 && r1.indexOf("热水澡") >= 0 && r1.indexOf("让你带伞") >= 0);
+  const r2 = rain.note([mk("淋雨了", now - 3 * H), mk("还在淋雨没带伞", now - H)], now);
+  ok("rn.note-2", r2.indexOf("催躲") >= 0 && r2.indexOf("换洗") >= 0);
+  eq("rn.note-0", rain.note([mk("我到家了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他淋雨了】软提示（纯软提示无硬门控）
+  const cf39 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.rn-wire", cf39.indexOf("require(\"./rain\")") >= 0 && cf39.indexOf("rain.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
