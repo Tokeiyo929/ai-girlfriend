@@ -3872,6 +3872,43 @@ asyncTests.push(async function testMosquito() {
   ok("audit.mq-wire", cf96.indexOf("require(\"./mosquito\")") >= 0 && cf96.indexOf("mosquito.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testRoach() {
+  const roach = require("../miniprogram/utils/roach");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // roachHit：虫鼠命中；解决态/宠物语境/聊别人排除
+  eq("rc.hit-zhanglang", roach.roachHit("屋里进蟑螂了"), true);
+  eq("rc.hit-xiaoqiang", roach.roachHit("小强又在厨房冒出来了"), true);
+  eq("rc.hit-caisi", roach.roachHit("踩死一只还有小的"), true);
+  eq("rc.hit-laoshu", roach.roachHit("老鼠半夜窜过去了"), true);
+  eq("rc.hit-chongpa", roach.roachHit("虫子爬到床上了"), true);
+  eq("rc.hit-shachongji", roach.roachHit("杀虫剂喷了它还在"), true);
+  eq("rc.no-relief", roach.roachHit("蟑螂灭光了，清净了"), false); // 解决态
+  eq("rc.no-cangshu", roach.roachHit("我的仓鼠跑了"), false); // 宠物语境
+  eq("rc.no-third", roach.roachHit("她家里有蟑螂"), false); // 聊别人
+  eq("rc.no-empty", roach.roachHit(""), false);
+
+  // roachCount：窗口 3 条 12h + 失败/过期不算
+  eq("rc.cnt-0", roach.roachCount([mk("今天家里挺安静", now - H)], now), 0);
+  eq("rc.cnt-1", roach.roachCount([mk("屋里进蟑螂了", now - H)], now), 1);
+  eq("rc.cnt-2", roach.roachCount([mk("蟑螂爬过厨房", now - 3 * H), mk("踩死一只还有小的", now - H)], now), 2);
+  eq("rc.cnt-failed", roach.roachCount([mk("蟑螂把我吓到怀疑人生", now - H, true)], now), 0);
+  eq("rc.cnt-empty", roach.roachCount([], now), 0);
+
+  // note：1 次=接怕+实用招+洗冤；≥2 次=递终点
+  const n1 = roach.note([mk("屋里进蟑螂了，吓得我头皮发麻", now - H)], now);
+  ok("rc.note-1", n1.indexOf("【他家进虫鼠】") >= 0 && n1.indexOf("蟑螂屋") >= 0 && n1.indexOf("别嫌弃") >= 0);
+  const n2 = roach.note([mk("踩死一只还有小的", now - 3 * H), mk("杀虫剂喷了它还在", now - H)], now);
+  ok("rc.note-2", n2.indexOf("封个下水道口") >= 0 && n2.indexOf("别渲染") >= 0);
+  eq("rc.note-0", roach.note([mk("今天到家了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他家进虫鼠】软提示（纯软提示无硬门控）
+  const cf97 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.rc-wire", cf97.indexOf("require(\"./roach\")") >= 0 && cf97.indexOf("roach.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
