@@ -4696,6 +4696,44 @@ asyncTests.push(async function testWrist() {
   ok("audit.wr-wire", cf117.indexOf("require(\"./wrist\")") >= 0 && cf117.indexOf("wrist.note(history, now0)") >= 0);
 });
 
+// ---- 22l. eyelid.js：她接他眼皮跳（v1.118.0）----
+asyncTests.push(async function testEyelid() {
+  const eyelid = require("../miniprogram/utils/eyelid");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts: ts });
+  // 高置信正例
+  eq("el.hit-1", eyelid.eyelidHit("眼皮跳个不停"), true);
+  eq("el.hit-2", eyelid.eyelidHit("眼皮跳了一天了"), true);
+  eq("el.hit-3", eyelid.eyelidHit("右眼跳得心慌"), true);
+  eq("el.hit-4", eyelid.eyelidHit("左眼跳财右眼跳灾"), true);
+  eq("el.hit-5", eyelid.eyelidHit("左眼跳了一上午"), true);
+  eq("el.hit-6", eyelid.eyelidHit("眼皮又跳了烦死了"), true);
+  eq("el.hit-7", eyelid.eyelidHit("眼皮跳了好几天了"), true);
+  // 反例：双眼皮/眼皮肿/困意归 goodnight/聊别人/缓解/跳绳/eye 域
+  eq("el.no-1", eyelid.eyelidHit("双眼皮挺好"), false);
+  eq("el.no-2", eyelid.eyelidHit("眼皮肿了"), false);
+  eq("el.no-3", eyelid.eyelidHit("困了眼皮打架了"), false);
+  eq("el.no-4", eyelid.eyelidHit("他眼皮跳"), false);
+  eq("el.no-5", eyelid.eyelidHit("眼皮不跳了终于消停了"), false);
+  eq("el.no-6", eyelid.eyelidHit("去跑步跳绳"), false);
+  eq("el.no-7", eyelid.eyelidHit("眼睛干涩"), false);
+  // 过去时不排除（余威信号）
+  eq("el.past", eyelid.eyelidHit("昨晚眼皮跳了一宿"), true);
+  // 窗口
+  const el = [mk("眼皮跳个不停", now - 5 * 60000), mk("眼皮还是跳", now - 60000)];
+  eq("el.count-2", eyelid.eyelidCount(el, now), 2);
+  eq("el.count-0", eyelid.eyelidCount([mk("到家了", now - 60000)], now), 0);
+  // note 分级
+  const en1 = eyelid.note([mk("眼皮跳了一天了烦死了", now)], now);
+  ok("el.note-1", en1.indexOf("【他眼皮跳】") >= 0 && en1.indexOf("热毛巾") >= 0 && en1.indexOf("别科普") >= 0 && en1.indexOf("别吓人") >= 0);
+  const en2 = eyelid.note([mk("眼皮跳个不停", now - 5 * 60000), mk("眼皮还是跳", now - 60000)], now);
+  ok("el.note-2", en2.indexOf("【他眼皮跳】") >= 0 && en2.indexOf("觉要好好补") >= 0);
+  eq("el.note-0", eyelid.note([mk("到家了", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入【他眼皮跳】软提示（纯软提示无硬门控）
+  const cf118 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.el-wire", cf118.indexOf("require(\"./eyelid\")") >= 0 && cf118.indexOf("eyelid.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
