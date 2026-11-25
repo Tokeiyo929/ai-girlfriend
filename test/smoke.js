@@ -1011,6 +1011,49 @@ asyncTests.push(async function testTrending() {
   ok("ws.no-digits", geo.wishFromText("想去吃豆汁儿", g0, now).indexOf("豆汁儿") >= 0);
 })();
 
+// ---- 28. geo.js：天气感官锚点（v1.4.5，60s /v2/weather）----
+asyncTests.push(async function testWeather() {
+  const geo = require("../miniprogram/utils/geo");
+  const now = Date.now();
+
+  // 响应解析（60s 实测结构）：正常/缺字段/温度字符串
+  eq("wt.parse", geo.weatherFromRes({ data: { weather: { condition: "晴", temperature: 9 } } }), { cond: "晴", temp: 9 });
+  eq("wt.parse-str", geo.weatherFromRes({ data: { weather: { condition: "小雨", temperature: "7.5" } } }), { cond: "小雨", temp: 8 });
+  eq("wt.parse-junk", geo.weatherFromRes({ data: {} }), null);
+
+  // 块：有缓存才有，带城市+自然带过约束；无数字禁令（天气数字她念出来才像真人）
+  wx.setStorageSync(geo.WEATHER_KEY, { at: now - 5 * 60 * 1000, city: "成都", cond: "阴", temp: 11 });
+  const b = geo.weatherBlock(now);
+  ok("wt.block", b.indexOf("你在成都") >= 0 && b.indexOf("阴、11 度") >= 0 && b.indexOf("别念稿") >= 0);
+
+  // TTL 过期/无缓存 → 空
+  wx.setStorageSync(geo.WEATHER_KEY, { at: now - 60 * 60 * 1000, city: "成都", cond: "阴", temp: 11 });
+  eq("wt.expired", geo.weatherBlock(now), "");
+  wx.removeStorageSync(geo.WEATHER_KEY);
+  eq("wt.none", geo.weatherBlock(now), "");
+
+  // 刷新：成功落缓存（同城新缓存）；路上不拉；失败静默
+  const g0 = { herCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: now, wishes: [] };
+  const raw = [];
+  wx.request = (opts) => raw.push(opts);
+  let p = geo.refreshWeather(g0, now);
+  raw[0].success({ data: { data: { weather: { condition: "晴", temperature: 9 } } } });
+  eq("wt.refresh-ok", await p, true);
+  ok("wt.refresh-cache", wx.getStorageSync(geo.WEATHER_KEY).temp === 9);
+  eq("wt.refresh-fresh", await geo.refreshWeather(g0, now), false); // 30min 内不重拉
+
+  const gt = Object.assign({}, g0, { mode: "traveling", place: "路上", trip: { dest: "北京", arriveAt: now + 7200000 } });
+  wx.removeStorageSync(geo.WEATHER_KEY);
+  eq("wt.traveling-skip", await geo.refreshWeather(gt, now), false);
+  const gc = Object.assign({}, g0, { herCity: "" });
+  eq("wt.nocity-skip", await geo.refreshWeather(gc, now), false);
+
+  p = geo.refreshWeather(g0, now);
+  raw[1].fail({ errMsg: "request:fail" });
+  eq("wt.refresh-fail", await p, false); // 失败静默，不写缓存
+  delete wx.request;
+});
+
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，

@@ -35,8 +35,9 @@ Page({
     // 旅行到点落地（v1.4.3）：在途时间够了她就"到了"，块里的城市随状态走
     const arrived = geo.tickTravel(geo.loadGeo());
     if (arrived) geo.saveGeo(arrived.geo);
-    // 顺手刷一下她"刷手机"看到的热点（异步不阻塞，失败静默；v1.3.0）
+    // 顺手刷一下她"刷手机"看到的热点（异步不阻塞，失败静默；v1.3.0）+ 她所在城市的天气锚点（v1.4.5）
     trending.refresh();
+    geo.refreshWeather(geo.loadGeo());
     // 载入历史并重排 id（保证页面内唯一、可恢复滚动锚点）
     const history = store.loadHistory().map((m, i) => Object.assign({}, m, { id: "m" + (i + 1) }));
     msgSeq = history.length + 1;
@@ -256,6 +257,7 @@ Page({
         trending.block(Date.now()) +
         geo.placeBlock(geo.loadGeo()) +
         geo.cityBlock(geo.loadGeo(), lastUserMsg && lastUserMsg.content) +
+        geo.weatherBlock(Date.now()) +
         nowBlock(new Date()) +
         memory.memoryBlock(memory.loadMemory(), memory.loadProfile()) +
         (sysExtra || "")

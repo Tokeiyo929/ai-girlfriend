@@ -262,10 +262,60 @@ function addWish(geo, wish, now) {
   return g;
 }
 
+// ---- v1.4.5 天气感官锚点（60s API /v2/weather，同一实例，免钥）----
+// 「正在体验」要有真实感：她所在城市的实时天气进 prompt（温度数字这里允许——
+// mood 块禁数字是防她念情绪值，天气数字她念出来才像真人）。30min 缓存，失败静默。
+const WEATHER_KEY = "aigf_weather";
+const WEATHER_TTL = 30 * 60 * 1000;
+
+// 60s 响应 → {cond, temp}；结构不符返回 null
+function weatherFromRes(body) {
+  const d = body && body.data;
+  const w = d && d.weather;
+  const cond = w && String(w.condition || "").trim();
+  const temp = w && Number(w.temperature);
+  if (!cond || !Number.isFinite(temp)) return null;
+  return { cond: cond.slice(0, 6), temp: Math.round(temp) };
+}
+
+function loadWeather(now) {
+  const c = wx.getStorageSync(WEATHER_KEY);
+  return c && c.at && (now || Date.now()) - c.at < WEATHER_TTL && c.cond ? c : null;
+}
+
+// 天气块：有缓存才有；自然带过别念稿
+function weatherBlock(now) {
+  const c = loadWeather(now);
+  if (!c || !c.city) return "";
+  return "\n【此刻天气】你在" + c.city + "，现在" + c.cond + "、" + c.temp + " 度左右——出门/穿什么/想吃什么都可以跟这个对上，自然带过，别念稿。\n";
+}
+
+// 刷天气（fire-and-fail-silent）：只在她有确定所在城且不在路上时拉
+function refreshWeather(geo, now) {
+  const g = normalizeGeo(geo, now);
+  const now0 = now || Date.now();
+  if (!g.herCity || g.mode === "traveling") return Promise.resolve(false);
+  const cached = wx.getStorageSync(WEATHER_KEY);
+  if (cached && cached.city === g.herCity && now0 - cached.at < WEATHER_TTL) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    wx.request({
+      url: "https://60s.viki.moe/v2/weather?city=" + encodeURIComponent(g.herCity),
+      method: "GET",
+      timeout: 6000,
+      success: (res) => {
+        const w = weatherFromRes(res.data);
+        if (w) wx.setStorageSync(WEATHER_KEY, Object.assign({ at: now0, city: g.herCity }, w));
+        resolve(!!w);
+      },
+      fail: () => resolve(false)
+    });
+  });
+}
+
 module.exports = {
-  GEO_KEY, MODES, PLACES, CITY_TABLE, TRAVEL_HOURS, WISH_INTENT,
+  GEO_KEY, MODES, PLACES, CITY_TABLE, TRAVEL_HOURS, WISH_INTENT, WEATHER_KEY, WEATHER_TTL,
   defaultGeo, normalizeGeo, loadGeo, saveGeo, resetGeo,
   sameRelation, sinceFuzzy, placeBlock, pickCityHits, cityBlock,
   userCityFromText, applyUserCity, startTrip, tickTravel, settleHome,
-  wishFromText, addWish
+  wishFromText, addWish, weatherFromRes, weatherBlock, refreshWeather
 };
