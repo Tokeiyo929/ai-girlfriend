@@ -129,6 +129,26 @@
   border: 1rpx solid #ffc9d5;
 }
 
+/* 她在哪（v1.4.8）：目的地输入 + 出发小按钮同行 */
+.row-flex {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.row-flex .value {
+  flex: 1;
+}
+
+.btn.mini {
+  flex: 0 0 auto;
+  width: 140rpx;
+  height: 72rpx;
+  border-radius: 36rpx;
+  background: linear-gradient(135deg, #ff9db4, #ff7e9d);
+  color: #ffffff;
+}
+
 @media (prefers-color-scheme: dark) {
   .card {
     background: #332a3a;

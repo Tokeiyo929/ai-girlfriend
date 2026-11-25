@@ -52,6 +52,44 @@
     <view class="link" bindtap="resetMood">重置她的情绪状态（回到平静基线，不动记忆）</view>
   </view>
 
+  <view class="group-title">她在哪</view>
+  <view class="card">
+    <view class="stat-row">
+      <text class="stat-k">位置</text>
+      <text class="stat-v">{{geoData.herCity || "未设置"}} · {{geoData.modeName}}{{geoData.tripDest ? "（去" + geoData.tripDest + "）" : ""}}</text>
+    </view>
+    <view class="stat-row">
+      <text class="stat-k">你们</text>
+      <text class="stat-v">{{geoData.relName}}{{geoData.userCity ? " · 他在" + geoData.userCity : ""}}</text>
+    </view>
+    <view class="stat-row" wx:if="{{geoData.wishes}}">
+      <text class="stat-k">她念着想去</text>
+      <text class="stat-v">{{geoData.wishes}}</text>
+    </view>
+    <view class="field">
+      <view class="label">她在的城市</view>
+      <input class="value" value="{{geoData.herCity}}" data-field="herCity" bindinput="onBindGeo" placeholder="如：成都（留空=还没定，她不会编）" maxlength="12" />
+    </view>
+    <view class="field">
+      <view class="label">他在的城市</view>
+      <input class="value" value="{{geoData.userCity}}" data-field="userCity" bindinput="onBindGeo" placeholder="如：成都" maxlength="12" />
+    </view>
+    <view class="field">
+      <view class="label">同城模式</view>
+      <view class="value readonly" bindtap="toggleSameCity">{{geoData.sameCity ? "是 · 改成异地恋点这里" : "否（异地恋） · 点这里改回同城"}}</view>
+    </view>
+    <view class="link" bindtap="saveGeoChanges">保存位置设置</view>
+    <view class="field">
+      <view class="label">让她出门玩（填目的地，路上要花几个小时，到了她自己会聊起）</view>
+      <view class="row-flex">
+        <input class="value" value="{{geoData.tripInput}}" data-field="tripInput" bindinput="onBindGeo" placeholder="如：北京" maxlength="12" />
+        <view class="btn mini" bindtap="startHerTrip">出发</view>
+      </view>
+    </view>
+    <view class="link" bindtap="bringHerHome">让她回家（结束旅行，回到常住城）</view>
+    <view class="hint">她说话的「这边」、能不能吃上某城的特产、能不能约见面，都跟这个状态对齐；没设置城市时她不会自己编一个。</view>
+  </view>
+
   <view class="group-title">她是谁</view>
   <view class="card">
     <view class="field">

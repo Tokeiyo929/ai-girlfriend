@@ -3,6 +3,7 @@ const store = require("../../utils/store");
 const memory = require("../../utils/memory");
 const mood = require("../../utils/mood");
 const trending = require("../../utils/trending");
+const geo = require("../../utils/geo");
 const { buildChatMarkdown } = require("../../utils/exporter");
 const { buildBackup, parseBackup } = require("../../utils/backup");
 const { cleanDir } = require("../../utils/cleanup");
@@ -34,7 +35,20 @@ Page({
     const m = mood.refreshMood();
     const tier = mood.moodTier(m);
     const trend = trending.status();
+    const g = geo.loadGeo();
+    const REL_NAMES = { same: "同城", different: "异地", apart: "她在路上", unknown: "还没聊过城市" };
+    const MODE_NAMES = { settled: "长居", traveling: "在路上", visiting: "在外地玩" };
     this.setData({
+      geoData: {
+        herCity: g.herCity,
+        userCity: g.userCity,
+        sameCity: g.sameCity,
+        relName: REL_NAMES[geo.sameRelation(g)],
+        modeName: MODE_NAMES[g.mode],
+        tripDest: g.trip ? g.trip.dest : "",
+        wishes: g.wishes.join("、"),
+        tripInput: ""
+      },
       form,
       memoryText: memory.loadMemory().map((x) => x.text).join("\n"),
       profileText: memory.loadProfile(),
@@ -73,6 +87,45 @@ Page({
         }
       }
     });
+  },
+
+  // ---- 她在哪（v1.4.8）：位置状态可视化 + 手改 + 旅行入口 ----
+  onBindGeo(e) {
+    this.setData({ ["geoData." + e.currentTarget.dataset.field]: e.detail.value });
+  },
+  toggleSameCity() {
+    this.setData({ "geoData.sameCity": !this.data.geoData.sameCity });
+  },
+  saveGeoChanges() {
+    const d = this.data.geoData;
+    const g = geo.loadGeo();
+    g.herCity = d.herCity;
+    g.userCity = d.userCity;
+    g.sameCity = d.sameCity;
+    if (g.homeCity && g.mode === "settled") g.homeCity = d.herCity; // 常住城跟着改（在路上时不动）
+    geo.saveGeo(g);
+    wx.showToast({ title: "已保存", icon: "success" });
+    this.onShow();
+  },
+  startHerTrip() {
+    const dest = (this.data.geoData.tripInput || "").trim();
+    if (!dest) {
+      wx.showToast({ title: "先填目的地城市", icon: "none" });
+      return;
+    }
+    const g = geo.startTrip(geo.loadGeo(), dest);
+    if (!g) {
+      wx.showToast({ title: "目的地和常住城一样", icon: "none" });
+      return;
+    }
+    geo.saveGeo(g);
+    wx.showToast({ title: "她在路上了", icon: "success" });
+    this.onShow();
+  },
+  bringHerHome() {
+    geo.saveGeo(geo.settleHome(geo.loadGeo()));
+    wx.showToast({ title: "她到家了", icon: "success" });
+    this.onShow();
   },
 
   // 通用字段绑定：data-field 指明写回哪个键
