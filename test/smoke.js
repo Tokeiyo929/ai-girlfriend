@@ -2783,6 +2783,42 @@ asyncTests.push(async function testNightmare() {
   ok("audit.nm-wire", cf49.indexOf("require(\"./nightmare\")") >= 0 && cf49.indexOf("nightmare.note(history, now0)") >= 0);
 });
 
+// ---- 22dd. fitness.js：她接他健身减肥（v1.68.0，看见具体进度+不当饮食警察，别教练上身）----
+asyncTests.push(async function testFitness() {
+  const fitness = require("../miniprogram/utils/fitness");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // fitHit：健身词命中；受伤/聊别人排除
+  eq("ft.hit-jianshen", fitness.fitHit("我开始健身了"), true);
+  eq("ft.hit-paobu", fitness.fitHit("今天跑了五公里"), true);
+  eq("ft.hit-jianfei", fitness.fitHit("在减肥呢，瘦了两斤"), true);
+  eq("ft.hit-tizhong", fitness.fitHit("今天称了体重，降了"), true);
+  eq("ft.hit-jiro", fitness.fitHit("晚上去撸铁了"), true);
+  eq("ft.no-lashang", fitness.fitHit("练的时候把腰拉伤了"), false); // 受伤归 sick 域
+  eq("ft.no-third", fitness.fitHit("她减肥成功了"), false); // 聊别人
+  eq("ft.no-empty", fitness.fitHit(""), false);
+
+  // fitCount：窗口 3 条 12h + 失败/过期不算
+  eq("ft.cnt-0", fitness.fitCount([mk("今天天气不错", now - H)], now), 0);
+  eq("ft.cnt-1", fitness.fitCount([mk("今天跑了五公里", now - H)], now), 1);
+  eq("ft.cnt-2", fitness.fitCount([mk("开始健身了", now - 3 * H), mk("昨晚撸铁到现在肌肉酸", now - H)], now), 2);
+  eq("ft.cnt-failed", fitness.fitCount([mk("今天跑了五公里", now - H, true)], now), 0);
+  eq("ft.cnt-empty", fitness.fitCount([], now), 0);
+
+  // note：1 次=看见具体进度+关心别练伤；≥2 次=接丧+不当饮食警察
+  const f1 = fitness.note([mk("今天跑了五公里，在减肥", now - H)], now);
+  ok("ft.note-1", f1.indexOf("【他在健身】") >= 0 && f1.indexOf("夸到点上") >= 0 && f1.indexOf("别饮食警察") >= 0);
+  const f2 = fitness.note([mk("开始健身了", now - 3 * H), mk("练了一周体重没变化好烦", now - H)], now);
+  ok("ft.note-2", f2.indexOf("难熬段") >= 0 && f2.indexOf("平台期") >= 0 && f2.indexOf("别当饮食警察") >= 0);
+  eq("ft.note-0", fitness.note([mk("今天天气不错", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他在健身】软提示（纯软提示无硬门控）
+  const cf50 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.ft-wire", cf50.indexOf("require(\"./fitness\")") >= 0 && cf50.indexOf("fitness.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");

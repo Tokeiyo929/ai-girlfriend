@@ -51,6 +51,7 @@ const travel = require("./travel");
 const waiting = require("./waiting");
 const quit = require("./quit");
 const nightmare = require("./nightmare");
+const fitness = require("./fitness");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -323,6 +324,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     waiting.note(history, now0) +
     quit.note(history, now0) +
     nightmare.note(history, now0) +
+    fitness.note(history, now0) +
     fuBlock +
     pmBlock +
     jkBlock +
