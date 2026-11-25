@@ -5198,6 +5198,38 @@ asyncTests.push(async () => {
   ok("audit.pb-wire", cf131.indexOf("require(\"./powerbank\")") >= 0 && cf131.indexOf("powerbank.note(history, now0)") >= 0);
 });
 
+// ---- 22z. autorenew.js：她接他自动续费之苦（v1.132.0）----
+asyncTests.push(async () => {
+  const ar = require("../miniprogram/utils/autorenew.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：订阅扣款语境各形态
+  ok("ar.hit-1", ar.autorenewHit("视频会员又自动续费了，烦死了"));
+  ok("ar.hit-2", ar.autorenewHit("忘了关自动续费，被扣了25"));
+  ok("ar.hit-3", ar.autorenewHit("找不到取消自动续费的入口在哪"));
+  ok("ar.hit-4", ar.autorenewHit("开了个月卡结果被扣了年费的钱"));
+  ok("ar.hit-5", ar.autorenewHit("莫名扣款，一查是订阅在续费"));
+  ok("ar.hit-6", ar.autorenewHit("免密支付又被扣了，视频会员的"));
+  ok("ar.hit-7", ar.autorenewHit("这个月年费又白扣了"));
+  // 排除：解决态/需求中性/聊别人/语义杂
+  ok("ar.no-1", !ar.autorenewHit("客服把当月扣的退回来了")); // 解决态
+  ok("ar.no-2", !ar.autorenewHit("我把自动续费关掉了，安心了")); // 解决态
+  ok("ar.no-3", !ar.autorenewHit("视频会员马上到期，该续费了")); // 续费是需求不是苦
+  ok("ar.no-4", !ar.autorenewHit("他自动续费都忘了关好几次")); // 聊别人
+  ok("ar.no-5", !ar.autorenewHit("工资被扣了绩效")); // 「扣」单字语义杂
+  ok("ar.no-6", !ar.autorenewHit("我去那个UP主的页面订阅了一下")); // 「订阅」单字语义杂
+  // 窗口计数
+  eq("ar.count-2", ar.autorenewCount([mk("视频会员又自动续费了", now), mk("忘了关自动续费被扣了25", now - 1000)], now), 2);
+  eq("ar.count-0", ar.autorenewCount([mk("我去UP主页面订阅了一下", now - 60000)], now), 0);
+  // note 分级：1 次=接被扣的冤+实用止损招；≥2 次=递终点；0 次=空串
+  ok("ar.note-1", ar.note([mk("视频会员又自动续费了", now)], now).startsWith("\n\n【他自动续费之苦】先接被扣的冤"));
+  ok("ar.note-2", ar.note([mk("视频会员又自动续费了", now), mk("莫名扣款一查是订阅", now - 1000)], now).indexOf("他连着在说") > 0);
+  eq("ar.note-0", ar.note([mk("我去UP主页面订阅了一下", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入软提示（纯软提示无硬门控）
+  const cf132 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.ar-wire", cf132.indexOf("require(\"./autorenew\")") >= 0 && cf132.indexOf("autorenew.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
