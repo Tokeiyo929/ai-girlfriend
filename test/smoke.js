@@ -3452,6 +3452,44 @@ asyncTests.push(async function testDelivery() {
   ok("audit.dl-wire", cf85.indexOf("require(\"./delivery\")") >= 0 && cf85.indexOf("delivery.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testAccount() {
+  const account = require("../miniprogram/utils/account");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // accountHit：被锁命中；完成/裸词/聊别人排除
+  eq("ac.hit-denglu", account.accountHit("登录不上，急死我了"), true);
+  eq("ac.hit-mima", account.accountHit("密码忘了，折腾一上午了"), true);
+  eq("ac.hit-suohao", account.accountHit("账号被锁了，弄半天进不去"), true);
+  eq("ac.hit-yanzhengma", account.accountHit("验证码收不到，死循环"), true);
+  eq("ac.hit-renlian", account.accountHit("人脸识别不过，气死"), true);
+  eq("ac.hit-fenghao", account.accountHit("游戏号被封了"), true);
+  eq("ac.hit-rengong", account.accountHit("转人工排了两小时还没到"), true);
+  eq("ac.no-ok", account.accountHit("登进去了，搞定了"), false); // 完成态
+  eq("ac.no-norm", account.accountHit("密码我设得很长"), false); // 裸密码不收
+  eq("ac.no-third", account.accountHit("他账号被封了，好惨"), false); // 聊别人
+  eq("ac.no-empty", account.accountHit(""), false);
+
+  // accountCount：窗口 3 条 12h + 失败/过期不算
+  eq("ac.cnt-0", account.accountCount([mk("今天挺顺的", now - H)], now), 0);
+  eq("ac.cnt-1", account.accountCount([mk("登录不上，急死我了", now - H)], now), 1);
+  eq("ac.cnt-2", account.accountCount([mk("密码忘了，折腾一上午", now - 3 * H), mk("验证码也收不到", now - H)], now), 2);
+  eq("ac.cnt-failed", account.accountCount([mk("账号被锁了烦", now - H, true)], now), 0);
+  eq("ac.cnt-empty", account.accountCount([], now), 0);
+
+  // note：1 次=先接烦别教流程别怀疑他；≥2 次=倒憋屈+递实心+冤情接冤
+  const a1 = account.note([mk("登录不上，急死我了", now - H)], now);
+  ok("ac.note-1", a1.indexOf("【他账号被锁】") >= 0 && a1.indexOf("先接烦") >= 0 && a1.indexOf("别教流程") >= 0);
+  const a2 = account.note([mk("密码忘了，折腾一上午", now - 3 * H), mk("验证码也收不到", now - H)], now);
+  ok("ac.note-2", a2.indexOf("让他把憋屈倒完") >= 0 && a2.indexOf("他的步子他定") >= 0);
+  eq("ac.note-0", account.note([mk("今天下班了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他账号被锁】软提示（纯软提示无硬门控）
+  const cf86 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.ac-wire", cf86.indexOf("require(\"./account\")") >= 0 && cf86.indexOf("account.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
