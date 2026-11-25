@@ -3235,6 +3235,44 @@ asyncTests.push(async function testHaircut() {
   ok("audit.hc-wire", cf79.indexOf("require(\"./haircut\")") >= 0 && cf79.indexOf("haircut.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testBlunder() {
+  const blunder = require("../miniprogram/utils/blunder");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // blunderHit：社死瞬间命中；别的语境/聊别人排除
+  eq("bl.hit-facuocuo", blunder.blunderHit("完了，吐槽老板的消息发错群了"), true);
+  eq("bl.hit-chebuhui", blunder.blunderHit("撤回不了了，全公司都看到了"), true);
+  eq("bl.hit-shesi", blunder.blunderHit("当众念错名字，直接社死"), true);
+  eq("bl.hit-jiaozhi", blunder.blunderHit("脚趾抠地，抠出三室一厅"), true);
+  eq("bl.hit-ganga", blunder.blunderHit("当场尴尬死了，想找个地缝钻进去"), true);
+  eq("bl.hit-diuren", blunder.blunderHit("这回太丢人了，没脸见人"), true);
+  eq("bl.hit-fachqu", blunder.blunderHit("消息发出去了才发现是发错对象"), true);
+  eq("bl.no-hongbao", blunder.blunderHit("记得帮我发个红包"), false); // 别的发
+  eq("bl.no-xiaosi", blunder.blunderHit("这个视频笑死我了"), false); // 他自己的开心
+  eq("bl.no-third", blunder.blunderHit("她发错消息社死了，笑死"), false); // 聊别人
+  eq("bl.no-empty", blunder.blunderHit(""), false);
+
+  // blunderCount：窗口 3 条 12h + 失败/过期不算
+  eq("bl.cnt-0", blunder.blunderCount([mk("今天挺顺的", now - H)], now), 0);
+  eq("bl.cnt-1", blunder.blunderCount([mk("发错群了，社死", now - H)], now), 1);
+  eq("bl.cnt-2", blunder.blunderCount([mk("发错群了，没脸见人", now - 3 * H), mk("还在脑内回放，太丢人了", now - H)], now), 2);
+  eq("bl.cnt-failed", blunder.blunderCount([mk("发错消息社死了", now - H, true)], now), 0);
+  eq("bl.cnt-empty", blunder.blunderCount([], now), 0);
+
+  // note：1 次=先接烫+自己人先笑泄压别追问别说教；≥2 次=给时间感别复盘
+  const b1 = blunder.note([mk("发错群了，脚趾抠地", now - H)], now);
+  ok("bl.note-1", b1.indexOf("【他社死了】") >= 0 && b1.indexOf("先接住") >= 0 && b1.indexOf("别追问细节") >= 0);
+  const b2 = blunder.note([mk("发错群了，撤回不了", now - 3 * H), mk("还在回放，太丢人了", now - H)], now);
+  ok("bl.note-2", b2.indexOf("脑内回放") >= 0 && b2.indexOf("帮他复盘") >= 0);
+  eq("bl.note-0", blunder.note([mk("今天下班了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他社死了】软提示（纯软提示无硬门控）
+  const cf80 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.bl-wire", cf80.indexOf("require(\"./blunder\")") >= 0 && cf80.indexOf("blunder.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
