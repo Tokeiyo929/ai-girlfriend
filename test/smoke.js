@@ -3569,6 +3569,45 @@ asyncTests.push(async function testParcel() {
   ok("audit.pc-wire", cf88.indexOf("require(\"./parcel\")") >= 0 && cf88.indexOf("parcel.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testErrand() {
+  const errand = require("../miniprogram/utils/errand");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // errandHit：白跑/材料被拒/窗口时间命中；完成态/聊别人排除
+  eq("er.hit-baipao", errand.errandHit("又白跑一趟，气死"), true);
+  eq("er.hit-kongtang", errand.errandHit("办个证跑空趟，白排队"), true);
+  eq("er.hit-cailiao", errand.errandHit("材料没带全，被打回来了"), true);
+  eq("er.hit-chuangkou", errand.errandHit("窗口只上午办，下午去了白去"), true);
+  eq("er.hit-pai-daoban", errand.errandHit("排到我前面就下班了"), true);
+  eq("er.hit-gaizhang", errand.errandHit("盖个章跑了三趟"), true);
+  eq("er.hit-zhengming", errand.errandHit("这证明难开得很，来回折腾"), true);
+  eq("er.hit-yuyue", errand.errandHit("预约根本约不上"), true);
+  eq("er.no-done", errand.errandHit("居然办好了，一次就过"), false); // 完成态
+  eq("er.no-shunli", errand.errandHit("今天办事挺顺利的"), false); // 完成态
+  eq("er.no-third", errand.errandHit("他材料没带全白跑了，笑死"), false); // 聊别人
+  eq("er.no-empty", errand.errandHit(""), false);
+
+  // errandCount：窗口 3 条 12h + 失败/过期不算
+  eq("er.cnt-0", errand.errandCount([mk("今天挺顺的", now - H)], now), 0);
+  eq("er.cnt-1", errand.errandCount([mk("又白跑一趟", now - H)], now), 1);
+  eq("er.cnt-2", errand.errandCount([mk("材料被打回来了", now - 3 * H), mk("白跑一趟", now - H)], now), 2);
+  eq("er.cnt-failed", errand.errandCount([mk("白跑一趟烦死了", now - H, true)], now), 0);
+  eq("er.cnt-empty", errand.errandCount([], now), 0);
+
+  // note：1 次=接冤+陪损制度+卸自责；≥2 次=帮查材料+让他歇
+  const n1 = errand.note([mk("材料没带全又白跑一趟", now - H)], now);
+  ok("er.note-1", n1.indexOf("【他办事跑空趟】") >= 0 && n1.indexOf("先接冤") >= 0 && n1.indexOf("别马后炮") >= 0);
+  const n2 = errand.note([mk("又白跑一趟", now - 3 * H), mk("窗口只上午办", now - H)], now);
+  ok("er.note-2", n2.indexOf("帮你查下要带什么") >= 0 && n2.indexOf("好好歇") >= 0 && n2.indexOf("别催他") >= 0);
+  eq("er.note-0", errand.note([mk("今天下班了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他办事跑空趟】软提示（纯软提示无硬门控）
+  const cf89 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.er-wire", cf89.indexOf("require(\"./errand\")") >= 0 && cf89.indexOf("errand.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
