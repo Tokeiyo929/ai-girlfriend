@@ -1527,6 +1527,47 @@ asyncTests.push(async function testFollowup() {
   wx.setStorageSync(followup.KEY, stale);
   eq("fu.stale-dropped", followup.block(now), ""); // 问过又超两周 → 放下
 
+  // v1.23.0 未决态第四类：不是将来时但也没完的事（病了/疼/等结果/家里坏了）
+  eq("fu.state-dental", followup.pickClause("我牙疼死了"), "我牙疼死了");
+  eq("fu.state-wait", followup.pickClause("我还在等结果"), "我还在等结果");
+  eq("fu.state-lost", followup.pickClause("我手机丢了"), "我手机丢了");
+  eq("fu.state-plumb", followup.pickClause("我家水管堵了"), "我家水管堵了");
+  eq("fu.state-guard-short", followup.pickClause("我病了"), ""); // 未决态要 ≥4 字防单字误伤
+  eq("fu.state-guard-sympathy", followup.pickClause("我心疼你"), ""); // 「心疼」不是他的事
+  ok("fu.state-kw", followup.kw("我还在等结果").indexOf("等结果") >= 0);
+
+  // v1.23.0 闭环：他说出结果 → 旧账划掉不再回访（Mirrai closed 字段），词面/语义双通道
+  delete storage[followup.KEY];
+  followup.fromText("我下周面试", now);
+  followup.fromText("我面试过了", now + 24 * H);
+  eq("fu.closed-gone", followup.load().length, 0); // 词面通道：关键词对上 → 划账
+  eq("fu.closed-due", followup.due(followup.load(), now + 40 * H), null);
+  delete storage[followup.KEY];
+  followup.fromText("我不舒服", now);
+  followup.fromText("我好多了", now + 24 * H);
+  eq("fu.closed-well", followup.load().length, 0); // 语义通道：健康族配对（好了↔不舒服）
+  delete storage[followup.KEY];
+  followup.fromText("我手机丢了", now);
+  followup.fromText("我手机找到了", now + H);
+  eq("fu.closed-topic", followup.load().length, 0); // 词面通道：主题词（手机）对上
+  delete storage[followup.KEY];
+  followup.fromText("我家水管堵了", now);
+  followup.fromText("水管修好了", now + H);
+  eq("fu.closed-fix", followup.load().length, 0); // 语义通道：家物族配对（修好↔堵了）
+  delete storage[followup.KEY];
+  followup.fromText("我下周面试", now);
+  followup.fromText("这游戏我打过了", now + H);
+  eq("fu.closed-scope", followup.load().length, 1); // 词对不上 → 不误伤
+  delete storage[followup.KEY];
+  followup.fromText("我面试过了", now);
+  eq("fu.closed-noentry", followup.load().length, 0); // 没有旧账的闭环句不入账
+  delete storage[followup.KEY];
+  followup.fromText("我感冒了", now);
+  followup.fromText("我感冒好了", now + H);
+  followup.fromText("我又感冒了", now + 2 * H);
+  eq("fu.closed-reentry", followup.load().length, 1); // 闭环后再病 → 新账不是 dup
+  delete storage[followup.KEY];
+
   // 编排层接线：他说话入账 + payload 到期注入一次
   delete storage[followup.KEY];
   const t0 = new Date("2026-11-27T12:00:00").getTime();
