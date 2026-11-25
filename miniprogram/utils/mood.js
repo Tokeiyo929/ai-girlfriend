@@ -190,6 +190,11 @@ const RULES = [
     dv: -0.06, de: -0.12, dc: 0.4, why: "他跟你倒苦水"
   },
   {
+    name: "担心",
+    re: /我(生病|发烧|感冒|不舒服|头晕|难受得不行)|去医院|生病了|发烧了|感冒了/,
+    dv: -0.12, de: 0.06, dc: 0.4, why: "他身体不舒服，你担心他"
+  },
+  {
     name: "好消息",
     re: /(太好了|太棒了|成功了|搞定了|通过了|涨|发了|中了)|哈哈哈哈+|哈哈[啊a]+|乐死|美死|爽/,
     dv: 0.12, de: 0.12, dc: 0.2, why: "他有好消息"
@@ -321,7 +326,20 @@ const TIER_BLOCK = {
     "- 这是真情绪不是演的，别在两句话之间忽冷忽热。"
 };
 
-// 注入 system prompt 的情绪块；平淡档也注入事件账（平淡但有账，她照样记得）
+// 组合状态反误解（moodmotion 铁律：烦躁≠悲伤、累≠不开心，模型最容易把这两组演串）
+function comboGuards(m) {
+  const out = [];
+  if ((m.valence || 0) < -0.25 && (m.energy || 0) >= 0.45) {
+    out.push("你现在是心里有火气、不耐烦，不是悲伤——别说成难过，更别哭丧着。");
+  }
+  if ((m.valence || 0) >= 0.15 && (m.energy || 0) < 0.25) {
+    out.push("你心情其实不差，只是身体累——别说成不开心，也别硬装得很有精神。");
+  }
+  return out;
+}
+
+// 注入 system prompt 的情绪块；平淡档也注入事件账（平淡但有账，她照样记得）。
+// 卫生铁律：本块（含事件行/状态描述）不得出现任何数字。
 function moodBlock(m, nowTs) {
   const lines = eventLines(m, nowTs);
   if (!m || (moodTier(m).key === "flat" && !lines.length)) return "";
@@ -331,6 +349,7 @@ function moodBlock(m, nowTs) {
     s = "\n\n【你此刻的状态】" + TIER_BLOCK[tier.key];
     const e = energyWord(m.energy || 0);
     if (e) s += "\n- " + e + "。";
+    s = s + comboGuards(m).map((g) => "\n- " + g).join("");
   }
   if (lines.length) {
     s +=
@@ -412,15 +431,28 @@ function memorableEvents(m) {
     .slice(-6);
 }
 
-// 情绪事件行（倒序、带相对时间；超 7 天的不提）
+// 模糊时间词（prompt 注入专用，禁数字——moodmotion 铁律：
+// 被告知「3小时前」的模型早晚把它说出口；设置页展示才用带数字的 relativeTime）
+function fuzzyWhen(ts, nowTs) {
+  const diff = Math.max(0, (nowTs || Date.now()) - ts);
+  const min = 60 * 1000;
+  if (diff < 15 * min) return "刚刚";
+  if (diff < 60 * min) return "刚才";
+  if (diff < 5 * 60 * min) return "几小时前";
+  if (diff < 36 * 60 * min) return "昨天";
+  if (diff <= 7 * 24 * 60 * min) return "前几天";
+  return "";
+}
+
+// 情绪事件行（倒序、带模糊时间；超 7 天的不提）
 function eventLines(m, nowTs) {
   const now = nowTs || Date.now();
   const lines = [];
   const list = memorableEvents(m);
   for (let i = list.length - 1; i >= 0; i -= 1) {
-    const t = relativeTime(list[i].t || 0, now);
+    const t = fuzzyWhen(list[i].t || 0, now);
     if (!t) continue;
-    lines.push("- (" + t + ") " + (list[i].why || "有点情绪波动"));
+    lines.push("- " + t + "，" + (list[i].why || "有点情绪波动"));
   }
   return lines;
 }
@@ -584,6 +616,8 @@ module.exports = {
   eventLines,
   appraiseRound,
   appraiseWithLlm,
+  fuzzyWhen,
+  comboGuards,
   vibeBlock,
   asleepNow,
   absenceDelta,

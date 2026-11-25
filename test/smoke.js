@@ -536,7 +536,7 @@ asyncTests.push((async function testCleanup() {
     ]
   };
   const lines = mood.eventLines(m, now);
-  eq("his.lines", lines, ["- (3小时前) 他冲你发火"]); // 只记伤痕：夸奖/小波动/已销账的不入
+  eq("his.lines", lines, ["- 几小时前，他冲你发火"]); // 只记伤痕：夸奖/小波动/已销账的不入；模糊时间不带数字
 
   // 平淡但有账也要注入（心情回来了，账还在）
   const flatWithHistory = mood.moodBlock({ valence: 0, energy: 0.6, tier: 2, events: m.events }, now);
@@ -652,6 +652,43 @@ asyncTests.push((async function testLlmAppraise() {
   const at80 = mood.decayMood({ valence: 0.2, energy: 0.6, closeness: 80, updatedAt: 1000, events: [], tier: 1 }, 1000 + 12 * H);
   // 0.25 + (0.2-0.25)×0.5^(12h/14h) ≈ 0.2224（低于基线走负向 14h 半衰期）
   ok("cls.baseline-up", at80.valence > 0.21 && at80.valence < 0.23); // 往 0.25 靠，不是往 0.2 靠
+})();
+
+// ---- 20. mood.js：prompt 卫生（调研查漏：禁数字/反误解/concern/不变式）----
+(function testPromptHygiene() {
+  const mood = require("../miniprogram/utils/mood");
+  const H = 3600 * 1000;
+  const now = new Date("2026-11-25T21:00:00").getTime();
+
+  // 模糊时间词：无数字、分档正确
+  eq("ph.rel-just", mood.fuzzyWhen(now - 5 * 60 * 1000, now), "刚刚");
+  eq("ph.rel-justnow", mood.fuzzyWhen(now - 40 * 60 * 1000, now), "刚才");
+  eq("ph.rel-hours", mood.fuzzyWhen(now - 3 * H, now), "几小时前");
+  eq("ph.rel-yesterday", mood.fuzzyWhen(now - 20 * H, now), "昨天");
+  eq("ph.rel-days", mood.fuzzyWhen(now - 4 * 24 * H, now), "前几天");
+  eq("ph.rel-old", mood.fuzzyWhen(now - 9 * 24 * H, now), "");
+
+  // 组合反误解：火气≠悲伤、累≠不开心
+  const irk = mood.comboGuards({ valence: -0.4, energy: 0.6 });
+  ok("ph.irk", irk.length === 1 && irk[0].indexOf("不是悲伤") >= 0);
+  const tiredok = mood.comboGuards({ valence: 0.3, energy: 0.2 });
+  ok("ph.tiredok", tiredok.length === 1 && tiredok[0].indexOf("只是身体累") >= 0);
+  eq("ph.normal", mood.comboGuards({ valence: 0.3, energy: 0.6 }).length, 0);
+
+  // concern：他生病 → 她担心（负valence+正energy，最容易评错的情绪）
+  const worry = mood.appraiseMessage("我发烧了 38度5");
+  ok("ph.concern", worry && worry.dv < 0 && worry.de > 0 && worry.why.indexOf("担心") >= 0);
+
+  // 不变式：注入块（状态/事件/此刻细节）任何数字都不出现（moodmotion prompt 卫生铁律）
+  const blocks = [
+    mood.moodBlock({ valence: -0.7, energy: 0.7, tier: 4, events: [
+      { t: now - 3 * H, dv: -0.3, why: "他冲你发火", src: "rule" },
+      { t: now - 26 * H, dv: -0.2, why: "你问的话隔夜都没被回", src: "absence" }
+    ] }, now),
+    mood.moodBlock({ valence: 0.3, energy: 0.6, tier: 1 }, now),
+    mood.vibeBlock({ valence: 0.2, energy: 0.2 }, new Date("2026-11-25T23:40:00"))
+  ];
+  blocks.forEach((b, i) => ok("ph.no-digits-" + i, !!b && !/[0-9]/.test(b)));
 })();
 
 (async () => {
