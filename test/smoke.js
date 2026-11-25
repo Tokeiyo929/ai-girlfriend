@@ -2192,6 +2192,45 @@ asyncTests.push(async function testDrunk() {
   ok("audit.dk-wire", cf34.indexOf("require(\"./drunk\")") >= 0 && cf34.indexOf("drunk.note(history, now0)") >= 0);
 });
 
+// ---- 22o. eve.js：她给他打气（v1.53.0，证据型打气+结果牵挂，不空洞加油不连环叮嘱）----
+asyncTests.push(async function testEve() {
+  const eve = require("../miniprogram/utils/eve");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // eveHit：时间+事件联合模式命中；聊别人/过去时/无时点排除
+  eq("ev.hit-mingtian", eve.eveHit("明天面试"), true);
+  eq("ev.hit-kaoshi", eve.eveHit("下午要考试了"), true);
+  eq("ev.hit-dabian", eve.eveHit("马上要答辩了"), true);
+  eq("ev.hit-yao", eve.eveHit("要体检了"), true);
+  eq("ev.no-other", eve.eveHit("他明天面试"), false);
+  eq("ev.no-family", eve.eveHit("我妈后天手术"), false); // 家人的关口他不是当事人——需要心疼陪伴不是证据型打气
+  eq("ev.no-past", eve.eveHit("面试考完了"), false);
+  eq("ev.no-casual", eve.eveHit("这游戏真考操作"), false); // 无时点不触发
+  eq("ev.no-normal", eve.eveHit("明天见"), false);
+  eq("ev.no-empty", eve.eveHit(""), false);
+
+  // eveCount：窗口 3 条 12h + 失败/过期不算
+  eq("ev.cnt-0", eve.eveCount([mk("明天见", now - H)], now), 0);
+  eq("ev.cnt-1", eve.eveCount([mk("明天面试", now - H)], now), 1);
+  eq("ev.cnt-2", eve.eveCount([mk("要考试了", now - 3 * H), mk("有点紧张", now - H)], now), 1);
+  eq("ev.cnt-2b", eve.eveCount([mk("明天面试", now - 3 * H), mk("下午复试", now - H)], now), 2);
+  eq("ev.cnt-failed", eve.eveCount([mk("明天面试", now - H, true)], now), 0);
+  eq("ev.cnt-empty", eve.eveCount([], now), 0);
+
+  // note：1 次=证据型打气+结果牵挂；≥2 次=先接住紧张
+  const e1 = eve.note([mk("明天面试", now - H)], now);
+  ok("ev.note-1", e1.indexOf("【大日子要来了】") >= 0 && e1.indexOf("证据型打气") >= 0 && e1.indexOf("完了跟我说说") >= 0);
+  const e2 = eve.note([mk("明天面试", now - 3 * H), mk("下午复试", now - H)], now);
+  ok("ev.note-2", e2.indexOf("他紧张") >= 0 && e2.indexOf("别反复确认") >= 0);
+  eq("ev.note-0", eve.note([mk("明天见", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【大日子要来了】软提示（纯软提示无硬门控）
+  const cf35 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.ev-wire", cf35.indexOf("require(\"./eve\")") >= 0 && cf35.indexOf("eve.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");

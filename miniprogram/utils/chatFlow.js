@@ -36,6 +36,7 @@ const selfmock = require("./selfmock");
 const insomnia = require("./insomnia");
 const cancel = require("./cancel");
 const drunk = require("./drunk");
+const eve = require("./eve");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -293,6 +294,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     insomnia.note(history, now0) +
     cancel.note(history, now0) +
     drunk.note(history, now0) +
+    eve.note(history, now0) +
     fuBlock +
     pmBlock +
     jkBlock +
