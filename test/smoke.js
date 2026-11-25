@@ -3197,6 +3197,44 @@ asyncTests.push(async function testWasted() {
   ok("audit.wa-wire", cf78.indexOf("require(\"./wasted\")") >= 0 && cf78.indexOf("wasted.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testHaircut() {
+  const haircut = require("../miniprogram/utils/haircut");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // haircutHit：头上翻车命中；打算/满意/聊别人排除
+  eq("hc.hit-jianhui", haircut.haircutHit("刚剪完，像狗啃的一样，剪毁了"), true);
+  eq("hc.hit-caidan", haircut.haircutHit("刘海剪太短了，没脸出门"), true);
+  eq("hc.hit-tanghuai", haircut.haircutHit("烫坏了，一整个炸毛"), true);
+  eq("hc.hit-tony", haircut.haircutHit("tony 老师下手太重了，我不行了"), true);
+  eq("hc.hit-jianfa", haircut.haircutHit("今天理发翻车了，花钱买罪受"), true);
+  eq("hc.hit-duan", haircut.haircutHit("剪太短了，整个人都不好了"), true);
+  eq("hc.no-dasuan", haircut.haircutHit("想去理发，换个精神点的"), false); // 打算咨询
+  eq("hc.no-manyi", haircut.haircutHit("剪得挺好，这次靠谱"), false); // 满意
+  eq("hc.no-bangwo", haircut.haircutHit("帮我剪一下这个视频"), false); // 别的语境
+  eq("hc.no-third", haircut.haircutHit("她说她发型被剪毁了"), false); // 聊别人
+  eq("hc.no-empty", haircut.haircutHit(""), false);
+
+  // haircutCount：窗口 3 条 12h + 失败/过期不算
+  eq("hc.cnt-0", haircut.haircutCount([mk("今天挺顺的", now - H)], now), 0);
+  eq("hc.cnt-1", haircut.haircutCount([mk("理发翻车了，像狗啃的", now - H)], now), 1);
+  eq("hc.cnt-2", haircut.haircutCount([mk("剪毁了，没脸出门", now - 3 * H), mk("发型毁了，全得重新留", now - H)], now), 2);
+  eq("hc.cnt-failed", haircut.haircutCount([mk("头发剪残了真糟心", now - H, true)], now), 0);
+  eq("hc.cnt-empty", haircut.haircutCount([], now), 0);
+
+  // note：1 次=先接嫌弃+陪损 Tony 别追责别硬夸；≥2 次=递陪伴不反复提发型
+  const h1 = haircut.note([mk("今天理发翻车了，剪得像狗啃的", now - H)], now);
+  ok("hc.note-1", h1.indexOf("【他理发翻车】") >= 0 && h1.indexOf("先接嫌弃") >= 0 && h1.indexOf("别追责") >= 0);
+  const h2 = haircut.note([mk("剪毁了，出门都没脸", now - 3 * H), mk("这发型毁了，还得顶着", now - H)], now);
+  ok("hc.note-2", h2.indexOf("真在意自己的样子") >= 0 && h2.indexOf("别反复提发型") >= 0);
+  eq("hc.note-0", haircut.note([mk("今天下班了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他理发翻车】软提示（纯软提示无硬门控）
+  const cf79 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.hc-wire", cf79.indexOf("require(\"./haircut\")") >= 0 && cf79.indexOf("haircut.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
