@@ -1690,6 +1690,46 @@ asyncTests.push(async function testCare() {
   ok("audit.ca-wire", cf22.indexOf("require(\"./care\")") >= 0 && cf22.indexOf("care.note(history, now0)") >= 0);
 });
 
+// ---- 22c. road.js：她叮嘱他开车（v1.41.0，他驾驶中→收短+安全叮嘱，乘客不误伤）----
+asyncTests.push(async function testRoad() {
+  const road = require("../miniprogram/utils/road");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // roadHit：他驾驶中；乘客/家人开/没开排除
+  eq("rd.hit-drive", road.roadHit("在开车，先不说了"), true);
+  eq("rd.hit-self", road.roadHit("自驾回去呢"), true);
+  eq("rd.hit-going", road.roadHit("开车回去路上"), true);
+  eq("rd.hit-back", road.roadHit("开车回来ing"), true);
+  eq("rd.no-passenger", road.roadHit("坐车回家呢"), false); // 乘客可正常聊
+  eq("rd.no-taxi", road.roadHit("打车回来了"), false); // 网约车他不是司机
+  eq("rd.no-family", road.roadHit("我爸开车来接我"), false); // 家人开
+  eq("rd.no-notyet", road.roadHit("先不开车，坐地铁"), false); // 没开
+  eq("rd.no-normal", road.roadHit("刚吃完晚饭"), false);
+  eq("rd.no-empty", road.roadHit(""), false);
+
+  // roadCount：窗口 3 条 12h + 失败/过期不算
+  eq("rd.cnt-0", road.roadCount([mk("刚吃完晚饭", now - H)], now), 0);
+  eq("rd.cnt-1", road.roadCount([mk("在开车，先不说了", now - H)], now), 1);
+  eq("rd.cnt-2", road.roadCount([mk("自驾回去呢", now - 3 * H), mk("还在路上开着车", now - H)], now), 2);
+  eq("rd.cnt-mixed", road.roadCount([mk("在开车", now - 3 * H), mk("打车回来了", now - H)], now), 1);
+  eq("rd.cnt-failed", road.roadCount([mk("在开车", now - H, true)], now), 0);
+  eq("rd.cnt-expired", road.roadCount([mk("在开车", now - 13 * H)], now), 0);
+  eq("rd.cnt-empty", road.roadCount([], now), 0);
+
+  // note：1 次=叮嘱安全+收短；≥2 次=还在路上纯收短
+  const r1 = road.note([mk("在开车，先不说了", now - H)], now);
+  ok("rd.note-1", r1.indexOf("【他在开车】") >= 0 && r1.indexOf("安全") >= 0 && r1.indexOf("别抛问题") >= 0);
+  const r2 = road.note([mk("自驾回去呢", now - 3 * H), mk("还在路上开着车", now - H)], now);
+  ok("rd.note-2", r2.indexOf("纯收短") >= 0 && r2.indexOf("别抛任何问题") >= 0);
+  eq("rd.note-0", road.note([mk("刚吃完晚饭", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他在开车】软提示（纯软提示无硬门控）
+  const cf23 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.rd-wire", cf23.indexOf("require(\"./road\")") >= 0 && cf23.indexOf("road.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
