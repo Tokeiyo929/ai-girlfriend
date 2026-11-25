@@ -1307,6 +1307,73 @@ asyncTests.push(async function testSchedule() {
   store.clearHistory();
 });
 
+// ---- 33. followup.js：跟进他的事（v1.5.3，Mirrai openLoops：提取/到期/一次一提/防追问/防翻旧账）----
+asyncTests.push(async function testFollowup() {
+  const followup = require("../miniprogram/utils/followup");
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const H = 3600 * 1000;
+  const now = new Date("2026-11-26T19:00:00").getTime();
+
+  // 提取规则：带「我」+ 将来时/持续时/里程碑；纯应答/无主语/带数字/超长不要
+  eq("fu.pick-future", followup.pickClause("我明天要面试"), "我明天要面试");
+  eq("fu.pick-week", followup.pickClause("我周五要考试"), "我周五要考试");
+  eq("fu.pick-ongoing", followup.pickClause("我最近在加班"), "我最近在加班");
+  eq("fu.pick-milestone", followup.pickClause("我妈住院了"), "我妈住院了");
+  eq("fu.pick-no-self", followup.pickClause("明天天气不错"), "");
+  eq("fu.pick-digit", followup.pickClause("我3点开会"), "");
+  eq("fu.pick-long", followup.pickClause("我明天要去参加一个特别重要的公司年度项目答辩汇报会"), "");
+  eq("fu.pick-short", followup.pickClause("好的"), "");
+
+  // 记账：提取入库/去重刷时间/容量上限丢最旧
+  delete storage[followup.KEY];
+  eq("fu.from-count", followup.fromText("我明天要面试，紧张。我最近在准备简历。", now), 2);
+  eq("fu.from-dup", followup.fromText("我明天要面试", now + H), 0); // 同句只刷时间
+  eq("fu.load-after", followup.load().length, 2);
+  const nums = ["一", "二", "三", "四", "五", "六", "七"];
+  for (let i = 0; i < 7; i++) followup.fromText("我要去出差第" + nums[i] + "站", now + (i + 2) * H);
+  eq("fu.cap", followup.load().length, 6);
+
+  // 到期：说了 8 小时内不问；到点命中即标 asked；3 天内不重复；翻旧账 14 天封顶
+  delete storage[followup.KEY];
+  followup.fromText("我明天要面试", now);
+  eq("fu.due-fresh", followup.due(followup.load(), now + 4 * H), null);
+  const d1 = followup.due(followup.load(), now + 9 * H);
+  ok("fu.due-hit", d1 && d1.text === "我明天要面试");
+  const b1 = followup.block(now + 9 * H);
+  ok("fu.block-hit", b1.indexOf("他在忙的事") >= 0 && b1.indexOf("我明天要面试") >= 0);
+  ok("fu.block-once", followup.block(now + 10 * H) === ""); // 刚问过 → 三天冷却
+  eq("fu.due-again", followup.due(followup.load(), now + 9 * H + 3 * 24 * H).text, "我明天要面试");
+  const stale = followup.load();
+  stale[0].at = now - 20 * 24 * H;
+  stale[0].asked = now - 15 * 24 * H;
+  wx.setStorageSync(followup.KEY, stale);
+  eq("fu.stale-dropped", followup.block(now), ""); // 问过又超两周 → 放下
+
+  // 编排层接线：他说话入账 + payload 到期注入一次
+  delete storage[followup.KEY];
+  const t0 = new Date("2026-11-27T12:00:00").getTime();
+  chatFlow.onUserText("我下周要去体检", t0);
+  eq("fu.cf-stored", followup.load().length, 1);
+  const p1 = await chatFlow.buildPayload(
+    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    [{ role: "user", content: "在吗", ts: t0 + 9 * H }],
+    async () => "",
+    "",
+    t0 + 9 * H
+  );
+  ok("fu.cf-payload", p1[0].content.indexOf("我下周要去体检") >= 0);
+  const p2 = await chatFlow.buildPayload(
+    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    [{ role: "user", content: "在吗", ts: t0 + 10 * H }],
+    async () => "",
+    "",
+    t0 + 10 * H
+  );
+  ok("fu.cf-payload-once", p2[0].content.indexOf("他在忙的事") < 0); // 下一轮不再注入
+  delete storage[followup.KEY];
+  store.clearHistory();
+});
+
 // 页面审计（v1.4.9 铁规）：chat.js 只许渲染+wx 胶水，引擎模块一律经 chatFlow——防逻辑又长回页面
 (function testPageAudit() {
   const fs = require("fs");

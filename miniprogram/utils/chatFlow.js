@@ -6,6 +6,7 @@
 const mood = require("./mood");
 const trending = require("./trending");
 const schedule = require("./schedule");
+const followup = require("./followup");
 const geo = require("./geo");
 const memory = require("./memory");
 const { buildApiMessages } = require("./chatPayload");
@@ -86,6 +87,7 @@ function onUserText(text, now) {
   if (next || wish) geo.saveGeo(withWish);
   trending.refresh(now0); // 他提"最近很火的xx"之前保证榜单新鲜
   schedule.refresh(null, now0); // 日程保鲜（跨天惰性重排）
+  followup.fromText(text, now0); // 他随口说的事记进惦记账本（v1.5.3）
   return { mood: m };
 }
 
@@ -118,6 +120,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     nowBlock(new Date(now0)) +
     schedule.block(now0) +
     memory.memoryBlock(memory.loadMemory(), memory.loadProfile()) +
+    followup.block(now0) +
     (sysExtra || "");
   return [{ role: "system", content: sys }].concat(apiRecent);
 }
