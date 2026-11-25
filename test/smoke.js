@@ -3381,6 +3381,41 @@ asyncTests.push(async function testTicket() {
   ok("audit.tk-wire", cf83.indexOf("require(\"./ticket\")") >= 0 && cf83.indexOf("ticket.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testWaitline() {
+  const waitline = require("../miniprogram/utils/waitline");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // waitlineHit：等号命中；完成/聊别人排除
+  eq("wl.hit-pai", waitline.waitlineHit("排了三小时，叫到我就五分钟"), true);
+  eq("wl.hit-quhao", waitline.waitlineHit("取号前面还有四十个人"), true);
+  eq("wl.hit-baipai", waitline.waitlineHit("白排了一上午，窗口说到下班就下班"), true);
+  eq("wl.hit-charu", waitline.waitlineHit("还被人插队了，凭什么"), true);
+  eq("wl.no-ok", waitline.waitlineHit("排到了，马上轮到我"), false); // 完成态
+  eq("wl.no-dengren", waitline.waitlineHit("等他回复等到睡着了"), false); // 裸等不收
+  eq("wl.no-third", waitline.waitlineHit("他排队买奶茶，排了俩小时"), false); // 聊别人
+  eq("wl.no-empty", waitline.waitlineHit(""), false);
+
+  // waitlineCount：窗口 3 条 12h + 失败/过期不算
+  eq("wl.cnt-0", waitline.waitlineCount([mk("今天挺顺的", now - H)], now), 0);
+  eq("wl.cnt-1", waitline.waitlineCount([mk("取号取到崩溃，前面还有四十个人", now - H)], now), 1);
+  eq("wl.cnt-2", waitline.waitlineCount([mk("排了三小时了", now - 3 * H), mk("窗口又要下班了", now - H)], now), 2);
+  eq("wl.cnt-failed", waitline.waitlineCount([mk("排队烦死了", now - H, true)], now), 0);
+  eq("wl.cnt-empty", waitline.waitlineCount([], now), 0);
+
+  // note：1 次=承认时间被吞+陪损流程别问多久别教预约；≥2 次=倒憋屈+递实心照顾
+  const w1 = waitline.note([mk("排了三小时，叫到我就五分钟", now - H)], now);
+  ok("wl.note-1", w1.indexOf("【他排队等号】") >= 0 && w1.indexOf("时间被吞") >= 0 && w1.indexOf("别教") >= 0);
+  const w2 = waitline.note([mk("排了三小时了", now - 3 * H), mk("窗口又要下班了", now - H)], now);
+  ok("wl.note-2", w2.indexOf("排到崩溃边缘") >= 0 && w2.indexOf("先照顾身体") >= 0);
+  eq("wl.note-0", waitline.note([mk("今天下班了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他排队等号】软提示（纯软提示无硬门控）
+  const cf84 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.wl-wire", cf84.indexOf("require(\"./waitline\")") >= 0 && cf84.indexOf("waitline.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
