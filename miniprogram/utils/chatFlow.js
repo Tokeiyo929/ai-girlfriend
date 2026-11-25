@@ -79,6 +79,7 @@ const delay = require("./delay");
 const tooth = require("./tooth");
 const blister = require("./blister");
 const rhinitis = require("./rhinitis");
+const mosquito = require("./mosquito");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -379,6 +380,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     tooth.note(history, now0) +
     blister.note(history, now0) +
     rhinitis.note(history, now0) +
+    mosquito.note(history, now0) +
     fuBlock +
     pmBlock +
     jkBlock +

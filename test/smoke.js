@@ -3833,6 +3833,45 @@ asyncTests.push(async function testRhinitis() {
   ok("audit.rh-wire", cf95.indexOf("require(\"./rhinitis\")") >= 0 && cf95.indexOf("rhinitis.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testMosquito() {
+  const mosquito = require("../miniprogram/utils/mosquito");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // mosquitoHit：蚊虫命中；缓解/解决态/聊别人/动物咬伤排除
+  eq("mq.hit-wenzi", mosquito.mosquitoHit("蚊子好多，嗡嗡吵死"), true);
+  eq("mq.hit-bao", mosquito.mosquitoHit("腿上全是蚊子包"), true);
+  eq("mq.hit-yaoxing", mosquito.mosquitoHit("半夜被咬醒，越挠越痒"), true);
+  eq("mq.hit-hualushui", mosquito.mosquitoHit("花露水根本不管用"), true);
+  eq("mq.hit-zhuanyao", mosquito.mosquitoHit("屋里就咬我一个"), true); // 专咬我的冤
+  eq("mq.hit-dianwenxiang", mosquito.mosquitoHit("蚊香点上了还是被咬"), true);
+  eq("mq.no-relief", mosquito.mosquitoHit("包消了，不痒了"), false); // 缓解态
+  eq("mq.no-dasile", mosquito.mosquitoHit("蚊子打死了，清净了"), false); // 解决态
+  eq("mq.no-gou", mosquito.mosquitoHit("被狗咬了怎么办"), false); // 动物咬伤
+  eq("mq.no-mao", mosquito.mosquitoHit("被猫抓咬了"), false); // 动物咬伤
+  eq("mq.no-third", mosquito.mosquitoHit("她被咬了好几个包"), false); // 聊别人
+  eq("mq.no-empty", mosquito.mosquitoHit(""), false);
+
+  // mosquitoCount：窗口 3 条 12h + 失败/过期不算
+  eq("mq.cnt-0", mosquito.mosquitoCount([mk("今天挺安静", now - H)], now), 0);
+  eq("mq.cnt-1", mosquito.mosquitoCount([mk("蚊子好多", now - H)], now), 1);
+  eq("mq.cnt-2", mosquito.mosquitoCount([mk("腿上全是蚊子包", now - 3 * H), mk("半夜被咬醒", now - H)], now), 2);
+  eq("mq.cnt-failed", mosquito.mosquitoCount([mk("被咬到怀疑人生", now - H, true)], now), 0);
+  eq("mq.cnt-empty", mosquito.mosquitoCount([], now), 0);
+
+  // note：1 次=接痒+实用止痒招+接冤；≥2 次=递终点
+  const n1 = mosquito.note([mk("蚊子咬得睡不着", now - H)], now);
+  ok("mq.note-1", n1.indexOf("【他被咬】") >= 0 && n1.indexOf("炉甘石") >= 0 && n1.indexOf("别说教") >= 0);
+  const n2 = mosquito.note([mk("腿上全是蚊子包", now - 3 * H), mk("半夜被咬醒", now - H)], now);
+  ok("mq.note-2", n2.indexOf("留没留印子") >= 0 && n2.indexOf("别帮他数") >= 0);
+  eq("mq.note-0", mosquito.note([mk("今天到家了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他被咬】软提示（纯软提示无硬门控）
+  const cf96 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.mq-wire", cf96.indexOf("require(\"./mosquito\")") >= 0 && cf96.indexOf("mosquito.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
