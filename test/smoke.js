@@ -2113,6 +2113,58 @@ asyncTests.push(async function testRetrieval() {
   ok("audit.chatflow-onaireply-export", typeof require("../miniprogram/utils/chatFlow").onAiReply === "function");
 })();
 
+// ── v1.14.0 她知道今天什么日子：festivals 静态日历 + chatFlow 注入 ──
+(() => {
+  const fs2 = require("fs");
+  const read2 = (p) => fs2.readFileSync(p, "utf8");
+  const fv = require("../miniprogram/utils/festivals");
+
+  // 表本身：键形合法、条目形状合法（name/kind），量级 ≥30（两年规模、宁缺毋滥的上限由人审）
+  eq("fv.shape", Object.keys(fv.FESTIVALS).every((k) => /^\d{4}-\d{2}-\d{2}$/.test(k) && fv.FESTIVALS[k].name && ["festival", "solar"].indexOf(fv.FESTIVALS[k].kind) >= 0), true);
+  eq("fv.count", Object.keys(fv.FESTIVALS).length >= 30, true);
+
+  // 命中：今天=冬至（节气）；明天=平安夜；普通日子静默
+  const solstice = new Date("2026-12-22T15:00:00").getTime();
+  const m1 = fv.match(solstice);
+  eq("fv.today", m1 && m1.when === "today" && m1.name === "冬至" && m1.kind === "solar", true);
+  ok("fv.block-solar", fv.block(solstice).indexOf("今天是冬至（节气）") >= 0 && fv.block(solstice).indexOf("南方家") >= 0 && fv.block(solstice).indexOf("别播报") >= 0);
+  const eve = new Date("2026-12-23T20:00:00").getTime();
+  eq("fv.tomorrow", fv.match(eve) && fv.match(eve).when === "tomorrow" && fv.match(eve).name === "平安夜", true);
+  ok("fv.block-tomorrow", fv.block(eve).indexOf("明天是平安夜") >= 0);
+  eq("fv.plain-day", fv.block(new Date("2026-11-25T20:00:00").getTime()), "");
+
+  // 农历节日抽查（静态表逐条手填的成果）：2026 春节、2027 除夕/春节
+  eq("fv.cny26", fv.match(new Date("2026-02-17T10:00:00").getTime()).name, "春节");
+  eq("fv.cny27-eve", fv.match(new Date("2027-02-05T10:00:00").getTime()).name, "除夕");
+  eq("fv.cny27", fv.match(new Date("2027-02-06T10:00:00").getTime()).name, "春节");
+
+  // 编排接线审计：require + block 挂在 sysExtra 之前（注入铁律：软指令永远贴着人设走）
+  const cf3 = read2("miniprogram/utils/chatFlow.js");
+  ok("audit.chatflow-festivals", cf3.indexOf("require(\"./festivals\")") >= 0 && cf3.indexOf("festivals.block(now0)") >= 0 && cf3.indexOf("festivals.block(now0)") < cf3.indexOf("sysExtra ||"));
+})();
+
+asyncTests.push(async function testFestivalsPayload() {
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const store = require("../miniprogram/utils/store");
+  const u = (ts) => ({ role: "user", content: "在吗", ts: ts });
+  // 冬至当天 → payload 带【日历】
+  const now = new Date("2026-12-22T20:00:00").getTime();
+  const payload = await chatFlow.buildPayload(
+    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    [u(now - 3600 * 1000), u(now)],
+    async () => "", "", now
+  );
+  ok("fv.cf-payload", payload[0].content.indexOf("【日历】今天是冬至（节气）") >= 0);
+  // 普通日子 → payload 完全不带日历块（静默降级铁律）
+  const plain = await chatFlow.buildPayload(
+    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    [u(now), u(now + 1000)],
+    async () => "", "", new Date("2026-11-25T20:00:00").getTime()
+  );
+  ok("fv.cf-plain-silent", plain[0].content.indexOf("【日历】") < 0);
+  store.clearHistory();
+});
+
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，

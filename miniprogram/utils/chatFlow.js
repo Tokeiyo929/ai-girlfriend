@@ -14,6 +14,7 @@ const config = require("./config");
 const store = require("./store");
 const style = require("./style");
 const milestone = require("./milestone");
+const festivals = require("./festivals");
 const geo = require("./geo");
 const memory = require("./memory");
 const historySearch = require("./historySearch");
@@ -199,6 +200,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     residue.block(now0) +
     diary.block(now0) +
     milestone.block(history, now0) +
+    festivals.block(now0) +
     (sysExtra || "");
   return [{ role: "system", content: sys }].concat(apiRecent);
 }
