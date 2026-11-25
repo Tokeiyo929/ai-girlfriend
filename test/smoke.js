@@ -3684,6 +3684,44 @@ asyncTests.push(async function testTeam() {
   ok("audit.tm-wire", cf91.indexOf("require(\"./team\")") >= 0 && cf91.indexOf("team.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testDelay() {
+  const delay = require("../miniprogram/utils/delay");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // delayHit：延误命中；解决态/否定/聊别人排除
+  eq("dl.hit-hangban", delay.delayHit("航班延误待定，人在候机楼干坐"), true);
+  eq("dl.hit-huochep", delay.delayHit("火车又晚点一小时"), true);
+  eq("dl.hit-gaiqian", delay.delayHit("改签还要加钱，气死"), true);
+  eq("dl.hit-zhiliu", delay.delayHit("滞留机场四个钟头了"), true);
+  eq("dl.hit-wuji", delay.delayHit("差点误机，赶不上开会了"), true);
+  eq("dl.hit-qvgxiao", delay.delayHit("航班取消了，明早的"), true);
+  eq("dl.hit-ganbushang", delay.delayHit("赶不上高铁了，票白买"), true);
+  eq("dl.no-done", delay.delayHit("落地了，刚到家"), false); // 解决态
+  eq("dl.no-neg", delay.delayHit("没延误，准点起飞"), false); // 否定陈述
+  eq("dl.no-third", delay.delayHit("他航班延误晚点两小时，可怜"), false); // 聊别人
+  eq("dl.no-empty", delay.delayHit(""), false);
+
+  // delayCount：窗口 3 条 12h + 失败/过期不算
+  eq("dl.cnt-0", delay.delayCount([mk("今天顺利到公司", now - H)], now), 0);
+  eq("dl.cnt-1", delay.delayCount([mk("航班延误待定", now - H)], now), 1);
+  eq("dl.cnt-2", delay.delayCount([mk("火车又晚点一小时", now - 3 * H), mk("滞留车站干等", now - H)], now), 2);
+  eq("dl.cnt-failed", delay.delayCount([mk("延误气死了", now - H, true)], now), 0);
+  eq("dl.cnt-empty", delay.delayCount([], now), 0);
+
+  // note：1 次=接悬着+实用动作+陪骂；≥2 次=递终点
+  const n1 = delay.note([mk("航班延误待定，最磨人", now - H)], now);
+  ok("dl.note-1", n1.indexOf("【他延误】") >= 0 && n1.indexOf("没有准信") >= 0 && n1.indexOf("别马后炮") >= 0);
+  const n2 = delay.note([mk("火车晚点一小时", now - 3 * H), mk("滞留车站干等", now - H)], now);
+  ok("dl.note-2", n2.indexOf("到家我就放心了") >= 0 && n2.indexOf("别帮他算") >= 0);
+  eq("dl.note-0", delay.note([mk("今天到家了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他延误】软提示（纯软提示无硬门控）
+  const cf92 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.dl-wire", cf92.indexOf("require(\"./delay\")") >= 0 && cf92.indexOf("delay.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");

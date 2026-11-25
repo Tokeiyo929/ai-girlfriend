@@ -75,6 +75,7 @@ const parcel = require("./parcel");
 const errand = require("./errand");
 const forget = require("./forget");
 const team = require("./team");
+const delay = require("./delay");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -371,6 +372,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     errand.note(history, now0) +
     forget.note(history, now0) +
     team.note(history, now0) +
+    delay.note(history, now0) +
     fuBlock +
     pmBlock +
     jkBlock +
