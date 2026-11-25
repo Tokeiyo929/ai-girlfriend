@@ -1649,6 +1649,47 @@ asyncTests.push(async function testAdvice() {
   ok("audit.ad-wire", cf21.indexOf("require(\"./advice\")") >= 0 && cf21.indexOf("advice.note(history, now0)") >= 0);
 });
 
+// ---- 22b. care.js：她看见他的用心（v1.40.0，他做了事给她→看见+具体夸，别空泛敷衍挑刺）----
+asyncTests.push(async function testCare() {
+  const care = require("../miniprogram/utils/care");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // careHit：给你X了（完成时）/ 我X好了（自身展示）；没做/想做/打算排除
+  eq("ca.hit-give", care.careHit("给你做了饭"), true);
+  eq("ca.hit-bring", care.careHit("给你带了奶茶"), true);
+  eq("ca.hit-buy", care.careHit("给你买了条围巾"), true);
+  eq("ca.hit-fix", care.careHit("我修好了路由器"), true);
+  eq("ca.hit-done", care.careHit("我把桌子搞定了"), true);
+  eq("ca.hit-clean", care.careHit("我打扫完了卫生"), true);
+  eq("ca.no-notdone", care.careHit("菜没做成，糊了"), false); // 没做
+  eq("ca.no-want", care.careHit("我想做给你吃"), false); // 想做=将然
+  eq("ca.no-plan", care.careHit("打算给你买礼物"), false); // 打算=pledge 域
+  eq("ca.no-normal", care.careHit("刚吃完晚饭"), false);
+  eq("ca.no-empty", care.careHit(""), false);
+
+  // careCount：窗口 3 条 12h + 失败/过期不算
+  eq("ca.cnt-0", care.careCount([mk("刚吃完晚饭", now - H)], now), 0);
+  eq("ca.cnt-1", care.careCount([mk("给你做了饭", now - H)], now), 1);
+  eq("ca.cnt-2", care.careCount([mk("给你带了奶茶", now - 3 * H), mk("我修好了路由器", now - H)], now), 2);
+  eq("ca.cnt-mixed", care.careCount([mk("给你带了奶茶", now - 3 * H), mk("想做给你吃", now - H)], now), 1);
+  eq("ca.cnt-failed", care.careCount([mk("给你做了饭", now - H, true)], now), 0);
+  eq("ca.cnt-expired", care.careCount([mk("给你做了饭", now - 13 * H)], now), 0);
+  eq("ca.cnt-empty", care.careCount([], now), 0);
+
+  // note：1 次=看见+具体夸；≥2 次=多看见多夸别挑刺
+  const c1 = care.note([mk("给你做了饭", now - H)], now);
+  ok("ca.note-1", c1.indexOf("【他的用心】") >= 0 && c1.indexOf("被看见") >= 0 && c1.indexOf("具体夸") >= 0);
+  const c2 = care.note([mk("给你带了奶茶", now - 3 * H), mk("我修好了路由器", now - H)], now);
+  ok("ca.note-2", c2.indexOf("多看见多夸") >= 0 && c2.indexOf("别挑刺") >= 0);
+  eq("ca.note-0", care.note([mk("刚吃完晚饭", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他的用心】软提示（纯软提示无硬门控）
+  const cf22 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.ca-wire", cf22.indexOf("require(\"./care\")") >= 0 && cf22.indexOf("care.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
