@@ -3608,6 +3608,45 @@ asyncTests.push(async function testErrand() {
   ok("audit.er-wire", cf89.indexOf("require(\"./errand\")") >= 0 && cf89.indexOf("errand.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testForget() {
+  const forget = require("../miniprogram/utils/forget");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // forgetHit：忘带命中；伞归 rain/解决态/聊别人排除
+  eq("fg.hit-gongpai", forget.forgetHit("忘带工牌了，门口进不去"), true);
+  eq("fg.hit-dianjiubao", forget.forgetHit("充电宝忘家里了"), true);
+  eq("fg.hit-erji", forget.forgetHit("耳机没带，一路难受"), true);
+  eq("fg.hit-shouji", forget.forgetHit("手机快没电了，借个充电宝"), true);
+  eq("fg.hit-qianbao", forget.forgetHit("钱包忘在公司了，结不了账"), true);
+  eq("fg.hit-yaoshi", forget.forgetHit("钥匙忘在桌上没拿"), true);
+  eq("fg.hit-luo", forget.forgetHit("忘带了，尴尬"), true);
+  eq("fg.hit-mmdai", forget.forgetHit("门禁卡没带，被前台拦下"), true);
+  eq("fg.no-san", forget.forgetHit("雨伞忘带了"), false); // 伞归 rain
+  eq("fg.no-done", forget.forgetHit("充电宝借到了，满血复活"), false); // 解决态
+  eq("fg.no-third", forget.forgetHit("他忘带工牌被拦，笑死"), false); // 聊别人
+  eq("fg.no-empty", forget.forgetHit(""), false);
+
+  // forgetCount：窗口 3 条 12h + 失败/过期不算
+  eq("fg.cnt-0", forget.forgetCount([mk("今天挺顺的", now - H)], now), 0);
+  eq("fg.cnt-1", forget.forgetCount([mk("忘带工牌了", now - H)], now), 1);
+  eq("fg.cnt-2", forget.forgetCount([mk("充电宝忘家里了", now - 3 * H), mk("耳机没带", now - H)], now), 2);
+  eq("fg.cnt-failed", forget.forgetCount([mk("忘带东西烦死了", now - H, true)], now), 0);
+  eq("fg.cnt-empty", forget.forgetCount([], now), 0);
+
+  // note：1 次=接窘+实用动作+拆两难+卸自责；≥2 次=递终点
+  const n1 = forget.note([mk("忘带工牌了进不去门", now - H)], now);
+  ok("fg.note-1", n1.indexOf("【他忘带东西】") >= 0 && n1.indexOf("实用动作") >= 0 && n1.indexOf("别说教") >= 0);
+  const n2 = forget.note([mk("充电宝忘家里了", now - 3 * H), mk("耳机没带一路难受", now - H)], now);
+  ok("fg.note-2", n2.indexOf("到家就踏实了") >= 0 && n2.indexOf("别帮他数") >= 0);
+  eq("fg.note-0", forget.note([mk("今天下班了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他忘带东西】软提示（纯软提示无硬门控）
+  const cf90 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.fg-wire", cf90.indexOf("require(\"./forget\")") >= 0 && cf90.indexOf("forget.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
