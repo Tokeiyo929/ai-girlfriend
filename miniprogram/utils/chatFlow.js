@@ -7,6 +7,7 @@ const mood = require("./mood");
 const trending = require("./trending");
 const schedule = require("./schedule");
 const followup = require("./followup");
+const residue = require("./residue");
 const style = require("./style");
 const geo = require("./geo");
 const memory = require("./memory");
@@ -123,6 +124,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     memory.memoryBlock(memory.loadMemory(), memory.loadProfile()) +
     style.block(history) +
     followup.block(now0) +
+    residue.block(now0) +
     (sysExtra || "");
   return [{ role: "system", content: sys }].concat(apiRecent);
 }
@@ -135,6 +137,11 @@ async function consolidateRound(settings, messages, llmAppraiseCount, consolidat
   const rev = (messages || []).slice().reverse();
   const lastUser = rev.find((m) => m.role === "user" && m.content);
   const lastAi = rev.find((m) => m.role === "ai" && m.content && !m.failed);
+  if (lastAi) {
+    // 回复卫生（v1.5.5）：出站体检四项 AI 味，脏记/净销——她上一条 AI 回复之后的都是她的旧样本
+    const idx = (messages || []).indexOf(lastAi);
+    residue.record(lastAi.content, (messages || []).slice(0, idx).filter((m) => m.role === "ai" && !m.failed).map((m) => m.content), now0);
+  }
   if (out.llmAppraiseCount % 6 === 0 && lastUser) {
     const delta = await mood.appraiseWithLlm(settings, lastUser.content, lastAi && lastAi.content, mood.loadMood(now0));
     if (delta) {

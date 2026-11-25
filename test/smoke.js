@@ -1421,6 +1421,75 @@ asyncTests.push(async function testStyle() {
   store.clearHistory();
 });
 
+// ---- 35. residue.js：回复卫生（v1.5.5，Mirrai assistant-residue：四项体检/脏记净销/下轮纠偏闭环）----
+asyncTests.push(async function testResidue() {
+  const residue = require("../miniprogram/utils/residue");
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const memory = require("../miniprogram/utils/memory");
+  const now = new Date("2026-11-26T20:00:00").getTime();
+  const H = 3600 * 1000;
+  const dirtyQ = "宝宝今天怎么样呀，工作忙不忙，晚上想吃什么，累不累呀，跟我说说嘛好不好？";
+  const clean = "哈哈那正好，我也刚想吃这个";
+
+  // 四项体检：问句收尾（够长才算）/ 套话开头 / 列表体 / 超长（她自己的 P90×1.2，样本≥8 才启用）
+  eq("rs.detect-q", residue.detect(dirtyQ, []), ["endsQuestion"]);
+  eq("rs.detect-q-short", residue.detect("睡了吗？", []), []); // 短问句是自然的
+  eq("rs.detect-cliche", residue.detect("我理解你的感受，别难过啦", []), ["clicheOpen"]);
+  eq("rs.detect-cliche-hug", residue.detect("抱抱你，摸摸头", []), ["clicheOpen"]);
+  eq("rs.detect-listy", residue.detect("你可以这样做：\n1. 早睡\n2. 多喝水", []), ["listy"]);
+  eq("rs.detect-listy-cn", residue.detect("首先，早点睡。其次，多喝水。最后，别想太多。", []), ["listy"]);
+  const prev8 = [];
+  for (let i = 0; i < 8; i++) prev8.push("今天也过完啦"); // 6 字 ×8
+  eq("rs.lenceil", residue.lenCeil(prev8), 7); // P90=6 → ×1.2=7
+  eq("rs.lenceil-few", residue.lenCeil(["短"]), 0);
+  eq("rs.detect-overlong", residue.detect("今天也过完啦呀呀", prev8), ["overlong"]);
+  eq("rs.detect-clean", residue.detect(clean, []), []);
+  eq("rs.detect-empty", residue.detect("", []), []);
+
+  // 脏记/净销 + 注入块：脏了带提醒，6 小时过期，干净回复即清
+  delete storage[residue.KEY];
+  eq("rs.record-dirty", residue.record(dirtyQ, [], now), ["endsQuestion"]);
+  eq("rs.storage-tells", storage[residue.KEY].tells, ["endsQuestion"]);
+  ok("rs.block-on", residue.block(now + 60 * 1000).indexOf("回复卫生提醒") >= 0 &&
+    residue.block(now + 60 * 1000).indexOf("结尾还带上了问句") >= 0);
+  wx.setStorageSync(residue.KEY, { at: now - residue.TTL - 1000, tells: ["endsQuestion"] });
+  eq("rs.block-expired", residue.block(now), "");
+  eq("rs.record-clean", residue.record(clean, [], now), []);
+  eq("rs.block-clean", residue.block(now), "");
+
+  // 编排层闭环：脏回复入账 → 下一轮 payload 带纠偏 → 干净回复自动销账后静默
+  delete storage[residue.KEY];
+  delete storage[memory.MEMORY_KEY];
+  const raw = [];
+  wx.request = (opts) => raw.push(opts);
+  const settings = { apiBase: "https://x", apiKey: "k", model: "m" };
+  const msgs1 = [
+    { role: "user", content: "在吗", ts: now - H },
+    { role: "ai", content: dirtyQ, ts: now - 30 * 60 * 1000 }
+  ];
+  const p1 = chatFlow.consolidateRound(settings, msgs1, 0, 0, now);
+  raw[0].success({ data: { choices: [{ message: { content: "{\"add\":[],\"del\":[]}" } }] } });
+  await p1;
+  eq("rs.cf-recorded", storage[residue.KEY].tells, ["endsQuestion"]);
+  const payload1 = await chatFlow.buildPayload(
+    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" }, msgs1, async () => "", "", now);
+  ok("rs.cf-payload", payload1[0].content.indexOf("回复卫生提醒") >= 0);
+  const msgs2 = msgs1.concat([
+    { role: "user", content: "还好", ts: now - 10 * 60 * 1000 },
+    { role: "ai", content: clean, ts: now - 5 * 60 * 1000 }
+  ]);
+  const p2 = chatFlow.consolidateRound(settings, msgs2, 1, 0, now);
+  raw[1].success({ data: { choices: [{ message: { content: "{\"add\":[],\"del\":[]}" } }] } });
+  await p2;
+  ok("rs.cf-cleared", !storage[residue.KEY]);
+  const payload2 = await chatFlow.buildPayload(
+    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" }, msgs2, async () => "", "", now);
+  ok("rs.cf-payload-silent", payload2[0].content.indexOf("回复卫生提醒") < 0);
+  delete wx.request;
+  delete storage[memory.MEMORY_KEY];
+  store.clearHistory();
+});
+
 // 页面审计（v1.4.9 铁规）：chat.js 只许渲染+wx 胶水，引擎模块一律经 chatFlow——防逻辑又长回页面
 (function testPageAudit() {
   const fs = require("fs");
