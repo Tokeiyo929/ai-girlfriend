@@ -167,6 +167,27 @@ function selectBlock(text) {
   return "\n\n" + parts.join("\n\n");
 }
 
+// 主动开场素材（v1.22.0，GA decide_to_talk / ai-town conversation 精神）：她先开口时
+// 也聊起朋友——素材是社交事件检索，不是罐头指令（SillyTavern 官方 Idle 扩展=计时器+
+// 随机罐头动作 prompt，完全不走记忆，反面教材）。取最近一条未带出且 48h 内的事件
+//（朋友事件一天最多一条，比 2h 窗的泛泛小事经得起隔夜说——「昨天跟默默探店」是
+// 自然开场）；带出即标 served，与 block/selectBlock 共用闭环（谁先消费谁标记）。
+// 最近一条过窗不硬翻更旧的：开场要新鲜，旧账留给 block 的「朋友动态」位（那边不设
+// 新鲜度门槛，随文带出更自然）。
+function greetTopic(now) {
+  const now0 = now || Date.now();
+  const list = load();
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    if (!list[i].served) {
+      if (now0 - (list[i].at || 0) >= 48 * 3600 * 1000) return "";
+      list[i].served = 1;
+      save(list);
+      return "你" + list[i].text;
+    }
+  }
+  return "";
+}
+
 module.exports = {
   KEY: KEY,
   CAP: CAP,
@@ -178,5 +199,6 @@ module.exports = {
   save: save,
   refresh: refresh,
   block: block,
-  selectBlock: selectBlock
+  selectBlock: selectBlock,
+  greetTopic: greetTopic
 };

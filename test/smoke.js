@@ -2548,11 +2548,27 @@ asyncTests.push(async function testFriends() {
   ok("fr.sel-cap3", sb2.indexOf("事件2") >= 0 && sb2.indexOf("事件1") < 0 && sb2.indexOf("事件4") >= 0);
   wx.setStorageSync(fr.KEY, []);
 
+  // greetTopic（v1.22.0 她先开口聊朋友）：48h 窗内最近一条未带出→带出并标 served；
+  // 窗外不消费（留给 block 的「朋友动态」位，那边不带新鲜度门槛）；闭环共用不复读
+  wx.setStorageSync(fr.KEY, [
+    { id: "g1", who: "默默", text: "跟默默吃了火锅", at: t0 - 3600000, served: 0 }
+  ]);
+  eq("fr.greet-fresh", fr.greetTopic(t0), "你跟默默吃了火锅");
+  ok("fr.greet-served", fr.load().find((x) => x.id === "g1").served === 1);
+  eq("fr.greet-once", fr.greetTopic(t0), "");
+  wx.setStorageSync(fr.KEY, [
+    { id: "g2", who: "老白", text: "跟老白互批图", at: t0 - 49 * 3600000, served: 0 }
+  ]);
+  eq("fr.greet-stale", fr.greetTopic(t0), "");
+  ok("fr.greet-stale-keep", fr.load().find((x) => x.id === "g2").served === 0);
+  wx.setStorageSync(fr.KEY, []);
+  eq("fr.greet-none", fr.greetTopic(t0), "");
+
   // 双接线审计：pageOpen 惰性补记 + buildPayload 常驻/selective 双注入
   const fsFr = require("fs");
   const readFr = (p) => fsFr.readFileSync(p, "utf8");
   const cf7 = readFr("miniprogram/utils/chatFlow.js");
-  ok("audit.chatflow-friends", cf7.indexOf("require(\"./friends\")") >= 0 && cf7.indexOf("friends.refresh(now0)") >= 0 && cf7.indexOf("friends.block(now0)") >= 0 && cf7.indexOf("friends.selectBlock(triggerText)") >= 0);
+  ok("audit.chatflow-friends", cf7.indexOf("require(\"./friends\")") >= 0 && cf7.indexOf("friends.refresh(now0)") >= 0 && cf7.indexOf("friends.block(now0)") >= 0 && cf7.indexOf("friends.selectBlock(triggerText)") >= 0 && cf7.indexOf("friends.greetTopic(now0)") >= 0);
 });
 
 asyncTests.push(async function testFriendsPayload() {
@@ -2567,6 +2583,16 @@ asyncTests.push(async function testFriendsPayload() {
     async () => "", "", now
   );
   ok("fr.cf-payload", payload[0].content.indexOf("【你的朋友们】") >= 0 && payload[0].content.indexOf("【他提到了老白】") >= 0 && payload[0].content.indexOf("画圈网友") >= 0 && payload[0].content.indexOf("你跟老白互批图") >= 0);
+
+  // greetCheck 接线（v1.22.0 她先开口聊朋友）：开场带朋友动态（顶替 life 槽位）并
+  // 消费 served；已带出的开场不再复读
+  wx.setStorageSync(fr.KEY, [{ id: "g", who: "默默", text: "跟默默吃了火锅", at: now - 3600000, served: 0 }]);
+  const mg = [{ role: "user", content: "在忙吗", ts: now - 5 * 3600 * 1000 }];
+  const gr = chatFlow.greetCheck({ valence: 0.2, energy: 0.6, tier: 1, events: [] }, mg, 0, now);
+  ok("fr.cf-greet", gr && gr.sysExtra.indexOf("另外，你跟默默吃了火锅，想分享的话自然带一句") >= 0);
+  ok("fr.cf-greet-served", fr.load().find((x) => x.id === "g").served === 1);
+  const gr2 = chatFlow.greetCheck({ valence: 0.2, energy: 0.6, tier: 1, events: [] }, mg, 0, now);
+  ok("fr.cf-greet-once", gr2 && gr2.sysExtra.indexOf("跟默默吃了火锅") < 0);
   wx.setStorageSync(fr.KEY, []);
   store.clearHistory();
 });

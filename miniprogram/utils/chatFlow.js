@@ -87,7 +87,11 @@ function greetCheck(moodState, messages, lastSettledAt, now) {
   const cur = settled && settled.mood ? settled.mood : (moodState || mood.loadMood(now0));
   const pending = mood.pendingQuestion(messages);
   const tone = mood.greetTone(cur, gap.hours);
-  const life = mood.latestLifeTopic(cur, now0);
+  // 她先开口也聊朋友（v1.22.0，GA/ai-town 社交记忆检索精神）：有新鲜的朋友动态就
+  // 顶替泛泛的生活小事——同一槽位只说一件事，跟朋友的具体事件比「午睡醒了」值得开口。
+  const frTopic = friends.greetTopic(now0);
+  const life = frTopic ? "" : mood.latestLifeTopic(cur, now0);
+  const topic = frTopic || life;
   const gtopic = geo.openTopic(geo.loadGeo(now0), geo.loadWeather(now0), now0);
   // 时点感知（v1.12.0）：刚换段 ≤20 分钟，把"刚做完/正要做"说出口——她先开口
   // 时生活有了时点（刚下班的路上和上班摸鱼的开场不该一个味）。软指令不写死台词。
@@ -97,7 +101,7 @@ function greetCheck(moodState, messages, lastSettledAt, now) {
     : "你刚睡醒，正" + actM.act + "，打招呼时可以顺口说一句你的状态。";
   const sysExtra =
     "（" + (pending ? "你们上次是你在等他回话，他一直没回。" : "") + tone +
-    (life ? "另外，" + life + "，想分享的话自然带一句。" : "") +
+    (topic ? "另外，" + topic + "，想分享的话自然带一句。" : "") +
     (gtopic ? "还有，" + gtopic + "，想说就自然提。" : "") +
     (actLine ? actLine : "") + "）";
   return { sysExtra, mood: cur, settledAt: settled ? settled.settledAt : lastSettledAt };
