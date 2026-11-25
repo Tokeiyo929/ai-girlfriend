@@ -206,7 +206,7 @@ Page({
   // 情绪结算：先衰减时间账，再按规则评估这条消息的影响（静默，不阻塞聊天）
   trackMood(text) {
     const cur = mood.refreshMood();
-    const delta = mood.appraiseMessage(text);
+    const delta = mood.appraiseRound(text, cur);
     this.mood = delta ? mood.applyDelta(cur, delta, Date.now(), delta) : cur;
     mood.saveMood(this.mood);
   },

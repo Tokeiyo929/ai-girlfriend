@@ -509,6 +509,52 @@ const store = require("../miniprogram/utils/store");
   mood.resetMood();
 })();
 
+// ---- 16. mood.js：情绪史（事件注入+道歉销账）----
+(function testHistory() {
+  const mood = require("../miniprogram/utils/mood");
+  const H = 3600 * 1000;
+  const now = new Date("2026-11-25T21:00:00").getTime();
+
+  eq("his.rel-min", mood.relativeTime(now - 5 * 60 * 1000, now), "5分钟前");
+  eq("his.rel-hour", mood.relativeTime(now - 3 * H, now), "3小时前");
+  eq("his.rel-day", mood.relativeTime(now - 26 * H, now), "昨天");
+  eq("his.rel-days", mood.relativeTime(now - 3 * 24 * H, now), "3天前");
+  eq("his.rel-old", mood.relativeTime(now - 9 * 24 * H, now), "");
+
+  // 事件行：小波动不入账、resolved 不入账、倒序、带相对时间
+  const m = {
+    valence: -0.2, energy: 0.5, closeness: 30, updatedAt: now, tier: 3,
+    events: [
+      { t: now - 3 * 24 * H, dv: 0.2, why: "他夸你了", src: "rule" },
+      { t: now - 3 * H, dv: -0.3, why: "他冲你发火", src: "rule" },
+      { t: now - 1 * H, dv: -0.05, why: "小波动", src: "rule" },
+      { t: now - 30 * 60 * 1000, dv: -0.2, why: "你问的话被晾了", src: "absence", ok: true }
+    ]
+  };
+  const lines = mood.eventLines(m, now);
+  eq("his.lines", lines, ["- (3小时前) 他冲你发火"]); // 只记伤痕：夸奖/小波动/已销账的不入
+
+  // 平淡但有账也要注入（心情回来了，账还在）
+  const flatWithHistory = mood.moodBlock({ valence: 0, energy: 0.6, tier: 2, events: m.events }, now);
+  ok("his.flat-inject", flatWithHistory.indexOf("情绪小事") >= 0 && flatWithHistory.indexOf("他冲你发火") >= 0);
+
+  // 道歉销账：48h 内的负向事件被解开，道歉加成
+  const sorry = mood.appraiseRound("对不起 我错了", m, now);
+  ok("his.sorry-boost", sorry && sorry.dv > 0.15 && sorry.why.indexOf("疙瘩") >= 0);
+  ok("his.sorry-resolve", sorry.resolveTs === now - 3 * H);
+  const after = mood.applyDelta(m, sorry, now, sorry);
+  ok("his.resolved-flag", after.events.find((e) => e.t === now - 3 * H).ok === true);
+  eq("his.resolved-gone", mood.eventLines(after, now).length, 0); // 伤痕销了，正向不入账，账本清了
+
+  // 超过 48h 的疙瘩，道歉解不开（翻旧账太久的锅不背在这次道歉上）
+  const oldGrudge = { valence: -0.2, energy: 0.5, closeness: 30, updatedAt: now, tier: 3, events: [{ t: now - 3 * 24 * H, dv: -0.3, why: "他冲你发火", src: "rule" }] };
+  const sorryLate = mood.appraiseRound("对不起", oldGrudge, now);
+  ok("his.sorry-late", sorryLate && !sorryLate.resolveTs);
+
+  // 无情绪信号返回 null
+  eq("his.none", mood.appraiseRound("今天天气不错", m, now), null);
+})();
+
 (async () => {
   // 等待异步用例（IIFE 已 await，这里只是收尾）
   console.log(`\nsmoke: ${pass} pass, ${fail} fail`);

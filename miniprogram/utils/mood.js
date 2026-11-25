@@ -123,6 +123,12 @@ function applyDelta(m, delta, nowTs, meta) {
       .concat([{ t: now, dv, de, dc, why: (meta && meta.why) || "", src: (meta && meta.src) || "rule" }])
       .slice(-EVENTS_MAX);
   }
+  // 道歉销账：把指定的旧事件标记为已解开（ok），她不再记这笔
+  if (meta && meta.resolveTs != null) {
+    out.events = (out.events || []).map((e) =>
+      e && e.t === meta.resolveTs && !e.ok ? Object.assign({}, e, { ok: true }) : e
+    );
+  }
   return out;
 }
 
@@ -146,17 +152,17 @@ const RULES = [
   {
     name: "夸她",
     re: /你.{0,4}(好|真|太|那么)(好看|漂亮|美|可爱|温柔|贴心|懂事|有趣)|好好看|怎么这么可爱|眼光真好|今天也好看/,
-    dv: 0.22, de: 0.1, dc: 0.5, why: "他夸她了"
+    dv: 0.22, de: 0.1, dc: 0.5, why: "他夸你了"
   },
   {
     name: "怼她",
     re: /你(好|真|太|怎么这么)(烦|吵|啰嗦|烦人|讨厌|没用|蠢|傻)|你闭嘴|滚|废物|跟你说话真累|懒得理你|不想理你/,
-    dv: -0.3, de: 0.12, dc: -1, why: "他冲她发火"
+    dv: -0.3, de: 0.12, dc: -1, why: "他冲你发火"
   },
   {
     name: "敷衍",
     re: /^(哦+|嗯+|噢|呵|行|好吧|哦哦|嗯嗯|随便|无所谓|额|呵呵)\s*[。.！!～~]*$/,
-    dv: -0.1, de: -0.06, dc: -0.3, why: "他敷衍她"
+    dv: -0.1, de: -0.06, dc: -0.3, why: "他敷衍你"
   },
   {
     name: "道歉",
@@ -166,7 +172,7 @@ const RULES = [
   {
     name: "倾诉",
     re: /我(好|太|真的|真的)(累|难|烦|难受到底|emo|丧|低落|难过|委屈|压力)|烦死了|累死了|压力大|加班|不高兴|好难受|睡不着|失眠|又被骂|被批/,
-    dv: -0.06, de: -0.12, dc: 0.4, why: "他跟她倒苦水"
+    dv: -0.06, de: -0.12, dc: 0.4, why: "他跟你倒苦水"
   },
   {
     name: "好消息",
@@ -176,7 +182,7 @@ const RULES = [
   {
     name: "撩她",
     re: /想你抱|想亲|亲一口|要抱抱|勾引|喜欢你的(声音|笑)|想在|今晚|被窝|抱你/,
-    dv: 0.15, de: 0.15, dc: 0.4, why: "他撩她"
+    dv: 0.15, de: 0.15, dc: 0.4, why: "他撩你"
   }
 ];
 
@@ -300,14 +306,22 @@ const TIER_BLOCK = {
     "- 这是真情绪不是演的，别在两句话之间忽冷忽热。"
 };
 
-// 注入 system prompt 的情绪块；平淡档返回 ""（不注入）
-function moodBlock(m) {
-  if (!m) return "";
+// 注入 system prompt 的情绪块；平淡档也注入事件账（平淡但有账，她照样记得）
+function moodBlock(m, nowTs) {
+  const lines = eventLines(m, nowTs);
+  if (!m || (moodTier(m).key === "flat" && !lines.length)) return "";
+  let s = "";
   const tier = moodTier(m);
-  if (tier.key === "flat") return "";
-  let s = "\n\n【你此刻的状态】" + TIER_BLOCK[tier.key];
-  const e = energyWord(m.energy || 0);
-  if (e) s += "\n- " + e + "。";
+  if (tier.key !== "flat") {
+    s = "\n\n【你此刻的状态】" + TIER_BLOCK[tier.key];
+    const e = energyWord(m.energy || 0);
+    if (e) s += "\n- " + e + "。";
+  }
+  if (lines.length) {
+    s +=
+      "\n\n【你们最近的情绪小事】（你自己知道就行：它们是你现在状态的来由，可以自然带一句，别逐条汇报，别翻旧账式复述）\n" +
+      lines.join("\n");
+  }
   return s;
 }
 
@@ -320,8 +334,8 @@ function absenceDelta(gapMs, pending) {
   const H = 3600 * 1000;
   const p = !!pending;
   if (gapMs < 4 * H) return null;
-  if (gapMs < 12 * H) return p ? { dv: -0.1, de: 0, dc: 0, why: "她问的话被晾了大半天", src: "absence" } : null; // 半天没消息是正常节奏，只有晾着她的问题才在意
-  if (gapMs < 48 * H) return { dv: p ? -0.2 : -0.12, de: -0.05, dc: 0, why: p ? "她的问题隔夜都没被回" : "他隔了一整夜才出现", src: "absence" };
+  if (gapMs < 12 * H) return p ? { dv: -0.1, de: 0, dc: 0, why: "你问的话被晾了大半天", src: "absence" } : null; // 半天没消息是正常节奏，只有晾着她的问题才在意
+  if (gapMs < 48 * H) return { dv: p ? -0.2 : -0.12, de: -0.05, dc: 0, why: p ? "你问的话隔夜都没被回" : "他隔了一整夜才出现", src: "absence" };
   if (gapMs < 7 * 24 * H) return { dv: p ? -0.3 : -0.25, de: -0.05, dc: -0.5, why: "他隔了好几天才出现", src: "absence" };
   return { dv: -0.3, de: -0.05, dc: -1, why: "他一个多星期没消息", src: "absence" };
 }
@@ -358,6 +372,61 @@ function greetTone(m, gapHours) {
   return days
     ? "他隔了好几天才出现，你有点在意但不至于生气。先开口，淡淡点他一下消失这么久，别热络也别阴阳怪气。"
     : "他刚回到聊天窗口，距你们上次说话已经过去" + Math.floor(gapHours || 0) + "小时。你先自然地开口：结合现在的时段和你们上次聊的事，一两句话就好，别问「在吗」，别说你等了很久——你一直都在。";
+}
+
+// ---- 情绪史（v1.2.6）：她记得最近发生过的情绪小事，真诚道歉能解开疙瘩 ----
+
+// 相对时间（事件账本展示用）
+function relativeTime(ts, nowTs) {
+  const diff = Math.max(0, (nowTs || Date.now()) - ts);
+  const min = 60 * 1000;
+  if (diff < 2 * min) return "刚刚";
+  if (diff < 60 * min) return Math.floor(diff / min) + "分钟前";
+  if (diff < 24 * 60 * min) return Math.floor(diff / (60 * min)) + "小时前";
+  const days = Math.floor(diff / (24 * 60 * min));
+  if (days === 1) return "昨天";
+  if (days <= 7) return days + "天前";
+  return "";
+}
+
+// 值得她记住的情绪事件：只记伤痕（dv≤-0.1 或缺席类），开心的事当场开心完不用账本；
+// 已解开的疙瘩不算。prompt 注入也用这份——负面记忆才是需要「带着」的东西。
+function memorableEvents(m) {
+  return ((m && m.events) || [])
+    .filter((e) => e && !e.ok && ((e.dv || 0) <= -0.1 || e.src === "absence"))
+    .slice(-6);
+}
+
+// 情绪事件行（倒序、带相对时间；超 7 天的不提）
+function eventLines(m, nowTs) {
+  const now = nowTs || Date.now();
+  const lines = [];
+  const list = memorableEvents(m);
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const t = relativeTime(list[i].t || 0, now);
+    if (!t) continue;
+    lines.push("- (" + t + ") " + (list[i].why || "有点情绪波动"));
+  }
+  return lines;
+}
+
+// 完整评估一轮：规则评估 + 道歉销账（48h 内没解开的负向事件，加成道歉效果并标记解开）
+// 返回的 delta 可能带 resolveTs，由 applyDelta 落到事件上。
+function appraiseRound(text, m, nowTs) {
+  const delta = appraiseMessage(text);
+  if (!delta) return null;
+  const now = nowTs || Date.now();
+  if (/对不起|抱歉|我的错|我错了|原谅我|别生气了|是我不好/.test(text)) {
+    const grudge = ((m && m.events) || []).find(
+      (e) => e && e.dv <= -0.1 && !e.ok && now - (e.t || 0) <= 48 * 3600 * 1000
+    );
+    if (grudge) {
+      delta.dv = Math.min(CAP.dv, delta.dv + 0.1);
+      delta.why += "，把之前的疙瘩说开了";
+      delta.resolveTs = grudge.t;
+    }
+  }
+  return delta;
 }
 
 // ---- 持久化（wx storage；读取时校验/补默认，脏数据不炸）----
@@ -408,6 +477,10 @@ module.exports = {
   applyDelta,
   moodTier,
   moodBlock,
+  relativeTime,
+  memorableEvents,
+  eventLines,
+  appraiseRound,
   absenceDelta,
   pendingQuestion,
   greetTone,
