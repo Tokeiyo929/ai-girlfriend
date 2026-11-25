@@ -4183,6 +4183,48 @@ asyncTests.push(async function testMotion() {
   ok("audit.ms-wire", cf104.indexOf("require(\"./motionsick\")") >= 0 && cf104.indexOf("motionsick.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testMouth() {
+  const mouthsore = require("../miniprogram/utils/mouthsore");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // mouthHit：口疮命中；缓解态/内科溃疡/聊别人/单字排除
+  eq("mo.hit-kouqiang", mouthsore.mouthHit("口腔溃疡了，吃饭都疼"), true);
+  eq("mo.hit-kouchuang", mouthsore.mouthHit("长口疮了"), true);
+  eq("mo.hit-zuipo", mouthsore.mouthHit("嘴破了好疼"), true);
+  eq("mo.hit-lanzui", mouthsore.mouthHit("烂嘴了"), true);
+  eq("mo.hit-chang", mouthsore.mouthHit("嘴里长了溃疡"), true);
+  eq("mo.hit-jiangjiao", mouthsore.mouthHit("嘴角裂了"), true);
+  eq("mo.hit-shetou", mouthsore.mouthHit("舌头起泡了"), true);
+  eq("mo.hit-fan", mouthsore.mouthHit("溃疡又犯了"), true);
+  eq("mo.no-relief", mouthsore.mouthHit("好多了不疼了"), false); // 缓解态
+  eq("mo.no-relief2", mouthsore.mouthHit("溃疡长好了"), false); // 缓解态
+  eq("mo.no-wei", mouthsore.mouthHit("胃溃疡"), false); // 内科归 sick
+  eq("mo.no-third", mouthsore.mouthHit("她口腔溃疡了"), false); // 聊别人
+  eq("mo.no-qin", mouthsore.mouthHit("亲嘴"), false); // 嘴单字语义杂
+  eq("mo.no-paocha", mouthsore.mouthHit("泡茶"), false); // 泡单字语义杂
+  eq("mo.no-empty", mouthsore.mouthHit(""), false);
+
+  // mouthCount：窗口 3 条 12h + 失败/过期不算
+  eq("mo.cnt-0", mouthsore.mouthCount([mk("今天挺顺", now - H)], now), 0);
+  eq("mo.cnt-1", mouthsore.mouthCount([mk("口腔溃疡了", now - H)], now), 1);
+  eq("mo.cnt-2", mouthsore.mouthCount([mk("溃疡疼得难受", now - 3 * H), mk("嘴里长了溃疡", now - H)], now), 2);
+  eq("mo.cnt-failed", mouthsore.mouthCount([mk("溃疡疼到没脾气", now - H, true)], now), 0);
+  eq("mo.cnt-empty", mouthsore.mouthCount([], now), 0);
+
+  // note：1 次=接吃饭酷刑+实用战疮招+接忍不住去碰；≥2 次=递终点
+  const n1 = mouthsore.note([mk("口腔溃疡了吃饭都疼", now - H)], now);
+  ok("mo.note-1", n1.indexOf("【他嘴破】") >= 0 && n1.indexOf("西瓜霜") >= 0 && n1.indexOf("别土方") >= 0);
+  const n2 = mouthsore.note([mk("溃疡疼得难受", now - 3 * H), mk("嘴里长了溃疡", now - H)], now);
+  ok("mo.note-2", n2.indexOf("【他溃疡】") >= 0 && n2.indexOf("吃顿辣的") >= 0);
+  eq("mo.note-0", mouthsore.note([mk("今天到家了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他嘴破】软提示（纯软提示无硬门控）
+  const cf105 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.mo-wire", cf105.indexOf("require(\"./mouthsore\")") >= 0 && cf105.indexOf("mouthsore.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
