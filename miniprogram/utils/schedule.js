@@ -263,7 +263,24 @@ function tomorrowNote(now) {
     : "明天工作日，照常上班。";
 }
 
-// 注入块（v1.5.1 进度版）：此刻在做什么 + 做到哪了 + 接下来；睡觉只报在睡；防「汇报日程」式伪人感。
+// 忙碌分档（v1.5.2，MaiBot 意愿层 lite）：此刻做的事决定回消息节奏——忙时慢而短、闲时随便聊。
+// 睡着档=3 最不打扰（先开口另有 mood.asleepNow 把关，这里只管被吵醒的口吻）。
+function busyLevel(act) {
+  if (!act) return 1;
+  if (/睡着|睡觉/.test(act)) return 3;
+  if (/活儿|干活|上班|做晚饭|做饭|洗漱|收拾|超市|市场/.test(act)) return 2;
+  if (/瘫|刷|看剧|追剧|咖啡|坐坐|发呆|玩会儿手机/.test(act)) return 0;
+  return 1;
+}
+
+function busyNote(act) {
+  const lv = busyLevel(act);
+  if (lv >= 3) return "你睡着了，被吵醒的话迷迷糊糊回两句。";
+  if (lv === 2) return "现在在忙，回消息会慢一点，也可能话说得短，忙完就正常了。";
+  return "";
+}
+
+// 注入块（v1.5.1 进度版 + v1.5.2 忙碌节奏）：此刻在做什么 + 做到哪了 + 接下来 + 回消息的节奏。
 function block(now) {
   const now0 = now || Date.now();
   const lines = linesForNow(now0);
@@ -276,6 +293,7 @@ function block(now) {
     else if (p.pct < 0.15) s += "刚开始弄没多久。";
     if (p.next) s += "弄完接下来是：" + p.next + "。";
   }
+  s += busyNote(act);
   s += "这是你自己的日子，聊天时可以自然带一嘴在做什么（在忙、刚弄完、等会还要去），" +
     "但别一开口就汇报，也别把全天安排背出来。";
   const tm = tomorrowNote(now0);
@@ -298,5 +316,7 @@ module.exports = {
   currentAct: currentAct,
   progress: progress,
   tomorrowNote: tomorrowNote,
+  busyLevel: busyLevel,
+  busyNote: busyNote,
   block: block
 };

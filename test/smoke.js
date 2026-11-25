@@ -1245,6 +1245,12 @@ asyncTests.push(async function testSchedule() {
   ok("sc.tomorrow-weekend", schedule.block(SAT).indexOf("出门逛逛") >= 0);
   const bs = schedule.block(new Date("2026-11-26T03:00:00").getTime());
   ok("sc.sleep-plain", bs.indexOf("睡着") >= 0 && bs.indexOf("接下来是") < 0);
+
+  // v1.5.2 忙碌节奏：忙档慢而短、闲档无注、睡了迷迷糊糊
+  eq("sc.busy-lv", [schedule.busyLevel("上午的活儿"), schedule.busyLevel("追剧打游戏"), schedule.busyLevel("睡着"), schedule.busyLevel("下班路上")], [2, 0, 3, 1]);
+  ok("sc.busy-note", schedule.block(new Date("2026-11-26T10:00:00").getTime()).indexOf("话说得短") >= 0);
+  ok("sc.busy-chill", schedule.block(THU).indexOf("话说得短") < 0 && schedule.block(THU).indexOf("迷迷糊糊") < 0);
+  ok("sc.busy-sleep", bs.indexOf("迷迷糊糊") >= 0);
   const bak = schedule.loadSchedule();
   try {
     wx.setStorageSync(schedule.KEY, null);
