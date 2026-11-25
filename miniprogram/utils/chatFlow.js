@@ -118,6 +118,7 @@ const autorenew = require("./autorenew");
 const taxi = require("./taxi");
 const photo = require("./photo");
 const bike = require("./bike");
+const net = require("./net");
 const alarm = require("./alarm");
 const residue = require("./residue");
 const diary = require("./diary");
@@ -458,6 +459,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     taxi.note(history, now0) +
     photo.note(history, now0) +
     bike.note(history, now0) +
+    net.note(history, now0) +
     alarm.note(history, now0) +
     fuBlock +
     pmBlock +

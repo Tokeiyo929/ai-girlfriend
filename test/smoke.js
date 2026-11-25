@@ -5328,6 +5328,39 @@ asyncTests.push(async () => {
   ok("audit.bk-wire", cf135.indexOf("require(\"./bike\")") >= 0 && cf135.indexOf("bike.note(history, now0)") >= 0);
 });
 
+// ---- 22dd. net.js：她接他断网卡顿之苦（v1.136.0）----
+asyncTests.push(async () => {
+  const nt = require("../miniprogram/utils/net.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：断网卡顿语境各形态
+  ok("nt.hit-1", nt.netHit("家里Wi-Fi突然断了")); // Wi-Fi 裸收
+  ok("nt.hit-2", nt.netHit("打游戏300延迟，一把没赢")); // 游戏+延迟
+  ok("nt.hit-3", nt.netHit("视频通话卡成PPT，对不上口型")); // 视频+卡成
+  ok("nt.hit-4", nt.netHit("下载一直转圈，半天不动")); // 下载+转圈
+  ok("nt.hit-5", nt.netHit("流量又超了，扣了十五")); // 流量超
+  ok("nt.hit-6", nt.netHit("光猫红灯闪了，网全断")); // 光猫裸收
+  ok("nt.hit-7", nt.netHit("家里网太卡，视频都看不了")); // 网+太卡
+  // 不命中：解决态/硬件名/聊别人/邻域
+  ok("nt.no-1", !nt.netHit("网好了，重启路由器就好了")); // 解决态
+  ok("nt.no-2", !nt.netHit("现在挺流畅的，一点不卡")); // 正面态
+  ok("nt.no-3", !nt.netHit("她那边断网了，联系不上")); // 聊别人
+  ok("nt.no-4", !nt.netHit("这个网卡怎么样")); // 网卡是硬件
+  ok("nt.no-5", !nt.netHit("游戏又连跪了，心态崩了")); // 连跪归 lose，心态崩无网前缀
+  ok("nt.no-6", !nt.netHit("地铁里信号不太好")); // 信号+差不绑（通勤语境）
+  ok("nt.no-7", !nt.netHit("充完电满格了")); // 满格无信号前缀
+  // 窗口计数
+  eq("nt.count-2", nt.netCount([mk("家里Wi-Fi断了", now), mk("游戏300延迟", now - 1000)], now), 2);
+  eq("nt.count-0", nt.netCount([mk("现在挺流畅的", now - 60000)], now), 0);
+  // note 分级：1 次=接断网的冤+实用排查招；≥2 次=递终点；0 次=空串
+  ok("nt.note-1", nt.note([mk("家里Wi-Fi断了", now)], now).startsWith("\n\n【他网之苦】先接断网的冤"));
+  ok("nt.note-2", nt.note([mk("家里Wi-Fi断了", now), mk("游戏300延迟", now - 1000)], now).indexOf("他连着在说") > 0);
+  eq("nt.note-0", nt.note([mk("现在挺流畅的", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入软提示（纯软提示无硬门控）
+  const cf136 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.nt-wire", cf136.indexOf("require(\"./net\")") >= 0 && cf136.indexOf("net.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
