@@ -2584,6 +2584,53 @@ asyncTests.push(async function testAway() {
   ok("audit.aw-wire", cf44.indexOf("require(\"./away\")") >= 0 && cf44.indexOf("away.note(history, now0)") >= 0);
 });
 
+// ---- 22y. family.js：她接他的家事（v1.63.0，接两难+不替他定性家人，别跟着骂别劝理解）----
+asyncTests.push(async function testFamily() {
+  const family = require("../miniprogram/utils/family");
+  const vent = require("../miniprogram/utils/vent");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // familyHit：家人+冲突联合 / 独立强词命中
+  eq("fm.hit-cuihun", family.familyHit("我妈又催婚了"), true);
+  eq("fm.hit-chaojia", family.familyHit("跟家里吵架了"), true); // 独立强词
+  eq("fm.hit-xiangqin", family.familyHit("家里又安排相亲"), true); // 独立强词
+  eq("fm.hit-baba", family.familyHit("我爸老骂我不让我辞职"), true);
+  eq("fm.hit-guonian", family.familyHit("想到要回家过年就头大"), true);
+  // 排除：家人日常/家里设施坏/家人重病/聊别人
+  eq("fm.no-normal", family.familyHit("我妈生日"), false); // 家人日常不收
+  eq("fm.no-cai", family.familyHit("我妈做的菜真好吃"), false);
+  eq("fm.no-shui", family.familyHit("家里水管爆了"), false); // outage 域
+  eq("fm.no-bing", family.familyHit("我妈住院了"), false); // 重病让位 setback/persona
+  eq("fm.no-third", family.familyHit("他催婚了吗"), false); // 聊别人家事
+  eq("fm.no-empty", family.familyHit(""), false);
+
+  // familyCount：窗口 3 条 12h + 失败/过期不算
+  eq("fm.cnt-0", family.familyCount([mk("我妈生日", now - H)], now), 0);
+  eq("fm.cnt-1", family.familyCount([mk("我妈又催婚了", now - H)], now), 1);
+  eq("fm.cnt-2", family.familyCount([mk("我妈又催婚了", now - 3 * H), mk("跟家里吵架了", now - H)], now), 2);
+  eq("fm.cnt-failed", family.familyCount([mk("我妈又催婚了", now - H, true)], now), 0);
+  eq("fm.cnt-empty", family.familyCount([], now), 0);
+
+  // note：1 次=接两难+不替他定性家人；≥2 次=帮理出口+惦记愧疚
+  const f1 = family.note([mk("我妈又催婚了，烦", now - H)], now);
+  ok("fm.note-1", f1.indexOf("【他的家事】") >= 0 && f1.indexOf("别替他定性家人") >= 0 && f1.indexOf("别跟着骂") >= 0);
+  const f2 = family.note([mk("我妈又催婚了", now - 3 * H), mk("跟家里吵架了", now - H)], now);
+  ok("fm.note-2", f2.indexOf("出口") >= 0 && f2.indexOf("回个电话") >= 0 && f2.indexOf("愧疚") >= 0);
+  eq("fm.note-0", family.note([mk("我妈生日", now - H)], now), "");
+
+  // vent 家人让位回归（v1.63.0 堵穿帮：他骂家人她不跟着骂）
+  eq("vn.no-family", vent.ventHit("我妈真是气死我了"), false); // 家人共现让位
+  eq("vn.no-family2", vent.ventHit("我爸真是无语死了"), false);
+  eq("vn.still-hit", vent.ventHit("领导真是气死我了"), true); // 外人照收
+  eq("vn.note-family-0", vent.note([mk("我妈气死我了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他的家事】软提示（纯软提示无硬门控）
+  const cf45 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.fm-wire", cf45.indexOf("require(\"./family\")") >= 0 && cf45.indexOf("family.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
