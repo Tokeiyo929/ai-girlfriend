@@ -5723,6 +5723,48 @@ asyncTests.push(async () => {
   ok("audit.redo-wire", cf146.indexOf("require(\"./redo\")") >= 0 && cf146.indexOf("redo.note(history, now0)") >= 0);
 });
 
+// ---- 22pl. plant.js：她接他养绿植之苦（v1.147.0）----
+asyncTests.push(async () => {
+  const plant = require("../miniprogram/utils/plant.js");
+  const setback = require("../miniprogram/utils/setback.js");
+  const pet = require("../miniprogram/utils/pet.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：绿植苦高置信词（专名苦态桥 + 叶子链 + 多肉黑话 + 浇水/忘浇 + 死亡链 + 阳台桥）
+  ok("plant.hit-1", plant.plantHit("绿萝死了")); // 专名+死
+  ok("plant.hit-2", plant.plantHit("我家绿萝又黄了两片叶子")); // 专名桥+黄
+  ok("plant.hit-3", plant.plantHit("多肉化水了")); // 多肉黑话裸收
+  ok("plant.hit-4", plant.plantHit("浇水浇多了烂根")); // 浇水链+烂根
+  ok("plant.hit-5", plant.plantHit("出差回来忘了浇水全枯了")); // 忘浇链
+  ok("plant.hit-6", plant.plantHit("养死了第三盆了")); // 死亡链
+  ok("plant.hit-7", plant.plantHit("阳台的花全蔫了")); // 阳台桥+蔫
+  ok("plant.hit-8", plant.plantHit("叶子黄了快掉光")); // 叶子链
+  // 不命中：喜态/中立态/pet 让路/聊别人/秋天语境/头发/无苦态
+  ok("plant.no-1", !plant.plantHit("绿萝发新芽了")); // 喜态
+  ok("plant.no-2", !plant.plantHit("绿萝救活了")); // 救活态
+  ok("plant.no-3", !plant.plantHit("想养盆绿萝")); // 还没养无苦
+  ok("plant.no-4", !plant.plantHit("它蔫了不吃东西")); // pet 域（蔫不裸收）
+  ok("plant.no-5", !plant.plantHit("鱼死了")); // 宠物→pet 域
+  ok("plant.no-6", !plant.plantHit("我同事的绿萝养死了")); // 聊别人
+  ok("plant.no-7", !plant.plantHit("秋天到了叶子黄了")); // 秋天语境
+  ok("plant.no-8", !plant.plantHit("头发枯了毛躁")); // 发质不是植物
+  ok("plant.no-9", !plant.plantHit("绿萝怎么养")); // 求教程无苦态
+  ok("plant.no-10", !plant.plantHit("买盆绿萝真好看")); // 夸赞喜态
+  // 分工交叉：setback「黄了」双命中（既成事实子串，v1.42 模糊带先例）；pet 分工边界
+  ok("plant-x.setback", plant.plantHit("绿萝叶子黄了") && setback.setbackHit("绿萝叶子黄了")); // 双注入不冲突
+  ok("plant-x.pet", !plant.plantHit("它蔫了不吃东西") && pet.petHit("它蔫了不吃东西")); // pet 地盘
+  // 窗口计数
+  eq("plant.count-2", plant.plantCount([mk("绿萝死了", now), mk("叶子黄了快掉光", now - 1000)], now), 2);
+  eq("plant.count-0", plant.plantCount([mk("今天天气不错", now - 60000)], now), 0);
+  // note 分级：1 次=接心疼+实用停水招；≥2 次=递终点；0 次=空串
+  ok("plant.note-1", plant.note([mk("绿萝死了", now)], now).startsWith("\n\n【他养绿植之苦】先接心疼"));
+  ok("plant.note-2", plant.note([mk("绿萝死了", now), mk("养死了第三盆了", now - 1000)], now).indexOf("我陪你盯着") > 0);
+  eq("plant.note-0", plant.note([mk("今天天气不错", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入软提示（纯软提示无硬门控）
+  const cf147 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.plant-wire", cf147.indexOf("require(\"./plant\")") >= 0 && cf147.indexOf("plant.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
