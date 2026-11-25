@@ -1851,6 +1851,48 @@ asyncTests.push(async function testLeave() {
   ok("audit.lv-wire", cf26.indexOf("require(\"./leave\")") >= 0 && cf26.indexOf("leave.note(history, now0)") >= 0);
 });
 
+// ---- 22g. praise.js：他夸她她怎么接（v1.45.0，嘴硬心甜模式顶到台前，不客套不自夸不否认）----
+asyncTests.push(async function testPraise() {
+  const praise = require("../miniprogram/utils/praise");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // praiseHit：夸词命中；不喜欢/反话/聊宠物/聊别人排除
+  eq("pr.hit-cute", praise.praiseHit("你真可爱"), true);
+  eq("pr.hit-like", praise.praiseHit("好喜欢你"), true);
+  eq("pr.hit-draw", praise.praiseHit("这张画得真好"), true);
+  eq("pr.hit-look", praise.praiseHit("你今天好好看"), true);
+  eq("pr.hit-strong", praise.praiseHit("你也好厉害啊"), true);
+  eq("pr.hit-ox", praise.praiseHit("太牛了吧"), true);
+  eq("pr.no-dislike", praise.praiseHit("我不喜欢你这样"), false); // 否定
+  eq("pr.no-sarcasm", praise.praiseHit("个头啊你"), false); // 反话
+  eq("pr.no-cat", praise.praiseHit("这只猫真可爱"), false); // 聊宠物
+  eq("pr.no-other", praise.praiseHit("他好厉害啊"), false); // 聊别人
+  eq("pr.no-normal", praise.praiseHit("今天好累啊"), false);
+  eq("pr.no-empty", praise.praiseHit(""), false);
+
+  // praiseCount：窗口 3 条 12h + 失败/过期不算
+  eq("pr.cnt-0", praise.praiseCount([mk("今天好累啊", now - H)], now), 0);
+  eq("pr.cnt-1", praise.praiseCount([mk("你真可爱", now - H)], now), 1);
+  eq("pr.cnt-2", praise.praiseCount([mk("好好看", now - 3 * H), mk("好喜欢你", now - H)], now), 2);
+  eq("pr.cnt-mixed", praise.praiseCount([mk("你真可爱", now - 3 * H), mk("我不喜欢你这样", now - H)], now), 1);
+  eq("pr.cnt-failed", praise.praiseCount([mk("你真可爱", now - H, true)], now), 0);
+  eq("pr.cnt-expired", praise.praiseCount([mk("你真可爱", now - 13 * H)], now), 0);
+  eq("pr.cnt-empty", praise.praiseCount([], now), 0);
+
+  // note：1 次=嘴硬接住不客套；≥2 次=大方接住顺嘴夸回
+  const p1 = praise.note([mk("你真可爱", now - H)], now);
+  ok("pr.note-1", p1.indexOf("【他在夸你】") >= 0 && p1.indexOf("别干巴巴") >= 0 && p1.indexOf("嘴硬") >= 0);
+  const p2 = praise.note([mk("好好看", now - 3 * H), mk("好喜欢你", now - H)], now);
+  ok("pr.note-2", p2.indexOf("大方接住") >= 0 && p2.indexOf("夸回他") >= 0);
+  eq("pr.note-0", praise.note([mk("今天好累啊", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他在夸你】软提示（纯软提示无硬门控）
+  const cf27 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.pr-wire", cf27.indexOf("require(\"./praise\")") >= 0 && cf27.indexOf("praise.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
