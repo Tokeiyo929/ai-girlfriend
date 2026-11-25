@@ -2273,6 +2273,47 @@ asyncTests.push(async function testStoodup() {
   ok("audit.st-wire", cf36.indexOf("require(\"./stoodup\")") >= 0 && cf36.indexOf("stoodup.note(history, now0)") >= 0);
 });
 
+// ---- 22q. overtime.js：她接他加班（v1.55.0，实用照顾不说教不劝退不问时长）----
+asyncTests.push(async function testOvertime() {
+  const overtime = require("../miniprogram/utils/overtime");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // otHit：当下加班词命中；加班文化观点/聊别人在加班排除
+  eq("ot.hit-jiaban", overtime.otHit("还在加班"), true);
+  eq("ot.hit-gongsi", overtime.otHit("还在公司呢"), true);
+  eq("ot.hit-meiexia", overtime.otHit("还没下班"), true);
+  eq("ot.hit-gang", overtime.otHit("刚下班，累死"), true);
+  eq("ot.hit-gan", overtime.otHit("在赶项目"), true);
+  eq("ot.hit-fangan", overtime.otHit("这周都在赶方案"), true);
+  eq("ot.hit-passive", overtime.otHit("老板让我加班"), true); // 被动加班仍是他在加班
+  eq("ot.no-culture", overtime.otHit("最讨厌加班文化了"), false); // 社会话题不是他的状态
+  eq("ot.no-other", overtime.otHit("他在加班"), false); // 聊别人在加班
+  eq("ot.no-colleague", overtime.otHit("同事在加班"), false);
+  eq("ot.no-normal", overtime.otHit("我到家了"), false);
+  eq("ot.no-empty", overtime.otHit(""), false);
+
+  // otCount：窗口 3 条 12h + 失败/过期不算
+  eq("ot.cnt-0", overtime.otCount([mk("我到家了", now - H)], now), 0);
+  eq("ot.cnt-1", overtime.otCount([mk("还在加班", now - H)], now), 1);
+  eq("ot.cnt-1b", overtime.otCount([mk("在赶项目", now - 3 * H), mk("好累", now - H)], now), 1);
+  eq("ot.cnt-2", overtime.otCount([mk("还在加班", now - 3 * H), mk("还没下班", now - H)], now), 2);
+  eq("ot.cnt-failed", overtime.otCount([mk("还在加班", now - H, true)], now), 0);
+  eq("ot.cnt-empty", overtime.otCount([], now), 0);
+
+  // note：1 次=心疼+实用照顾；≥2 次=陪他吐槽站队+提醒吃饭
+  const o1 = overtime.note([mk("还在加班，烦死了", now - H)], now);
+  ok("ot.note-1", o1.indexOf("【他在加班】") >= 0 && o1.indexOf("吃没吃饭") >= 0 && o1.indexOf("别劝辞职") >= 0);
+  const o2 = overtime.note([mk("还在加班", now - 3 * H), mk("天天加班", now - H)], now);
+  ok("ot.note-2", o2.indexOf("陪他吐槽") >= 0 && o2.indexOf("注意身体") >= 0 && o2.indexOf("别催他休息") >= 0);
+  eq("ot.note-0", overtime.note([mk("我到家了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他在加班】软提示（纯软提示无硬门控）
+  const cf37 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.ot-wire", cf37.indexOf("require(\"./overtime\")") >= 0 && cf37.indexOf("overtime.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
