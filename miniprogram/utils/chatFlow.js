@@ -12,6 +12,7 @@ const photoMemory = require("./photoMemory");
 const jokes = require("./jokes");
 const tact = require("./tact");
 const will = require("./will");
+const repair = require("./repair");
 const residue = require("./residue");
 const diary = require("./diary");
 const friends = require("./friends");
@@ -106,8 +107,9 @@ function greetCheck(moodState, messages, lastSettledAt, now) {
   // 她主动分享热点（v1.26.0，whale-speakup 抽签节流 + bili-topics 一次性消费精神）：
   // 抽中且没有朋友故事可讲时，把刚刷到的一条热点当开场顺口分享——朋友的具体事件
   // 比热搜值得开口，同一开场槽位朋友优先；抽签/冷却/每日上限都在模块里管。
-  // 他情绪低落时不开场分享热搜（v1.27.0 分寸感：先接住情绪，不递热搜）。
-  const hot = (frTopic || tact.downWindow(messages, now0)) ? "" : trending.greetShare(now0);
+  // 他情绪低落不开场分享热搜（v1.27.0 tact：先接住情绪，不递热搜）；
+  // 裂痕窗口内也不开（v1.29.0 repair：他冲她发完火她先开口该示好，不是递热搜）。
+  const hot = (frTopic || tact.downWindow(messages, now0) || repair.ruptureState(messages, now0)) ? "" : trending.greetShare(now0);
   const sysExtra =
     "（" + (pending ? "你们上次是你在等他回话，他一直没回。" : "") + tone +
     (topic ? "另外，" + topic + "，想分享的话自然带一句。" : "") +
@@ -216,14 +218,16 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     if (found) histBlock = historySearch.historyBlock(found.hits);
   }
   // 她主动开口的槽位一轮只有一个（v1.24.0 → v1.25.0）：惦记他的事、回指他的照片、
-  // 翻你们的梗，三方排队不同轮抢麦。他情绪低落（v1.27.0 tact，Mirrai 情绪引擎）或
-  // 敷衍连击（v1.28.0 will，MaiBot willingness 精神：软提示管语气、硬门控管行为）
-  // 时玩梗类主动行为确定性关闭，惦记/照片回指是关心性质保留。
+  // 翻你们的梗，三方排队不同轮抢麦。他情绪低落（v1.27.0 tact，Mirrai 情绪引擎）、
+  // 敷衍连击（v1.28.0 will，MaiBot willingness 精神）或裂痕窗口（v1.29.0 repair，
+  // 依恋理论 rupture-repair：软提示管语气、硬门控管行为）时玩梗类主动行为确定性
+  // 关闭，惦记/照片回指是关心性质保留。
   const down = tact.downWindow(history, now0);
   const cold = will.coldStreak(history, now0) > 0;
+  const rp = repair.ruptureState(history, now0);
   const fuBlock = followup.block(now0);
   const pmBlock = fuBlock ? "" : photoMemory.block(now0);
-  const jkBlock = (fuBlock || pmBlock || down || cold) ? "" : jokes.block(now0);
+  const jkBlock = (fuBlock || pmBlock || down || cold || rp) ? "" : jokes.block(now0);
   const sys =
     settings.personaPrompt +
     loreBlock +
@@ -242,6 +246,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     petname.block(history, now0, mood.moodTier(cur).key) +
     tact.note(history, now0) +
     will.note(history, now0) +
+    repair.note(history, now0) +
     fuBlock +
     pmBlock +
     jkBlock +
@@ -253,7 +258,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     friends.block(now0) +
     friends.selectBlock(triggerText) +
     photoMemory.selectPhoto(triggerText, now0) +
-    (down || cold ? "" : jokes.selectJoke(triggerText, now0)) +
+    (down || cold || rp ? "" : jokes.selectJoke(triggerText, now0)) +
     milestone.block(history, now0) +
     festivals.block(now0) +
     (sysExtra || "");

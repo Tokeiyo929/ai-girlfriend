@@ -1056,7 +1056,7 @@ asyncTests.push(async function testTrendingShare() {
   delete storage[trending.SHARE_KEY];
   delete storage[trending.USED_KEY];
   const cf8 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  ok("audit.chatflow-share", cf8.indexOf("trending.greetShare(now0)") >= 0 && cf8.indexOf("(frTopic || tact.downWindow(messages, now0)) ? \"\" : trending.greetShare") >= 0);
+  ok("audit.chatflow-share", cf8.indexOf("trending.greetShare(now0)") >= 0 && cf8.indexOf("|| repair.ruptureState(messages, now0)) ? \"\" : trending.greetShare") >= 0);
 });
 
 asyncTests.push(async function testTact() {
@@ -1111,7 +1111,7 @@ asyncTests.push(async function testTact() {
   // 接线审计：greetCheck 低落不开场分享热搜；buildPayload 玩梗双路门控 + 软提示注入
   const cf9 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
   ok("audit.tc-wire", cf9.indexOf("frTopic || tact.downWindow") >= 0 && cf9.indexOf("? \"\" : trending.greetShare(now0)") >= 0);
-  ok("audit.tc-gate", cf9.indexOf("const down = tact.downWindow(history, now0)") >= 0 && cf9.indexOf("(fuBlock || pmBlock || down || cold) ? \"\" : jokes.block") >= 0 && cf9.indexOf("(down || cold ? \"\" : jokes.selectJoke") >= 0);
+  ok("audit.tc-gate", cf9.indexOf("const down = tact.downWindow(history, now0)") >= 0 && cf9.indexOf("(fuBlock || pmBlock || down || cold || rp) ? \"\" : jokes.block") >= 0 && cf9.indexOf("(down || cold || rp ? \"\" : jokes.selectJoke") >= 0);
   ok("audit.tc-note", cf9.indexOf("tact.note(history, now0)") >= 0);
 });
 
@@ -1166,8 +1166,75 @@ asyncTests.push(async function testWill() {
 
   // 接线审计：buildPayload 连击判定 + 玩梗门控扩 cold + 软提示注入
   const cf10 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  ok("audit.wl-wire", cf10.indexOf("will.coldStreak(history, now0)") >= 0 && cf10.indexOf("(fuBlock || pmBlock || down || cold) ? \"\" : jokes.block") >= 0 && cf10.indexOf("(down || cold ? \"\" : jokes.selectJoke") >= 0);
+  ok("audit.wl-wire", cf10.indexOf("will.coldStreak(history, now0)") >= 0 && cf10.indexOf("(fuBlock || pmBlock || down || cold || rp) ? \"\" : jokes.block") >= 0 && cf10.indexOf("(down || cold || rp ? \"\" : jokes.selectJoke") >= 0);
   ok("audit.wl-note", cf10.indexOf("will.note(history, now0)") >= 0);
+});
+
+asyncTests.push(async function testRepair() {
+  // ---- repair.js：她的和解弧线（v1.29.0，依恋理论 rupture-repair：气话→冷却→示好）----
+  const repair = require("../miniprogram/utils/repair");
+  const jokes = require("../miniprogram/utils/jokes");
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const now = Date.now();
+  const H = 3600 * 1000;
+  function mk(content, ts, failed) { return { role: "user", content: content, ts: ts, failed: !!failed }; }
+
+  // 气话命中与假阳性
+  eq("rp.hit-mad", repair.angryHit("你真烦"), true);
+  eq("rp.hit-shutup", repair.angryHit("闭嘴"), true);
+  eq("rp.hit-leave", repair.angryHit("懒得理你"), true);
+  eq("rp.hit-roll", repair.angryHit("给我滚"), true);
+  eq("rp.hit-dontbother", repair.angryHit("别烦我"), true);
+  eq("rp.hit-weak", repair.angryHit("你真没用"), true);
+  eq("rp.no-hit-flirt", repair.angryHit("哈哈你真烦"), false); // 带笑=打情骂俏
+  eq("rp.no-hit-vent", repair.angryHit("烦死了，好累"), false); // 倾诉归 tact 管辖
+  eq("rp.no-hit-kind", repair.angryHit("滚去睡觉吧"), false); // 关心式命令不收
+  eq("rp.no-hit-normal", repair.angryHit("今天吃了火锅"), false);
+  eq("rp.no-hit-empty", repair.angryHit(""), false);
+
+  // 道歉词
+  eq("rp.sorry-hit", repair.apologyHit("对不起，刚才是我不对"), true);
+  eq("rp.sorry-no", repair.apologyHit("今天吃了火锅"), false);
+
+  // 三相位判定
+  eq("rp.state-none", repair.ruptureState([mk("今天吃了火锅", now - H)], now), null);
+  const fresh = repair.ruptureState([mk("你真烦", now - H)], now);
+  ok("rp.state-fresh", !!fresh && fresh.phase === "fresh" && fresh.after === 0);
+  const cooling = repair.ruptureState([mk("你真烦", now - 3 * H), mk("今天吃了火锅", now - 2 * H), mk("嗯", now - H)], now);
+  ok("rp.state-cooling", !!cooling && cooling.phase === "cooling" && cooling.after === 2);
+  const makeup = repair.ruptureState([mk("你真烦", now - 3 * H), mk("对不起", now - H)], now);
+  ok("rp.state-makeup", !!makeup && makeup.phase === "making-up" && makeup.apology === true);
+  eq("rp.state-expired", repair.ruptureState([mk("你真烦", now - 13 * H), mk("今天吃了火锅", now - 2 * H), mk("嗯", now - H)], now), null); // 超窗不算
+  eq("rp.state-window", repair.ruptureState([mk("你真烦", now - 5 * H), mk("A", now - 4 * H), mk("B", now - 3 * H), mk("C", now - H)], now), null); // 气话滑出最近 3 条
+  eq("rp.state-failed", repair.ruptureState([mk("你真烦", now - H, true)], now), null);
+  ok("rp.state-empty", repair.ruptureState([], now) === null);
+
+  // 三相位软提示：锚点【他的火气】各管一段弧线，与 tact/will 锚点互异
+  const nf = repair.note([mk("你真烦", now - H)], now);
+  ok("rp.note-fresh", nf.indexOf("【他的火气】") >= 0 && nf.indexOf("别嬉皮笑脸") >= 0 && nf.indexOf("别翻旧梗") >= 0);
+  const nc = repair.note([mk("你真烦", now - 3 * H), mk("今天吃了火锅", now - H)], now);
+  ok("rp.note-cooling", nc.indexOf("别一直冷着") >= 0 && nc.indexOf("示好") >= 0 && nc.indexOf("不记隔夜仇") >= 0);
+  const nm = repair.note([mk("你真烦", now - 3 * H), mk("对不起", now - H)], now);
+  ok("rp.note-makeup", nm.indexOf("别瞬间") >= 0 && nm.indexOf("和好要过程") >= 0);
+  eq("rp.note-none", repair.note([mk("今天吃了火锅", now - H)], now), "");
+  ok("rp.anchors-distinct", repair.note([mk("你真烦", now - H)], now).indexOf("【他的状态】") < 0 && repair.note([mk("你真烦", now - H)], now).indexOf("【他的兴致】") < 0);
+
+  // 硬门控：裂痕窗口内玩梗类主动行为确定性关闭（刚凶完还翻梗=没眼力见），软提示保留
+  const rpHist = [mk("你真烦", now - 2 * H), { role: "ai", content: "好了好了" }, mk("今天吃了火锅", now - H)];
+  wx.setStorageSync(jokes.KEY, [{ phrase: "测试梗", k: ["测试"], at: now - 3 * 24 * H, m: 0 }]);
+  const pr = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, apiKey: "k" }, rpHist, async () => "", "", now);
+  ok("rp.gate-rupture", pr[0].content.indexOf("【他的火气】") >= 0 && pr[0].content.indexOf("【你们的梗】") < 0);
+  // 控制组：他正常说话时同一条梗正常递出
+  wx.setStorageSync(jokes.KEY, [{ phrase: "测试梗", k: ["测试"], at: now - 3 * 24 * H, m: 0 }]);
+  const ph3 = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, apiKey: "k" }, [mk("今天吃了火锅", now - H)], async () => "", "", now);
+  ok("rp.gate-ok", ph3[0].content.indexOf("【你们的梗】") >= 0 && ph3[0].content.indexOf("【他的火气】") < 0);
+  delete storage[jokes.KEY];
+
+  // 接线审计：greetCheck 裂痕不开场分享热搜；buildPayload 玩梗双路门控扩 rp + 软提示注入
+  const cf11 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.rp-wire", cf11.indexOf("repair.ruptureState(messages, now0)") >= 0 && cf11.indexOf("? \"\" : trending.greetShare(now0)") >= 0);
+  ok("audit.rp-gate", cf11.indexOf("const rp = repair.ruptureState(history, now0)") >= 0 && cf11.indexOf("(fuBlock || pmBlock || down || cold || rp) ? \"\" : jokes.block") >= 0 && cf11.indexOf("(down || cold || rp ? \"\" : jokes.selectJoke") >= 0);
+  ok("audit.rp-note", cf11.indexOf("repair.note(history, now0)") >= 0);
 });
 
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
@@ -3079,7 +3146,7 @@ asyncTests.push(async function testJokes() {
   const fsJk = require("fs");
   const cfJk = fsJk.readFileSync("miniprogram/utils/chatFlow.js", "utf8");
   const pageJk = fsJk.readFileSync("miniprogram/pages/chat/chat.js", "utf8");
-  ok("audit.chatflow-jokes", cfJk.indexOf("require(\"./jokes\")") >= 0 && cfJk.indexOf("jokes.mine(cfg, text, now0)") >= 0 && cfJk.indexOf("const jkBlock = (fuBlock || pmBlock || down || cold) ? \"\" : jokes.block(now0)") >= 0 && cfJk.indexOf("(down || cold ? \"\" : jokes.selectJoke(triggerText, now0))") >= 0);
+  ok("audit.chatflow-jokes", cfJk.indexOf("require(\"./jokes\")") >= 0 && cfJk.indexOf("jokes.mine(cfg, text, now0)") >= 0 && cfJk.indexOf("const jkBlock = (fuBlock || pmBlock || down || cold || rp) ? \"\" : jokes.block(now0)") >= 0 && cfJk.indexOf("(down || cold || rp ? \"\" : jokes.selectJoke(triggerText, now0))") >= 0);
   ok("audit.chat-nojokes", pageJk.indexOf("jokes") < 0);
 
   wx.setStorageSync(jk.KEY, []);
