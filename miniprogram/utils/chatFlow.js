@@ -249,9 +249,17 @@ async function consolidateRound(settings, messages, llmAppraiseCount, consolidat
   memory.saveMemory(memory.applyOps(existing, ops.add, ops.del));
   out.consolidateCount += 1;
   if (out.consolidateCount % 8 === 0) {
+    // 她做梦（v1.19.0，Letta dreaming 精神）：后台整理合并记忆碎片 + 画像刷新，
+    // 同一个做梦时刻的两件事；各自失败静默。
     memory
       .refreshProfile(settings, memory.loadProfile(), memory.loadMemory())
       .then((p) => p && memory.saveProfile(p));
+    memory
+      .tidy(settings, memory.loadMemory())
+      .then((tidied) => {
+        const next = tidied && memory.applyTidy(memory.loadMemory(), tidied, now0);
+        if (next) memory.saveMemory(next);
+      });
   }
   return out;
 }

@@ -162,6 +162,92 @@ function consolidate(settings, memoryList, exchange) {
   });
 }
 
+// ---- 记忆整理（v1.19.0 她做梦，Letta dreaming 精神）：账本会积累碎片/重复
+//（「他喜欢猫」和「他养了只猫叫咪咪」并存），定期由模型整理合并。只动现行列表，
+// 过去账本不碰——封存时间线是已经发生的事实，不归整理管。失败静默保持原账本。----
+
+// 从模型回复里抠 JSON 字符串数组（兼容围栏、前后废话）；非数组/含非字符串一律 null
+function parseTidy(content) {
+  let s = String(content || "").trim();
+  s = s.replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
+  // 只认顶层数组：`{` 比 `[` 先出现（如 {"add":[...]}）就不算整理回复，不抠内层数组
+  const ai = s.indexOf("[");
+  const oi = s.indexOf("{");
+  let a;
+  let b;
+  if (ai < 0) {
+    return null;
+  } else if (oi >= 0 && oi < ai) {
+    a = oi;
+    b = s.lastIndexOf("}");
+  } else {
+    a = ai;
+    b = s.lastIndexOf("]");
+  }
+  if (b <= a) return null;
+  try {
+    const j = JSON.parse(s.slice(a, b + 1));
+    if (!Array.isArray(j) || !j.length) return null;
+    const out = j.map((x) => String(x || "").trim()).filter(Boolean);
+    return out.length ? out : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// 整理一轮：把现行记忆列表交给模型合并去重，返回字符串数组；失败返回 null（静默跳过）
+function tidy(settings, memoryList) {
+  return new Promise((resolve) => {
+    const lines = (memoryList || []).map((m) => "- " + m.text).join("\n") || "（空）";
+    const prompt =
+      "你在整理女朋友「小雅」记的关于男朋友的长期记忆库，这份列表聊得越久越乱。\n" +
+      "当前记忆列表：\n" + lines + "\n\n" +
+      "整理规则：合并重复/互相包含的条目（保留信息更全的那条说法）；删掉寒暄琐事和已经过时的；" +
+      "没有冲突的事实一字不改（地点专名、称呼、数字都不能变）；不发明列表里没有的新事实；" +
+      "一条一句、用「他」开头的第三人称。只输出 JSON 字符串数组，如 [\"他在杭州做程序员\",\"他对花生过敏\"]。";
+    wx.request({
+      url: settings.apiBase,
+      method: "POST",
+      timeout: 60000,
+      header: {
+        "content-type": "application/json",
+        Authorization: "Bearer " + settings.apiKey
+      },
+      data: {
+        model: settings.model,
+        messages: [{ role: "user", content: prompt }],
+        stream: false,
+        temperature: 0.2
+      },
+      success(res) {
+        try {
+          resolve(parseTidy(res.data.choices[0].message.content));
+        } catch (e) {
+          resolve(null);
+        }
+      },
+      fail() {
+        resolve(null);
+      }
+    });
+  });
+}
+
+// 应用整理结果：全量替换现行账本。两条保险丝——空结果=整理疑似失败不动；
+// 原账本不小于 6 条而结果少于 3 条=大幅缩水疑似幻觉，不动。
+// 与旧条目同文的保留原记录时间（memoryBlock 里的 (YYYY-MM) 是记忆的年代感），
+// 合并出的新说法记当下时间。
+function applyTidy(existing, tidied, now) {
+  const now0 = now || Date.now();
+  const arr = (tidied || []).map((t) => String(t || "").trim()).filter(Boolean);
+  if (!arr.length) return null;
+  const old = (existing || []).filter((m) => !isPast(m));
+  if (old.length >= 6 && arr.length < 3) return null;
+  const tsByNorm = {};
+  old.forEach((m) => { tsByNorm[normalize(m.text)] = m.ts || now0; });
+  return arr.map((text, i) => ({ id: "k" + now0 + "_" + i, text, ts: tsByNorm[normalize(text)] || now0 }));
+}
+
 // ---- 用户人格画像（MemoryBank 式：定期由记忆汇总，随交互迭代）----
 
 const PROFILE_KEY = "aigf_user_profile";
@@ -249,6 +335,9 @@ module.exports = {
   applyOps,
   consolidate,
   parseOps,
+  parseTidy,
+  tidy,
+  applyTidy,
   loadProfile,
   saveProfile,
   refreshProfile,

@@ -131,6 +131,77 @@ const store = require("../miniprogram/utils/store");
   eq("mem.block-empty", memory.memoryBlock([], ""), "");
 })();
 
+// ---- 2b. memory.tidy 记忆整理 + chatFlow 做梦接线（v1.19.0 她做梦，Letta dreaming 精神）----
+asyncTests.push(async function testTidy() {
+  const memory = require("../miniprogram/utils/memory");
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const now = new Date("2026-11-26T22:00:00").getTime();
+  // parseTidy：抠 JSON 字符串数组，兼容围栏/废话；空数组/对象/非 JSON 一律 null
+  eq("tidy.parse", memory.parseTidy('["他在杭州做程序员","他对花生过敏"]'), ["他在杭州做程序员", "他对花生过敏"]);
+  eq("tidy.parse-fence", memory.parseTidy('```json\n["a"]\n```'), ["a"]);
+  eq("tidy.parse-noise", memory.parseTidy('好的：["a"] 完毕'), ["a"]);
+  eq("tidy.parse-empty", memory.parseTidy("[]"), null);
+  eq("tidy.parse-object", memory.parseTidy('{"add":["a"]}'), null);
+  eq("tidy.parse-bad", memory.parseTidy("不是json"), null);
+  eq("tidy.parse-mixed", memory.parseTidy('["a", "", "b"]'), ["a", "b"]);
+  // applyTidy：同文保留原记录时间（memoryBlock 的年代感），改写说法记当下
+  const tOld = new Date("2026-03-15").getTime();
+  const existing = [
+    { id: "k1", text: "他在杭州做程序员", ts: tOld },
+    { id: "k2", text: "他喜欢猫", ts: tOld },
+    { id: "k3", text: "他养了只猫叫咪咪", ts: tOld },
+    { id: "k4", text: "他对花生过敏", ts: tOld },
+    { id: "k5", text: "他叫小明", ts: tOld },
+    { id: "k6", text: "他月底去上海出差", ts: tOld }
+  ];
+  const applied = memory.applyTidy(
+    existing,
+    ["他在杭州做程序员", "他现在养猫", "他对花生过敏", "他叫小明", "他月底去上海出差"],
+    now
+  );
+  eq("tidy.apply-len", applied.length, 5);
+  eq("tidy.apply-ts-keep", applied[0].ts, tOld); // 同文保留原记录时间
+  eq("tidy.apply-ts-new", applied[1].ts, now); // 合并改写的新说法记当下
+  eq("tidy.apply-empty", memory.applyTidy(existing, []), null);
+  eq("tidy.apply-shrink", memory.applyTidy(existing, ["只剩一条"]), null); // 6→1 大幅缩水保险丝
+  ok("tidy.apply-small-ok", Array.isArray(memory.applyTidy([{ id: "k1", text: "a", ts: 1 }, { id: "k2", text: "b", ts: 2 }], ["a"])));
+  // 编排接线：第 8 次提炼触发做梦——同一时刻发整理+画像两个请求，canned 应用落库
+  delete storage[memory.MEMORY_KEY];
+  const raw = [];
+  wx.request = (opts) => raw.push(opts);
+  const settings = { apiBase: "https://x", apiKey: "k", model: "m" };
+  const hist = [
+    { role: "user", content: "我跟你说个事", ts: now - 3600 * 1000 },
+    { role: "ai", content: "你说", ts: now - 30 * 60 * 1000 }
+  ];
+  const pr = chatFlow.consolidateRound(settings, hist, 0, 7, now);
+  raw[0].success({ data: { choices: [{ message: { content: "{\"add\":[\"他下周三体检\"],\"del\":[]}" } }] } });
+  const r = await pr;
+  eq("tidy.cf-counters", [r.llmAppraiseCount, r.consolidateCount], [1, 8]);
+  ok("tidy.cf-fires", raw.length === 3 && raw[1].data.messages[0].content.indexOf("画像") >= 0 && raw[2].data.messages[0].content.indexOf("整理") >= 0);
+  raw[1].success({ data: { choices: [{ message: { content: "他是个细致的人" } }] } });
+  raw[2].success({ data: { choices: [{ message: { content: '["他下周三体检"]' } }] } });
+  await new Promise((res) => setTimeout(res, 0)); // 等 .then 链跑完
+  ok("tidy.cf-tidied", memory.loadMemory().length === 1 && memory.loadMemory()[0].text === "他下周三体检");
+  ok("tidy.cf-profile", memory.loadProfile() === "他是个细致的人");
+  // 整理失败静默：账本保持原样，画像照常更新（两件事互不拖累）
+  const pr2 = chatFlow.consolidateRound(settings, hist, 1, 7, now);
+  // 第 2 轮再带一条 add（ops 全空的轮次提前 return，不触发做梦——这是节流语义），
+  // 做梦分支里画像成功、整理请求失败：新记的事实留在账本，旧的也不动
+  raw[3].success({ data: { choices: [{ message: { content: "{\"add\":[\"他周五要体检复查\"],\"del\":[]}" } }] } });
+  await pr2;
+  ok("tidy.cf-fail-fires", raw.length === 6);
+  raw[4].success({ data: { choices: [{ message: { content: "更新画像" } }] } });
+  raw[5].fail({ errMsg: "request:fail" });
+  await new Promise((res) => setTimeout(res, 0));
+  const mem2 = memory.loadMemory();
+  ok("tidy.cf-fail-keep", mem2.length === 2 && mem2[0].text === "他下周三体检" && mem2[1].text === "他周五要体检复查");
+  ok("tidy.cf-fail-profile-ok", memory.loadProfile() === "更新画像");
+  delete wx.request;
+  delete storage[memory.MEMORY_KEY];
+  delete storage.aigf_user_profile;
+});
+
 // ---- 3. chatPayload.js ----
 asyncTests.push(async function testPayload() {
   const reads = { a: "AAA", b: "" };
