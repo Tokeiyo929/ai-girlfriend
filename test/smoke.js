@@ -3647,6 +3647,43 @@ asyncTests.push(async function testForget() {
   ok("audit.fg-wire", cf90.indexOf("require(\"./forget\")") >= 0 && cf90.indexOf("forget.note(history, now0)") >= 0);
 });
 
+asyncTests.push(async function testTeam() {
+  const team = require("../miniprogram/utils/team");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // teamHit：团建命中；正面/解脱态/聊别人排除
+  eq("tm.hit-tuanjian", team.teamHit("又要团建了，烦死"), true);
+  eq("tm.hit-poshan", team.teamHit("明天全公司爬山，周末没了"), true);
+  eq("tm.hit-poobing", team.teamHit("破冰环节想死，互相按摩那种"), true);
+  eq("tm.hit-suozhi", team.teamHit("被拉去素质拓展，累"), true);
+  eq("tm.hit-beipo", team.teamHit("被迫参加集体聚餐，社恐想跑"), true);
+  eq("tm.hit-youshi", team.teamHit("周日团建，又占我一天"), true);
+  eq("tm.no-cancel", team.teamHit("团建取消了，爽"), false); // 解脱态
+  eq("tm.no-fun", team.teamHit("团建挺好玩的，玩了剧本杀"), false); // 正面
+  eq("tm.no-third", team.teamHit("他们团建去爬山，没叫我"), false); // 聊别人
+  eq("tm.no-empty", team.teamHit(""), false);
+
+  // teamCount：窗口 3 条 12h + 失败/过期不算
+  eq("tm.cnt-0", team.teamCount([mk("今天摸鱼挺爽", now - H)], now), 0);
+  eq("tm.cnt-1", team.teamCount([mk("又要团建了", now - H)], now), 1);
+  eq("tm.cnt-2", team.teamCount([mk("明天全公司爬山", now - 3 * H), mk("破冰环节想死", now - H)], now), 2);
+  eq("tm.cnt-failed", team.teamCount([mk("团建烦死了", now - H, true)], now), 0);
+  eq("tm.cnt-empty", team.teamCount([], now), 0);
+
+  // note：1 次=接身不由己+陪损+接社恐苦；≥2 次=递终点
+  const n1 = team.note([mk("又要团建了，破冰想死", now - H)], now);
+  ok("tm.note-1", n1.indexOf("【他团建】") >= 0 && n1.indexOf("身不由己") >= 0 && n1.indexOf("别劝参加") >= 0);
+  const n2 = team.note([mk("明天全公司爬山", now - 3 * H), mk("素质拓展又来", now - H)], now);
+  ok("tm.note-2", n2.indexOf("耗干了") >= 0 && n2.indexOf("留点好吃的") >= 0);
+  eq("tm.note-0", team.note([mk("今天下班了", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他团建】软提示（纯软提示无硬门控）
+  const cf91 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.tm-wire", cf91.indexOf("require(\"./team\")") >= 0 && cf91.indexOf("team.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
