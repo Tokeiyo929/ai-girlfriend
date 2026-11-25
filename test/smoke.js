@@ -1571,6 +1571,46 @@ asyncTests.push(async function testShare() {
   ok("audit.sh-wire", cf19.indexOf("require(\"./share\")") >= 0 && cf19.indexOf("share.note(history, now0)") >= 0);
 });
 
+// ---- 23e. setback.js：她的心疼他的不顺（v1.38.0，cheer 的正交镜像——面试挂了/考砸了她先心疼不讲道理）----
+asyncTests.push(async function testSetback() {
+  const setback = require("../miniprogram/utils/setback");
+  const H = 3600 * 1000;
+  const now = 1700000000000;
+  const mk = (content, ts, failed) => ({ role: "user", content: content, ts: ts, failed: !!failed });
+
+  // setbackHit：已发生的坏结果；将然焦虑/虚惊整条排除
+  eq("sb.hit-fail", setback.setbackHit("面试挂了"), true);
+  eq("sb.hit-exam", setback.setbackHit("考砸了，心态崩了"), true);
+  eq("sb.hit-axe", setback.setbackHit("我们组被裁了"), true);
+  eq("sb.hit-mess", setback.setbackHit("方案搞砸了，被骂了一顿"), true);
+  eq("sb.hit-money", setback.setbackHit("股票亏了不少"), true);
+  eq("sb.no-hypo", setback.setbackHit("万一挂了怎么办"), false); // 将然焦虑不是心疼锚点
+  eq("sb.no-close", setback.setbackHit("差点把文件搞砸，还好没"), false); // 虚惊不算
+  eq("sb.no-safe", setback.setbackHit("还好没被刷下来"), false);
+  eq("sb.no-normal", setback.setbackHit("刚吃完晚饭"), false);
+  eq("sb.no-empty", setback.setbackHit(""), false);
+
+  // setbackCount：窗口 3 条 12h + 失败/过期不算
+  eq("sb.cnt-0", setback.setbackCount([mk("刚吃完晚饭", now - H)], now), 0);
+  eq("sb.cnt-1", setback.setbackCount([mk("面试挂了", now - H)], now), 1);
+  eq("sb.cnt-2", setback.setbackCount([mk("项目黄了", now - 3 * H), mk("考砸了", now - H)], now), 2);
+  eq("sb.cnt-mixed", setback.setbackCount([mk("面试挂了", now - 3 * H), mk("还好没迟到", now - H)], now), 1);
+  eq("sb.cnt-failed", setback.setbackCount([mk("面试挂了", now - H, true)], now), 0);
+  eq("sb.cnt-expired", setback.setbackCount([mk("面试挂了", now - 13 * H)], now), 0);
+  eq("sb.cnt-empty", setback.setbackCount([], now), 0);
+
+  // note：1 次=先心疼不讲道理；≥2 次=跟着情绪走别说教
+  const b1 = setback.note([mk("面试挂了", now - H)], now);
+  ok("sb.note-1", b1.indexOf("【他的不顺】") >= 0 && b1.indexOf("别急着讲道理") >= 0 && b1.indexOf("早知道") >= 0);
+  const b2 = setback.note([mk("项目黄了", now - 3 * H), mk("考砸了", now - H)], now);
+  ok("sb.note-2", b2.indexOf("跟着他的情绪走") >= 0 && b2.indexOf("拿别人比较") >= 0);
+  eq("sb.note-0", setback.note([mk("刚吃完晚饭", now - H)], now), "");
+
+  // 接线审计：buildPayload 注入【他的不顺】软提示（纯软提示无硬门控）
+  const cf20 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.sb-wire", cf20.indexOf("require(\"./setback\")") >= 0 && cf20.indexOf("setback.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
