@@ -4814,6 +4814,42 @@ asyncTests.push(async function testPet() {
   ok("audit.pt-wire", cf120.indexOf("require(\"./pet\")") >= 0 && cf120.indexOf("pet.note(history, now0)") >= 0);
 });
 
+// ---- 22o. headset.js：她接他耳机罢工（v1.121.0）----
+asyncTests.push(async () => {
+  const hs = require("../miniprogram/utils/headset.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：单边哑 / 断连 / 降噪 / 丢一只 / 进水 / 电流声 / 左右省主语 / 余威
+  ok("hs.hit-1", hs.headsetHit("耳机右边没声了"));
+  ok("hs.hit-2", hs.headsetHit("蓝牙一直断，烦死了"));
+  ok("hs.hit-3", hs.headsetHit("降噪失灵了"));
+  ok("hs.hit-4", hs.headsetHit("耳机丢了一只"));
+  ok("hs.hit-5", hs.headsetHit("AirPods 丢了一只"));
+  ok("hs.hit-6", hs.headsetHit("耳机有电流声"));
+  ok("hs.hit-7", hs.headsetHit("左边不响了"));
+  ok("hs.hit-8", hs.headsetHit("昨晚耳机又断了我歌单都没听完"));
+  // 不命中：解决态 / 忘带归 forget / 充电归 charging / 听歌日常 / 聊别人 / 语义杂
+  ok("hs.no-1", !hs.headsetHit("耳机修好了"));
+  ok("hs.no-2", !hs.headsetHit("新耳机到了"));
+  ok("hs.no-3", !hs.headsetHit("忘带耳机了"));
+  ok("hs.no-4", !hs.headsetHit("耳机没电了"));
+  ok("hs.no-5", !hs.headsetHit("耳机充不进电"));
+  ok("hs.no-6", !hs.headsetHit("戴耳机听歌呢"));
+  ok("hs.no-7", !hs.headsetHit("她耳机坏了"));
+  ok("hs.no-8", !hs.headsetHit("手断了"));
+  // 过去时不排除（余威信号，hs.hit-8 已覆盖）
+  // 计数：窗口内 2 命中 / 0 命中
+  eq("hs.count-2", hs.headsetCount([mk("耳机右边没声了", now), mk("蓝牙还连不上", now - 1000)], now), 2);
+  eq("hs.count-0", hs.headsetCount([mk("到家了", now - 60000)], now), 0);
+  // note 分级：1 次=接哑的烦+实用排查招；≥2 次=递终点；0 次=空串
+  ok("hs.note-1", hs.note([mk("耳机右边没声了", now)], now).startsWith("\n\n【他耳机罢工】先接哑的烦"));
+  ok("hs.note-2", hs.note([mk("耳机右边没声了", now), mk("蓝牙还连不上", now - 1000)], now).indexOf("他连着在说") > 0);
+  eq("hs.note-0", hs.note([mk("到家了", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入【他耳机罢工】软提示（纯软提示无硬门控）
+  const cf121 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.hs-wire", cf121.indexOf("require(\"./headset\")") >= 0 && cf121.indexOf("headset.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
