@@ -437,6 +437,37 @@ const store = require("../miniprogram/utils/store");
   ok("block.good", good.indexOf("心情不错") >= 0 && good.indexOf("立场") >= 0); // 心情好也不许迎合
 })();
 
+// ---- 14. mood.js：被冷落（缺席分档+晾着的问题+先开口语气）----
+(function testAbsence() {
+  const mood = require("../miniprogram/utils/mood");
+  const H = 3600 * 1000;
+  const D = 24 * H;
+
+  eq("abs.none", mood.absenceDelta(2 * H, false), null);
+  eq("abs.short", mood.absenceDelta(5 * H, false), null); // <12h 且未晾着：轻
+  ok("abs.short-pending", mood.absenceDelta(5 * H, true).dv < -0.05);
+  ok("abs.overnight", mood.absenceDelta(20 * H, false).dv <= -0.12);
+  ok("abs.overnight-pending", mood.absenceDelta(20 * H, true).dv <= -0.2);
+  ok("abs.days", mood.absenceDelta(3 * D, false).dc < 0); // 几天：亲密也掉
+  ok("abs.week", mood.absenceDelta(9 * D, false).dc <= -1); // 一周+：生分
+  ok("abs.monotone", mood.absenceDelta(3 * D, true).dv < mood.absenceDelta(20 * H, true).dv);
+
+  // 晾着的问题：最后一条是她带问号的消息
+  ok("pq.yes", mood.pendingQuestion([{ role: "user", content: "hi" }, { role: "ai", content: "那你到底去哪了？" }]));
+  ok("pq.no-question", !mood.pendingQuestion([{ role: "ai", content: "好呀" }]));
+  ok("pq.user-last", !mood.pendingQuestion([{ role: "ai", content: "去哪了？" }, { role: "user", content: "在忙" }]));
+  ok("pq.empty", !mood.pendingQuestion([]));
+
+  // 先开口语气：有情绪带刺 / 低落淡 / 开心轻快 / 默认保留原版话术
+  const at = (s) => new Date(s).getTime();
+  ok("gt.upset", mood.greetTone({ valence: -0.7, energy: 0.6 }, 5).indexOf("带刺") >= 0);
+  ok("gt.low", mood.greetTone({ valence: -0.3, energy: 0.5 }, 5).indexOf("别强行热情") >= 0);
+  ok("gt.low-days", mood.greetTone({ valence: -0.3, energy: 0.5 }, 72).indexOf("才出现") >= 0);
+  ok("gt.happy", mood.greetTone({ valence: 0.6, energy: 0.7 }, 5).indexOf("轻快") >= 0);
+  ok("gt.flat-default", mood.greetTone({ valence: 0, energy: 0.6 }, 5).indexOf("你一直都在") >= 0);
+  ok("gt.no-paren", mood.greetTone({ valence: 0, energy: 0.6 }, 5).indexOf("（") < 0); // 外层括号由调用方包
+})();
+
 (async () => {
   // 等待异步用例（IIFE 已 await，这里只是收尾）
   console.log(`\nsmoke: ${pass} pass, ${fail} fail`);

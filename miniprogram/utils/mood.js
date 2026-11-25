@@ -272,6 +272,55 @@ function moodBlock(m) {
   return s;
 }
 
+// ---- 被冷落（v1.2.4）：他消失了多久、她的问题有没有被晾着 ----
+// 缺席本身不马上是错：4h 内没感觉，半天有点在意，隔夜委屈，几天失落，一周+生分。
+// 她最后问的话没被回（晾着）时加重。只在每次重新出现时结算一次。
+
+function absenceDelta(gapMs, pending) {
+  if (!gapMs || gapMs <= 0) return null;
+  const H = 3600 * 1000;
+  const p = !!pending;
+  if (gapMs < 4 * H) return null;
+  if (gapMs < 12 * H) return p ? { dv: -0.1, de: 0, dc: 0, why: "她问的话被晾了大半天", src: "absence" } : null; // 半天没消息是正常节奏，只有晾着她的问题才在意
+  if (gapMs < 48 * H) return { dv: p ? -0.2 : -0.12, de: -0.05, dc: 0, why: p ? "她的问题隔夜都没被回" : "他隔了一整夜才出现", src: "absence" };
+  if (gapMs < 7 * 24 * H) return { dv: p ? -0.3 : -0.25, de: -0.05, dc: -0.5, why: "他隔了好几天才出现", src: "absence" };
+  return { dv: -0.3, de: -0.05, dc: -1, why: "他一个多星期没消息", src: "absence" };
+}
+
+// 她是不是在等回复：最后一条消息是她发的、且带着问句（问题晾在那没人接）
+function pendingQuestion(messages) {
+  const list = (messages || []);
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const m = list[i];
+    if (!m.content) continue;
+    if (m.role !== "ai") return false;
+    return /[？?]/.test(m.content);
+  }
+  return false;
+}
+
+// 主动开口的语气跟着心情与缺席时长走（替代 v1.1.6 的固定话术）
+function greetTone(m, gapHours) {
+  const tier = moodTier(m);
+  const days = (gapHours || 0) >= 48;
+  if (tier.key === "upset") {
+    return "你现在心里正有情绪，先开口也带刺：淡淡地、或者怼一句他这么久才出现，别热络。";
+  }
+  if (tier.key === "low") {
+    return days
+      ? "他好几天没消息了，你现在有点低落。先开口但别热络：可以淡淡提一句「才出现」，也可以轻描淡写说你自己这几天在干嘛，把在意藏一半。"
+      : "你现在有点低落、没什么兴致。先开口，语气比平时淡一点，一两句话就好，别强行热情。";
+  }
+  if (tier.key === "happy" || tier.key === "good") {
+    return days
+      ? "他好几天才出现。你心情其实不错，但也可以小小地怼一句「人间蒸发」，再自然接上你想说的。"
+      : "你现在心情不错，先开口可以轻快点，顺口分享一件你刚在做的事。";
+  }
+  return days
+    ? "他隔了好几天才出现，你有点在意但不至于生气。先开口，淡淡点他一下消失这么久，别热络也别阴阳怪气。"
+    : "他刚回到聊天窗口，距你们上次说话已经过去" + Math.floor(gapHours || 0) + "小时。你先自然地开口：结合现在的时段和你们上次聊的事，一两句话就好，别问「在吗」，别说你等了很久——你一直都在。";
+}
+
 // ---- 持久化（wx storage；读取时校验/补默认，脏数据不炸）----
 
 function loadMood(nowTs) {
@@ -315,6 +364,9 @@ module.exports = {
   applyDelta,
   moodTier,
   moodBlock,
+  absenceDelta,
+  pendingQuestion,
+  greetTone,
   appraiseMessage,
   loadMood,
   saveMood,

@@ -57,7 +57,7 @@ Page({
     this.maybeGreet();
   },
 
-  // 隔了几小时回来，她先开口（时段+上次话题；一次页面生命周期最多一次，流式中不打断）
+  // 隔了几小时回来，她先开口（时段+缺席+她此刻心情；一次页面生命周期最多一次，流式中不打断）
   maybeGreet() {
     if (this.greeted || this.data.streaming || this.unloaded) return;
     const msgs = this.data.messages;
@@ -65,11 +65,27 @@ Page({
     const gap = shouldGreet(msgs[msgs.length - 1].ts, Date.now());
     if (!gap) return;
     this.greeted = true;
-    const sysExtra =
-      "（他刚回到聊天窗口，距你们上次说话已经过去" + gap.hours + "小时。" +
-      "你先自然地开口：结合现在的时段和你们上次聊的事，一两句话就好，" +
-      "别问「在吗」，别说你等了很久——你一直都在。）";
+    this.settleAbsence(); // 先结算被冷落，再按结算后的心情选语气
+    const pending = mood.pendingQuestion(msgs);
+    const tone = mood.greetTone(this.mood || mood.loadMood(), gap.hours);
+    const sysExtra = "（" + (pending ? "你们上次是你在等他回话，他一直没回。" : "") + tone + "）";
     this.requestAi(msgs, sysExtra);
+  },
+
+  // 缺席结算：他重新出现时按消失多久+她的问题是否被晾着扣情绪（一段缺席只结一次）
+  settleAbsence() {
+    const msgs = this.data.messages;
+    if (!msgs.length) return;
+    const last = msgs[msgs.length - 1].ts || 0;
+    const gap = Date.now() - last;
+    if (gap < 4 * 3600 * 1000) return;
+    if (this._absenceSettledAt === last) return;
+    this._absenceSettledAt = last;
+    const delta = mood.absenceDelta(gap, mood.pendingQuestion(msgs));
+    if (!delta) return;
+    const cur = mood.refreshMood();
+    this.mood = mood.applyDelta(cur, delta, Date.now(), delta);
+    mood.saveMood(this.mood);
   },
 
   onUnload() {
@@ -182,6 +198,7 @@ Page({
     this.rebuildView();
     store.saveHistory(messages);
     this.scrollBottom(true);
+    this.settleAbsence(); // 直接发消息也可能隔了大半天
     this.trackMood(text);
     this.requestAi(messages);
   },
