@@ -5230,6 +5230,38 @@ asyncTests.push(async () => {
   ok("audit.ar-wire", cf132.indexOf("require(\"./autorenew\")") >= 0 && cf132.indexOf("autorenew.note(history, now0)") >= 0);
 });
 
+// ---- 22aa. taxi.js：她接他打车之苦（v1.133.0）----
+asyncTests.push(async () => {
+  const tx = require("../miniprogram/utils/taxi.js");
+  const now = Date.now();
+  const mk = (t, ts) => ({ role: "user", content: t, ts });
+  // 命中：打车服务语境各形态
+  ok("tx.hit-1", tx.taxiHit("司机绕路，20分钟的路走成40分钟"));
+  ok("tx.hit-2", tx.taxiHit("等车十分钟了车还在地图上画圈"));
+  ok("tx.hit-3", tx.taxiHit("下雨天加价翻倍不坐也得坐"));
+  ok("tx.hit-4", tx.taxiHit("拼车进了个满载的人贴人"));
+  ok("tx.hit-5", tx.taxiHit("师傅开到一半取消订单又派个更远的"));
+  ok("tx.hit-6", tx.taxiHit("被司机宰了，不打表看着给"));
+  ok("tx.hit-7", tx.taxiHit("这单打车贵了一半，不知道绕哪去了"));
+  // 排除：解决态/正面态/购车语境/公共交通/聊别人
+  ok("tx.no-1", !tx.taxiHit("到了，司机人不错挺顺利")); // 解决态+正面
+  ok("tx.no-2", !tx.taxiHit("我想买辆车代步")); // 购车语境
+  ok("tx.no-3", !tx.taxiHit("地铁挤成相片")); // 公共交通归 commute
+  ok("tx.no-4", !tx.taxiHit("她打车来接我了")); // 聊别人
+  ok("tx.no-5", !tx.taxiHit("加价三千也没抢到票")); // 黄牛加价归 ticket 防撞
+  ok("tx.no-6", !tx.taxiHit("下雨天在家画画")); // 「雨天」单字中性
+  // 窗口计数
+  eq("tx.count-2", tx.taxiCount([mk("司机绕路贵了一半", now), mk("等车十分钟还在画圈", now - 1000)], now), 2);
+  eq("tx.count-0", tx.taxiCount([mk("打车去超市挺顺利", now - 60000)], now), 0);
+  // note 分级：1 次=接绕路被宰的冤+实用止损招；≥2 次=递终点；0 次=空串
+  ok("tx.note-1", tx.note([mk("司机绕路贵了一半", now)], now).startsWith("\n\n【他打车之苦】先接绕路被宰的冤"));
+  ok("tx.note-2", tx.note([mk("司机绕路贵了一半", now), mk("等车十分钟还在画圈", now - 1000)], now).indexOf("他连着在说") > 0);
+  eq("tx.note-0", tx.note([mk("打车去超市挺顺利", now - 60000)], now), "");
+  // 接线审计：buildPayload 注入软提示（纯软提示无硬门控）
+  const cf133 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.tx-wire", cf133.indexOf("require(\"./taxi\")") >= 0 && cf133.indexOf("taxi.note(history, now0)") >= 0);
+});
+
 // ---- 23. geo.js：位置状态地基（v1.4.0，状态显式化+体验谓词铁律+禁编造城市）----
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");

@@ -115,6 +115,7 @@ const overshot = require("./overshot");
 const elevator = require("./elevator");
 const powerbank = require("./powerbank");
 const autorenew = require("./autorenew");
+const taxi = require("./taxi");
 const alarm = require("./alarm");
 const residue = require("./residue");
 const diary = require("./diary");
@@ -452,6 +453,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     elevator.note(history, now0) +
     powerbank.note(history, now0) +
     autorenew.note(history, now0) +
+    taxi.note(history, now0) +
     alarm.note(history, now0) +
     fuBlock +
     pmBlock +
