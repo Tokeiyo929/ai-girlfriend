@@ -229,7 +229,8 @@ Page({
     const patMsg = {
       id: "m" + this.msgSeq++,
       role: "pat",
-      content: "你拍了拍『" + (this.settings.personaName || "小雅") + "』",
+      // 后缀（v1.204.0，微信 我→头像→拍一拍 同构）：设置页配的尾巴直接跟在名字后
+      content: "你拍了拍『" + (this.settings.personaName || "小雅") + "』" + (store.loadPatSuffix() || ""),
       ts: Date.now()
     };
     const messages = this.messages.concat(patMsg);

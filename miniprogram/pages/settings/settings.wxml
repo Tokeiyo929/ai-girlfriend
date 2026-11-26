@@ -187,6 +187,12 @@
     </view>
   </view>
 
+  <!-- 拍一拍后缀（v1.204.0，微信 我→头像→拍一拍 同构）：输入即存，拍时灰字直接跟名字后 -->
+  <view class="field column">
+    <view class="label">拍一拍后缀</view>
+    <input class="value" value="{{patSuffix}}" bindinput="onPatSuffix" placeholder="如：的小脸蛋（留空=不带尾巴）" maxlength="10" />
+  </view>
+
   <view class="actions">
     <view class="btn primary" bindtap="save">保存</view>
     <view class="btn" bindtap="setChatBg">设置聊天背景</view>

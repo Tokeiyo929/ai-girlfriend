@@ -57,6 +57,7 @@ Page({
       maskedKey: key ? key.slice(0, 5) + "****" + key.slice(-4) : "（未内置）",
       effortIndex: effortIdx,
       effortLabel: EFFORT_LABELS[EFFORTS[effortIdx]],
+      patSuffix: store.loadPatSuffix(),
       moodData: {
         tierName: tier.name,
         energyName: m.energy >= 0.55 ? "有精神" : m.energy >= 0.3 ? "状态一般" : "有点累",
@@ -375,6 +376,14 @@ Page({
   // 拖动即存，返回聊天页 onShow 生效
   goFontsize() {
     wx.navigateTo({ url: "/pages/fontsize/fontsize" });
+  },
+
+  // 拍一拍后缀（v1.204.0，微信 我→头像→拍一拍 同构）：输入即存（微信也是即时保存），
+  // 拍她时灰字「你拍了拍『小雅』+ 后缀」直接跟在名字后
+  onPatSuffix(e) {
+    const v = e.detail.value;
+    this.setData({ patSuffix: v });
+    store.savePatSuffix(v);
   },
 
   // 存储空间（v1.201.0，微信 设置→通用→存储空间 同构）：算各图片资产占用，可清聊天图片

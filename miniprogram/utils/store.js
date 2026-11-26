@@ -79,6 +79,22 @@ function saveChatBg(path) {
   }
 }
 
+// ---- 拍一拍后缀（v1.204.0，微信 我→头像→拍一拍 同构）：只存尾巴文字，拍时灰字直接跟在名字后 ----
+
+const PAT_KEY = "aigf_pat_suffix";
+
+function loadPatSuffix() {
+  return wx.getStorageSync(PAT_KEY) || "";
+}
+
+function savePatSuffix(text) {
+  try {
+    wx.setStorageSync(PAT_KEY, String(text || "").trim());
+  } catch (e) {
+    // storage 异常静默
+  }
+}
+
 // ---- 表情包（v1.191.0，微信表情面板同构）：贴纸清单只存路径，图由聊天页拷进用户目录 ----
 
 const STICKER_KEY = "aigf_stickers";
@@ -123,5 +139,6 @@ module.exports = {
   loadFavorites, saveFavorites,
   loadChatBg, saveChatBg,
   loadStickers, saveStickers,
-  loadFontSize, saveFontSize, FONT_SIZES, FONT_LABELS
+  loadFontSize, saveFontSize, FONT_SIZES, FONT_LABELS,
+  loadPatSuffix, savePatSuffix
 };

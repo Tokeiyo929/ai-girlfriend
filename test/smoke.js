@@ -3735,6 +3735,22 @@ asyncTests.push(async function testFavResend() {
   ok("fr.mood", chat.indexOf("chatFlow.photoShare().mood") >= 0 && chat.indexOf("chatFlow.onUserText(userMsg.content).mood") >= 0, "重发照片走分享管线，纯文字走话题引擎");
 });
 
+// 拍一拍后缀（v1.204.0，微信 我→头像→拍一拍 同构）：设置页输入即存，拍时灰字「你拍了拍『小雅』+尾巴」
+asyncTests.push(async function testPatSuffix() {
+  const store = require("../miniprogram/utils/store");
+  store.savePatSuffix(" 的小脸蛋 ");
+  eq("pt.roundtrip", store.loadPatSuffix(), "的小脸蛋"); // 存取往返并 trim
+  store.savePatSuffix("");
+  eq("pt.empty", store.loadPatSuffix(), "");
+  const storeSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/store.js", "utf-8");
+  ok("pt.store", storeSrc.indexOf('"aigf_pat_suffix"') >= 0 && storeSrc.indexOf("String(text || \"\").trim()") >= 0 && storeSrc.indexOf("loadPatSuffix, savePatSuffix") >= 0, "storage 键+trim 落库+导出单点");
+  const setSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
+  const setWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxml", "utf-8");
+  ok("pt.set", setSrc.indexOf("patSuffix: store.loadPatSuffix()") >= 0 && setSrc.indexOf("onPatSuffix(e)") >= 0 && setSrc.indexOf("store.savePatSuffix(v);") >= 0 && setWxml.indexOf("拍一拍后缀") >= 0 && setWxml.indexOf('bindinput="onPatSuffix"') >= 0 && setWxml.indexOf('maxlength="10"') >= 0, "设置页输入框 onShow 初始化+输入即存（微信同款即时保存）");
+  const chatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("pt.glue", chatSrc.indexOf('content: "你拍了拍『" + (this.settings.personaName || "小雅") + "』" + (store.loadPatSuffix() || "")') >= 0, "拍一拍灰字尾巴直接跟在名字后，留空=不带");
+});
+
 asyncTests.push(async function testFontSize() {
   // v1.196.0 聊天字体大小（微信 设置→聊天→字体大小 同构）：五档滑块，气泡/输入框跟随
   const store = require("../miniprogram/utils/store");
