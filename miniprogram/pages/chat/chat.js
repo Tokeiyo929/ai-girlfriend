@@ -1082,7 +1082,9 @@ Page({
     for (let i = hist.length - 1; i >= 0; i -= 1) {
       if (hist[i].role === "user") { lastUserText = hist[i].content || ""; break; }
     }
-    const lore = lorebook.pickLore(lastUserText, lorebook.parseLore(store.loadLorebook()));
+    // v1.252.0 世界书常驻条目：constant 每轮无条件注入，触发条目仍扫他的话（pickLore 内跳过常驻防双份）
+    const loreEntries = lorebook.parseLore(store.loadLorebook());
+    const lore = lorebook.pickConstant(loreEntries) + lorebook.pickLore(lastUserText, loreEntries);
     const extra = (sysExtra || "") + (this._patPending || "") + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + lore;
     this._patPending = "";
     let finished = false;
