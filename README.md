@@ -46,9 +46,9 @@ node test/with-test-secret.js "node test/automator.run.js"
 
 ```sh
 node ci/upload-miniprogram.js --preview
-node ci/upload-miniprogram.js --version 1.166.0 --desc "本次改动说明" --robot 3
+node ci/upload-miniprogram.js --version 1.167.0 --desc "本次改动说明" --robot 3
 ```
 
 第一条命令生成 `ci/output/preview-qr.png`，供体验成员或管理员扫码。第二条命令上传开发版本，执行时填写本次的实际版本号和说明。本项目使用机器人 3，与山河手帖等项目共用 AppID。上传会更新后台开发版本，切换体验版会影响其他项目的体验成员。在公众平台「版本管理」选择本次开发版本时，清除上一个项目的体验路径，填写本项目首页 `pages/chat/chat`。
 
-最近的功能版本为 v1.166.0（找素材/参考图之苦引擎 artref.js——水印裸收、素材苦态桥、busy「开会员」误伤顺手修），逐版改动可在仓库根目录用 `git log --oneline` 查看。
+最近的功能版本为 v1.167.0（公共素质之苦引擎 manners.js——公共外放组合桥、电梯抽烟桥、petpeeves 三金句 persona 实锤），逐版改动可在仓库根目录用 `git log --oneline` 查看。
