@@ -4065,6 +4065,17 @@ asyncTests.push(async function testReaction() {
   ok("rt.wxss", wxss.indexOf(".react-tag") >= 0 && wxss.indexOf("rgba(0, 0, 0, 0.12)") >= 0, "白底圆角贴纸叠气泡外沿（微信同款阴影）");
 });
 
+asyncTests.push(async function testKeyboardPad() {
+  // v1.235.2 键盘垫层（微信原生聊天同款）：关整页推顶防换行增高重推收键盘，按键盘高度垫输入栏
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  ok("kb.adjust", wxml.indexOf('adjust-position="{{false}}"') >= 0, "textarea 关整页推顶（换行增高重推会重建原生组件收键盘）");
+  ok("kb.bind", wxml.indexOf('bindkeyboardheightchange="onKbChange"') >= 0, "键盘高度事件接管推顶职责");
+  ok("kb.pad", wxml.indexOf("style=\"{{kbH ? 'margin-bottom:' + kbH + 'px' : ''}}\"") >= 0, "输入栏按键盘高度垫起，flex 消息区自动缩短");
+  ok("kb.guard", src.indexOf("if (h === this.data.kbH) return;") >= 0 && src.indexOf("if (h > 0 && this.data.follow) this.scrollBottom(true);") >= 0, "同高去重防抖动，弹起且贴底态就贴底不被键盘挡");
+  ok("kb.reset", src.indexOf("if (this.data.kbH) this.setData({ kbH: 0 });") >= 0, "onShow 兜底清残留防输入栏悬空");
+});
+
 asyncTests.push(async function testMultiSelect() {
   // v1.226.0 多选（微信长按→多选 同构）：选择态勾选+底部工具栏批量删除（个人自用裁剪只留删除）
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");

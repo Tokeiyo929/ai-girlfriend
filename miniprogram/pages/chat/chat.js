@@ -79,6 +79,9 @@ Page({
     recording: false,
     talkLeft: 0, // 录音最后 10 秒倒计时（v1.223.0），0=不显示
     playingVoice: "",
+    // 键盘垫层（v1.235.2，微信原生聊天同款）：整页推顶（adjust-position）在换行增高时会
+    // 重新推页触发原生组件重算失焦——关掉推顶，改按键盘高度把输入栏垫上去
+    kbH: 0,
     // 引用回复挂起态（v1.186.0）：她的摘录显示在输入栏上方，发送时进气泡与上下文
     quote: "",
     // 头像图源：assets/avatar.png 存在即启用，加载失败回退 🌸（换头像只需丢一张图进 assets）
@@ -90,7 +93,7 @@ Page({
   },
 
   onLoad() {
-    this._inputText = ""; // 输入框真实内容镜像（v1.236.0）：打字路径不再 setData，防换行增高受控回写重建 textarea 收键盘
+    this._inputText = ""; // 输入框真实内容镜像（v1.235.1）：打字路径不再 setData，防换行增高受控回写重建 textarea 收键盘
     const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
     this.setData({ statusBarH: win.statusBarHeight || 20 });
     // 引擎开屏：时间账+旅行落地+geo×mood+热点/天气刷新（编排层一手包办）
@@ -174,6 +177,8 @@ Page({
   onShow() {
     // 首次展示已在 onLoad 结算过，返回时才补算离开期间的心情。
     if (this.settings) this.mood = chatFlow.reenter().mood;
+    // 键盘垫层（v1.235.2）兜底：离开页面键盘必收，回来清残留防输入栏悬空
+    if (this.data.kbH) this.setData({ kbH: 0 });
     this.settings = config.loadSettings();
     this.setData({ personaName: this.settings.personaName || "小雅" });
     // 聊天背景（v1.190.0）：onShow 刷新，设置页改完返回即生效
@@ -191,7 +196,7 @@ Page({
       const draft = store.loadDraft();
       if (draft) {
         this.setData({ inputText: draft });
-        this._inputText = draft; // 回填同步镜像（v1.236.0）
+        this._inputText = draft; // 回填同步镜像（v1.235.1）
       }
     }
   },
@@ -284,11 +289,21 @@ Page({
   },
 
   onInput(e) {
-    // 输入框非受控（v1.236.0）：打字路径不 setData——textarea auto-height 换行增高瞬间，
+    // 输入框非受控（v1.235.1）：打字路径不 setData——textarea auto-height 换行增高瞬间，
     // 受控回写会重建原生组件导致键盘收起；真实内容镜像在 _inputText，程序性回填才 setData
     this._inputText = e.detail.value;
     // 输入草稿（v1.229.0，微信会话草稿同构）：逐键入账，输入一半退出回来字还在
     store.saveDraft(e.detail.value);
+  },
+
+  // 键盘垫层（v1.235.2，微信原生聊天同款）：textarea 已关整页推顶（adjust-position=false），
+  // 按键盘高度把输入栏垫上去（页面 flex 布局，消息区自动缩短）；收键盘必发 height=0 事件
+  // 自动落回，同高去重防抖动；弹起瞬间还在贴底状态就贴一次底，新消息不被键盘挡住
+  onKbChange(e) {
+    const h = (e.detail && e.detail.height) || 0;
+    if (h === this.data.kbH) return;
+    this.setData({ kbH: h });
+    if (h > 0 && this.data.follow) this.scrollBottom(true);
   },
 
   // ⊕ 面板：微信同款半屏网格，只留消息能力（相册/拍摄）；特有功能都在资料页
@@ -559,7 +574,7 @@ Page({
     const emoji = e.currentTarget.dataset.emoji;
     if (!emoji) return;
     this.setData({ inputText: this.data.inputText + emoji, recentEmojis: store.saveRecentEmoji(emoji) });
-    this._inputText = this.data.inputText; // 程序性插入同步镜像（v1.236.0）
+    this._inputText = this.data.inputText; // 程序性插入同步镜像（v1.235.1）
   },
 
   // 分类 tab 切换（v1.233.0，微信表情面板同构）：底部 tab 条点组换网格
@@ -962,7 +977,7 @@ Page({
   },
 
   send() {
-    const text = ((this._inputText != null ? this._inputText : this.data.inputText) || "").trim(); // v1.236.0 读真实输入镜像
+    const text = ((this._inputText != null ? this._inputText : this.data.inputText) || "").trim(); // v1.235.1 读真实输入镜像
     if (!text || !this.checkApiKey()) return;
     const userMsg = { id: "m" + this.msgSeq++, role: "user", content: text, ts: Date.now() };
     if (this._quotePending) {
@@ -974,7 +989,7 @@ Page({
         + this._quotePending + "」来回应：" : "";
     const messages = this.messages.concat(userMsg);
     this.setData({ inputText: "", quote: "" });
-    this._inputText = ""; // 清空同步镜像（v1.236.0）
+    this._inputText = ""; // 清空同步镜像（v1.235.1）
     store.clearDraft(); // 发出即清草稿（v1.229.0，微信同款）
     this._quotePending = "";
     this._quotePendingId = "";
@@ -1493,7 +1508,7 @@ Page({
     if (!m || !m.recalled || !m.editBack) return;
     if (Date.now() - (m.recalledAt || 0) > 5 * 60 * 1000) return;
     this.setData({ inputText: m.editBack });
-    this._inputText = m.editBack; // 回填同步镜像（v1.236.0）
+    this._inputText = m.editBack; // 回填同步镜像（v1.235.1）
     store.saveDraft(m.editBack); // 撤回编辑填回输入栏同步入草稿账（v1.229.0）
   },
 

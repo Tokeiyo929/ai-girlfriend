@@ -133,7 +133,7 @@
   </view>
 
   <!-- 微信式输入栏：空闲 ⊕，有字 绿色发送，流式 停止；多选态让位底部工具栏（微信同构） -->
-  <view wx:if="{{!multiOpen}}" class="input-bar">
+  <view wx:if="{{!multiOpen}}" class="input-bar" style="{{kbH ? 'margin-bottom:' + kbH + 'px' : ''}}">
     <!-- 语音（v1.206.0，微信输入栏话筒同构）：切换按住说话/文字，互收全部面板 -->
     <view class="voice-btn {{voiceMode ? 'on' : ''}}" bindtap="toggleVoice"></view>
     <view wx:if="{{voiceMode}}" class="hold-talk {{recording ? (talkCancel ? 'rec cancel' : 'rec') : ''}} {{talkLeft > 0 ? 'counting' : ''}}" bindtouchstart="onTalkStart" bindtouchmove="onTalkMove" bindtouchend="onTalkEnd" bindtouchcancel="onTalkCancel">{{recording ? (talkCancel ? "松开 取消" : (talkLeft > 0 ? "还能说 " + talkLeft + "″" : "松开 发送")) : "按住 说话"}}</view>
@@ -145,6 +145,8 @@
       bindconfirm="onSendTap"
       confirm-type="send"
       auto-height
+      adjust-position="{{false}}"
+      bindkeyboardheightchange="onKbChange"
       maxlength="500"
       placeholder="说点什么…"
       disable-default-padding
