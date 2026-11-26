@@ -115,6 +115,8 @@
                 </block>
               </block>
               <block wx:else>{{item.msg.content}}</block>
+              <!-- 流式打字机光标（v1.241.0，ChatGPT-Web 同构）：正在流式的那条气泡尾随闪烁竖条 -->
+              <text wx:if="{{item.typing}}" class="stream-cursor">▍</text>
             </block>
             <view wx:else class="dots">
               <view class="dot d1"></view>

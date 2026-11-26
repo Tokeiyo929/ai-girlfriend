@@ -166,8 +166,9 @@ Page({
     if (this._visibleFrom > messages.length) this._visibleFrom = 0; // 清空/重载防越界
     const from = Math.max(0, this._visibleFrom);
     const { renderList, indexById } = buildChatView(messages.slice(from));
-    // markdown 渲染（v1.236.0）：AI 气泡逐条挂 md 到 item 层（缓存命中零重算）
-    for (const it of renderList) if (it.kind === "msg") it.md = this.mdOf(it.msg);
+    // markdown 渲染（v1.236.0）：AI 气泡逐条挂 md 到 item 层（缓存命中零重算）；
+    // 流式打字机光标（v1.241.0）同挂 item 层——正在流式的那条亮 typing，其余显式 false
+    for (const it of renderList) if (it.kind === "msg") { it.md = this.mdOf(it.msg); it.typing = it.msg.id === this._typingId; }
     if (from > 0) {
       for (const id in indexById) indexById[id] += 1;
       renderList.unshift({ kind: "more", key: "more" });
@@ -1034,6 +1035,9 @@ Page({
     const cont = this._continuePending || null;
     const hist = cont ? history.concat({ id: "__cont", role: "user", content: "继续", ts: Date.now() }) : history;
     const aiMsg = cont ? cont.msg : { id: "m" + this.msgSeq++, role: "ai", content: "", ts: Date.now() };
+    // 流式打字机光标（v1.241.0，ChatGPT-Web 同构）：_typingId 页面实例态，装配层据此给
+    // renderList item 挂 typing（不进 msg 对象防落库垃圾，同 md 铁律）；finish 落定即清
+    this._typingId = aiMsg.id;
     this.setMessages(cont ? hist : hist.concat(aiMsg), { streaming: true });
     // 回看历史时她开始回复：浮条按条计数（一轮一条）；自动重试是同一轮，不重复计；
     // 继续生成是同一轮的延续，也不重复计
@@ -1100,6 +1104,7 @@ Page({
       // 继续生成失败/取消不挂失败标记（原文完好，重试交给再点一次「继续」）
       this.updateBubble(aiMsg, content, failed && !cont);
       this._continuePending = null; // 走到这里=本轮落定（重试分支已提前 return）
+      this._typingId = null; // 光标随流式结束收掉
       if (cont) {
         // 临时「继续」user 消息不入账本（渲染窗口一并滤除重装），账本=原文气泡合并续写全文
         const clean = this.messages.filter((x) => x.id !== "__cont");
@@ -1107,7 +1112,8 @@ Page({
         this.setMessages(clean, { streaming: false });
         store.saveHistory(clean);
       } else {
-        this.setData({ streaming: false });
+        const tpath = "renderList[" + this._renderIndex[aiMsg.id] + "].typing";
+        this.setData({ streaming: false, [tpath]: false });
         store.saveHistory(this.messages);
       }
       this.scrollBottom(true);

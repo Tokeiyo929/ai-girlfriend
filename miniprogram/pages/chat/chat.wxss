@@ -1139,6 +1139,22 @@
   margin: 10rpx 0;
   border-top: 2rpx solid rgba(0, 0, 0, 0.14);
 }
+/* 流式打字机光标（v1.241.0，ChatGPT-Web 同构）：品牌色竖条尾随闪烁 */
+.stream-cursor {
+  display: inline-block;
+  margin-left: 2rpx;
+  color: var(--wx-brand);
+  animation: cursor-blink 0.9s steps(1) infinite;
+}
+@keyframes cursor-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
 .md-quote {
   margin: 6rpx 0;
   padding: 4rpx 0 4rpx 16rpx;

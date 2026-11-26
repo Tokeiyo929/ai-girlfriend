@@ -3993,7 +3993,7 @@ asyncTests.push(async function testTypingIndicator() {
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
 
   ok("ti.wxml", wxml.indexOf('nav-title">{{streaming ? "对方正在输入…" : personaName}}</view>') >= 0, "导航标题流式中显示对方正在输入…，收尾归位她");
-  ok("ti.live", src.indexOf("{ streaming: true }") >= 0 && src.indexOf("this.setData({ streaming: false })") >= 0, "标题只挂既有 streaming 翻转点（开笔/收尾），自动重试期间保持不变，无新增计时器");
+  ok("ti.live", src.indexOf("{ streaming: true }") >= 0 && src.indexOf("streaming: false, [tpath]: false") >= 0, "标题只挂既有 streaming 翻转点（开笔/收尾，收尾同帧清打字机光标 v1.241.0），自动重试期间保持不变，无新增计时器");
 });
 
 asyncTests.push(async function testVoiceSlideCancel() {
@@ -4129,6 +4129,11 @@ asyncTests.push(async function testMarkdown() {
   ok("ct.reuse", src.indexOf("const cont = this._continuePending || null;") >= 0 && src.indexOf("const aiMsg = cont ? cont.msg :") >= 0 && src.indexOf("this.setMessages(cont ? hist : hist.concat(aiMsg)") >= 0 && src.indexOf("attempt0 === 0 && !cont") >= 0, "requestAi 复用原气泡不新建（setMessages 不 concat 新 ai 气泡），浮条不重复计（同一轮延续）");
   ok("ct.merge", src.indexOf('? cont.base + (finalText || "")') >= 0 && src.indexOf("this.updateBubble(aiMsg, content, failed && !cont);") >= 0 && src.indexOf('this.messages.filter((x) => x.id !== "__cont")') >= 0 && src.indexOf("this._continuePending = null;") >= 0, "气泡内容=原文前缀+续写全文；失败/取消保留 base+已出部分不挂失败标记（原文永远在）；落库滤临时「继续」消息不入账本；落定即清挂账");
   ok("ct.settle", src.indexOf("chatFlow.onAiReply(cont ? content.slice(cont.base.length) : finalText, Date.now());") >= 0 && src.indexOf("if (!cont) this.maybeSpeak(aiMsg, finalText);") >= 0 && src.indexOf('const msgs = cont ? this.messages.filter((x) => x.id !== "__cont") : this.messages.slice(0, -1);') >= 0, "承诺账本只吃纯续写文本；续写不触发语音；自动重试不切掉原气泡（只滤临时消息，续写指令随 sysExtra 重带）");
+
+  // ---- 流式打字机光标（v1.241.0，ChatGPT-Web 同构）：正在流式的气泡尾随闪烁竖条，落定即收 ----
+  ok("cur.js", src.indexOf("this._typingId = aiMsg.id;") >= 0 && src.indexOf("this._typingId = null; // 光标随流式结束收掉") >= 0 && src.indexOf("it.typing = it.msg.id === this._typingId;") >= 0 && src.indexOf('[tpath]: false') >= 0, "_typingId 页面实例态驱动装配层 item.typing（不进 msg 防落库垃圾，同 md 铁律）；finish 落定即清，cont 分支重装自然归位");
+  ok("cur.wxml", wxml.indexOf('wx:if="{{item.typing}}"') >= 0 && wxml.indexOf('class="stream-cursor"') >= 0 && wxml.indexOf("▍") >= 0, "content 区末尾（md 与纯文本分支之后）尾随光标，两种渲染模式都带");
+  ok("cur.style", wxss.indexOf(".stream-cursor") >= 0 && wxss.indexOf("cursor-blink") >= 0 && wxss.indexOf("var(--wx-brand)") >= 0, "品牌色竖条 0.9s steps(1) 闪烁，--wx-brand token 收口亮暗同构");
 });
 
 asyncTests.push(async function testMultiSelect() {
