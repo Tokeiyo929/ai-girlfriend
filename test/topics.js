@@ -4404,6 +4404,37 @@ function registerTopicTests(asyncTests, { eq, ok }) {
     eq("draft.note-0", draft.note([mk("今天天气不错", now - 60000)], now), "");
   });
 
+  // ---- 25mv. movie.js：她接他电影/剧烂之苦（v1.159.0，烂片/毁三观/剧情崩/尿点裸收+电影剧结局票钱桥；理发/画/考试难看排除；中性观影不接）----
+  asyncTests.push(async () => {
+    const movie = require("../miniprogram/utils/topics/movie.js");
+    const haircut = require("../miniprogram/utils/topics/haircut.js");
+    const badmeal = require("../miniprogram/utils/topics/badmeal.js");
+    const now = Date.now();
+    const mk = (t, ts) => ({ role: "user", content: t, ts });
+    // 命中：裸收 + 桥
+    ok("movie.hit-1", movie.movieHit("刚看的电影是烂片"));
+    ok("movie.hit-2", movie.movieHit("那电影剧情毁三观"));
+    ok("movie.hit-3", movie.movieHit("剧情拉胯到看不下去"));
+    ok("movie.hit-4", movie.movieHit("这电影难看得我中途睡了两觉"));
+    ok("movie.hit-5", movie.movieHit("追的剧结局崩了"));
+    ok("movie.hit-6", movie.movieHit("票钱白花了,电影没法看"));
+    ok("movie.hit-7", movie.movieHit("电影全程尿点"));
+    // 不命中：理发/绘画/中性/外域
+    ok("movie.no-1", !movie.movieHit("头发剪毁了") && haircut.haircutHit("头发剪毁了"));
+    ok("movie.no-2", !movie.movieHit("我这张画画得难看"));
+    ok("movie.no-3", !movie.movieHit("和同事看了场电影"));
+    ok("movie.no-4", !movie.movieHit("外卖踩雷了") && badmeal.badmealHit("外卖踩雷了"));
+    ok("movie.no-5", !movie.movieHit("别给我剧透"));
+    ok("movie.no-6", !movie.movieHit("今天天气不错"));
+    // 窗口计数：12h
+    eq("movie.count-2", movie.movieCount([mk("电影是烂片", now), mk("剧情也崩", now - 1000)], now), 2);
+    eq("movie.count-0", movie.movieCount([mk("今天天气不错", now - 60000)], now), 0);
+    // note 分级：1 次=接骂+美术生视角；≥2 次=骂透+垫片翻篇；0 次=空串
+    ok("movie.note-1", (await checkTopicPrompt("movie", movie, [mk("刚看的电影是烂片", now)], now)).indexOf("骂") > 0);
+    ok("movie.note-2", movie.note([mk("电影烂片", now), mk("剧情崩了", now - 1000)], now).indexOf("垫回来") > 0);
+    eq("movie.note-0", movie.note([mk("今天天气不错", now - 60000)], now), "");
+  });
+
   asyncTests.push(async function testTopicWindowsAndOrder() {
     const now = new Date(2026, 9, 1, 12).getTime();
     const user = (content) => ({ role: "user", content, ts: now });
