@@ -4558,6 +4558,40 @@ function registerTopicTests(asyncTests, { eq, ok }) {
     eq("smog.note-0", smog.note([mk("今天天气不错", now - 60000)], now), "");
   });
 
+  // ---- 27fr. forcedreg.js：她接他被迫扫码关注/强制注册之苦（v1.164.0，关注公众号/扫码点餐/下载APP/要手机号/看广告解锁组合桥；被骗让scam/转发抽奖让bargain/单车扫码让bike/ev NOT_RE 亲口排扫码；聊别人/报喜/取关排除）----
+  asyncTests.push(async () => {
+    const forcedreg = require("../miniprogram/utils/topics/forcedreg.js");
+    const bike = require("../miniprogram/utils/topics/bike.js");
+    const bargain = require("../miniprogram/utils/topics/bargain.js");
+    const scam = require("../miniprogram/utils/topics/scam.js");
+    const now = Date.now();
+    const mk = (t, ts) => ({ role: "user", content: t, ts });
+    // 命中：制度苦组合面
+    ok("freg.hit-1", forcedreg.fregHit("去饭店吃饭让扫码点餐"));
+    ok("freg.hit-2", forcedreg.fregHit("关注公众号才给看菜单"));
+    ok("freg.hit-3", forcedreg.fregHit("点个外卖还要下载APP"));
+    ok("freg.hit-4", forcedreg.fregHit("店员非要我手机号"));
+    ok("freg.hit-5", forcedreg.fregHit("看广告才能解锁一集"));
+    ok("freg.hit-6", forcedreg.fregHit("必须关注公众号才能连Wi-Fi"));
+    // 不命中：无词面/聊别人/scam 让路/报喜/已解决
+    ok("freg.no-1", !forcedreg.fregHit("今天天气不错"));
+    ok("freg.no-2", !forcedreg.fregHit("她扫码点了个餐,真省事"));
+    ok("freg.no-3", !forcedreg.fregHit("被坑钱了才退了会员"));
+    ok("freg.no-4", !forcedreg.fregHit("关注上了,挺方便的"));
+    ok("freg.no-5", !forcedreg.fregHit("取关了,清爽了"));
+    // 让路互证：单车扫码归 bike、转发抽奖归 bargain、被骗归 scam
+    ok("freg.yield-1", bike.bikeHit("共享单车扫码骑不了") && !forcedreg.fregHit("共享单车扫码骑不了"));
+    ok("freg.yield-2", bargain.bargainHit("转发抽奖才能领") && !forcedreg.fregHit("转发抽奖才能领"));
+    ok("freg.yield-3", scam.scamHit("扫码点餐被坑了") && !forcedreg.fregHit("扫码点餐被坑了"));
+    // 窗口计数：12h
+    eq("freg.count-2", forcedreg.fregCount([mk("扫码点餐真烦", now), mk("又要关注公众号", now - 1000)], now), 2);
+    eq("freg.count-0", forcedreg.fregCount([mk("今天天气不错", now - 60000)], now), 0);
+    // note 分级：1 次=取关四件套；≥2 次=家里没有二维码；0 次=空串
+    ok("freg.note-1", forcedreg.note([mk("扫码点餐真烦", now)], now).indexOf("取关") > 0);
+    ok("freg.note-2", forcedreg.note([mk("扫码点餐真烦", now), mk("又要关注公众号", now - 1000)], now).indexOf("家里没有二维码") > 0);
+    eq("freg.note-0", forcedreg.note([mk("今天天气不错", now - 60000)], now), "");
+  });
+
   asyncTests.push(async function testTopicWindowsAndOrder() {
     const now = new Date(2026, 9, 1, 12).getTime();
     const user = (content) => ({ role: "user", content, ts: now });
