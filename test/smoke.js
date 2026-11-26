@@ -3484,6 +3484,52 @@ asyncTests.push(async function testHisProfileWiring() {
   ok("his.mem-prompt", prompts.length === 1 && prompts[0].indexOf("日常细节") >= 0 && prompts[0].indexOf("麻辣香锅") >= 0);
 });
 
+asyncTests.push(async function testHisSyncDelta() {
+  // v1.180.0 增量同步：水位 + mergeProfile 幂等合并（本地空=全量替换）
+  const hisData = require("../miniprogram/utils/hisData");
+  const fsSd = require("fs");
+  const rootSd = __dirname + "/..";
+  // 水位存取与复位
+  eq("his.sync-ts-default", hisData.loadSyncTs(), 0);
+  hisData.saveSyncTs(123456);
+  eq("his.sync-ts-roundtrip", hisData.loadSyncTs(), 123456);
+  hisData.saveSyncTs(0);
+  eq("his.sync-ts-reset", hisData.loadSyncTs(), 0);
+  // 全量语义：本地空 → mergeProfile 等价全量替换，返回 added/total/maxTs
+  const full = hisData.mergeProfile({
+    facts: [
+      { id: "a1", source: "myfood", category: "food", key: "food:1", fact: "他常吃麻辣香锅", ts: 1000 },
+      { id: "a2", source: "myfood", category: "food", key: "food:2", fact: "他不吃香菜", ts: 2000 }
+    ]
+  });
+  ok("his.merge-full", full.ok && full.added === 2 && full.total === 2 && full.maxTs === 2000);
+  eq("his.merge-full-store", hisData.loadFacts().length, 2);
+  // 增量：同 id 重复 → added=0；新 id → added=1；maxTs 取返回最大
+  const dup = hisData.mergeProfile({ facts: [{ id: "a2", source: "myfood", category: "food", key: "food:2", fact: "他不吃香菜", ts: 2000 }] });
+  ok("his.merge-dup", dup.ok && dup.added === 0 && dup.total === 2 && dup.maxTs === 2000);
+  const inc = hisData.mergeProfile({ facts: [{ id: "a3", source: "blog", category: "blog", key: "post:9", fact: "他写了增量同步的文章", ts: 3000 }] });
+  ok("his.merge-inc", inc.ok && inc.added === 1 && inc.total === 3 && inc.maxTs === 3000);
+  // 同 id 更新（ts 更新）→ 覆盖并计入 added
+  const upd = hisData.mergeProfile({ facts: [{ id: "a3", source: "blog", category: "blog", key: "post:9", fact: "他写了增量同步的文章", ts: 3500 }] });
+  ok("his.merge-upd", upd.ok && upd.added === 1 && upd.total === 3 && upd.maxTs === 3500);
+  eq("his.merge-upd-store", hisData.loadFacts().find((f) => f.id === "a3").ts, 3500);
+  // 空响应增量：ok 但不动库，maxTs=0（settings 保住旧水位）
+  const empty = hisData.mergeProfile({ facts: [] });
+  ok("his.merge-empty", empty.ok && empty.added === 0 && empty.total === 3 && empty.maxTs === 0);
+  // 非法 body
+  ok("his.merge-bad", hisData.mergeProfile(null).ok === false && hisData.mergeProfile({}).ok === false);
+  // clearFacts 连水位一起清（防清空后增量拉不回全量）
+  hisData.saveSyncTs(999);
+  hisData.clearFacts();
+  eq("his.clear-wipe", hisData.loadFacts().length, 0);
+  eq("his.clear-wipe-ts", hisData.loadSyncTs(), 0);
+  // 接线锚点：settings 走 ?since= + mergeProfile + saveSyncTs；applyProfile 仍在（底层保留）
+  const setSrc = fsSd.readFileSync(rootSd + "/miniprogram/pages/settings/settings.js", "utf-8");
+  ok("his.settings-delta", setSrc.indexOf("?since=") >= 0 && setSrc.indexOf("loadSyncTs()") >= 0 && setSrc.indexOf("mergeProfile(res.data)") >= 0 && setSrc.indexOf("saveSyncTs(m.maxTs || sinceTs)") >= 0);
+  const hisSrc = fsSd.readFileSync(rootSd + "/miniprogram/utils/hisData.js", "utf-8");
+  ok("his.keep-apply", hisSrc.indexOf("function applyProfile(") >= 0);
+});
+
 asyncTests.push(async function testNeonCronWatcher() {
   // v1.179.0 自动新鲜度：计划任务包装器（PIN 不进任务 XML/代理自动重试/幂等补推）
   const fsCn = require("fs");

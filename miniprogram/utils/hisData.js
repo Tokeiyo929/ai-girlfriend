@@ -11,6 +11,7 @@
 // 只增不改，同 key 多条并存是时间线，注入时每 key 取最新一条当现状。
 
 const SYNC_KEY = "aigf_his_facts";
+const SYNC_TS_KEY = "aigf_his_sync_ts"; // 增量同步水位（v1.180.0）：本次返回 facts 的最大 ts
 const BRIDGE_KEY = "aigf_bridge_base";
 const PIN_KEY = "aigf_bridge_pin";
 const DEFAULT_BRIDGE = "http://127.0.0.1:8787";
@@ -39,6 +40,22 @@ function loadBridgePin() {
 function saveBridgePin(v) {
   try {
     wx.setStorageSync(PIN_KEY, String(v || "").trim());
+  } catch (e) {
+    // storage 异常静默
+  }
+}
+
+// 增量同步水位（v1.180.0）：服务端 ?since= 过滤 ts >= since，两端同语义。
+// 水位必须存「返回数据里的最大 ts」而不是客户端时刻——客户端时钟可能漂移，
+// 且请求处理期间新推数据的 ts 可能小于客户端 now，用 now 当水位会漏拉。
+function loadSyncTs() {
+  const v = wx.getStorageSync(SYNC_TS_KEY);
+  return Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+}
+
+function saveSyncTs(ts) {
+  try {
+    wx.setStorageSync(SYNC_TS_KEY, Math.floor(ts) || 0);
   } catch (e) {
     // storage 异常静默
   }
@@ -93,6 +110,53 @@ function applyProfile(json) {
 
 function clearFacts() {
   wx.removeStorageSync(SYNC_KEY);
+  // 水位必须一起清：本地空了还带着旧水位，增量同步永远拉不回全量
+  wx.removeStorageSync(SYNC_TS_KEY);
+}
+
+// 增量合并（v1.180.0）：全量/增量统一入口——本地空时等价全量替换，有数据时按
+// factId 幂等合并（id 相同取 ts 新者；无 id 退化用 source+key+fact 当键）。
+// 返回 {ok, added, total, maxTs}：added 给设置页提示用，maxTs 是下次 ?since= 水位。
+function mergeProfile(json) {
+  const list = json && Array.isArray(json.facts) ? json.facts : null;
+  if (!list) return { ok: false, added: 0, total: 0, maxTs: 0 };
+  const clean = list
+    .filter((f) => f && f.source && f.fact && f.category)
+    .map((f) => ({
+      source: String(f.source).slice(0, 40),
+      category: String(f.category).slice(0, 20),
+      key: String(f.key || "").slice(0, 80),
+      fact: String(f.fact).trim().slice(0, 500),
+      ts: Number.isFinite(f.ts) && f.ts > 0 ? Math.floor(f.ts) : Date.now(),
+      id: String(f.id || "")
+    }));
+  const local = loadFacts();
+  const byId = {};
+  local.forEach((f) => {
+    byId[f.id || f.source + "|" + f.key + "|" + f.fact] = f;
+  });
+  let maxTs = 0;
+  let added = 0;
+  clean.forEach((f) => {
+    const k = f.id || f.source + "|" + f.key + "|" + f.fact;
+    if (f.ts > maxTs) maxTs = f.ts;
+    const prev = byId[k];
+    if (!prev || f.ts > prev.ts) {
+      // 新增与「同 id 内容更新」都算 added：设置页「增量 +N」的 N 是有变化的事实数
+      added += 1;
+      byId[k] = f;
+    }
+  });
+  const merged = Object.keys(byId)
+    .map((k) => byId[k])
+    .sort((a, b) => b.ts - a.ts)
+    .slice(0, STORAGE_CAP);
+  try {
+    wx.setStorageSync(SYNC_KEY, merged);
+    return { ok: true, added, total: merged.length, maxTs };
+  } catch (e) {
+    return { ok: false, added: 0, total: 0, maxTs: 0 };
+  }
 }
 
 // 组卷原始数据：只增不改 → 每 key 取 ts 最新一条当现状（无 key 的全保留）
@@ -162,6 +226,7 @@ function hisLoreBlock(recentTexts, facts) {
 
 module.exports = {
   SYNC_KEY,
+  SYNC_TS_KEY,
   CATALOG,
   STORAGE_CAP,
   VOLUME_LINES,
@@ -171,8 +236,11 @@ module.exports = {
   saveBridgeBase,
   loadBridgePin,
   saveBridgePin,
+  loadSyncTs,
+  saveSyncTs,
   loadFacts,
   applyProfile,
+  mergeProfile,
   clearFacts,
   currentFacts,
   buildVolumes,

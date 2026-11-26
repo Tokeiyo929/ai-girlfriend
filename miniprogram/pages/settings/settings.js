@@ -76,17 +76,20 @@ Page({
     });
   },
 
-  // ---- 他的档案（v1.178.0）：从 bridge server 拉取各项目同步的真实事实 ----
+  // ---- 他的档案（v1.178.0 同步接入；v1.180.0 增量化）：从 bridge 拉取各项目的真实事实 ----
   // 本地 server（http://127.0.0.1:8787）免鉴权；公网 Worker（https://aigf.tuqingyu.xyz）校验 X-Pin
+  // 增量：本地有档案且带水位时带 ?since= 只拉新数据（两端 ts >= since 同语义）；
+  // 本地空/刚清过则全量。落库统一 mergeProfile（本地空时等价全量替换），按 factId 幂等。
   syncHisProfile() {
     const base = (this.data.form.bridgeBase || "").trim().replace(/\/+$/, "");
     const pin = (this.data.form.bridgePin || "").trim();
     hisData.saveBridgeBase(base);
     hisData.saveBridgePin(pin);
     const header = pin ? { "X-Pin": pin } : {};
+    const sinceTs = hisData.loadFacts().length ? hisData.loadSyncTs() : 0;
     wx.showLoading({ title: "同步中" });
     wx.request({
-      url: base + "/profile",
+      url: base + "/profile" + (sinceTs ? "?since=" + sinceTs : ""),
       method: "GET",
       header,
       timeout: 8000,
@@ -96,8 +99,14 @@ Page({
           wx.showToast({ title: "PIN 不对，公网 bridge 需要正确的访问密码", icon: "none" });
           return;
         }
-        if (hisData.applyProfile(res.data)) {
-          wx.showToast({ title: "已同步", icon: "success" });
+        const m = hisData.mergeProfile(res.data);
+        if (m.ok) {
+          // 水位存返回数据里的最大 ts（防客户端时钟漂移与请求窗口漏拉）；空响应保住旧水位
+          hisData.saveSyncTs(m.maxTs || sinceTs);
+          wx.showToast({
+            title: m.added > 0 ? (sinceTs ? "增量 +" + m.added : "已同步 " + m.total + " 条") : "已最新",
+            icon: "success"
+          });
           this.onShow();
         } else {
           wx.showToast({ title: "bridge 没有数据或未运行", icon: "none" });
