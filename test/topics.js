@@ -4435,6 +4435,36 @@ function registerTopicTests(asyncTests, { eq, ok }) {
     eq("movie.note-0", movie.note([mk("今天天气不错", now - 60000)], now), "");
   });
 
+  // ---- 26bl. bloated.js：她接他胀气反酸之苦（v1.160.0，打嗝/胀气/反酸/烧心/嗳气/积食/不消化裸收；嗝屁/缓解/聊别人排除；胃疼归 sick）----
+  asyncTests.push(async () => {
+    const bloated = require("../miniprogram/utils/topics/bloated.js");
+    const sick = require("../miniprogram/utils/topics/sick.js");
+    const badmeal = require("../miniprogram/utils/topics/badmeal.js");
+    const now = Date.now();
+    const mk = (t, ts) => ({ role: "user", content: t, ts });
+    // 命中：裸收
+    ok("bloated.hit-1", bloated.bloatedHit("饭后一直打嗝"));
+    ok("bloated.hit-2", bloated.bloatedHit("肚子胀气难受"));
+    ok("bloated.hit-3", bloated.bloatedHit("半夜反酸烧心"));
+    ok("bloated.hit-4", bloated.bloatedHit("嗳气嗝个不停"));
+    ok("bloated.hit-5", bloated.bloatedHit("吃多了不消化,顶得慌"));
+    ok("bloated.hit-6", bloated.bloatedHit("有点积食,胃里顶得难受"));
+    // 不命中：嗝屁/缓解/聊别人/病痛域/餐雷/外域
+    ok("bloated.no-1", !bloated.bloatedHit("累得跟嗝屁了似的"));
+    ok("bloated.no-2", !bloated.bloatedHit("嗝出来了,舒服多了"));
+    ok("bloated.no-3", !bloated.bloatedHit("我爸胃胀老毛病"));
+    ok("bloated.no-4", !bloated.bloatedHit("胃疼得厉害") && sick.sickHit("胃疼得厉害"));
+    ok("bloated.no-5", !bloated.bloatedHit("外卖吃出头发") && badmeal.badmealHit("外卖吃出头发"));
+    ok("bloated.no-6", !bloated.bloatedHit("今天天气不错"));
+    // 窗口计数：12h
+    eq("bloated.count-2", bloated.bloatedCount([mk("打嗝不停", now), mk("还是胀气", now - 1000)], now), 2);
+    eq("bloated.count-0", bloated.bloatedCount([mk("今天天气不错", now - 60000)], now), 0);
+    // note 分级：1 次=实用招四件套；≥2 次=还粥+查一次；0 次=空串
+    ok("bloated.note-1", (await checkTopicPrompt("bloated", bloated, [mk("肚子胀气难受", now)], now)).indexOf("揉") > 0);
+    ok("bloated.note-2", bloated.note([mk("打嗝", now), mk("还是胀气", now - 1000)], now).indexOf("粥") > 0);
+    eq("bloated.note-0", bloated.note([mk("今天天气不错", now - 60000)], now), "");
+  });
+
   asyncTests.push(async function testTopicWindowsAndOrder() {
     const now = new Date(2026, 9, 1, 12).getTime();
     const user = (content) => ({ role: "user", content, ts: now });
