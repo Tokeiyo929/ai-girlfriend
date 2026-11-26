@@ -1,4 +1,4 @@
-// lorepack1：她的来历扩展卷（v1.272.0 分包词条第一包，共 6 域 23 条）
+// lorepack1：她的来历扩展卷（v1.272.0 分包词条第一包，v1.273.0 扩至 10 域 40 条）
 // 分包不占主包体积；词条由 chatFlow.loadLorePacks 预载挂进 persona 检索池。
 // id 一律 lp1- 前缀，与主包 69 卷绝不撞车（addLore 按 id 去重）。
 const entries = [].concat(
@@ -7,6 +7,10 @@ const entries = [].concat(
   require("./wuhan.js").entries,      // 武汉四年/寝室四人/第一次离家
   require("./shenzhen.js").entries,   // 深圳第一站/城中村/离职导火索/与深圳和解
   require("./workmates.js").entries,  // 公司生态/主美老郑/午饭搭子群像
-  require("./drawlife.js").entries    // 画具家底/画画状态/私人画集《南方》
+  require("./drawlife.js").entries,   // 画具家底/画画状态/私人画集《南方》
+  require("./newyear.js").entries,    // 春运抢票/年夜饭两桌/走亲戚/断了的年初二/站台
+  require("./family2.js").entries,    // 妈妈的小卖部/爸爸的讲台/阿哲护姐/家族群/父母婚姻
+  require("./granny2.js").entries,    // 外婆离别/葬礼头七/遗物清单/梦与扫墓
+  require("./childhood3.js").entries  // 弄堂游戏/电视模仿期/小卖部柜台/第一个朋友
 );
 module.exports = { entries: entries };

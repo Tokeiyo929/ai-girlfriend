@@ -1,4 +1,4 @@
-// lorepack2：她的当下生活扩展卷（v1.272.0 分包词条第二包，共 6 域 18 条）
+// lorepack2：她的当下生活扩展卷（v1.272.0 分包词条第二包，v1.273.0 扩至 9 域 33 条）
 // 分包不占主包体积；词条由 chatFlow.loadLorePacks 预载挂进 persona 检索池。
 // id 一律 lp2- 前缀，与主包 69 卷绝不撞车（addLore 按 id 去重）。
 const entries = [].concat(
@@ -7,6 +7,9 @@ const entries = [].concat(
   require("./moneybody.js").entries,  // 钱账/衣柜/身体账
   require("./weather.js").entries,    // 四季感官/雨与台风/节日过法
   require("./viewslife.js").entries,  // 片单/书堆/猫与多肉/游戏现场
-  require("./hearts.js").entries      // 怕与憾/高光社死/线上生活/感情观
+  require("./hearts.js").entries,     // 怕与憾/高光社死/线上生活/感情观
+  require("./worknow.js").entries,    // 晋升卡线/调薪观/接稿规矩/35岁焦虑/职业终点
+  require("./citymap.js").entries,    // 常去的店/周末路线/想去未去/深夜去处
+  require("./habits.js").entries      // 表情包账/手机志/拖延账/收纳癖
 );
 module.exports = { entries: entries };
