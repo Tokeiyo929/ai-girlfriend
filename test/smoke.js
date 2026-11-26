@@ -4440,7 +4440,7 @@ asyncTests.push(async function testDiceWire() {
   const cp = require("fs").readFileSync(__dirname + "/chat-page.js", "utf-8");
   ok("dp.tail", src.indexOf('tailMsg.type === "dice"') >= 0 && src.indexOf('tailMsg.type === "rps"') >= 0 && src.indexOf("chatFlow.maybeDice({ rand: Math.random(), vrand: Math.random(), kind: tailMsg.type, his: tailMsg.value, rounds: hist.length })") >= 0 && src.indexOf("她上一把已经在账") >= 0, "tail 守卫：账本尾条是他的骰子/猜拳才接，自动重试不重甩");
   ok("dp.wire", src.indexOf('role: "ai", type: d.kind, value: d.value') >= 0 && src.indexOf("content: d.text") >= 0 && src.indexOf("store.saveHistory(hist);") >= 0 && cf.indexOf('require("./dice")') >= 0 && cf.indexOf("dice.decide") >= 0 && cf.indexOf("maybeDice,") >= 0, "接线：她甩的 role:\"ai\" 带 type 进 LLM 历史+落账立即 saveHistory；chatFlow.maybeDice 包装器+exports");
-  ok("dp.excl", src.split("&& !diceSys").length - 1 === 7 && src.indexOf("patSys + diceSys") >= 0, "游戏轮排他：diceSys 命中则撤回/红包/拍一拍/她来电/她发名片/她发位置/她分享歌七家守卫全跳过，note 并进 extra 拼接链");
+  ok("dp.excl", src.split("&& !diceSys").length - 1 === 8 && src.indexOf("patSys + diceSys") >= 0, "游戏轮排他：diceSys 命中则撤回/红包/拍一拍/她来电/她发名片/她发位置/她分享歌/她转账八家守卫全跳过，note 并进 extra 拼接链");
   ok("dp.entry", src.indexOf('onDiceTap() { this.sendGame("dice")') >= 0 && src.indexOf('onRpsTap() { this.sendGame("rps")') >= 0 && src.indexOf("game.rollValue(kind, Math.random())") >= 0 && src.indexOf("smileOpen: false") >= 0, "入口：点即甩出（随机值当场定死）+面板收起，content 文字层给模型看");
   ok("dp.wxml", wxml.indexOf("emoji-extras") >= 0 && wxml.indexOf('bindtap="onDiceTap"') >= 0 && wxml.indexOf('bindtap="onRpsTap"') >= 0 && (wxml.match(/dice-grid pips-/g) || []).length === 2 && (wxml.match(/!item\.msg\.type/g) || []).length === 2 && wxml.indexOf("wx:elif=\"{{item.msg.content === ''}}\" class=\"dots\"") >= 0, "两侧气泡骰面/拳面+文字层避让 type；pending dots 改 elif 不误显");
   ok("dp.wxss", wxss.indexOf(".emoji-extras") >= 0 && wxss.indexOf(".dice-face") >= 0 && wxss.indexOf(".pips-1 .d5") >= 0 && wxss.indexOf(".pips-6 .d9") >= 0 && wxss.indexOf(".rps-face") >= 0, "CSS 九宫点骰面（pips-N 点位亮子）+面板快捷行样式");
@@ -4462,7 +4462,7 @@ asyncTests.push(async function testCallin() {
   const st = require("fs").readFileSync(__dirname + "/../miniprogram/utils/store.js", "utf-8");
   const cp = require("fs").readFileSync(__dirname + "/../test/chat-page.js", "utf-8");
   ok("ci.wire", src.indexOf("chatFlow.maybeCallin({ rand: Math.random(), pick: Math.random(), lastAt: store.loadCallinAt(), rounds: hist.length })") >= 0 && src.indexOf("store.saveCallinAt(Date.now());") >= 0 && src.indexOf("this.setData({ callin: { open: true, opener: ci.opener, note: ci.note } });") >= 0 && src.indexOf("this.setData({ callin: { open: true, opener: ci.opener, note: ci.note } });\n      return;") >= 0, "接线：来电是这轮回复的替代——弹浮条立即 return 本轮不回话，冷却账落账");
-  ok("ci.excl", src.indexOf("!this._variantsPending && !diceSys && !contactSys && !locSys && !songSys) {\n    const ci = chatFlow.maybeCallin") >= 0, "守卫串同家族：重答轮/续写轮/变体挂账/自动重试不演，骰子局/名片/位置/分享歌优先（命中不来电）");
+  ok("ci.excl", src.indexOf("!this._variantsPending && !diceSys && !contactSys && !locSys && !songSys && !paySys) {\n    const ci = chatFlow.maybeCallin") >= 0, "守卫串同家族：重答轮/续写轮/变体挂账/自动重试不演，骰子局/名片/位置/分享歌/转账九家优先（命中不来电，v1.271 paySys 同步）");
   ok("ci.answer", src.indexOf('wx.setStorageSync("callIncoming", { opener: c.opener || "喂？", note: c.note || "" });') >= 0 && src.indexOf('wx.navigateTo({ url: "/pages/call/call?mode=incoming" });') >= 0 && src.indexOf('content: "未接听——她给你打了个语音通话"') >= 0 && src.indexOf('role: "pat", content: "未接听') >= 0, "浮条两钮：接听→交接键（opener/note）进通话页她先开口；拒接→灰字「未接听」（pat 家族不进 LLM，微信通话记录行同构）");
   ok("ci.store", st.indexOf('const CALLIN_KEY = "aigf_chat_callin";') >= 0 && st.indexOf("loadCallinAt, saveCallinAt,") >= 0 && cf.indexOf('require("./callin")') >= 0 && cf.indexOf("callin.decide") >= 0 && cf.indexOf("maybeCallin,") >= 0, "24h 冷却账 store 独立键跨开关页有效；chatFlow.maybeCallin 包装器+exports");
   ok("ci.chatpage", cp.indexOf("maybeCallin: () => null") >= 0, "chat-page 概率门家族第五员钉死（maybeCallin stub）");
@@ -4516,7 +4516,7 @@ asyncTests.push(async function testContactShare() {
   ok("ct.words", ["阿棠", "老周", "方姐", "圆圆", "小鹿"].every((n) => contact.CONTACTS.some((c) => c.name === n && c.line)), "词表锚：五张名片全来自人物志 friends 卷（阿棠/老周/方姐/圆圆/小鹿），导语是她自己的一句话");
   ok("ct.note", (() => { const r = contact.decide({ rounds: 4, rand: 0.05, pick: 0, content: "x", lastAt: 0 }); return r.text === "[名片] 阿棠" && r.note.indexOf("发名片是顺手一引荐") >= 0 && r.note.indexOf("别郑重其事") >= 0; })(), "note 轻锚：发名片是引荐不是介绍信——一句话带过关系，别郑重其事（微信里没人发名片配三段说明文）");
   ok("ct.wire", src.indexOf('chatFlow.maybeContact({ rand: Math.random(), pick: Math.random(), lastAt: store.loadContactAt(), rounds: hist.length, content: tailMsg.content })') >= 0 && src.indexOf('role: "ai",\n        contact: { name: ct.contact.name') >= 0 && src.indexOf("store.saveHistory(hist); // 名片先入账") >= 0 && src.indexOf("store.saveContactAt(Date.now());") >= 0 && cf.indexOf('require("./contact")') >= 0 && cf.indexOf("maybeContact,") >= 0, "接线：名片卡 role:\"ai\" 带 contact 进 LLM 历史（她真实分享过要被记住，同红包先例）+落账立即 saveHistory+48h 冷却账；chatFlow.maybeContact 包装器+exports");
-  ok("ct.guard", src.split("&& !contactSys").length - 1 === 6 && src.indexOf("diceSys + contactSys") >= 0, "守卫：重答轮/续写轮/变体挂账/自动重试不演；骰子局优先（tail 段 !diceSys 才发名片），callin/unsay/red/pat/位置/分享歌六段守卫全带 !contactSys 同轮不互顶，note 并进 extra 拼接链");
+  ok("ct.guard", src.split("&& !contactSys").length - 1 === 7 && src.indexOf("diceSys + contactSys") >= 0, "守卫：重答轮/续写轮/变体挂账/自动重试不演；骰子局优先（tail 段 !diceSys 才发名片），callin/unsay/red/pat/位置/分享歌/转账七段守卫全带 !contactSys 同轮不互顶，note 并进 extra 拼接链");
   ok("ct.store", store.indexOf('const CONTACT_KEY = "aigf_chat_contact";') >= 0 && store.indexOf("loadContactAt, saveContactAt,") >= 0, "48h 冷却账独立键 aigf_chat_contact，跨开关页仍有效");
   ok("ct.wxml", wxml.indexOf('class="ct-card" bindtap="onContactTap" data-idx="{{index}}"') >= 0 && wxml.indexOf("{{item.msg.contact.name[0]}}") >= 0 && wxml.indexOf('class="ct-badge">名片') >= 0 && wxml.indexOf('wx:if="{{item.ctOpen && item.msg.contact}}" class="ct-line"') >= 0 && wxml.indexOf("!item.msg.type && !item.msg.contact") >= 0, "名片卡：灰白卡+首字头像块+名字/身份行+「名片」徽标，点卡展开她的导语（ct-line 人物志原文级）；content 文字层避让防 [名片] 占位双份出");
   ok("ct.wxss", wxss.indexOf(".ct-card {") >= 0 && wxss.indexOf(".ct-ava {") >= 0 && wxss.indexOf(".ct-badge {") >= 0 && wxss.indexOf(".ct-line {") >= 0, "名片卡样式：微信灰白卡同构，头像块/徽标/导语小字齐备");
@@ -4544,11 +4544,80 @@ asyncTests.push(async function testHerloc() {
   ok("hl.trig", ["在哪", "等你", "来接", "导航"].every((t) => hl.TRIGGERS.some((x) => x.indexOf(t) >= 0)) && hl.decide({ rounds: 4, rand: 0, content: "晚饭吃什么", lastAt: 0 }) === null, "接招式语境门：TRIGGERS（在哪/等你/来接/导航等）不命中恒 null——没人问发定位很怪");
   ok("hl.note", (() => { const r = hl.decide({ rounds: 4, rand: 0.2, pick: 0, content: "你在哪", lastAt: 0 }); return r.text === "[位置] 家 · 两室一厅" && r.note.indexOf("真实待的地方") >= 0 && r.note.indexOf("别郑重其事") >= 0; })(), "note 轻锚：照坐标说话别念导游词，别郑重其事问「你要来吗」——她发定位就是让你知道她在哪");
   ok("hl.wire", src.indexOf('chatFlow.maybeHerloc({ rand: Math.random(), pick: Math.random(), lastAt: store.loadHerlocAt(), rounds: hist.length, content: tailMsg.content })') >= 0 && src.indexOf('role: "ai",\n        location: { name: hl.location.name') >= 0 && src.indexOf("store.saveHistory(hist); // 位置先入账") >= 0 && src.indexOf("store.saveHerlocAt(Date.now());") >= 0 && cf.indexOf('require("./herloc")') >= 0 && cf.indexOf("maybeHerloc,") >= 0, "接线：位置卡 role:\"ai\" 带 location 进 LLM 历史（她真实在的地方要被记住，同红包先例）+落账立即 saveHistory+24h 冷却账；chatFlow.maybeHerloc 包装器+exports");
-  ok("hl.guard", src.split("&& !locSys").length - 1 === 6 && src.indexOf("contactSys + locSys") >= 0, "守卫：重答轮/续写轮/变体挂账/自动重试不演；骰子局/名片局优先（tail 段 !diceSys && !contactSys 才发位置），分享歌门+callin/unsay/red/pat 四段守卫全带 !locSys 同轮不互顶，note 并进 extra 拼接链");
+  ok("hl.guard", src.split("&& !locSys").length - 1 === 7 && src.indexOf("contactSys + locSys") >= 0, "守卫：重答轮/续写轮/变体挂账/自动重试不演；骰子局/名片局优先（tail 段 !diceSys && !contactSys 才发位置），分享歌/转账门+callin/unsay/red/pat 四段守卫全带 !locSys 同轮不互顶，note 并进 extra 拼接链");
   ok("hl.wxml", wxml.indexOf('wx:if="{{item.msg.location && !item.msg.recalled}}" class="loc-card"') >= 0, "位置卡零改镜像：loc-card 两侧共用（用户侧 v1.224 卡按 msg.location 渲染不看 role），她侧落 location 消息即上屏");
   ok("hl.store", store.indexOf('const HERLOC_KEY = "aigf_chat_herloc";') >= 0 && store.indexOf("loadHerlocAt, saveHerlocAt,") >= 0, "24h 冷却账独立键 aigf_chat_herloc，跨开关页仍有效");
   ok("hl.chatpage", require("fs").readFileSync(__dirname + "/chat-page.js", "utf-8").indexOf("maybeHerloc: () => null") >= 0, "chat-page 概率门家族第七员钉死（stub 保确定性，接线锚点归 smoke）");
 });
+
+asyncTests.push(async function testSong() {
+  store._shared = {};
+  const song = require("../miniprogram/utils/song.js");
+  const r5 = song.decide({ rounds: 5, rand: 0.05, pick: 0.5, content: "安利", lastAt: 0 });
+  const r6t = song.decide({ rounds: 6, rand: 0.07, pick: 0.5, content: "有什么歌安利吗", lastAt: 0 });
+  ok("sg.gate", !r5 && !!r6t, "decide 门控：MIN_ROUNDS 6 之前恒 null，第 6 轮起语境命中才参与掷骰");
+  ok("sg.hit", !!r6t && r6t.song.title === "雨声歌单" && r6t.text === "[歌曲] 雨声歌单" && r6t.note.indexOf("分享歌就是分享状态") >= 0 && r6t.note.indexOf("别当乐评人写听后感") >= 0 && r6t.note.indexOf("别郑重其事") >= 0, "decide 命中：语境词命中翻倍带内出歌（pick 0.5→失眠夜雨声歌单，人物志），note 轻锚：分享状态/别乐评人/别郑重其事");
+  const flat = song.decide({ rounds: 6, rand: 0.0599, pick: 0.5, content: "" });
+  const low = song.decide({ rounds: 6, rand: 0.0499, tier: "low", pick: 0.5, content: "" });
+  const upset = song.decide({ rounds: 6, rand: 0.0799, tier: "upset", pick: 0.5, content: "" });
+  const good = song.decide({ rounds: 6, rand: 0.0499, tier: "good", pick: 0.5, content: "" });
+  const happy = song.decide({ rounds: 6, rand: 0.0599, tier: "happy", pick: 0.5, content: "" });
+  ok("sg.mood", !!flat && !!low && !!upset && !!good && !!happy, "五档概率全过（tier 键，chatFlow.moodTier 传入）：flat 6%/low 5%/upset 8%/good 5%/happy 6%——每档取上限内可复现命中");
+  const miss = song.decide({ rounds: 6, rand: 0.06, pick: 0.5, content: "" });
+  ok("sg.prob", !miss, "概率外：flat 档 rand 恰在 0.06 上踩线不命中（>= 上限即 null）");
+  const noTrig = song.decide({ rounds: 6, rand: 0.119, pick: 0.5, content: "今天好累" });
+  const trig = song.decide({ rounds: 6, rand: 0.119, pick: 0.5, content: "最近单曲循环什么" });
+  ok("sg.trig", !noTrig && !!trig, "语境翻倍实证：同一 rand 0.119——没聊歌时超出 flat 6% 上限不中，TRIGGERS 命中 ×2=12% 就中——聊到了才发更顺理成章");
+  ok("sg.words", song.TRIGGERS.length === 8 && ["歌", "音乐", "听什么", "安利", "单曲循环", "旋律", "伴奏", "原唱"].every(w => song.TRIGGERS.indexOf(w) >= 0) && require("fs").readFileSync(__dirname + "/../miniprogram/utils/song.js", "utf-8").indexOf("base * 2") >= 0, "TRIGGERS 八词表全在（歌/音乐/听什么/安利/单曲循环/旋律/伴奏/原唱），语境命中 base×2 翻倍");
+  const cf = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
+  ok("sg.note", cf.indexOf("function maybeSong") >= 0 && cf.indexOf("maybeSong,") >= 0 && cf.indexOf("moodTier(m).key") >= 0, "chatFlow.maybeSong 包装器 + exports 导出（tier 取 moodTier 同家族）");
+  const chatjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("sg.wire", chatjs.indexOf("chatFlow.maybeSong({") >= 0 && chatjs.indexOf("store.loadSongAt()") >= 0 && chatjs.indexOf("store.saveSongAt(") >= 0 && /role: "ai"[\s\S]{0,200}song: \{ title: sg\.song\.title/.test(chatjs) && /sg\) [\s\S]{0,300}store\.saveHistory\(hist\)/.test(chatjs), "chat.requestAi 接线：maybeSong 调用（冷却账 loadSongAt/落账 saveSongAt 独立键 aigf_chat_song）、歌卡 role:\"ai\" 带 song 进 LLM 历史（她真实分享过要被记住，同红包先例）且落账立即 saveHistory（流式失败歌也在账）");
+  ok("sg.guard", chatjs.split("&& !songSys && !paySys").length - 1 === 7 && chatjs.indexOf("+ songSys + paySys") >= 0, "守卫七家：骰子局/名片/位置优先门+callin/unsay/red/pat 四段+她的转账七处守卫全带 !songSys && !paySys 同轮互不顶位（v1.271 paySys 演进同步），songSys 并进 extra 拼接链");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  ok("sg.wxml", wxml.indexOf("sg-card") >= 0 && wxml.indexOf("sg-cover") >= 0 && wxml.indexOf("sg-title") >= 0 && wxml.indexOf("sg-artist") >= 0 && wxml.indexOf("sg-badge") >= 0 && wxml.indexOf("item.msg.song && !item.msg.recalled") >= 0 && wxml.indexOf("&& !item.msg.song") >= 0, "歌卡 wxml：sg-card 灰白卡同构名片卡/红包卡（同宽 320rpx），♪封面块青灰底+歌名/歌手行+「音乐」徽标，纯展示不可点（她只是顺手分享不是让你点开的链接）；content 文字层避让 && !item.msg.song 防 [歌曲] 占位双份出");
+  ok("sg.wxss", wxss.indexOf(".sg-card") >= 0 && wxss.indexOf(".sg-cover") >= 0 && wxss.indexOf(".sg-title") >= 0 && wxss.indexOf(".sg-artist") >= 0 && wxss.indexOf(".sg-badge") >= 0, "歌卡 wxss：sg-card 全套样式落位（灰白卡/封面块/歌名歌手/徽标）");
+  const chatpage = require("fs").readFileSync(__dirname + "/chat-page.js", "utf-8");
+  ok("sg.chatpage", chatpage.indexOf("maybeSong: () => null") >= 0, "chat-page 概率门家族第八员钉死（stub 保确定性，接线锚点归 smoke）");
+});
+asyncTests.push(async function testHerpay() {
+  store._shared = {};
+  const hp = require("../miniprogram/utils/herpay.js");
+  const r3 = hp.decide({ rounds: 3, rand: 0.009, pick: 0.1, content: "没钱吃饭了", lastAt: 0 });
+  const r4 = hp.decide({ rounds: 4, rand: 0.09, pick: 0.1, content: "没钱吃饭了", lastAt: 0 });
+  ok("tp.gate", !r3 && !!r4, "decide 门控：MIN_ROUNDS 4 之前恒 null（不熟就转账很冒昧），第 4 轮起语境命中才参与掷骰");
+  ok("tp.hit", !!r4 && r4.pay.amount === 52 && r4.pay.note === "拿去吃饭，别省" && r4.pay.state === "sent" && r4.text === "[转账] ¥52.00" && r4.note.indexOf("给你别推") >= 0 && r4.note.indexOf("拿着吧又不是多大数") >= 0 && r4.note.indexOf("不用还」「我养你」挂嘴边") >= 0, "decide 命中：语境词命中翻倍带内出转账（pick 0.1→52.0 拿去吃饭），note 轻锚：给你别推/他推让轻描淡写/别等千恩万谢/别把不用还我养你挂嘴边——她给钱有分寸");
+  const flat = hp.decide({ rounds: 4, rand: 0.0499, pick: 0.1, content: "" });
+  const low = hp.decide({ rounds: 4, rand: 0.0599, tier: "low", pick: 0.1, content: "" });
+  const good = hp.decide({ rounds: 4, rand: 0.0599, tier: "good", pick: 0.1, content: "" });
+  const happy = hp.decide({ rounds: 4, rand: 0.0799, tier: "happy", pick: 0.1, content: "" });
+  ok("tp.mood", !!flat && !!low && !!good && !!happy, "四档概率全过（tier 键）：flat 5%/low 6%/good 6%/happy 8%——每档取上限内可复现命中");
+  const upset = hp.decide({ rounds: 4, rand: 0.009, tier: "upset", pick: 0.1, content: "没钱吃饭了" });
+  ok("tp.upset", !upset, "气头上恒 0：upset 档带语境词 rand 0.009 也不中——这时候转账=「拿钱打发我」，钱解决不了情绪问题");
+  const miss = hp.decide({ rounds: 4, rand: 0.05, pick: 0.1, content: "" });
+  ok("tp.prob", !miss, "概率外：flat 档 rand 恰在 0.05 上踩线不命中（>= 上限即 null）");
+  const noTrig = hp.decide({ rounds: 4, rand: 0.099, pick: 0.1, content: "今天好累" });
+  const trig = hp.decide({ rounds: 4, rand: 0.099, pick: 0.1, content: "这个月花呗还没还" });
+  ok("tp.trig", !noTrig && !!trig, "语境翻倍实证：同一 rand 0.099——没哭穷时超出 flat 5% 上限不中，TRIGGERS 命中 ×2=10% 就中——接到了才转，顺理成章");
+  ok("tp.words", hp.TRIGGERS.length === 9 && ["没钱", "吃土", "花呗", "房租", "破产", "穷", "工资", "生活费", "月底"].every(w => hp.TRIGGERS.indexOf(w) >= 0) && require("fs").readFileSync(__dirname + "/../miniprogram/utils/herpay.js", "utf-8").indexOf("base * 2") >= 0, "TRIGGERS 九词表全在（没钱/吃土/花呗/房租/破产/穷/工资/生活费/月底），语境命中 base×2 翻倍");
+  ok("tp.amounts", hp.AMOUNTS.length === 5 && [52, 66.6, 88.8, 131.4, 200].every(v => hp.AMOUNTS.some(a => a.value === v)) && hp.AMOUNTS.every(a => a.note && a.note.length > 0) && Math.max.apply(null, hp.AMOUNTS.map(a => a.value)) <= 200, "金额表五笔全是有含义的数字（52.0/66.6/88.8/131.4/200.0）且各有留言，最大 200 贴人物志「急用给五百以下不用还」尺度");
+  const cf = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
+  ok("tp.note", cf.indexOf("function maybeHerpay") >= 0 && cf.indexOf("maybeHerpay,") >= 0 && cf.indexOf("moodTier(m).key") >= 0, "chatFlow.maybeHerpay 包装器 + exports 导出（tier 取 moodTier 同家族）");
+  const chatjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("tp.wire", chatjs.indexOf("chatFlow.maybeHerpay({") >= 0 && chatjs.indexOf("store.loadHerpayAt()") >= 0 && chatjs.indexOf("store.saveHerpayAt(") >= 0 && /role: "ai"[\s\S]{0,120}pay: \{ amount: py\.pay\.amount/.test(chatjs) && /py\) [\s\S]{0,300}store\.saveHistory\(hist\)/.test(chatjs) && chatjs.indexOf("let paySys = \"\"") >= 0, "chat.requestAi 接线：maybeHerpay 调用（冷却账 loadHerpayAt/落账 saveHerpayAt 独立键）、转账卡 role:\"ai\" 带 pay 进 LLM 历史（她真实转过要被记住，同红包先例）且落账立即 saveHistory（流式失败卡也在账）、paySys 声明前置防 TDZ（locSys 门引用它）");
+  ok("tp.guard", chatjs.split("&& !songSys && !paySys").length - 1 === 7 && chatjs.indexOf("+ songSys + paySys") >= 0, "守卫九家：paySys 前置声明后，骰子局/名片/位置/分享歌优先门+callin/unsay/red/pat 四段七处守卫全带 !paySys 同轮互不顶位（diceSys 排除链 7→9 家），paySys 并进 extra 拼接链");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  ok("tp.wxml", wxml.indexOf('class="pay-card {{item.msg.pay.state === \'got\' ? \'pay-got\' : \'\'}}"') >= 0 && wxml.indexOf("pay-label") >= 0 && wxml.indexOf("pay-amount") >= 0 && wxml.indexOf("已收钱") >= 0 && wxml.indexOf('bindtap="onPayTap"') >= 0 && wxml.indexOf("item.msg.pay && !item.msg.recalled") >= 0 && wxml.indexOf("&& !item.msg.pay") >= 0, "转账卡 wxml：pay-card 橙卡同构红包卡（微信转账+金额+底部收钱状态行），点卡 onPayTap 收钱 state=got 状态字变已收钱，撤回灰字不渲染卡；content 文字层避让 && !item.msg.pay 防 [转账] 占位双份出");
+  ok("tp.wxss", wxss.indexOf(".pay-card") >= 0 && wxss.indexOf(".pay-amount") >= 0 && wxss.indexOf(".pay-foot") >= 0 && wxss.indexOf(".pay-got") >= 0, "转账卡 wxss：pay-card 全套样式落位（橙卡/金额/收钱行/已收钱态）");
+  ok("tp.tap", chatjs.indexOf('m.pay.state === "got") return;') >= 0 && chatjs.indexOf('m.pay.state = "got";') >= 0 && chatjs.indexOf("store.saveHistory(this.messages)") >= 0 && chatjs.indexOf("已收下 ¥") >= 0, "onPayTap 收钱：已收钱态幂等 return，点卡落 state=got 立即 saveHistory 落账+renderList 定点 setData（不整页刷）+已收下 toast，同 receiveRed 领取翻转先例");
+  const storejs = require("fs").readFileSync(__dirname + "/../miniprogram/utils/store.js", "utf-8");
+  ok("tp.store", storejs.indexOf('aigf_chat_herpay') >= 0 && storejs.indexOf("function loadHerpayAt()") >= 0 && storejs.indexOf("function saveHerpayAt(") >= 0 && storejs.indexOf("loadHerpayAt, saveHerpayAt,") >= 0, "冷却账 store 独立键 aigf_chat_herpay：loadHerpayAt/saveHerpayAt 落位并导出（72h 冷却，钱的事不能频繁）");
+  const chatpage = require("fs").readFileSync(__dirname + "/chat-page.js", "utf-8");
+  ok("tp.chatpage", chatpage.indexOf("maybeHerpay: () => null") >= 0, "chat-page 概率门家族第九员钉死（stub 保确定性，接线锚点归 smoke）");
+});
+
 
 asyncTests.push(async function testMultiSelect() {
   // v1.226.0 多选（微信长按→多选 同构）：选择态勾选+底部工具栏批量删除（个人自用裁剪只留删除）

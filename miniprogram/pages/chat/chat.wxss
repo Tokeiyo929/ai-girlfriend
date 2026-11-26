@@ -434,6 +434,37 @@
   color: var(--wx-fg-sub);
 }
 
+/* 她发起的转账卡（v1.271.0，微信「对方发起转账」同构）：橙卡（微信转账同款暖橙底白字，
+   与红包卡 🧧 实体图标区分——转账卡是文字排版卡）+「微信转账」小字+大金额+底部收钱状态
+   行，点卡收钱状态字变「已收钱」；宽度对齐红包/名片/歌卡 320rpx 家族 */
+.pay-card {
+  width: 320rpx;
+  padding: 24rpx 28rpx;
+  background: #f0a550;
+  border-radius: 14rpx;
+  color: #fff;
+}
+.pay-label {
+  font-size: 22rpx;
+  opacity: 0.9;
+}
+.pay-amount {
+  margin-top: 10rpx;
+  font-size: 44rpx;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.pay-foot {
+  margin-top: 14rpx;
+  padding-top: 12rpx;
+  border-top: 1rpx solid rgba(255, 255, 255, 0.35);
+  font-size: 22rpx;
+  opacity: 0.9;
+}
+.pay-got {
+  opacity: 0.85;
+}
+
 /* 心意红包面板（v1.232.0，微信 ⊕→红包 同构）：金额+留言输入，橙色「塞钱」主按钮 */
 .red-panel .red-title {
   margin-bottom: 24rpx;
