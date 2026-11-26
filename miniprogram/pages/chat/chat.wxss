@@ -1276,3 +1276,77 @@
     border-top-color: rgba(255, 255, 255, 0.2);
   }
 }
+
+/* 拆红包浮层（v1.264.0，微信拆红包 同构）：橙红全屏卡+封面「開」金钮+金额落袋 */
+.rp-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.72);
+  z-index: 320;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.rp-card {
+  width: 560rpx;
+  padding: 60rpx 40rpx 40rpx;
+  box-sizing: border-box;
+  background: linear-gradient(180deg, #e6543c, #c9402c);
+  border-radius: 24rpx;
+  text-align: center;
+}
+.rp-avatar {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 16rpx;
+}
+.rp-avatar-fb {
+  background: #3a3a3a;
+  line-height: 96rpx;
+  text-align: center;
+  font-size: 48rpx;
+}
+.rp-name {
+  margin-top: 16rpx;
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 30rpx;
+}
+.rp-title {
+  margin-top: 10rpx;
+  color: #ffe9b8;
+  font-size: 32rpx;
+  font-weight: 500;
+}
+.rp-flip {
+  width: 176rpx;
+  height: 176rpx;
+  margin: 70rpx auto 30rpx;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #ffd884, #e8a63c);
+  color: #8c3b1f;
+  font-size: 76rpx;
+  font-weight: 700;
+  line-height: 176rpx;
+  box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.28);
+}
+.rp-got {
+  margin: 50rpx 0 20rpx;
+}
+.rp-amt {
+  color: #ffe9b8;
+  font-size: 72rpx;
+  font-weight: 600;
+}
+.rp-tip {
+  margin-top: 16rpx;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 24rpx;
+}
+.rp-close {
+  margin-top: 30rpx;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 26rpx;
+}

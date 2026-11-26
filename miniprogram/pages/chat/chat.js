@@ -5,6 +5,7 @@ const { buildChatView } = require("../../utils/timeGroup");
 const mdParse = require("../../utils/markdown");
 const { cleanDir } = require("../../utils/cleanup");
 const chatFlow = require("../../utils/chatFlow");
+const rp = require("../../utils/redpacket");
 const lorebook = require("../../utils/lorebook");
 const hisData = require("../../utils/hisData");
 const tts = require("../../utils/tts");
@@ -52,6 +53,10 @@ Page({
     redOpen: false,
     redAmount: "",
     redNote: "",
+    // 拆红包浮层（v1.264.0，微信拆红包 同构）：openRed 指她发的红包卡快照，openRedSt
+    // 空=封面「開」钮态，opened=金额落袋态
+    openRed: null,
+    openRedSt: "",
     // 表情包面板（v1.191.0）：贴纸路径清单，面板打开时从 storage 刷新；与加号面板互斥
     stickers: [],
     stickerOpen: false,
@@ -461,15 +466,45 @@ Page({
     this.setData({ [path]: "got" });
   },
 
-  // 点红包卡看金额详情（微信点红包看详情同构）
+  // 点红包卡：她发的进拆红包浮层（微信拆红包同构：封面「開」钮→点开→金额落袋），
+  // 我发的看金额详情（自己发的不用拆）
   onRedTap(e) {
     const m = this.messages.find((x) => x.id === e.currentTarget.dataset.id);
     if (!m || !m.red) return;
+    if (m.role !== "user") {
+      this.setData({ openRed: { id: m.id, amount: m.red.amount, note: m.red.note || "恭喜发财，大吉大利", state: m.red.state }, openRedSt: "" });
+      return;
+    }
     wx.showModal({
       title: "🧧 心意红包",
       content: "金额 ¥" + m.red.amount + " · " + (m.red.state === "got" ? "已领取" : "待领取") + "（个人自用模拟，不动真钱）",
       showCancel: false
     });
+  },
+
+  // 拆红包浮层点「開」（v1.264.0，微信拆红包同构）：未拆才翻转——state 落 got（唯一写
+  // 入门 saveHistory），浮层翻出金额与落袋字；已拆过再点直接看金额不重复落账
+  onRedOpen() {
+    const o = this.data.openRed;
+    if (!o) return;
+    if (o.state === "got") {
+      this.setData({ openRedSt: "opened" });
+      return;
+    }
+    o.state = "got";
+    const msg = this.messages.find((x) => x.id === o.id);
+    if (msg && msg.red) {
+      msg.red.state = "got";
+      store.saveHistory(this.messages);
+      const path = "renderList[" + (this._renderIndex[o.id] != null ? this._renderIndex[o.id] : -1) + "].msg.red.state";
+      this.setData({ openRed: o, openRedSt: "opened", [path]: "got" });
+    } else {
+      this.setData({ openRed: o, openRedSt: "opened" });
+    }
+  },
+
+  onRedClose() {
+    this.setData({ openRed: null, openRedSt: "" });
   },
 
   goProfile() {
@@ -1101,6 +1136,26 @@ Page({
         store.saveUnsayAt(u.at);
       }
     }
+    // 她发红包（v1.264.0，微信 对方发红包 同构）：小概率在这轮回复前先落一张她发的红包卡
+    // （role:"ai" 带 red，进 LLM 历史——她真实做的事要被记住；与用户红包同款橙卡，她拆/我拆
+    // 状态字各说各话）。落卡立即 saveHistory（流式失败红包也在账），72h 冷却账在 store；
+    // 同 unsay 守卫：重答轮/续写轮/自动重试不重演。
+    let redSys = "";
+    if (!cont && attempt0 === 0 && !this._variantsPending) {
+      const r = chatFlow.maybeRedpacket({ rand: Math.random(), pick: Math.random(), lastAt: store.loadRedpacketAt(), rounds: hist.length });
+      if (r) {
+        hist = hist.concat({
+          id: "m" + this.msgSeq++,
+          role: "ai",
+          red: { amount: r.amount, note: r.note, state: "sent" },
+          content: "[红包] 「" + r.note + "」",
+          ts: Date.now()
+        });
+        store.saveHistory(hist); // 红包先入账：她真的发了，后面说什么都不影响这张卡存在
+        store.saveRedpacketAt(r.at);
+        redSys = rp.NOTE;
+      }
+    }
     // 流式打字机光标（v1.241.0，ChatGPT-Web 同构）：_typingId 页面实例态，装配层据此给
     // renderList item 挂 typing（不进 msg 对象防落库垃圾，同 md 铁律）；finish 落定即清
     this._typingId = aiMsg.id;
@@ -1145,7 +1200,7 @@ Page({
     // 滚动摘要（v1.257.0，SillyTavern Summarize 同构）：窗口外旧对话的脉络每轮常驻注入，
     // 账本有摘要才拼（pickDigest 空串零影响），补上「今天聊了一天的整体线索」
     const digestBlock = chatFlow.pickDigest(store.loadDigestState());
-    const extra = (sysExtra || "") + (this._patPending || "") + unsayNote + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + lore + digestBlock;
+    const extra = (sysExtra || "") + (this._patPending || "") + unsayNote + redSys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + lore + digestBlock;
     this._patPending = "";
     let finished = false;
     const version = this.historyVersion;

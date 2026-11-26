@@ -116,6 +116,26 @@ function saveUnsayAt(ts) {
   }
 }
 
+// 她发红包冷却账（v1.264.0）：独立键跨开关页仍有效，72h 内最多一次
+const REDPACKET_KEY = "aigf_chat_redpacket";
+
+function loadRedpacketAt() {
+  try {
+    const v = wx.getStorageSync(REDPACKET_KEY);
+    return typeof v === "number" && v > 0 ? v : 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
+function saveRedpacketAt(ts) {
+  try {
+    wx.setStorageSync(REDPACKET_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
+  } catch (e) {
+    // storage 异常静默
+  }
+}
+
 // 作者注释（v1.249.0，SillyTavern Author's Note 同构）：常驻叮嘱每轮注入上下文
 const NOTE_KEY = "aigf_author_note";
 
@@ -359,6 +379,7 @@ module.exports = {
   loadFontSize, saveFontSize, FONT_SIZES, FONT_LABELS,
   loadPatSuffix, savePatSuffix,
   loadUnsayAt, saveUnsayAt,
+  loadRedpacketAt, saveRedpacketAt,
   loadAuthorNote, saveAuthorNote,
   loadLorebook, saveLorebook, loadLoreSticky, saveLoreSticky,
   loadDigestState, saveDigestState,

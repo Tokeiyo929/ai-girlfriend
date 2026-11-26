@@ -36,6 +36,7 @@ const { recentUserMessages } = require("./topics/recentMessages");
 const budget = require("./budget");
 const digest = require("./digest");
 const unsay = require("./unsay");
+const redpacket = require("./redpacket");
 const { buildApiMessages } = require("./chatPayload");
 const { nowBlock, shouldGreet } = require("./timeGroup");
 
@@ -205,6 +206,23 @@ function maybeUnsay(opts) {
   return unsay.decide({
     tier: mood.moodTier(m).key,
     rand: o.rand,
+    lastAt: o.lastAt,
+    now: o.now,
+    rounds: o.rounds
+  });
+}
+
+// 她发红包（v1.264.0，微信 对方发红包 同构）：小概率在这轮回复前先落一张她发的红包卡
+// （role:"ai" 带 red，进 LLM 历史——她真实做过的事要被记住），note 并进本轮 sysExtra
+// 轻锚「发了、等拆、别把钱挂嘴边」。门控与概率在 redpacket.decide（档位/轮数/72h 冷却），
+// 档位取她当前心情（moodTier 同 pat 取法）。
+function maybeRedpacket(opts) {
+  const o = opts || {};
+  const m = mood.loadMood(o.now || Date.now());
+  return redpacket.decide({
+    tier: mood.moodTier(m).key,
+    rand: o.rand,
+    pick: o.pick,
     lastAt: o.lastAt,
     now: o.now,
     rounds: o.rounds
@@ -406,7 +424,7 @@ function nextUndescribedPhoto(messages) {
 }
 
 module.exports = {
-  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay,
+  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay, maybeRedpacket,
   buildPayload, consolidateRound, nextUndescribedPhoto, digestRound,
   pickDigest: digest.pickDigest
 };

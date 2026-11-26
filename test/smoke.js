@@ -4363,6 +4363,29 @@ asyncTests.push(async function testUnsay() {
   const usChatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   const usCfSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
   ok("unsay.wire", usCfSrc.indexOf("const unsay = require(\"./unsay\")") >= 0 && usCfSrc.indexOf("mood.moodTier(m).key") >= 0 && usCfSrc.indexOf("pat, maybeUnsay,") >= 0 && usStoreSrc.indexOf("aigf_chat_unsay") >= 0 && usStoreSrc.indexOf("loadUnsayAt, saveUnsayAt") >= 0 && usChatSrc.indexOf("chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length })") >= 0 && usChatSrc.indexOf('role: "pat", content: "她撤回了一条消息"') >= 0 && usChatSrc.indexOf("store.saveUnsayAt(u.at)") >= 0 && usChatSrc.indexOf("(this._patPending || \"\") + unsayNote +") >= 0 && usChatSrc.indexOf("!this._variantsPending") >= 0, "接线：chatFlow.maybeUnsay 档位取她当前心情；chat 回复前小概率落灰字行（pat 家族不进 LLM 历史）+note 并进本轮 sysExtra；重答/续写/自动重试不演；4h 冷却账 aigf_chat_unsay 独立键跨开关页有效");
+  // 她发红包（v1.264.0，微信 对方发红包 同构）：小概率回复前先落她发的红包卡（role:"ai"
+  // 进 LLM 历史），sysExtra 轻锚「发了、等拆、别把钱挂嘴边」；72h 冷却账独立键
+  const rp = require("../miniprogram/utils/redpacket.js");
+  eq("rp.rounds", rp.decide({ tier: "upset", rand: 0.01, rounds: rp.MIN_ROUNDS - 1, now: 1000 }), null); // 轮数不够没有语境
+  eq("rp.cool-in", rp.decide({ tier: "upset", rand: 0.01, rounds: 30, now: rp.COOLDOWN_MS, lastAt: 1 }), null); // 冷却期内（72h-1s）不发
+  ok("rp.cool-out", !!rp.decide({ tier: "upset", rand: 0.01, pick: 0, rounds: 30, now: rp.COOLDOWN_MS + 1, lastAt: 1 }), "冷却卡点过线（整 72h）即恢复出手");
+  eq("rp.rand", rp.decide({ tier: "good", rand: 0.5, rounds: 30, now: 1000 }), null); // 概率外不发
+  const rpHit = rp.decide({ tier: "upset", rand: 0.01, pick: 0, rounds: 30, now: 1000 });
+  ok("rp.hit", rpHit && rpHit.amount === 5.2 && rpHit.note === "别生气了嘛", "命中出票：pick=0 定值复现 upset 档首个吉利金额+首条留言");
+  const rpFlat = rp.decide({ tier: "flat", rand: 0.01, pick: 0.9, rounds: 30, now: 1000 });
+  ok("rp.flat", rpFlat && rpFlat.amount === 8.88 && rpFlat.note === "买杯奶茶", "flat 档单金额单留言：平淡时偶尔买杯奶茶");
+  ok("rp.amounts", rp.TABLE.upset.amounts.indexOf(13.14) >= 0 && rp.TABLE.happy.amounts.indexOf(66.66) >= 0 && rp.TABLE.upset.amounts.length === rp.TABLE.upset.notes.length, "档位金额词表：哄人偏和好数字（5.20/13.14/66.66），高兴偏分喜，金额留言一一对应");
+  ok("rp.note", rp.NOTE.indexOf("别把钱数挂在嘴边") >= 0 && rp.NOTE.indexOf("等他拆") >= 0, "sysExtra 轻锚：发了、等拆、别把钱挂嘴边（红包卡留言他点开就能看到）");
+  const rpChatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const rpWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const rpWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  const rpCfSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
+  ok("rp.wire", rpCfSrc.indexOf('require("./redpacket")') >= 0 && rpCfSrc.indexOf("maybeRedpacket,") >= 0 && usStoreSrc.indexOf("aigf_chat_redpacket") >= 0 && usStoreSrc.indexOf("loadRedpacketAt, saveRedpacketAt") >= 0 && rpChatSrc.indexOf("chatFlow.maybeRedpacket({ rand: Math.random(), pick: Math.random(), lastAt: store.loadRedpacketAt(), rounds: hist.length })") >= 0 && rpChatSrc.indexOf("store.saveHistory(hist); // 红包先入账") >= 0 && rpChatSrc.indexOf("store.saveRedpacketAt(r.at)") >= 0 && rpChatSrc.indexOf('content: "[红包] 「" + r.note + "」"') >= 0 && rpChatSrc.indexOf("+ unsayNote + redSys +") >= 0, "接线：chatFlow.maybeRedpacket 档位取她当前心情；chat 回复前落 role:\"ai\" 红包卡（进 LLM 历史）+落卡立即 saveHistory（流式失败红包也在账）+NOTE 并进本轮 sysExtra；72h 冷却账 aigf_chat_redpacket 独立键");
+  ok("rp.guard", rpChatSrc.indexOf("let redSys = \"\"") >= 0 && rpChatSrc.split("!cont && attempt0 === 0 && !this._variantsPending").length - 1 >= 2, "同 unsay 守卫：重答轮/续写轮/自动重试不重演");
+  ok("rp.wxml", rpWxml.indexOf('wx:if="{{item.msg.red && !item.msg.recalled}}" class="red-card" data-id="{{item.msg.id}}" bindtap="onRedTap"') >= 1 && rpWxml.indexOf("我已领取") >= 0 && rpWxml.indexOf("item.msg.content !== '' && !item.msg.red") >= 0, "她侧橙卡镜像（我已领取/待领取状态字），content 文字层避让防双份");
+  ok("rp.flip", rpWxml.indexOf('wx:if="{{openRed}}" class="rp-mask"') >= 0 && rpWxml.indexOf('catchtap="onRedOpen"') >= 0 && rpWxml.indexOf("rp-amt") >= 0 && rpWxml.indexOf("onRedClose") >= 0, "拆红包浮层：封面「開」钮→点开→金额落袋，遮罩/关闭收起");
+  ok("rp.wxss", rpWxss.indexOf(".rp-flip") >= 0 && rpWxss.indexOf(".rp-amt") >= 0 && rpWxss.indexOf("#e6543c") >= 0, "浮层样式：橙红封面+金额落袋");
+  ok("rp.split", rpChatSrc.indexOf('if (m.role !== "user") {') >= 0 && rpChatSrc.indexOf('title: "🧧 心意红包"') >= 0, "onRedTap 按 role 分流：她发的进拆红包浮层，我发的保持金额详情");
 });
 
 asyncTests.push(async function testCall() {

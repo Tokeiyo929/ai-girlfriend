@@ -100,7 +100,17 @@
             bindtap="onBubbleTap"
             bindlongpress="onAiMsgLongPress"
           >
-            <block wx:if="{{item.msg.content !== ''}}">
+            <!-- 她发的红包（v1.264.0，微信 对方发红包 同构）：同款橙卡镜像（共用用户侧 v1.232 卡样式），
+                 点卡进拆红包浮层（onRedTap 按 role 分流）；content "[红包] 「留言」" 是给模型/搜索看的
+                 文字层，卡在就不渲染防双份 -->
+            <view wx:if="{{item.msg.red && !item.msg.recalled}}" class="red-card" data-id="{{item.msg.id}}" bindtap="onRedTap">
+              <view class="red-emoji">🧧</view>
+              <view class="red-main">
+                <view class="red-note">{{item.msg.red.note || "恭喜发财，大吉大利"}}</view>
+                <view class="red-state">{{item.msg.red.state === 'got' ? "我已领取" : "待领取"}}</view>
+              </view>
+            </view>
+            <block wx:if="{{item.msg.content !== '' && !item.msg.red}}">
               <!-- 思考过程折叠块（v1.246.0，SillyTavern reasoning 同构）：流式思考中实时展开可看，
                    落定收成折叠条（字数自计），点条翻转展开收起；think 全文挂 msg.think 纯文本显示 -->
               <view wx:if="{{item.msg.think || item.thinking}}" class="md-think" catchtap="onThinkTap" data-idx="{{index}}">
@@ -283,6 +293,25 @@
     <view class="edit-actions">
       <view class="edit-cancel" bindtap="cancelEdit">取消</view>
       <view class="edit-save" bindtap="saveEdit">保存</view>
+    </view>
+  </view>
+
+  <!-- 拆红包浮层（v1.264.0，微信拆红包 同构）：橙红全屏封面「開」金钮→点开→金额落袋；
+       点卡不关（catch 断冒泡），点遮罩/关闭钮收起 -->
+  <view wx:if="{{openRed}}" class="rp-mask" bindtap="onRedClose">
+    <view class="rp-card" catchtap="">
+      <view class="rp-head">
+        <image wx:if="{{avatarSrc}}" class="rp-avatar" src="{{avatarSrc}}" />
+        <view wx:else class="rp-avatar rp-avatar-fb">🌸</view>
+        <view class="rp-name">{{personaName}}</view>
+        <view class="rp-title">{{openRed.note}}</view>
+      </view>
+      <view wx:if="{{!openRedSt}}" class="rp-flip" catchtap="onRedOpen">開</view>
+      <view wx:else class="rp-got">
+        <view class="rp-amt">¥{{openRed.amount}}</view>
+        <view class="rp-tip">已存入零钱（个人自用模拟，不动真钱）</view>
+      </view>
+      <view class="rp-close" catchtap="onRedClose">关闭</view>
     </view>
   </view>
 </view>
