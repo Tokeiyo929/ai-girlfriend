@@ -69,7 +69,8 @@
     </view>
   </scroll-view>
 
-  <view wx:if="{{!follow}}" class="to-bottom" bindtap="onToBottom">↓</view>
+  <!-- 回看历史浮条：微信「↓ N条新消息」同构——有新回复时升级为绿底计条，平时纯箭头 -->
+  <view wx:if="{{!follow}}" class="to-bottom {{newCount ? 'has-new' : ''}}" bindtap="onToBottom">{{newCount ? "↓ " + newCount + "条新消息" : "↓"}}</view>
 
   <view wx:if="{{quote}}" class="quote-bar">
     <view class="quote-text">回应 {{quote}}</view>

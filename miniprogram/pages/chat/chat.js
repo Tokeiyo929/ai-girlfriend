@@ -23,6 +23,8 @@ Page({
     scrollInto: "",
     scrollAnim: false,
     follow: true,
+    // 回看历史时她的新回复条数（v1.192.0，微信「↓ N条新消息」同构），贴底时恒 0
+    newCount: 0,
     personaName: "",
     statusBarH: 20,
     plusOpen: false,
@@ -51,7 +53,7 @@ Page({
       this.cancelPending();
       this._patPending = "";
       this._quotePending = "";
-      this.setMessages([], { streaming: false, follow: true, scrollInto: "", quote: "" });
+      this.setMessages([], { streaming: false, follow: true, scrollInto: "", quote: "", newCount: 0 });
     });
     this.setMessages(history);
     this.scrollBottom(false);
@@ -363,6 +365,10 @@ Page({
     const attempt0 = attempt || 0; // 自动重试已用掉的次数（v1.184.0，最多 1 次）
     const aiMsg = { id: "m" + this.msgSeq++, role: "ai", content: "", ts: Date.now() };
     this.setMessages(history.concat(aiMsg), { streaming: true });
+    // 回看历史时她开始回复：浮条按条计数（一轮一条）；自动重试是同一轮，不重复计
+    if (!this.data.follow && attempt0 === 0) {
+      this.setData({ newCount: this.data.newCount + 1 });
+    }
     this.scrollBottom(true);
 
     // payload 组装全在编排层（系统提示词各块 + 最近 N 条带图转 vision）；
@@ -502,13 +508,13 @@ Page({
       if (this.data.follow) this.setData({ follow: false });
     } else if (delta > 10 && !this.data.follow) {
       const dist = e.detail.scrollHeight - top - 520; // 520≈视口高(rpx→px 折算后的保守值)
-      if (dist < 80) this.setData({ follow: true });
+      if (dist < 80) this.setData({ follow: true, newCount: 0 });
     }
   },
 
   onToBottom() {
     this._lastTop = undefined;
-    this.setData({ follow: true });
+    this.setData({ follow: true, newCount: 0 });
     this.scrollBottom(true);
   },
 

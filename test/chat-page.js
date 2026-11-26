@@ -408,6 +408,26 @@ async function run() {
   assert.deepEqual(store.loadStickers(), [], "showModal 确认后从清单移除");
   assert.ok(savedFiles.has(stickers[0]), "贴纸文件留给下次面板开时的孤儿清理");
 
+  // v1.192.0 「↓ N条新消息」浮条（微信同构）：回看历史时她回复计条，贴底不显示，点浮条回底清零
+  other.setData({ follow: false }); // 模拟他在翻上文
+  sendText(other, "看上文时你回一句");
+  await settle();
+  assert.equal(other.data.newCount, 1, "回看状态下新回复计 1 条");
+  assert.equal(other.data.follow, false, "流式分片不拽底");
+  streams.at(-1).onFinish("回来啦");
+  await settle();
+  await settle();
+  other.setData({ follow: false });
+  sendText(other, "再来一条");
+  await settle();
+  assert.equal(other.data.newCount, 2, "多轮累计");
+  other.onToBottom();
+  assert.equal(other.data.follow, true);
+  assert.equal(other.data.newCount, 0, "点浮条回底清零");
+  streams.at(-1).onFinish("到顶啦");
+  await settle();
+  await settle();
+
   const pending = [];
   flow.buildPayload = () => new Promise((resolve) => { pending.push(resolve); });
   sendText(other, "请求组装中");

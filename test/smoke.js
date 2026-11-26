@@ -3693,6 +3693,18 @@ asyncTests.push(async function testQuoteReply() {
   ok("qr.wxml", wxml.indexOf('class="quote-bar"') >= 0 && wxml.indexOf('class="quote-chip"') >= 0 && wxml.indexOf('bindtap="onQuoteCancel"') >= 0);
 });
 
+asyncTests.push(async function testNewMsgBadge() {
+  // v1.192.0 「↓ N条新消息」浮条（微信同构）：回看历史时她回复计条，贴底不显，回底清零
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("nm.glue", src.indexOf("if (!this.data.follow && attempt0 === 0)") >= 0 && src.indexOf("this.data.newCount + 1") >= 0, "一轮一条，自动重试同一轮不重复计");
+  ok("nm.reset", src.indexOf("{ follow: true, newCount: 0 }") >= 0 && src.indexOf("follow: true, newCount: 0 });") >= 0, "点浮条/滑回底部都清零");
+  ok("nm.clear-guard", src.indexOf('quote: "", newCount: 0') >= 0, "清空聊天连浮条计数一起清");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  ok("nm.wxml", wxml.indexOf("has-new") >= 0 && wxml.indexOf("条新消息") >= 0, "浮条条件类+计条文案");
+  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  ok("nm.wxss", wxss.indexOf(".to-bottom.has-new") >= 0 && wxss.indexOf("var(--wx-brand)") >= 0 && wxss.indexOf("white-space: nowrap") >= 0, "绿底 pill 走 --wx-brand");
+});
+
 asyncTests.push(async function testMemBudget() {
   // v1.183.0 记忆块条目级预算：新记忆优先入，超限丢旧条目而非整块失忆
   const memory = require("../miniprogram/utils/memory");

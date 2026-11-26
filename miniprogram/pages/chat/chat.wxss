@@ -209,6 +209,21 @@
   font-size: 36rpx;
   box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.12);
   z-index: 5;
+  padding: 0 16rpx;
+  box-sizing: border-box;
+}
+
+/* 有新回复时浮条升级为微信同款绿底计条 pill（「↓ N条新消息」） */
+.to-bottom.has-new {
+  width: auto;
+  min-width: 72rpx;
+  height: 56rpx;
+  border-radius: 28rpx;
+  background: var(--wx-brand);
+  color: #fff;
+  font-size: 24rpx;
+  white-space: nowrap;
+}
 }
 
 /* 引用回复（v1.186.0，微信长按→引用同款）：输入栏上方挂摘录条，气泡内带引用块 */
