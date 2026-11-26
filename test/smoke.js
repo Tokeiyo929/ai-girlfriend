@@ -4649,15 +4649,16 @@ asyncTests.push(async function testLorepacks() {
     "miniprogram/lorepack1/lantern.js", "miniprogram/lorepack1/photo.js", "miniprogram/lorepack2/comb.js",
     "miniprogram/lorepack1/mill.js", "miniprogram/lorepack1/tile.js", "miniprogram/lorepack2/slipper.js",
     "miniprogram/lorepack1/raingear.js", "miniprogram/lorepack1/pound.js", "miniprogram/lorepack2/soap.js",
-    "miniprogram/lorepack1/pig.js", "miniprogram/lorepack1/plow.js", "miniprogram/lorepack2/lamp.js"
+    "miniprogram/lorepack1/pig.js", "miniprogram/lorepack1/plow.js", "miniprogram/lorepack2/lamp.js",
+    "miniprogram/lorepack1/carry.js", "miniprogram/lorepack1/tree.js", "miniprogram/lorepack2/keyring.js"
   ];
   const missingF = lpFiles.filter((p) => { try { fsL.accessSync(p); return false; } catch (e) { return true; } });
   eq("lp.files", missingF.join(","), "");
   const p1 = require("../miniprogram/lorepack1/index.js");
   const p2 = require("../miniprogram/lorepack2/index.js");
-  eq("lp.count1", p1.entries.length, 252);
-  eq("lp.count2", p2.entries.length, 169);
-  eq("lp.count", p1.entries.length + p2.entries.length, 421);
+  eq("lp.count1", p1.entries.length, 260);
+  eq("lp.count2", p2.entries.length, 173);
+  eq("lp.count", p1.entries.length + p2.entries.length, 433);
   const badPrefix = p1.entries.concat(p2.entries).filter((e) => String(e.id).indexOf("lp1-") !== 0 && String(e.id).indexOf("lp2-") !== 0);
   eq("lp.id-prefix", badPrefix.length, 0);
   const seenIds = new Set();
@@ -4671,12 +4672,12 @@ asyncTests.push(async function testLorepacks() {
   eq("lp.shape", badShape.length, 0);
   const n1 = personaL.addLore(p1.entries);
   const n2 = personaL.addLore(p2.entries);
-  eq("lp.mount1", n1, 252);
-  eq("lp.mount2", n2, 169);
+  eq("lp.mount1", n1, 260);
+  eq("lp.mount2", n2, 173);
   eq("lp.mount-idem", personaL.addLore(p1.entries) + personaL.addLore(p2.entries), 0);
-  eq("lp.lore-size", personaL.LORE.length, 491);
+  eq("lp.lore-size", personaL.LORE.length, 503);
   const lenAfter = personaL.totalLen();
-  ok("lp.totalLen", lenAfter >= 251000, "挂载后总量 ≥ 25.1 万字符（主包 7.1 万 + 分包二十八期 17.9 万增量）；70 万 10 倍目标走分期路线，每期增一口");
+  ok("lp.totalLen", lenAfter >= 257000, "挂载后总量 ≥ 25.7 万字符（主包 7.1 万 + 分包二十九期 18.5 万增量）；70 万 10 倍目标走分期路线，每期增一口");
   eq("lp.hit1", personaL.hits("外婆的针线盒里有什么").indexOf("lp1-grandma-needle") >= 0, true);
   eq("lp.hit2", personaL.hits("你们公司主美什么样").indexOf("lp1-co-boss") >= 0, true);
   eq("lp.hit3", personaL.hits("握手楼住的什么样的房子").indexOf("lp1-sz-village") >= 0, true);
@@ -5042,6 +5043,18 @@ asyncTests.push(async function testLorepacks() {
   eq("lp.hit359", personaL.hits("画画台灯灯光讲究灯罩").indexOf("lp2-lp-2") >= 0, true);
   eq("lp.hit360", personaL.hits("床头灯睡前亮不亮").indexOf("lp2-lp-3") >= 0, true);
   eq("lp.hit361", personaL.hits("小夜灯感应灯家里灯").indexOf("lp2-lp-4") >= 0, true);
+  eq("lp.hit362", personaL.hits("挑水扁担外婆挑水的样子").indexOf("lp1-cy-1") >= 0, true);
+  eq("lp.hit363", personaL.hits("秋收挑谷晒场粮仓").indexOf("lp1-cy-2") >= 0, true);
+  eq("lp.hit364", personaL.hits("挑担换肩歇肩怎么歇").indexOf("lp1-cy-3") >= 0, true);
+  eq("lp.hit365", personaL.hits("扁担后来哪去了买菜车").indexOf("lp1-cy-4") >= 0, true);
+  eq("lp.hit366", personaL.hits("院子枣树打枣").indexOf("lp1-tr-1") >= 0, true);
+  eq("lp.hit367", personaL.hits("小时候爬树树杈").indexOf("lp1-tr-2") >= 0, true);
+  eq("lp.hit368", personaL.hits("堤上老樟树量树围树").indexOf("lp1-tr-3") >= 0, true);
+  eq("lp.hit369", personaL.hits("夏天树荫乘凉打盹").indexOf("lp1-tr-4") >= 0, true);
+  eq("lp.hit370", personaL.hits("小时候挂钥匙红绳丢了钥匙").indexOf("lp2-ky-1") >= 0, true);
+  eq("lp.hit371", personaL.hits("外婆钥匙串配钥匙").indexOf("lp2-ky-2") >= 0, true);
+  eq("lp.hit372", personaL.hits("老门锁开锁口诀").indexOf("lp2-ky-3") >= 0, true);
+  eq("lp.hit373", personaL.hits("手机密码指纹锁规矩").indexOf("lp2-ky-4") >= 0, true);
   const cfL = fsL.readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
   ok("lp.wire", cfL.indexOf('require.async("../../lorepack1/index.js")') >= 0 && cfL.indexOf('require.async("../../lorepack2/index.js")') >= 0 && cfL.indexOf("persona.addLore(m.entries)") >= 0 && cfL.indexOf(".catch(function () {})") >= 0 && cfL.indexOf("loadLorePacks,") >= 0, "chatFlow.loadLorePacks：require.async 字面量路径两包（变量路径会被静态分析摇掉整包）+ persona.addLore 挂载 + catch 静默降级（主包 70 卷照常服务）+ exports");
   const chatL = fsL.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8");
