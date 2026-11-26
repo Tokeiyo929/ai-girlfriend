@@ -233,6 +233,15 @@
     />
   </view>
 
+  <!-- 对话脉络（v1.258.0，SillyTavern Summarize UI 同构）：窗口外旧聊天攒批自动摘要后常驻注入，
+       这里只读展示当前脉络全文（她记得的更早聊天）；清除后攒够新一批会从头再滚 -->
+  <view class="field column">
+    <view class="label">对话脉络（她记得的更早的聊天）</view>
+    <view wx:if="{{digestText}}" class="value digest-text">{{digestText}}</view>
+    <view wx:if="{{digestText}}" class="digest-clear" bindtap="onDigestClear">清除脉络</view>
+    <view wx:if="{{!digestText}}" class="value digest-hint">还没有——聊天攒到一批被裁掉的旧消息，她会自动记下来</view>
+  </view>
+
   <!-- 听筒播放语音（v1.227.0，微信 设置→聊天→使用听筒播放语音 同构）：点击翻转即存，语音回放前即时生效 -->
   <view class="field" bindtap="onEarpiece">
     <view class="label">听筒播放语音</view>

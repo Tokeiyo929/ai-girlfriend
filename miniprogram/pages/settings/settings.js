@@ -83,6 +83,7 @@ Page({
       patSuffix: store.loadPatSuffix(),
       authorNote: store.loadAuthorNote(), // 作者注释（v1.249.0，SillyTavern Author's Note 同构）
       loreText: store.loadLorebook(), // 世界书（v1.250.0，SillyTavern Lorebook 同构）
+      digestText: store.loadDigestState().digest || "", // 对话脉络（v1.258.0，Summarize UI 同构）：回页即刷新
       thinkOn: !!form.think, // 深度思考（v1.246.0）：走 settings 本体（ai 层按 think 切 reasoner）
       aiVoiceOn: store.loadAiVoice(),
       earpieceOn: store.loadEarpiece(),
@@ -445,6 +446,23 @@ Page({
     const v = e.detail.value;
     this.setData({ loreText: v });
     store.saveLorebook(v);
+  },
+
+  // 对话脉络（v1.258.0，SillyTavern Summarize UI 同构）：只读展示当前摘要全文，清除走红字
+  // 二次确认——账本清空后她忘掉更早的脉络，攒够新一批被裁旧段会从头再滚；手动重摘不上
+  //（摘要自动滚就是日常态，个人自用无单独重摘场景）
+  onDigestClear() {
+    wx.showModal({
+      title: "清除对话脉络",
+      content: "她会忘掉更早聊天的大概轮廓，之后聊天攒到一批旧消息时会重新记。",
+      confirmColor: "#fa5151",
+      success: (res) => {
+        if (!res.confirm) return;
+        store.saveDigestState({});
+        this.setData({ digestText: "" });
+        wx.showToast({ title: "脉络已清空", icon: "none" });
+      }
+    });
   },
 
   // 她发语音（v1.207.0，SillyTavern TTS 同构）：点击翻转即存，开着时她每轮回复自动转语音挂气泡

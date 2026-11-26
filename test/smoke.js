@@ -4316,6 +4316,13 @@ asyncTests.push(async function testDigest() {
   eq("digest.pick-empty", dg.pickDigest({}), "");
   eq("digest.to-img", dg.toDigestText({ role: "user", imgPath: "/x.jpg" }), "他：（发了一张图片）");
   ok("digest.wire", cfSrc.indexOf("require(\"./digest\")") >= 0 && cfSrc.indexOf("digest.shouldDigest(usable, state, limit)") >= 0 && cfSrc.indexOf("store.saveDigestState(digest.settleDigest(state, usable, limit, text))") >= 0 && cfSrc.indexOf("pickDigest: digest.pickDigest") >= 0 && storeSrc.indexOf("aigf_chat_digest") >= 0 && storeSrc.indexOf("loadDigestState, saveDigestState") >= 0 && chatSrc.indexOf("const digestBlock = chatFlow.pickDigest(store.loadDigestState())") >= 0 && chatSrc.indexOf("chatFlow.digestRound(this.settings, hist)") >= 0, "接线：chatFlow.digestRound 编排（非阻塞后台轮，失败静默下次再摘）+账本 aigf_chat_digest 独立键；chat 每轮 pickDigest 注入〔你们更早的对话脉络：…〕，回复成功落定后非阻塞触发 digestRound（ST non-blocking，聊天不等摘要）");
+
+  // v1.258.0 对话脉络卡（Summarize UI 同构）：设置页只读展示+清除确认，onShow 刷新
+  const setSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
+  const setWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxml", "utf-8");
+  const setWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxss", "utf-8");
+  ok("settings.digest-show", setSrc.indexOf("digestText: store.loadDigestState().digest || \"\"") >= 0 && setWxml.indexOf('wx:if="{{digestText}}" class="value digest-text">{{digestText}}') >= 0 && setWxml.indexOf("她记得的更早的聊天") >= 0 && setWxml.indexOf("还没有——聊天攒到一批被裁掉的旧消息") >= 0 && setWxss.indexOf(".digest-text") >= 0, "脉络卡只读展示：onShow 从账本刷 digestText，有摘要显全文块（digest-text 样式），无摘要显示攒批提示——摘要黑盒露出可见");
+  ok("settings.digest-clear", setSrc.indexOf('title: "清除对话脉络"') >= 0 && setSrc.indexOf('confirmColor: "#fa5151"') >= 0 && setSrc.indexOf("store.saveDigestState({})") >= 0 && setSrc.indexOf("setData({ digestText: \"\" })") >= 0 && setWxml.indexOf('class="digest-clear" bindtap="onDigestClear"') >= 0, "清除走红字二次确认（她忘掉轮廓后攒新一批从头再滚），确认后账本清空+卡即隐；手动重摘不上（自动滚是日常态，个人裁剪）");
 });
 
 asyncTests.push(async function testMultiSelect() {

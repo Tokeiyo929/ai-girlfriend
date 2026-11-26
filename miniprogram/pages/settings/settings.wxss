@@ -60,6 +60,29 @@
   min-height: 200rpx;
 }
 
+/* 对话脉络（v1.258.0，Summarize UI 同构）：只读全文块+清除钮（同 multiDelete 红字家族） */
+.digest-text {
+  font-size: 28rpx;
+  color: var(--wx-fg-sub);
+  line-height: 1.7;
+  word-break: break-all;
+  background: var(--wx-panel);
+  border-radius: 12rpx;
+  padding: 16rpx 20rpx;
+}
+
+.digest-clear {
+  font-size: 26rpx;
+  color: #fa5151;
+  margin-top: 12rpx;
+}
+
+.digest-hint {
+  font-size: 26rpx;
+  color: var(--wx-fg-weak);
+  line-height: 1.6;
+}
+
 .hint,
 .foot-hint {
   font-size: 24rpx;
