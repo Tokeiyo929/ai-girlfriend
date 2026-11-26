@@ -20,6 +20,7 @@ Page({
     maskedKey: "",
     effortIndex: 1,
     effortLabel: "均衡",
+    aiVoiceOn: false,
     stats: { historyCount: 0, memoryCount: 0, profileLen: 0, galleryCount: 0 }
   },
 
@@ -58,6 +59,7 @@ Page({
       effortIndex: effortIdx,
       effortLabel: EFFORT_LABELS[EFFORTS[effortIdx]],
       patSuffix: store.loadPatSuffix(),
+      aiVoiceOn: store.loadAiVoice(),
       moodData: {
         tierName: tier.name,
         energyName: m.energy >= 0.55 ? "有精神" : m.energy >= 0.3 ? "状态一般" : "有点累",
@@ -385,6 +387,13 @@ Page({
     const v = e.detail.value;
     this.setData({ patSuffix: v });
     store.savePatSuffix(v);
+  },
+
+  // 她发语音（v1.207.0，SillyTavern TTS 同构）：点击翻转即存，开着时她每轮回复自动转语音挂气泡
+  onAiVoice() {
+    const on = store.saveAiVoice(!store.loadAiVoice());
+    this.setData({ aiVoiceOn: on });
+    wx.showToast({ title: on ? "她会用语音回话" : "她只打字了", icon: "none" });
   },
 
   // 存储空间（v1.201.0，微信 设置→通用→存储空间 同构）：算各图片资产占用，可清聊天图片

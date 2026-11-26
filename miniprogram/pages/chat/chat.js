@@ -5,6 +5,7 @@ const { buildChatView } = require("../../utils/timeGroup");
 const { cleanDir } = require("../../utils/cleanup");
 const chatFlow = require("../../utils/chatFlow");
 const hisData = require("../../utils/hisData");
+const tts = require("../../utils/tts");
 
 // 聊天照片持久化目录：压缩后拷进来（temp 路径会失效），气泡显示与发给模型同一份
 const fsm = wx.getFileSystemManager();
@@ -535,6 +536,26 @@ Page({
     this.setData({ playingVoice: m.id });
   },
 
+  // 她发语音（v1.207.0，SillyTavern TTS 扩展同构）：开关开着时把这条回复转语音，
+  // 落 /aigf_voice（与他共目录，onLoad 孤儿回收/存储页清语音一并覆盖）挂气泡 chip，
+  // 回放与他的语音共用同一个 InnerAudioContext 单例和 playingVoice 态。
+  // 失败/没开/退出/清空全程静默——纯文字照常在，不碰主聊天链路。
+  async maybeSpeak(m, text) {
+    if (!text || !store.loadAiVoice() || this.unloaded) return;
+    const buf = await tts.synthesize(text, this.settings.siliconKey || "");
+    if (!buf || this.unloaded || this._renderIndex[m.id] === undefined) return;
+    const path = VOICE_DIR + "/v" + Date.now() + ".mp3";
+    await new Promise((resolve) => {
+      fsm.writeFile({ filePath: path, data: buf, success: resolve, fail: resolve });
+    });
+    if (this.unloaded || this._renderIndex[m.id] === undefined) return;
+    m.voicePath = path;
+    m.voiceSec = Math.max(1, Math.round(text.length / 4)); // TTS 无时长元数据，按字数粗估
+    const p = "renderList[" + this._renderIndex[m.id] + "].msg";
+    this.setData({ [p + ".voicePath"]: path, [p + ".voiceSec"]: m.voiceSec });
+    store.saveHistory(this.messages);
+  },
+
   addSticker() {
     wx.chooseMedia({
       count: 1,
@@ -701,6 +722,7 @@ Page({
       if (!failed) {
         this.consolidate();
         chatFlow.onAiReply(finalText, Date.now()); // 她答应的事入承诺账本（v1.11.0）
+        this.maybeSpeak(aiMsg, finalText); // 她发语音（v1.207.0）：开关开着就转语音挂气泡
       }
     };
 

@@ -95,6 +95,22 @@ function savePatSuffix(text) {
   }
 }
 
+// ---- 她的语音（v1.207.0，SillyTavern TTS 同构）：开关存布尔，开着时她每轮回复自动转语音挂气泡 ----
+const AI_VOICE_KEY = "aigf_ai_voice";
+
+function loadAiVoice() {
+  return wx.getStorageSync(AI_VOICE_KEY) === true;
+}
+
+function saveAiVoice(on) {
+  try {
+    wx.setStorageSync(AI_VOICE_KEY, on === true);
+  } catch (e) {
+    // storage 异常静默
+  }
+  return on === true;
+}
+
 // ---- 表情包（v1.191.0，微信表情面板同构）：贴纸清单只存路径，图由聊天页拷进用户目录 ----
 
 const STICKER_KEY = "aigf_stickers";
@@ -163,5 +179,6 @@ module.exports = {
   loadStickers, saveStickers,
   loadFontSize, saveFontSize, FONT_SIZES, FONT_LABELS,
   loadPatSuffix, savePatSuffix,
+  loadAiVoice, saveAiVoice,
   loadRecentEmojis, saveRecentEmoji
 };

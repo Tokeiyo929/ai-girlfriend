@@ -193,6 +193,12 @@
     <input class="value" value="{{patSuffix}}" bindinput="onPatSuffix" placeholder="如：的小脸蛋（留空=不带尾巴）" maxlength="10" />
   </view>
 
+  <!-- 她发语音（v1.207.0，SillyTavern TTS 同构）：点击翻转即存，开着时她每轮回复自动转语音挂气泡 -->
+  <view class="field" bindtap="onAiVoice">
+    <view class="label">她发语音</view>
+    <view class="value">{{aiVoiceOn ? "已开启 · 她会用语音回话" : "未开启 · 她只打字"}}</view>
+  </view>
+
   <view class="actions">
     <view class="btn primary" bindtap="save">保存</view>
     <view class="btn" bindtap="setChatBg">设置聊天背景</view>

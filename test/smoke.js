@@ -3735,6 +3735,24 @@ asyncTests.push(async function testVoice() {
   ok("vo.clean", settingsSrc.indexOf('cleanDir(wx.env.USER_DATA_PATH + "/aigf_voice", new Set())') >= 0 && src.indexOf("history.filter((m) => m.voicePath).map((m) => m.voicePath)") >= 0 && storageSrc.indexOf('key: "voice", name: "聊天语音"') >= 0, "清空记录同清语音+onLoad 孤儿回收+存储页可清行");
 });
 
+asyncTests.push(async function testAiVoice() {
+  // v1.207.0 她的语音（SillyTavern TTS 扩展同构）：回复文字转 CosyVoice2 语音挂她方气泡，开关默认关
+  const read = (p) => require("fs").readFileSync(__dirname + "/../miniprogram/" + p, "utf-8");
+  const src = read("pages/chat/chat.js");
+  const wxml = read("pages/chat/chat.wxml");
+  const ttsSrc = read("utils/tts.js");
+  const storeSrc = read("utils/store.js");
+  const settingsSrc = read("pages/settings/settings.js");
+  const setWxml = read("pages/settings/settings.wxml");
+
+  ok("ts.tts", ttsSrc.indexOf("api.siliconflow.cn/v1/audio/speech") >= 0 && ttsSrc.indexOf("CosyVoice2-0.5B") >= 0 && ttsSrc.indexOf('responseType: "arraybuffer"') >= 0 && ttsSrc.indexOf("resolve(null)") >= 0, "SiliconFlow TTS（CosyVoice2 固定女声）arraybuffer 拿 mp3，失败/非 200 resolve(null) 静默降级");
+  ok("ts.store", storeSrc.indexOf('AI_VOICE_KEY = "aigf_ai_voice"') >= 0 && storeSrc.indexOf("loadAiVoice, saveAiVoice") >= 0 && storeSrc.indexOf("on === true") >= 0, "开关存布尔（读回 === true 防呆），导出成对");
+  ok("ts.glue", src.indexOf("this.maybeSpeak(aiMsg, finalText)") >= 0 && src.indexOf("tts.synthesize(text") >= 0 && src.indexOf("if (!text || !store.loadAiVoice() || this.unloaded) return;") >= 0 && src.indexOf('VOICE_DIR + "/v" + Date.now() + ".mp3"') >= 0 && src.indexOf('[p + ".voicePath"]: path') >= 0 && src.indexOf("store.saveHistory(this.messages)") >= 0, "finish 成功分支接 maybeSpeak，落 VOICE_DIR（与他共目录）挂气泡回存账本");
+  ok("ts.silent", src.indexOf("if (!buf || this.unloaded || this._renderIndex[m.id] === undefined) return;") >= 0 && src.indexOf("text.length / 4") >= 0, "TTS 失败/退出/清空守卫静默不 toast（纯文字照常在），时长按字数粗估");
+  ok("ts.wxml", wxml.indexOf('wx:if="{{item.msg.voicePath}}" class="voice-chip"') >= 0, "她方气泡语音条 chip（与他侧共用样式与 playVoice 回放）");
+  ok("ts.set", settingsSrc.indexOf("onAiVoice()") >= 0 && settingsSrc.indexOf("store.saveAiVoice(!store.loadAiVoice())") >= 0 && setWxml.indexOf("她发语音") >= 0 && setWxml.indexOf('bindtap="onAiVoice"') >= 0, "设置页开关行点击翻转即存");
+});
+
 asyncTests.push(async function testFavorite() {
   // v1.189.0 收藏（微信长按→收藏同构）：消息副本独立留存，清空聊天记录不动它
   const store = require("../miniprogram/utils/store");

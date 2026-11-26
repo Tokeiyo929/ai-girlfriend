@@ -82,6 +82,7 @@
               <view class="dot d2"></view>
               <view class="dot d3"></view>
             </view>
+            <view wx:if="{{item.msg.voicePath}}" class="voice-chip" data-id="{{item.msg.id}}" catchtap="playVoice">{{playingVoice === item.msg.id ? "❚❚ 停止" : "▶ 播放"}} · {{item.msg.voiceSec}}″</view>
             <view wx:if="{{item.msg.translated}}" class="translated">{{item.msg.translated}}</view>
             <view wx:if="{{item.msg.variants && item.msg.variants.length > 1}}" class="variant-bar">
               <text class="variant-arrow {{item.msg.variantIndex === 0 ? 'off' : ''}}" data-id="{{item.msg.id}}" data-dir="-1" catchtap="onVariantSwipe">‹</text>
