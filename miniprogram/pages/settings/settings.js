@@ -330,6 +330,7 @@ Page({
       success: (res) => {
         if (res.confirm) {
           store.clearHistory();
+          store.clearDraft(); // 清空记录连输入草稿一起清（v1.229.0，微信同款）
           this.setData({ "stats.historyCount": 0 });
           // 聊天照片/视频/语音随账本一起清（keepSet 为空 = 全删，v1.203.0 补视频、v1.206.0 补语音）
           cleanDir(wx.env.USER_DATA_PATH + "/aigf_chat", new Set());

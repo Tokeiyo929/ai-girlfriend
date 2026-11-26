@@ -179,6 +179,11 @@ Page({
     this.maybeGreet();
     this.consumeSearchJump();
     this.consumeFavResend();
+    // 输入草稿（v1.229.0）：输入框空才回填（不覆盖正在打的字），有草稿恢复微信同款
+    if (!this.data.inputText) {
+      const draft = store.loadDraft();
+      if (draft) this.setData({ inputText: draft });
+    }
   },
 
   // 查找聊天内容跳转（v1.188.0，微信搜索结果点按回跳同构）：搜索页点结果把历史下标
@@ -270,6 +275,8 @@ Page({
 
   onInput(e) {
     this.setData({ inputText: e.detail.value });
+    // 输入草稿（v1.229.0，微信会话草稿同构）：逐键入账，输入一半退出回来字还在
+    store.saveDraft(e.detail.value);
   },
 
   // ⊕ 面板：微信同款半屏网格，只留消息能力（相册/拍摄）；特有功能都在资料页
@@ -834,6 +841,7 @@ Page({
         + this._quotePending + "」来回应：" : "";
     const messages = this.messages.concat(userMsg);
     this.setData({ inputText: "", quote: "" });
+    store.clearDraft(); // 发出即清草稿（v1.229.0，微信同款）
     this._quotePending = "";
     this._quotePendingId = "";
     store.saveHistory(messages);
@@ -1358,6 +1366,7 @@ Page({
     if (!m || !m.recalled || !m.editBack) return;
     if (Date.now() - (m.recalledAt || 0) > 5 * 60 * 1000) return;
     this.setData({ inputText: m.editBack });
+    store.saveDraft(m.editBack); // 撤回编辑填回输入栏同步入草稿账（v1.229.0）
   },
 
   // 引用回复（微信长按→引用，v1.186.0）：摘录挂起在输入栏上方，他下一条文字消息带上

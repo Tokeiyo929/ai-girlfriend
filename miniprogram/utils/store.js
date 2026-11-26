@@ -144,6 +144,30 @@ function saveVoiceFast(on) {
   return on === true;
 }
 
+// ---- 输入草稿（v1.229.0，微信会话草稿同构）：输入一半退出，回来字还在——逐键入账 ----
+const DRAFT_KEY = "aigf_draft";
+
+function loadDraft() {
+  const v = wx.getStorageSync(DRAFT_KEY);
+  return typeof v === "string" ? v : "";
+}
+
+function saveDraft(text) {
+  try {
+    wx.setStorageSync(DRAFT_KEY, typeof text === "string" ? text : "");
+  } catch (e) {
+    // storage 异常静默
+  }
+}
+
+function clearDraft() {
+  try {
+    wx.removeStorageSync(DRAFT_KEY);
+  } catch (e) {
+    // storage 异常静默
+  }
+}
+
 // ---- 表情包（v1.191.0，微信表情面板同构）：贴纸清单只存路径，图由聊天页拷进用户目录 ----
 
 const STICKER_KEY = "aigf_stickers";
@@ -215,5 +239,6 @@ module.exports = {
   loadAiVoice, saveAiVoice,
   loadEarpiece, saveEarpiece,
   loadVoiceFast, saveVoiceFast,
+  loadDraft, saveDraft, clearDraft,
   loadRecentEmojis, saveRecentEmoji
 };
