@@ -489,7 +489,7 @@
 
 /* 经典表情面板（v1.205.0，微信输入栏笑脸同构）：线稿笑脸与 ⊕ 同款 CSS 画，无图标库依赖 */
 .smile-btn {
-  margin-right: 16rpx;
+  margin-left: 16rpx;
   width: 68rpx;
   height: 68rpx;
   border-radius: 50%;
@@ -554,6 +554,84 @@
   align-items: center;
   justify-content: center;
   font-size: 52rpx;
+}
+
+/* 语音消息（v1.206.0，微信按住说话同构）：线稿话筒 CSS 画，激活态走品牌色 */
+.voice-btn {
+  margin-right: 16rpx;
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 50%;
+  border: 3rpx solid var(--wx-fg-sub);
+  position: relative;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+/* 话筒头：竖圆角胶囊 */
+.voice-btn::before {
+  content: "";
+  position: absolute;
+  top: 18rpx;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 20rpx;
+  height: 30rpx;
+  border: 3rpx solid var(--wx-fg-sub);
+  border-radius: 14rpx;
+  box-sizing: border-box;
+}
+
+/* 话筒架：下半弧 + 底座短横 */
+.voice-btn::after {
+  content: "";
+  position: absolute;
+  bottom: 14rpx;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 32rpx;
+  height: 16rpx;
+  border: 3rpx solid var(--wx-fg-sub);
+  border-top: none;
+  border-radius: 0 0 18rpx 18rpx;
+}
+
+.voice-btn.on::before,
+.voice-btn.on::after {
+  border-color: var(--wx-brand);
+}
+
+/* 按住说话大按钮（微信同款）：占文字输入位，按住中亮品牌色描边 */
+.hold-talk {
+  flex: 1;
+  height: 68rpx;
+  border-radius: 10rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30rpx;
+  color: var(--wx-fg);
+  background: var(--wx-card);
+  user-select: none;
+}
+
+.hold-talk.rec {
+  border: 2rpx solid var(--wx-brand);
+  color: var(--wx-brand);
+  box-sizing: border-box;
+}
+
+/* 语音条 chip（微信语音气泡同款）：转写字在气泡正文，chip 点按回放/停止 */
+.voice-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  margin-top: 10rpx;
+  padding: 6rpx 16rpx;
+  border-radius: 24rpx;
+  background: rgba(0, 0, 0, 0.08);
+  font-size: 24rpx;
+  color: var(--wx-fg-sub);
 }
 
 @media (prefers-color-scheme: dark) {

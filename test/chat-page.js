@@ -38,7 +38,11 @@ global.wx = {
   showActionSheet: ({ success }) => { sheetCalls++; success({ tapIndex: actionSheetChoice }); },
   setClipboardData: ({ data }) => { clip = data; },
   chooseMedia: ({ success }) => success({ tempFiles: [{ tempFilePath: "/tmp/photo.jpg" }] }),
-  compressImage: ({ src, success }) => success({ tempFilePath: src })
+  compressImage: ({ src, success }) => success({ tempFilePath: src }),
+  // 语音消息（v1.206.0）：录音管理器单例 mock，start/stop 落录供页面流程用
+  getRecorderManager: () => ({
+    onStop() {}, start() {}, stop() {}
+  })
 };
 global.setTimeout = (tick) => { timers.add(tick); return tick; };
 global.clearTimeout = (tick) => timers.delete(tick);

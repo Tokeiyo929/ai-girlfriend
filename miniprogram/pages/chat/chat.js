@@ -17,6 +17,9 @@ const STICKER_DIR = wx.env.USER_DATA_PATH + "/aigf_sticker";
 // 视频混进去会被当孤儿清掉；与收藏/表情包同构各占一目录，清空间页可单独看占用
 const VIDEO_DIR = wx.env.USER_DATA_PATH + "/aigf_video";
 
+// 语音消息持久化目录（v1.206.0）：录音拷进来（temp 路径会失效），独立于 /aigf_chat 同视频理由
+const VOICE_DIR = wx.env.USER_DATA_PATH + "/aigf_voice";
+
 // 经典表情面板（v1.205.0，微信输入栏笑脸同构）：常用 emoji 一屏网格（8×8），点选插入输入栏
 const EMOJIS = [
   "😀", "😄", "😁", "😂", "🤣", "🥹", "😊", "🙂",
@@ -51,6 +54,10 @@ Page({
     smileOpen: false,
     recentEmojis: [],
     emojis: EMOJIS,
+    // 语音消息（v1.206.0，微信按住说话同构）：voiceMode 按住说话/文字两态，recording 按住中，playingVoice 回放中的消息 id
+    voiceMode: false,
+    recording: false,
+    playingVoice: "",
     // 引用回复挂起态（v1.186.0）：她的摘录显示在输入栏上方，发送时进气泡与上下文
     quote: "",
     // 头像图源：assets/avatar.png 存在即启用，加载失败回退 🌸（换头像只需丢一张图进 assets）
@@ -91,6 +98,14 @@ Page({
       VIDEO_DIR,
       new Set(history.filter((m) => m.videoPath).map((m) => m.videoPath))
     );
+    // 语音同理（v1.206.0）：账本里已不存在的录音文件清掉（撤回时 voicePath 已清空，自然成孤儿）
+    cleanDir(
+      VOICE_DIR,
+      new Set(history.filter((m) => m.voicePath).map((m) => m.voicePath))
+    );
+    // 录音管理器：全局单例，onStop 挂一次（松开 stop 后回调 onVoiceRecorded）
+    this.recorder = wx.getRecorderManager();
+    this.recorder.onStop((res) => this.onVoiceRecorded(res));
   },
 
   // 结构变化后重建渲染列表（含时间条）与 msg→render 下标映射
@@ -178,6 +193,11 @@ Page({
 
   onUnload() {
     this.unloaded = true;
+    if (this.data.recording && this.recorder) this.recorder.stop(); // 录到一半退出：停录，回调被 unloaded 守卫丢弃
+    if (this.audio) {
+      this.audio.destroy();
+      this.audio = null;
+    }
     this.unsubscribeClear();
     this.cancelPending();
   },
@@ -388,6 +408,131 @@ Page({
     const emoji = e.currentTarget.dataset.emoji;
     if (!emoji) return;
     this.setData({ inputText: this.data.inputText + emoji, recentEmojis: store.saveRecentEmoji(emoji) });
+  },
+
+  // ---- 语音消息（v1.206.0，微信按住说话同构）：录音→SiliconFlow ASR 转写→她听到文字，气泡可回放 ----
+
+  // 输入栏左侧话筒：按住说话/文字两态切换（微信同款），切走时互收全部面板
+  toggleVoice() {
+    this.setData({ voiceMode: !this.data.voiceMode, plusOpen: false, stickerOpen: false, smileOpen: false });
+  },
+
+  // 按下开录（60s 上限同微信单条语音），松开走 recorder.onStop → onVoiceRecorded
+  onTalkStart() {
+    if (this.data.recording) return;
+    if (this.data.streaming) {
+      wx.showToast({ title: "她在说话，稍等", icon: "none" });
+      return;
+    }
+    if (!this.checkApiKey()) return;
+    this._voiceCancel = false;
+    this.setData({ recording: true });
+    this.recorder.start({ duration: 60000, format: "mp3", sampleRate: 16000, numberOfChannels: 1 });
+  },
+
+  // 松开发送；滑出/中断（touchcancel）按微信同款取消不发送
+  onTalkEnd() {
+    if (this.data.recording) this.recorder.stop();
+  },
+
+  onTalkCancel() {
+    if (!this.data.recording) return;
+    this._voiceCancel = true;
+    this.recorder.stop();
+  },
+
+  // onStop 回调：取消/没录上丢弃，否则转写后发送
+  onVoiceRecorded(res) {
+    const wasRecording = this.data.recording;
+    this.setData({ recording: false });
+    if (!wasRecording) return;
+    if (this._voiceCancel) {
+      this._voiceCancel = false;
+      return;
+    }
+    if (!res || !res.tempFilePath || !res.duration) {
+      wx.showToast({ title: "没录上，再试一次", icon: "none" });
+      return;
+    }
+    this.sendVoice(res.tempFilePath, res.duration);
+  },
+
+  // 转写（SiliconFlow SenseVoice，与语义检索共用 siliconKey）：失败/没配 key 空文案降级，
+  // 语音照发——她看到 [语音] 知道你说了话（听不到内容），回放不依赖转写
+  sendVoice(tempPath, durationMs) {
+    const key = this.settings ? this.settings.siliconKey : "";
+    const finish = (text) => this.commitVoice(tempPath, durationMs, (text || "").trim());
+    if (!key) {
+      finish("");
+      return;
+    }
+    wx.uploadFile({
+      url: "https://api.siliconflow.cn/v1/audio/transcriptions",
+      filePath: tempPath,
+      name: "file",
+      formData: { model: "FunAudioLLM/SenseVoiceSmall" },
+      header: { Authorization: "Bearer " + key },
+      timeout: 20000,
+      success: (res) => {
+        let text = "";
+        try {
+          text = (JSON.parse(res.data) || {}).text || "";
+        } catch (e) {
+          // 转写失败按空文案降级
+        }
+        finish(text);
+      },
+      fail: () => finish("")
+    });
+  },
+
+  // 落库（发图同构：拷独立目录+账本+渲染+触发回复）；转写空 → [语音] 占位（同表情包语义）
+  commitVoice(tempPath, durationMs, text) {
+    if (this.unloaded || !this.checkApiKey()) return;
+    const dest = VOICE_DIR + "/v" + Date.now() + ".mp3";
+    fsm.copyFile({
+      srcPath: tempPath,
+      destPath: dest,
+      success: () => this.pushVoice(dest, durationMs, text),
+      fail: () => wx.showToast({ title: "语音没存下来", icon: "none" })
+    });
+  },
+
+  pushVoice(dest, durationMs, text) {
+    const userMsg = {
+      id: "m" + this.msgSeq++,
+      role: "user",
+      content: text || "[语音]",
+      voicePath: dest,
+      voiceSec: Math.max(1, Math.round(durationMs / 1000)),
+      ts: Date.now()
+    };
+    const messages = this.messages.concat(userMsg);
+    store.saveHistory(messages);
+    this.mood = chatFlow.onUserText(userMsg.content).mood; // 转写就是他说的话，走话题引擎
+    this.requestAi(messages);
+  },
+
+  // 点语音 chip 回放（微信点语音条同款）：再点停止；文件被清时 onError 提示同视频灰块语义
+  playVoice(e) {
+    const m = this.messages.find((x) => x.id === e.currentTarget.dataset.id);
+    if (!m || !m.voicePath || m.recalled) return;
+    if (!this.audio) {
+      this.audio = wx.createInnerAudioContext();
+      this.audio.onEnded(() => this.setData({ playingVoice: "" }));
+      this.audio.onError(() => {
+        this.setData({ playingVoice: "" });
+        wx.showToast({ title: "语音已清理", icon: "none" });
+      });
+    }
+    if (this.data.playingVoice === m.id) {
+      this.audio.stop();
+      this.setData({ playingVoice: "" });
+      return;
+    }
+    this.audio.src = m.voicePath;
+    this.audio.play();
+    this.setData({ playingVoice: m.id });
   },
 
   addSticker() {
@@ -715,9 +860,17 @@ Page({
     const id = e.currentTarget.dataset.id;
     const m = this.messages.find((x) => x.id === id);
     if (!m || m.role !== "user" || m.recalled) return;
-    // 视频消息（v1.203.0）菜单收窄：[视频] 占位没有复制价值、收藏不拷视频文件，只留引用与撤回
-    let items = m.videoPath ? [] : ["复制", "收藏"];
-    if (!m.videoPath && !this.data.streaming && m.content) items.push("引用"); // 微信长按任意消息都可引用；纯图无文字无从摘录
+    // 视频（v1.203.0）/语音（v1.206.0）消息菜单收窄：收藏不拷媒体文件；[视频] 占位与
+    // [语音] 占位（转写失败）无字可复制，语音带转写文字时可复制
+    let items = [];
+    if (m.videoPath) {
+      // [视频] 占位没有复制价值，只留引用与撤回
+    } else if (m.voicePath) {
+      if (m.content && m.content !== "[语音]") items = ["复制"];
+    } else {
+      items = ["复制", "收藏"];
+    }
+    if (!m.videoPath && !this.data.streaming && m.content && m.content !== "[语音]") items.push("引用"); // 微信长按任意消息都可引用；纯图无文字无从摘录
     if (Date.now() - m.ts < 2 * 60 * 1000) items.push("撤回");
     if (!items.length) return;
     wx.showActionSheet({
@@ -791,13 +944,14 @@ Page({
   // 撤回时刻记 recalledAt 供 5 分钟编辑窗口判。
   recallMsg(m) {
     if (m.recalled || Date.now() - m.ts >= 2 * 60 * 1000) return;
-    const editBack = m.videoPath ? "" : m.content || ""; // 视频撤回无字可恢复（[视频] 是占位非他的话，同纯图）
+    const editBack = m.videoPath || m.voicePath ? "" : m.content || ""; // 视频/语音撤回无字可恢复（占位与录音非文字话，同纯图）
     m.content = "你撤回了一条消息";
     m.recalled = true;
     m.recalledAt = Date.now();
     if (editBack) m.editBack = editBack;
     m.imgPath = "";
     m.videoPath = ""; // 撤回即成孤儿，下次 onLoad 的 VIDEO_DIR 孤儿清理由此回收文件
+    m.voicePath = ""; // 语音同理（v1.206.0）：撤回即成孤儿，下次 onLoad 的 VOICE_DIR 孤儿清理由此回收
     m.quote = "";
     const path = "renderList[" + this._renderIndex[m.id] + "].msg";
     this.setData({
@@ -805,6 +959,7 @@ Page({
       [path + ".recalled"]: true,
       [path + ".imgPath"]: "",
       [path + ".videoPath"]: "",
+      [path + ".voicePath"]: "",
       [path + ".quote"]: "",
       ...(editBack ? { [path + ".editBack"]: editBack } : {})
     });

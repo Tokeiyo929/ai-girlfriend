@@ -8,6 +8,7 @@ const ROOT = wx.env.USER_DATA_PATH;
 const DIRS = [
   { key: "chat", name: "聊天图片", dir: ROOT + "/aigf_chat", clearable: true },
   { key: "video", name: "聊天视频", dir: ROOT + "/aigf_video", clearable: true },
+  { key: "voice", name: "聊天语音", dir: ROOT + "/aigf_voice", clearable: true },
   { key: "fav", name: "收藏图片", dir: ROOT + "/aigf_fav", clearable: false },
   { key: "sticker", name: "表情包", dir: ROOT + "/aigf_sticker", clearable: false },
   { key: "bg", name: "聊天背景", dir: ROOT + "/aigf_chatbg", clearable: false }
