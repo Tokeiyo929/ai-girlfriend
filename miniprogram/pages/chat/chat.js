@@ -54,6 +54,7 @@ Page({
       this._patPending = "";
       this._quotePending = "";
       this._quoteWho = "";
+      this._variantsPending = null;
       this.setMessages([], { streaming: false, follow: true, scrollInto: "", quote: "", newCount: 0 });
     });
     this.setMessages(history);
@@ -439,6 +440,18 @@ Page({
       const content = failed
         ? (finalText || "呜……网络好像开小差了，点我重试")
         : finalText;
+      // 变体库落定（v1.195.0）：重新生成轮成功才追加——同一轮（turnId 对得上）就挂，
+      // 他没重答直接发了新消息则整组丢弃（待挂库滞留即清，不污染下一轮）
+      if (!failed && this._variantsPending) {
+        const prev = this.messages[this.messages.length - 2];
+        if (prev && prev.id === this._variantsPending.turnId) {
+          aiMsg.variants = this._variantsPending.variants.concat([content]);
+          aiMsg.variantIndex = aiMsg.variants.length - 1;
+          const vpath = "renderList[" + this._renderIndex[aiMsg.id] + "].msg";
+          this.setData({ [vpath + ".variants"]: aiMsg.variants, [vpath + ".variantIndex"]: aiMsg.variantIndex });
+        }
+        this._variantsPending = null;
+      }
       this.updateBubble(aiMsg, content, failed);
       this.setData({ streaming: false });
       store.saveHistory(this.messages);
@@ -684,12 +697,30 @@ Page({
 
   // 重新生成她的最后一条回复（chatgpt-web regenerate 同构，v1.185.0）：去掉这条回复，
   // 让她就同一轮再答一次，不重发他的问题。上一轮的承诺/记忆等结算已发生，不回滚。
+  // 变体库（v1.195.0，SillyTavern swipe 同构）：重答前把当前答案收进待挂变体库（按当前
+  // 选中的版本截断——看着旧版重答，其后的版本视为不要了），新答案回来追加并选中，旧版本可切回。
   regenerateReply(m) {
     if (this.data.streaming || !this.checkApiKey()) return;
     const last = this.messages[this.messages.length - 1];
     if (!last || last.id !== m.id) return;
+    const kept = m.variants ? m.variants.slice(0, m.variantIndex == null ? m.variants.length : m.variantIndex + 1) : [m.content];
+    this._variantsPending = { variants: kept, turnId: this.messages[this.messages.length - 2] ? this.messages[this.messages.length - 2].id : "" };
     const history = this.messages.slice(0, -1);
     store.saveHistory(history);
     this.requestAi(history);
+  },
+
+  // 切换回复变体（SillyTavern swipe 同构）：气泡下缘 ‹ n/m › 前后翻她同一轮的多个答案，
+  // 切中的变体替换气泡内容并随账本落库——发给模型的上下文天然跟随当前版本
+  onVariantSwipe(e) {
+    const m = this.messages.find((x) => x.id === e.currentTarget.dataset.id);
+    if (!m || !m.variants || m.variants.length < 2 || this.data.streaming) return;
+    const idx = m.variantIndex + Number(e.currentTarget.dataset.dir);
+    if (idx < 0 || idx >= m.variants.length) return;
+    m.variantIndex = idx;
+    m.content = m.variants[idx];
+    store.saveHistory(this.messages);
+    const path = "renderList[" + this._renderIndex[m.id] + "].msg";
+    this.setData({ [path + ".content"]: m.content, [path + ".variantIndex"]: idx });
   },
 });

@@ -3642,6 +3642,19 @@ asyncTests.push(async function testFavResend() {
   ok("fr.mood", chat.indexOf("chatFlow.photoShare().mood") >= 0 && chat.indexOf("chatFlow.onUserText(userMsg.content).mood") >= 0, "重发照片走分享管线，纯文字走话题引擎");
 });
 
+asyncTests.push(async function testVariant() {
+  // v1.195.0 回复变体切换（SillyTavern swipe 同构）：重新生成不丢旧答案
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("vt.pending", src.indexOf("this._variantsPending = { variants: kept, turnId:") >= 0 && src.indexOf("m.variantIndex == null ? m.variants.length : m.variantIndex + 1") >= 0, "重答前收进待挂库，按当前选中截断");
+  ok("vt.attach", src.indexOf("prev && prev.id === this._variantsPending.turnId") >= 0 && src.indexOf("this._variantsPending.variants.concat([content])") >= 0, "同轮成功才追加新变体");
+  ok("vt.clear-guard", src.split("this._variantsPending = null;").length - 1 === 2, "清空聊天连待挂库一起清（挂起态干净重置）");
+  ok("vt.swipe", src.indexOf("onVariantSwipe(e)") >= 0 && src.indexOf("m.variantIndex + Number(e.currentTarget.dataset.dir)") >= 0 && src.indexOf("m.content = m.variants[idx];") >= 0, "箭头切换替换气泡与账本");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  ok("vt.wxml", wxml.indexOf('catchtap="onVariantSwipe"') >= 0 && wxml.indexOf("item.msg.variants.length > 1") >= 0 && wxml.indexOf("{{item.msg.variantIndex + 1}}/{{item.msg.variants.length}}") >= 0, "气泡内 ‹ n/m › 条");
+  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  ok("vt.wxss", wxss.indexOf(".variant-bar") >= 0 && wxss.indexOf(".variant-arrow.off") >= 0 && wxss.indexOf(".variant-pos") >= 0);
+});
+
 asyncTests.push(async function testChatBg() {
   // v1.190.0 聊天背景（微信 设置→聊天背景 同构）：选图拷独立目录，聊天页铺底
   const store = require("../miniprogram/utils/store");

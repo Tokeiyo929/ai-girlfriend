@@ -51,7 +51,9 @@ Object.assign(flow, {
   consolidateRound: async () => ({})
 });
 ai.chatStream = (callbacks) => {
-  const stream = { ...callbacks, aborted: false, abort() { this.aborted = true; } };
+  // 与生产 ai.js 同构：abort 除置标志外还要带出 onError("已取消") 走 finish
+  // （失败气泡+streaming 复位+reason=已取消 不自动重试），光置标志会卡死流式态
+  const stream = { ...callbacks, aborted: false, abort() { this.aborted = true; if (this.onError) this.onError("已取消", ""); } };
   streams.push(stream);
   return stream;
 };
@@ -414,6 +416,49 @@ async function run() {
   assert.equal(orows().length, beforeGuard, "流式中交接静默放弃，不落新消息");
   assert.ok(!storage.has("favResend"));
   other.setData({ streaming: false });
+
+  // v1.195.0 回复变体切换（SillyTavern swipe 同构）：重新生成的旧答案保留可切回
+  sendText(other, "变体测试");
+  await settle();
+  streams.at(-1).onFinish("第一版");
+  await settle();
+  assert.equal(orows().at(-1).msg.content, "第一版");
+  // 长按最后一条 → 重新生成（choice 3）：旧答案收进变体库待挂，新答案回来追加
+  actionSheetChoice = 3;
+  other.onAiMsgLongPress({ currentTarget: { dataset: { id: orows().at(-1).msg.id } } });
+  await settle(); // 等 requestAi 的 async 前段跑完、新流注册
+  streams.at(-1).onFinish("第二版");
+  await settle();
+  const variantMsg = orows().at(-1).msg;
+  assert.deepEqual(variantMsg.variants, ["第一版", "第二版"]);
+  assert.equal(variantMsg.variantIndex, 1, "默认选中新版");
+  assert.equal(store.loadHistory().at(-1).variants.length, 2, "变体库随账本落库");
+  // ‹ 切回上一版：气泡内容与账本都切到第一版；越界不动
+  other.onVariantSwipe({ currentTarget: { dataset: { id: variantMsg.id, dir: -1 } } });
+  assert.equal(orows().at(-1).msg.content, "第一版");
+  assert.equal(store.loadHistory().at(-1).content, "第一版", "切中的变体替换账本内容");
+  other.onVariantSwipe({ currentTarget: { dataset: { id: variantMsg.id, dir: -1 } } });
+  assert.equal(orows().at(-1).msg.variantIndex, 0, "已到头不动");
+  // 看着旧版重答：变体库按当前选中截断（后面的版本视为不要了）
+  actionSheetChoice = 3;
+  other.onAiMsgLongPress({ currentTarget: { dataset: { id: orows().at(-1).msg.id } } });
+  await settle();
+  streams.at(-1).onFinish("第三版");
+  await settle();
+  assert.deepEqual(orows().at(-1).msg.variants, ["第一版", "第三版"]);
+  // 待挂库滞留不污染下一轮：流式中点发送=停止，中止后再发新消息，turnId 失配不挂变体
+  actionSheetChoice = 3;
+  other.onAiMsgLongPress({ currentTarget: { dataset: { id: orows().at(-1).msg.id } } });
+  await settle(); // 等新流注册，abort 才打在 chatStream 流上
+  sendText(other, "不等了直接说");
+  await settle();
+  assert.ok(streams.at(-1).aborted, "流式中点发送=停止当前重答");
+  await settle();
+  sendText(other, "不等了直接说");
+  await settle();
+  streams.at(-1).onFinish("新回答");
+  await settle();
+  assert.equal(orows().at(-1).msg.variants, undefined, "turnId 失配整组丢弃，不挂到新回复上");
 
   // v1.190.0 聊天背景（微信 设置→聊天背景 同构）：设置页选图拷 /aigf_chatbg/bg.jpg，
   // 路径进 storage，聊天页 onShow 刷新生效；恢复默认即清路径

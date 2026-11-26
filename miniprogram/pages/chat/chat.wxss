@@ -269,6 +269,30 @@
   max-width: 100%;
 }
 
+/* 回复变体条（v1.195.0，SillyTavern swipe 同构）：气泡内底部 ‹ n/m › 前后翻版 */
+.variant-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24rpx;
+  margin-top: 10rpx;
+  font-size: 24rpx;
+  color: var(--wx-fg-sub);
+}
+
+.variant-arrow {
+  padding: 4rpx 12rpx;
+}
+
+.variant-arrow.off {
+  opacity: 0.35;
+}
+
+.variant-pos {
+  min-width: 56rpx;
+  text-align: center;
+}
+
 .input-bar {
   display: flex;
   align-items: flex-end;
