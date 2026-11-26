@@ -957,6 +957,9 @@ Page({
       // [视频] 占位没有复制价值，只留引用与撤回
     } else if (m.voicePath) {
       if (m.content && m.content !== "[语音]") items = ["复制"];
+    } else if (m.imgPath) {
+      // 纯图消息（v1.220.0）：无字可复制不出复制项，出微信长按图片→保存图片
+      items = ["收藏", "保存图片"];
     } else {
       items = ["复制", "收藏"];
     }
@@ -970,7 +973,28 @@ Page({
         if (pick === "撤回") this.recallMsg(m);
         else if (pick === "引用") this.setQuote(m, "self");
         else if (pick === "收藏") this.favoriteMsg(m);
+        else if (pick === "保存图片") this.saveChatPhoto(m);
         else wx.setClipboardData({ data: m.content || "" });
+      }
+    });
+  },
+
+  // 保存图片到相册（v1.220.0，微信长按图片→保存图片同构）：saveImageToPhotosAlbum 直存
+  // 原图；拒授权弹 modal 引导去设置开「添加到相册」（微信同款），其他失败零打扰
+  saveChatPhoto(m) {
+    wx.saveImageToPhotosAlbum({
+      filePath: m.imgPath,
+      success: () => wx.showToast({ title: "已保存", icon: "success" }),
+      fail: (err) => {
+        if (!err || !err.errMsg || err.errMsg.indexOf("auth deny") < 0) return;
+        wx.showModal({
+          title: "保存图片",
+          content: "需要相册权限才能保存，去设置里打开「添加到相册」权限",
+          confirmText: "去设置",
+          success: (r) => {
+            if (r.confirm) wx.openSetting();
+          }
+        });
       }
     });
   },

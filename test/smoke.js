@@ -3574,6 +3574,15 @@ asyncTests.push(async function testRecall() {
   ok("re.wxss", chatWxss.indexOf(".re-edit") >= 0 && chatWxss.indexOf("var(--wx-link)") >= 0, "微信同款链接蓝");
 });
 
+asyncTests.push(async function testSavePhoto() {
+  // v1.220.0 长按图片保存到相册（微信长按图片→保存图片同构）：纯图消息菜单收窄成
+  // 收藏/保存图片（无字可复制不出复制项），saveImageToPhotosAlbum 直存原图
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("sp.menu", src.indexOf('items = ["收藏", "保存图片"];') >= 0 && src.indexOf("} else if (m.imgPath) {") >= 0, "纯图分支在复制/收藏前拦截");
+  ok("sp.handler", src.indexOf("saveChatPhoto(m);") >= 0 && src.indexOf("wx.saveImageToPhotosAlbum") >= 0 && src.indexOf("filePath: m.imgPath") >= 0, "菜单命中走直存原图");
+  ok("sp.feedback", src.indexOf('title: "已保存"') >= 0 && src.indexOf('err.errMsg.indexOf("auth deny") < 0') >= 0 && src.indexOf("wx.openSetting()") >= 0, "成功 toast，拒授权才弹引导去设置");
+});
+
 asyncTests.push(async function testTranslate() {
   // v1.199.0 长按翻译（微信长按→翻译同构）：外文消息出「翻译」，译过出「不翻译」，
   // 译文一次性调用拿回挂气泡内灰字块（只存内存不落库，重进即消失）
