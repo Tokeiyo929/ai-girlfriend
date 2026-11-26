@@ -36,9 +36,17 @@ async function buildApiMessages(recent, readBase64, photoQuota) {
           })
       );
     } else {
+      // 贴表情（v1.225.0，微信贴表情同构）：气泡角回执表情拼进上下文让她「看得见」——
+      // 他贴在自己的消息上=附带情绪，贴在她的回复上=对她那句话的回应，两侧文案区分
+      let text = m.imgPath ? (m.content || "[照片]") : m.content;
+      if (m.reaction) {
+        text = m.role === "user"
+          ? text + "〔他在这条消息上贴了个表情 " + m.reaction + "〕"
+          : text + "〔他在你这条回复上贴了个表情 " + m.reaction + "〕";
+      }
       out.push({
         role: m.role === "user" ? "user" : "assistant",
-        content: m.imgPath ? (m.content || "[照片]") : m.content
+        content: text
       });
     }
   }

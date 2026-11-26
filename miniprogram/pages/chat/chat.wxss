@@ -816,3 +816,16 @@
   font-size: 24rpx;
   margin-top: 4rpx;
 }
+
+/* 贴表情（v1.225.0，微信贴表情同构）：气泡右下角白底圆角回执贴纸，负 margin 叠气泡外沿 */
+.react-tag {
+  align-self: flex-end;
+  margin: 18rpx 0 0 -16rpx;
+  padding: 2rpx 8rpx;
+  background: #ffffff;
+  border-radius: 10rpx;
+  font-size: 26rpx;
+  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.12);
+}
+
+/* 贴表情面板（v1.225.0）：完全复用 plus-panel/emoji-grid/sticker-hint 既有样式，无独立规则 */

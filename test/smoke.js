@@ -3924,6 +3924,29 @@ asyncTests.push(async function testLocationMsg() {
   ok("lc.wxss", wxss.indexOf(".loc-name") >= 0 && wxss.indexOf("#576b95") >= 0 && wxss.indexOf(".loc-addr") >= 0, "蓝字地名卡微信同款配色（名称蓝+地址弱灰）");
 });
 
+asyncTests.push(async function testReaction() {
+  // v1.225.0 贴表情（微信长按消息→贴表情同构）：气泡角回执贴纸，替换式+点撤，模型侧双侧注入
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  const payload = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatPayload.js", "utf-8");
+  // 纯函数真行为：带 reaction 的两侧消息注入文案区分，不带的原样
+  const { buildApiMessages } = require("../miniprogram/utils/chatPayload");
+  const out = await buildApiMessages([
+    { role: "user", content: "今晚吃火锅", reaction: "❤️" },
+    { role: "ai", content: "好呀好呀", reaction: "🥰" },
+    { role: "user", content: "七点出发" }
+  ], null, 0);
+  ok("rt.inject", out[0].content.indexOf("〔他在这条消息上贴了个表情 ❤️〕") >= 0 && out[1].content.indexOf("〔他在你这条回复上贴了个表情 🥰〕") >= 0 && out[2].content === "七点出发", "载荷双侧注入文案区分（他消息附情绪/她回复获回应），无贴纸原样");
+
+  ok("rt.menu", src.split("\"贴表情\"").length - 1 >= 4, "两侧长按菜单都出「贴表情」（菜单项+分支）");
+  ok("rt.tap", src.indexOf("openReact(id) {") >= 0 && src.indexOf("m.reaction = emoji;") >= 0 && src.indexOf("onReactTap(e) {") >= 0, "点表情替换式落库（再贴覆盖）并收面板，目标缺失守卫");
+  ok("rt.remove", src.indexOf("onReactRemove(e) {") >= 0 && src.indexOf('m.reaction = "";') >= 0, "点气泡角贴纸撤销（微信点贴纸同款移除）");
+  ok("rt.exclusive", src.split("reactOpen: false").length - 1 >= 5, "⊕/表情包/笑脸/语音/编辑面板互收 reactOpen");
+  ok("rt.wxml", wxml.indexOf('class="plus-panel react-panel') >= 0 && wxml.split("react-tag").length - 1 >= 2 && wxml.indexOf('catchtap="onReactRemove"') >= 0, "面板复用 plus-panel+emoji 网格，两侧气泡角挂贴纸点撤");
+  ok("rt.wxss", wxss.indexOf(".react-tag") >= 0 && wxss.indexOf("rgba(0, 0, 0, 0.12)") >= 0, "白底圆角贴纸叠气泡外沿（微信同款阴影）");
+});
+
 asyncTests.push(async function testFavorite() {
   // v1.189.0 收藏（微信长按→收藏同构）：消息副本独立留存，清空聊天记录不动它
   const store = require("../miniprogram/utils/store");

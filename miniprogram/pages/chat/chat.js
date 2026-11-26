@@ -61,6 +61,9 @@ Page({
     editOpen: false,
     editId: "",
     editDraft: "",
+    // 贴表情面板（v1.225.0，微信长按消息→贴表情同构）：reactTargetId 指向贴哪条
+    reactOpen: false,
+    reactTargetId: "",
     emojis: EMOJIS,
     // 语音消息（v1.206.0，微信按住说话同构）：voiceMode 按住说话/文字两态，recording 按住中，playingVoice 回放中的消息 id
     voiceMode: false,
@@ -268,7 +271,7 @@ Page({
 
   // ⊕ 面板：微信同款半屏网格，只留消息能力（相册/拍摄）；特有功能都在资料页
   togglePlus() {
-    this.setData({ plusOpen: !this.data.plusOpen, stickerOpen: false, smileOpen: false });
+    this.setData({ plusOpen: !this.data.plusOpen, stickerOpen: false, smileOpen: false, reactOpen: false });
   },
 
   onPlusPhoto(e) {
@@ -443,7 +446,7 @@ Page({
     const stickers = store.loadStickers();
     // 存储卫生：清单里已不存在的贴纸文件清掉（同收藏页 onShow 模式，拷贝只增不删会吃配额）
     cleanDir(STICKER_DIR, new Set(stickers));
-    this.setData({ plusOpen: false, stickerOpen: true, smileOpen: false, stickers });
+    this.setData({ plusOpen: false, stickerOpen: true, smileOpen: false, reactOpen: false, stickers });
   },
 
   // ---- 经典表情面板（v1.205.0，微信输入栏笑脸同构）：emoji 网格点选插入输入栏，与 ⊕/表情包面板互斥 ----
@@ -453,6 +456,7 @@ Page({
       smileOpen: !this.data.smileOpen,
       plusOpen: false,
       stickerOpen: false,
+      reactOpen: false,
       recentEmojis: store.loadRecentEmojis()
     });
   },
@@ -464,11 +468,45 @@ Page({
     this.setData({ inputText: this.data.inputText + emoji, recentEmojis: store.saveRecentEmoji(emoji) });
   },
 
+  // ---- 贴表情（v1.225.0，微信长按消息→贴表情同构）：气泡右下角挂回执表情，替换式（再贴换新），
+  // 点贴纸撤销；模型侧由 chatPayload 双侧注入「他贴了个表情 X」，她看得见
+  openReact(id) {
+    this.setData({ reactOpen: true, reactTargetId: id, plusOpen: false, stickerOpen: false, smileOpen: false, editOpen: false });
+  },
+
+  onReactClose() {
+    this.setData({ reactOpen: false, reactTargetId: "" });
+  },
+
+  // 点表情即贴并收面板（微信同款一步到位）；替换式——同一条已有贴纸直接覆盖
+  onReactTap(e) {
+    const emoji = e.currentTarget.dataset.emoji;
+    const id = this.data.reactTargetId;
+    if (!emoji || !id) return;
+    const m = this.messages.find((x) => x.id === id);
+    if (!m) return this.onReactClose();
+    m.reaction = emoji;
+    store.saveHistory(this.messages);
+    const path = "renderList[" + this._renderIndex[id] + "].msg";
+    this.setData({ [path + ".reaction"]: emoji, reactOpen: false, reactTargetId: "" });
+  },
+
+  // 点气泡角的贴纸撤销（微信点贴纸同款移除），撤销零打扰
+  onReactRemove(e) {
+    const id = e.currentTarget.dataset.id;
+    const m = this.messages.find((x) => x.id === id);
+    if (!m || !m.reaction) return;
+    m.reaction = "";
+    store.saveHistory(this.messages);
+    const path = "renderList[" + this._renderIndex[id] + "].msg";
+    this.setData({ [path + ".reaction"]: "" });
+  },
+
   // ---- 语音消息（v1.206.0，微信按住说话同构）：录音→SiliconFlow ASR 转写→她听到文字，气泡可回放 ----
 
   // 输入栏左侧话筒：按住说话/文字两态切换（微信同款），切走时互收全部面板
   toggleVoice() {
-    this.setData({ voiceMode: !this.data.voiceMode, plusOpen: false, stickerOpen: false, smileOpen: false });
+    this.setData({ voiceMode: !this.data.voiceMode, plusOpen: false, stickerOpen: false, smileOpen: false, reactOpen: false });
   },
 
   // 按下开录（60s 上限同微信单条语音），松开走 recorder.onStop → onVoiceRecorded
@@ -979,6 +1017,8 @@ Page({
       items.push("编辑");
       // 删除（v1.212.0，SillyTavern Delete message 同构）：二次确认后整条移出账本
       items.push("删除");
+      // 贴表情（v1.225.0，微信长按消息→贴表情同构）：气泡角挂回执表情
+      items.push("贴表情");
     }
     wx.showActionSheet({
       itemList: items,
@@ -988,6 +1028,7 @@ Page({
         else if (pick === "引用") this.setQuote(m);
         else if (pick === "翻译") this.translateMsg(m);
         else if (pick === "不翻译") this.untranslateMsg(m);
+        else if (pick === "贴表情") this.openReact(m.id);
         else if (pick === "编辑") this.onEditMsg(m);
         else if (pick === "删除") this.delReply(m);
         else if (pick === "收藏") this.favoriteMsg(m);
@@ -1016,6 +1057,7 @@ Page({
     }
     if (!m.videoPath && !this.data.streaming && m.content && m.content !== "[语音]") items.push("引用"); // 微信长按任意消息都可引用；纯图无文字无从摘录
     if (Date.now() - m.ts < 2 * 60 * 1000) items.push("撤回");
+    items.push("贴表情"); // v1.225.0（微信长按消息→贴表情同构）：任何未撤回消息都可贴
     if (!items.length) return;
     wx.showActionSheet({
       itemList: items,
@@ -1023,6 +1065,7 @@ Page({
         const pick = items[res.tapIndex];
         if (pick === "撤回") this.recallMsg(m);
         else if (pick === "引用") this.setQuote(m, "self");
+        else if (pick === "贴表情") this.openReact(m.id);
         else if (pick === "收藏") this.favoriteMsg(m);
         else if (pick === "保存图片") this.saveChatPhoto(m);
         else wx.setClipboardData({ data: m.content || "" });

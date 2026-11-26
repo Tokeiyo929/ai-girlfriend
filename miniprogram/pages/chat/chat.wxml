@@ -71,6 +71,8 @@
             <block wx:if="{{item.msg.recalled}}">你撤回了一条消息 <text wx:if="{{item.msg.editBack}}" class="re-edit" data-id="{{item.msg.id}}" catchtap="onRecallEdit">重新编辑</text></block>
             <block wx:elif="{{item.msg.content && !item.msg.videoPath && !item.msg.location}}">{{item.msg.content}}</block>
           </view>
+          <!-- 贴表情（v1.225.0，微信贴表情同构）：气泡右下角挂回执贴纸，点击撤销 -->
+          <view wx:if="{{item.msg.reaction}}" class="react-tag" data-id="{{item.msg.id}}" catchtap="onReactRemove">{{item.msg.reaction}}</view>
           <view class="avatar user-avatar">我</view>
         </view>
         <view wx:else class="row ai-row">
@@ -93,6 +95,8 @@
             </view>
             <view wx:if="{{item.msg.voicePath}}" class="voice-chip {{playingVoice === item.msg.id ? 'playing' : ''}}" style="{{'min-width:' + (72 + item.msg.voiceSec * 6 > 320 ? 320 : 72 + item.msg.voiceSec * 6) + 'rpx'}}" data-id="{{item.msg.id}}" catchtap="playVoice"><view wx:if="{{playingVoice === item.msg.id}}" class="voice-wave"><view/><view/><view/></view>{{playingVoice === item.msg.id ? "停止" : "播放"}} · {{item.msg.voiceSec}}″</view>
             <view wx:if="{{item.msg.translated}}" class="translated">{{item.msg.translated}}</view>
+            <!-- 贴表情（v1.225.0）：同款回执贴纸挂她方气泡右下角 -->
+            <view wx:if="{{item.msg.reaction}}" class="react-tag" data-id="{{item.msg.id}}" catchtap="onReactRemove">{{item.msg.reaction}}</view>
             <view wx:if="{{item.msg.variants && item.msg.variants.length > 1}}" class="variant-bar">
               <text class="variant-arrow {{item.msg.variantIndex === 0 ? 'off' : ''}}" data-id="{{item.msg.id}}" data-dir="-1" catchtap="onVariantSwipe">‹</text>
               <text class="variant-pos">{{item.msg.variantIndex + 1}}/{{item.msg.variants.length}}</text>
@@ -188,6 +192,15 @@
     <view class="emoji-grid">
       <view wx:for="{{emojis}}" wx:key="*this" class="emoji-cell" data-emoji="{{item}}" bindtap="onEmojiTap">{{item}}</view>
     </view>
+  </view>
+
+  <!-- 贴表情面板（v1.225.0，微信长按→贴表情同构）：全量 emoji 网格，点选即贴并收面板 -->
+  <view wx:if="{{reactOpen}}" class="plus-mask" bindtap="onReactClose"></view>
+  <view class="plus-panel react-panel {{reactOpen ? 'open' : ''}}">
+    <view class="emoji-grid">
+      <view wx:for="{{emojis}}" wx:key="*this" class="emoji-cell" data-emoji="{{item}}" bindtap="onReactTap">{{item}}</view>
+    </view>
+    <view class="sticker-hint">点表情贴上 · 点气泡角贴纸可撤</view>
   </view>
 
   <!-- 编辑她的回复（v1.211.0，SillyTavern Edit message 同构）：半屏改稿面板，保存落库（上下文/导出同步新文案），语音与译文随旧文字失效 -->
