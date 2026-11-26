@@ -1,4 +1,4 @@
-// lorepack2：她的当下生活扩展卷（v1.272.0 分包词条第二包，v1.273.0 扩至 9 域 33 条，v1.274.0 扩至 11 域 41 条，v1.275.0 扩至 13 域 49 条，v1.277.0 扩至 18 域 69 条，v1.278.0 扩至 20 域 77 条）
+// lorepack2：她的当下生活扩展卷（v1.272.0 分包词条第二包，v1.273.0 扩至 9 域 33 条，v1.274.0 扩至 11 域 41 条，v1.275.0 扩至 13 域 49 条，v1.277.0 扩至 18 域 69 条，v1.278.0 扩至 20 域 77 条，v1.279.0 扩至 23 域 89 条）
 // 分包不占主包体积；词条由 chatFlow.loadLorePacks 预载挂进 persona 检索池。
 // id 一律 lp2- 前缀，与主包 69 卷绝不撞车（addLore 按 id 去重）。
 const entries = [].concat(
@@ -21,6 +21,9 @@ const entries = [].concat(
   require("./fixit.js").entries,      // 灯泡水龙头/宜家组装/跳闸马桶/工具箱哲学（v1.277）
   require("./washday.js").entries,    // 洗衣规矩/晾晒学/被子太阳味/干洗与熨（v1.277）
   require("./gallery.js").entries,    // 第一次看展/看展规矩/艺术区/图录与门票（v1.278）
-  require("./picnic.js").entries      // 第一次野餐/野餐装备/露营/春游秋游（v1.278）
+  require("./picnic.js").entries,     // 第一次野餐/野餐装备/露营/春游秋游（v1.278）
+  require("./sub.js").entries,        // 视频会员/软件订阅/会员价/订阅清单（v1.279）
+  require("./scrap.js").entries,      // 画坏运气/撕稿重画/废稿用处/失败作品集（v1.279）
+  require("./market.js").entries      // 超市志/购物清单/货架地图/临期打折季（v1.279）
 );
 module.exports = { entries: entries };
