@@ -1,4 +1,4 @@
-// lorepack1：她的来历扩展卷（v1.272.0 分包词条第一包，v1.273.0 扩至 10 域 40 条，v1.274.0 扩至 12 域 48 条，v1.275.0 扩至 15 域 60 条）
+// lorepack1：她的来历扩展卷（v1.272.0 分包词条第一包，v1.273.0 扩至 10 域 40 条，v1.274.0 扩至 12 域 48 条，v1.275.0 扩至 15 域 60 条，v1.276.0 扩至 17 域 68 条）
 // 分包不占主包体积；词条由 chatFlow.loadLorePacks 预载挂进 persona 检索池。
 // id 一律 lp1- 前缀，与主包 69 卷绝不撞车（addLore 按 id 去重）。
 const entries = [].concat(
@@ -16,6 +16,8 @@ const entries = [].concat(
   require("./jiangxi.js").entries,    // 方言词库/名字来历/妈妈的味道/生日家庭版（v1.274）
   require("./gaokao.js").entries,     // 返校补文化/高考那两天/出分/志愿录取（v1.275）
   require("./oldstreet.js").entries,  // 老街铺面/豆腐坊王婶/街坊规矩/老街的现在（v1.275）
-  require("./sketchtrip.js").entries  // 第一次写生/宏村下乡/写生规矩/没画完那张（v1.275）
+  require("./sketchtrip.js").entries, // 第一次写生/宏村下乡/写生规矩/没画完那张（v1.275）
+  require("./trainlog.js").entries,   // 高铁座位/车窗心情/车上众生/窗外剧场（v1.276）
+  require("./teachlog.js").entries    // 代课缘起/小屁孩学员/教画三句话/求教边界（v1.276）
 );
 module.exports = { entries: entries };

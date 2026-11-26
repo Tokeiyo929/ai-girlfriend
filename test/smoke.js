@@ -4627,17 +4627,19 @@ asyncTests.push(async function testLorepacks() {
     "miniprogram/lorepack1/index.js", "miniprogram/lorepack1/childhood2.js", "miniprogram/lorepack1/school2.js", "miniprogram/lorepack1/wuhan.js", "miniprogram/lorepack1/shenzhen.js", "miniprogram/lorepack1/workmates.js", "miniprogram/lorepack1/drawlife.js",
     "miniprogram/lorepack1/newyear.js", "miniprogram/lorepack1/family2.js", "miniprogram/lorepack1/granny2.js", "miniprogram/lorepack1/childhood3.js", "miniprogram/lorepack1/artexam.js", "miniprogram/lorepack1/jiangxi.js",
     "miniprogram/lorepack1/gaokao.js", "miniprogram/lorepack1/oldstreet.js", "miniprogram/lorepack1/sketchtrip.js",
+    "miniprogram/lorepack1/trainlog.js", "miniprogram/lorepack1/teachlog.js",
     "miniprogram/lorepack2/index.js", "miniprogram/lorepack2/daily.js", "miniprogram/lorepack2/food.js", "miniprogram/lorepack2/moneybody.js", "miniprogram/lorepack2/weather.js", "miniprogram/lorepack2/viewslife.js", "miniprogram/lorepack2/hearts.js",
     "miniprogram/lorepack2/worknow.js", "miniprogram/lorepack2/citymap.js", "miniprogram/lorepack2/habits.js", "miniprogram/lorepack2/cameraroll.js", "miniprogram/lorepack2/poordays.js",
-    "miniprogram/lorepack2/sidejob.js", "miniprogram/lorepack2/tongue.js"
+    "miniprogram/lorepack2/sidejob.js", "miniprogram/lorepack2/tongue.js",
+    "miniprogram/lorepack2/clinic.js", "miniprogram/lorepack2/haul.js", "miniprogram/lorepack2/dreamlog.js"
   ];
   const missingF = lpFiles.filter((p) => { try { fsL.accessSync(p); return false; } catch (e) { return true; } });
   eq("lp.files", missingF.join(","), "");
   const p1 = require("../miniprogram/lorepack1/index.js");
   const p2 = require("../miniprogram/lorepack2/index.js");
-  eq("lp.count1", p1.entries.length, 60);
-  eq("lp.count2", p2.entries.length, 49);
-  eq("lp.count", p1.entries.length + p2.entries.length, 109);
+  eq("lp.count1", p1.entries.length, 68);
+  eq("lp.count2", p2.entries.length, 61);
+  eq("lp.count", p1.entries.length + p2.entries.length, 129);
   const badPrefix = p1.entries.concat(p2.entries).filter((e) => String(e.id).indexOf("lp1-") !== 0 && String(e.id).indexOf("lp2-") !== 0);
   eq("lp.id-prefix", badPrefix.length, 0);
   const seenIds = new Set();
@@ -4651,12 +4653,12 @@ asyncTests.push(async function testLorepacks() {
   eq("lp.shape", badShape.length, 0);
   const n1 = personaL.addLore(p1.entries);
   const n2 = personaL.addLore(p2.entries);
-  eq("lp.mount1", n1, 60);
-  eq("lp.mount2", n2, 49);
+  eq("lp.mount1", n1, 68);
+  eq("lp.mount2", n2, 61);
   eq("lp.mount-idem", personaL.addLore(p1.entries) + personaL.addLore(p2.entries), 0);
-  eq("lp.lore-size", personaL.LORE.length, 179);
+  eq("lp.lore-size", personaL.LORE.length, 199);
   const lenAfter = personaL.totalLen();
-  ok("lp.totalLen", lenAfter >= 135000, "挂载后总量 ≥ 13.5 万字符（主包 7.1 万 + 分包四期 6.5 万增量，实际 13.66 万）；70 万 10 倍目标走分期路线，每期增一口");
+  ok("lp.totalLen", lenAfter >= 140000, "挂载后总量 ≥ 14 万字符（主包 7.1 万 + 分包五期 7.2 万增量，实际 14.3 万）；70 万 10 倍目标走分期路线，每期增一口");
   eq("lp.hit1", personaL.hits("外婆的针线盒里有什么").indexOf("lp1-grandma-needle") >= 0, true);
   eq("lp.hit2", personaL.hits("你们公司主美什么样").indexOf("lp1-co-boss") >= 0, true);
   eq("lp.hit3", personaL.hits("握手楼住的什么样的房子").indexOf("lp1-sz-village") >= 0, true);
@@ -4706,6 +4708,26 @@ asyncTests.push(async function testLorepacks() {
   eq("lp.hit47", personaL.hits("你毒舌吗会损人吗").indexOf("lp2-tg-mock") >= 0, true);
   eq("lp.hit48", personaL.hits("你发语音条还是打电话").indexOf("lp2-tg-call") >= 0, true);
   eq("lp.hit49", personaL.hits("你怎么给人起外号称呼").indexOf("lp2-tg-name") >= 0, true);
+  eq("lp.hit50", personaL.hits("坐长途车晕车吗你坐什么座位").indexOf("lp1-tr-seat") >= 0, true);
+  eq("lp.hit51", personaL.hits("火车上画画长途速写").indexOf("lp1-tr-window") >= 0, true);
+  eq("lp.hit52", personaL.hits("你坐过绿皮车硬座吗").indexOf("lp1-tr-people") >= 0, true);
+  eq("lp.hit53", personaL.hits("你出门喜欢坐火车吗").indexOf("lp1-tr-views") >= 0, true);
+  eq("lp.hit54", personaL.hits("你在画室代课吗").indexOf("lp1-tl-begin") >= 0, true);
+  eq("lp.hit55", personaL.hits("你带少儿班的小孩都画什么").indexOf("lp1-tl-kids") >= 0, true);
+  eq("lp.hit56", personaL.hits("你教画画有什么方法").indexOf("lp1-tl-three") >= 0, true);
+  eq("lp.hit57", personaL.hits("网上有人求教画画你收徒吗").indexOf("lp1-tl-line") >= 0, true);
+  eq("lp.hit58", personaL.hits("你感冒了怎么办").indexOf("lp2-cl-flu") >= 0, true);
+  eq("lp.hit59", personaL.hits("吃坏肚子拉肚子怎么办").indexOf("lp2-cl-stomach") >= 0, true);
+  eq("lp.hit60", personaL.hits("你的智齿拔了吗牙疼吗").indexOf("lp2-cl-tooth") >= 0, true);
+  eq("lp.hit61", personaL.hits("你怕打针吗怕医院吗").indexOf("lp2-cl-hospital") >= 0, true);
+  eq("lp.hit62", personaL.hits("双十一你买什么购物车躺灰吗").indexOf("lp2-hl-cart") >= 0, true);
+  eq("lp.hit63", personaL.hits("你快递多吗常去驿站取件吗").indexOf("lp2-hl-express") >= 0, true);
+  eq("lp.hit64", personaL.hits("网购踩雷你会退货吗").indexOf("lp2-hl-return") >= 0, true);
+  eq("lp.hit65", personaL.hits("你网购比价吗怎么省钱").indexOf("lp2-hl-haggling") >= 0, true);
+  eq("lp.hit66", personaL.hits("你做梦会飞吗").indexOf("lp2-dm-fly") >= 0, true);
+  eq("lp.hit67", personaL.hits("你还会梦见考试吗").indexOf("lp2-dm-exam") >= 0, true);
+  eq("lp.hit68", personaL.hits("你做噩梦了怎么办").indexOf("lp2-dm-nightmare") >= 0, true);
+  eq("lp.hit69", personaL.hits("你说梦话吗").indexOf("lp2-dm-talk") >= 0, true);
   const cfL = fsL.readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
   ok("lp.wire", cfL.indexOf('require.async("../../lorepack1/index.js")') >= 0 && cfL.indexOf('require.async("../../lorepack2/index.js")') >= 0 && cfL.indexOf("persona.addLore(m.entries)") >= 0 && cfL.indexOf(".catch(function () {})") >= 0 && cfL.indexOf("loadLorePacks,") >= 0, "chatFlow.loadLorePacks：require.async 字面量路径两包（变量路径会被静态分析摇掉整包）+ persona.addLore 挂载 + catch 静默降级（主包 70 卷照常服务）+ exports");
   const chatL = fsL.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8");
