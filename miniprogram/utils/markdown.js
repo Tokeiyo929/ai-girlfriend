@@ -146,9 +146,11 @@ function parse(src) {
       i += 1;
       continue;
     }
-    const h = line.match(/^(#{1,3})\s+(.*)$/);
+    const h = line.match(/^(#{1,6})\s+(.*)$/);
     if (h) {
-      push({ type: "h", level: h[1].length, nodes: inlineNodes(h[2]) });
+      // 标题 4-6 级（v1.245.0，GFM 同构补全）：AI 偶用 #### 以下层级，聊天气泡只有三档
+      // 视觉，4-6 级钳到 h3 同档渲染（解析层钳位，wxml/样式零改）
+      push({ type: "h", level: Math.min(h[1].length, 3), nodes: inlineNodes(h[2]) });
       i += 1;
       continue;
     }

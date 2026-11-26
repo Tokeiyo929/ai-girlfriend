@@ -4161,6 +4161,14 @@ asyncTests.push(async function testMarkdown() {
   })(), "ol 块挂 start=首项字面数字（10 两位数也认），渲染 (start||1)+k——3.4.5. 不再被重编成 1.2.3.，ul 无此属性");
   ok("md.olstart-ui", wxml.indexOf("(b.start || 1) + li.k") >= 0 && wxml.indexOf("sub.k + 1") >= 0, "wxml 顶层序号走 (b.start||1)+li.k（旧缓存/无 start 兜底 1），子级仍从 1 起编号（归并子列表同嵌套决策）");
 
+  // ---- 标题 4-6 级（v1.245.0，GFM 同构补全）：聊天气泡只有三档视觉，4-6 级钳到 h3 同档渲染 ----
+  ok("md.hdeep", (() => {
+    const h4 = md.parse("#### 四级").blocks[0];
+    const h6 = md.parse("###### 六级").blocks[0];
+    const h7 = md.parse("####### 七个").blocks[0];
+    return h4.type === "h" && h4.level === 3 && h6.level === 3 && h7.type === "p" && md.parse("### 三级").blocks[0].level === 3;
+  })(), "#### 到 ###### 命中标题钳到 level 3（解析层钳位 wxml/样式零改），####### 七个仍非法落段落字面量，1-3 级语义不变");
+
   // ---- 继续生成（v1.239.0，SillyTavern/ChatGPT-Web Continue 同构）：她最后一条回复像被截断时长按「继续」，原文做前缀流式续写 ----
   ok("ct.menu", src.indexOf('if (last && last.id === m.id) items.push("重新生成");') >= 0 && src.indexOf('if (last && last.id === m.id) items.push("继续");') >= 0 && src.indexOf("this.continueReply(m);") >= 0, "长按菜单「继续」紧邻「重新生成」（last 守卫同款），pick 接线 continueReply");
   ok("ct.call", src.indexOf("this._continuePending = { msg: m, base: m.content };") >= 0 && src.indexOf('content: "继续"') >= 0 && src.indexOf('id: "__cont"') >= 0, "continueReply 记原文前缀挂账 + requestAi 内部补临时「继续」user 消息（重试自动重带）+ sysExtra 续写指令");
