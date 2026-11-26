@@ -11,6 +11,8 @@ const timers = new Set();
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const savedFiles = new Set();
 let photoDir;
+let actionSheetChoice = 0;
+let clip = "";
 const files = {
   readdir: ({ success }) => success({ files: [...savedFiles].map((path) => path.split("/").pop()) }),
   unlink: ({ filePath }) => savedFiles.delete(filePath),
@@ -31,6 +33,8 @@ global.wx = {
   removeStorageSync: (key) => storage.delete(key),
   showModal: ({ success }) => success({ confirm: true }),
   showToast() {},
+  showActionSheet: ({ success }) => success({ tapIndex: actionSheetChoice }),
+  setClipboardData: ({ data }) => { clip = data; },
   chooseMedia: ({ success }) => success({ tempFiles: [{ tempFilePath: "/tmp/photo.jpg" }] }),
   compressImage: ({ src, success }) => success({ tempFilePath: src })
 };
@@ -192,6 +196,24 @@ async function run() {
   await settle();
   assert.equal(rows().at(-1).msg.content, "好啦");
   assert.equal(store.loadHistory().at(-1).content, "好啦");
+
+  // v1.185.0 长按她的最后一条回复 → 重新生成（chatgpt-web regenerate 同构）
+  actionSheetChoice = 1;
+  page.onAiMsgLongPress({ currentTarget: { dataset: { id: rows().at(-1).msg.id } } });
+  await settle();
+  const regen = streams.at(-1);
+  assert.notEqual(regen, retry2);
+  assert.equal(regen.messages.at(-1).content, "再问一次", "同一轮重答，不重发他的问题");
+  regen.onFinish("换个说法");
+  await settle();
+  assert.equal(rows().at(-1).msg.content, "换个说法");
+  const histAfter = store.loadHistory();
+  assert.equal(histAfter.at(-1).content, "换个说法");
+  assert.ok(!histAfter.some((m) => m.content === "好啦"), "旧回复应被移出历史");
+  // 长按非最后一条（此处已是最后一条的新回复选复制）走剪贴板
+  actionSheetChoice = 0;
+  page.onAiMsgLongPress({ currentTarget: { dataset: { id: rows().at(-1).msg.id } } });
+  assert.equal(clip, "换个说法");
 
   page.onPlusPhoto({ currentTarget: { dataset: { src: "album" } } });
   await settle();

@@ -3543,6 +3543,17 @@ asyncTests.push(async function testAutoRetry() {
   ok("rt.ai-cancel-reason", aiSrc.indexOf('finishError("已取消")') >= 0);
 });
 
+asyncTests.push(async function testRegenerate() {
+  // v1.185.0 重新生成她的最后一条回复（chatgpt-web regenerate 同构）：页面 wx 胶水层，源码锚点审计
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("rg.sheet", src.indexOf("onAiMsgLongPress") >= 0 && src.indexOf("wx.showActionSheet") >= 0 && src.indexOf('items.push("重新生成")') >= 0);
+  ok("rg.last-guard", src.indexOf("const last = this.messages[this.messages.length - 1];") >= 0 && src.indexOf("last.id !== m.id") >= 0);
+  ok("rg.streaming-guard", src.indexOf("!this.data.streaming && last && last.id === m.id") >= 0);
+  ok("rg.resend", src.indexOf("const history = this.messages.slice(0, -1);") >= 0 && src.indexOf("store.saveHistory(history);") >= 0 && src.indexOf("this.requestAi(history);") >= 0);
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  ok("rg.wxml-hook", wxml.indexOf('bindlongpress="onAiMsgLongPress"') >= 0 && wxml.indexOf('bindlongpress="onCopyMsg"') >= 0); // 她的走菜单，他的仍直接复制
+});
+
 asyncTests.push(async function testMemBudget() {
   // v1.183.0 记忆块条目级预算：新记忆优先入，超限丢旧条目而非整块失忆
   const memory = require("../miniprogram/utils/memory");

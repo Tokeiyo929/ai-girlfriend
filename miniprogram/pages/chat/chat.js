@@ -426,7 +426,35 @@ Page({
     this.requestAi(history);
   },
 
-  // 长按复制消息
+  // 长按她的消息：action sheet（微信原生长按菜单形态）——复制；非流式时的最后一条回复可重新生成
+  onAiMsgLongPress(e) {
+    const id = e.currentTarget.dataset.id;
+    const m = this.messages.find((x) => x.id === id);
+    if (!m || m.role !== "ai" || m.failed || !m.content) return;
+    const items = ["复制"];
+    const last = this.messages[this.messages.length - 1];
+    if (!this.data.streaming && last && last.id === m.id) items.push("重新生成");
+    wx.showActionSheet({
+      itemList: items,
+      success: (res) => {
+        if (items[res.tapIndex] === "重新生成") this.regenerateReply(m);
+        else wx.setClipboardData({ data: m.content });
+      }
+    });
+  },
+
+  // 重新生成她的最后一条回复（chatgpt-web regenerate 同构，v1.185.0）：去掉这条回复，
+  // 让她就同一轮再答一次，不重发他的问题。上一轮的承诺/记忆等结算已发生，不回滚。
+  regenerateReply(m) {
+    if (this.data.streaming || !this.checkApiKey()) return;
+    const last = this.messages[this.messages.length - 1];
+    if (!last || last.id !== m.id) return;
+    const history = this.messages.slice(0, -1);
+    store.saveHistory(history);
+    this.requestAi(history);
+  },
+
+  // 长按复制消息（用户气泡；她的气泡走 onAiMsgLongPress 菜单）
   onCopyMsg(e) {
     const id = e.currentTarget.dataset.id;
     const m = this.messages.find((x) => x.id === id);

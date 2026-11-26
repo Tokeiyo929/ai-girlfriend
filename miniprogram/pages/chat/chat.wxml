@@ -47,7 +47,7 @@
             class="bubble ai-bubble {{item.msg.failed ? 'failed' : ''}} {{item.msg.content === '' ? 'pending' : ''}}"
             data-id="{{item.msg.id}}"
             bindtap="onAiBubbleTap"
-            bindlongpress="onCopyMsg"
+            bindlongpress="onAiMsgLongPress"
           >
             <block wx:if="{{item.msg.content !== ''}}">{{item.msg.content}}</block>
             <view wx:else class="dots">
