@@ -1056,8 +1056,21 @@ Page({
     // 继续生成（v1.239.0）：挂账的续写请求复用原气泡（不新建），尾部补临时「继续」user 消息
     // （渲染窗口可见如他敲了继续，但落库前滤除不入账本；自动重试递归走这里自动重带）
     const cont = this._continuePending || null;
-    const hist = cont ? history.concat({ id: "__cont", role: "user", content: "继续", ts: Date.now() }) : history;
+    let hist = cont ? history.concat({ id: "__cont", role: "user", content: "继续", ts: Date.now() }) : history;
     const aiMsg = cont ? cont.msg : { id: "m" + this.msgSeq++, role: "ai", content: "", ts: Date.now() };
+    // 她撤回了一条消息（v1.261.0，微信「打了又删」同构）：小概率在这轮回复前先落一条灰字
+    // （pat 家族，不进 LLM 历史），sysExtra 只告诉模型「她打了又删」——删掉的原文连模型都
+    // 不知道（戏票不入账，复述不出=穿不了帮）。重答轮（变体挂账认 [-2] 位是他，灰字插队
+    // 会顶掉）/续写轮/自动重试（同一轮不双票）都不演；4h 冷却账在 store，跨开关页仍有效。
+    let unsayNote = "";
+    if (!cont && attempt0 === 0 && !this._variantsPending) {
+      const u = chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length });
+      if (u) {
+        hist = hist.concat({ id: "m" + this.msgSeq++, role: "pat", content: "她撤回了一条消息", ts: Date.now() });
+        unsayNote = u.note;
+        store.saveUnsayAt(u.at);
+      }
+    }
     // 流式打字机光标（v1.241.0，ChatGPT-Web 同构）：_typingId 页面实例态，装配层据此给
     // renderList item 挂 typing（不进 msg 对象防落库垃圾，同 md 铁律）；finish 落定即清
     this._typingId = aiMsg.id;
@@ -1102,7 +1115,7 @@ Page({
     // 滚动摘要（v1.257.0，SillyTavern Summarize 同构）：窗口外旧对话的脉络每轮常驻注入，
     // 账本有摘要才拼（pickDigest 空串零影响），补上「今天聊了一天的整体线索」
     const digestBlock = chatFlow.pickDigest(store.loadDigestState());
-    const extra = (sysExtra || "") + (this._patPending || "") + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + lore + digestBlock;
+    const extra = (sysExtra || "") + (this._patPending || "") + unsayNote + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + lore + digestBlock;
     this._patPending = "";
     let finished = false;
     const version = this.historyVersion;

@@ -95,6 +95,27 @@ function savePatSuffix(text) {
   }
 }
 
+// ---- 她撤回冷却账（v1.261.0，微信「打了又删」同构）：只存上次出灰字行的时刻，4h 冷却判 ----
+
+const UNSAY_KEY = "aigf_chat_unsay";
+
+function loadUnsayAt() {
+  try {
+    const v = wx.getStorageSync(UNSAY_KEY);
+    return typeof v === "number" && v > 0 ? v : 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
+function saveUnsayAt(ts) {
+  try {
+    wx.setStorageSync(UNSAY_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
+  } catch (e) {
+    // storage 异常静默
+  }
+}
+
 // 作者注释（v1.249.0，SillyTavern Author's Note 同构）：常驻叮嘱每轮注入上下文
 const NOTE_KEY = "aigf_author_note";
 
@@ -337,6 +358,7 @@ module.exports = {
   loadStickers, saveStickers,
   loadFontSize, saveFontSize, FONT_SIZES, FONT_LABELS,
   loadPatSuffix, savePatSuffix,
+  loadUnsayAt, saveUnsayAt,
   loadAuthorNote, saveAuthorNote,
   loadLorebook, saveLorebook, loadLoreSticky, saveLoreSticky,
   loadDigestState, saveDigestState,

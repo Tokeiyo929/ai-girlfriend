@@ -4343,6 +4343,23 @@ asyncTests.push(async function testDigest() {
   ok("settings.digest-life", setSrc.indexOf("store.clearDraft(); // 清空记录连输入草稿一起清（v1.229.0，微信同款）\n          store.saveDigestState({}); // v1.259.0") >= 0 && setSrc.indexOf('digest: store.loadDigestState().digest || ""') >= 0 && setSrc.indexOf('store.saveDigestState({ upTo: 0, digest: x.digest })') >= 0, "生命周期收口：clearChat 连 saveDigestState({}) 一起清（清空=忘掉过去，摘要不能还记得已删对话）；备份出入口走 digest 字段（恢复 upTo 归 0 与新手机聊天从头对齐）");
 });
 
+asyncTests.push(async function testUnsay() {
+  // v1.261.0 她撤回了一条消息（微信「打了又删」同构）：小概率、档位/轮数/冷却三重门控
+  const us = require("../miniprogram/utils/unsay");
+  const hit = us.decide({ tier: "low", rand: 0.01, rounds: 20, now: 1000, lastAt: 0 });
+  ok("unsay.hit", hit && hit.note.indexOf("撤回") >= 0 && hit.note.indexOf("别把他没看到的内容复述出来") >= 0, "命中出戏票：note 带「撤回」灰字语义与不复述禁令（删掉的原文连模型都不知道，戏票不入账穿不了帮）");
+  eq("unsay.happy", us.decide({ tier: "happy", rand: 0.001, rounds: 20, now: 1000 }), null); // 挺高兴她想说的都敢说，不演
+  eq("unsay.rand", us.decide({ tier: "low", rand: 0.5, rounds: 20, now: 1000 }), null); // 概率外不演
+  eq("unsay.rounds", us.decide({ tier: "low", rand: 0.01, rounds: us.MIN_ROUNDS - 1, now: 1000 }), null); // 轮数不够没有语境
+  eq("unsay.cool-in", us.decide({ tier: "low", rand: 0.01, rounds: 20, now: us.COOLDOWN_MS, lastAt: 1 }), null); // 冷却期内（now-lastAt=4h-1s）不出
+  ok("unsay.cool-out", !!us.decide({ tier: "low", rand: 0.01, rounds: 20, now: us.COOLDOWN_MS + 1, lastAt: 1 }), "冷却卡点过线（整 4h）即恢复出票");
+  eq("unsay.chance-table", us.CHANCE.happy, 0); // 档位表：happy 恒 0
+  const usStoreSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/store.js", "utf-8");
+  const usChatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const usCfSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
+  ok("unsay.wire", usCfSrc.indexOf("const unsay = require(\"./unsay\")") >= 0 && usCfSrc.indexOf("mood.moodTier(m).key") >= 0 && usCfSrc.indexOf("pat, maybeUnsay,") >= 0 && usStoreSrc.indexOf("aigf_chat_unsay") >= 0 && usStoreSrc.indexOf("loadUnsayAt, saveUnsayAt") >= 0 && usChatSrc.indexOf("chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length })") >= 0 && usChatSrc.indexOf('role: "pat", content: "她撤回了一条消息"') >= 0 && usChatSrc.indexOf("store.saveUnsayAt(u.at)") >= 0 && usChatSrc.indexOf("(this._patPending || \"\") + unsayNote +") >= 0 && usChatSrc.indexOf("!this._variantsPending") >= 0, "接线：chatFlow.maybeUnsay 档位取她当前心情；chat 回复前小概率落灰字行（pat 家族不进 LLM 历史）+note 并进本轮 sysExtra；重答/续写/自动重试不演；4h 冷却账 aigf_chat_unsay 独立键跨开关页有效");
+});
+
 asyncTests.push(async function testMultiSelect() {
   // v1.226.0 多选（微信长按→多选 同构）：选择态勾选+底部工具栏批量删除（个人自用裁剪只留删除）
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");

@@ -35,6 +35,7 @@ const { buildTopicNotes } = require("./topics/index");
 const { recentUserMessages } = require("./topics/recentMessages");
 const budget = require("./budget");
 const digest = require("./digest");
+const unsay = require("./unsay");
 const { buildApiMessages } = require("./chatPayload");
 const { nowBlock, shouldGreet } = require("./timeGroup");
 
@@ -192,6 +193,22 @@ function pat(now) {
       "\n\n【他拍了拍你】刚才他双击了你的头像拍了你一下（微信拍一拍，亲昵的小动作）。" +
       "他还在等消息没说话——你可以等他开口时顺便反应：回拍他、嫌他手贱、或者装没感觉到，怎么自然怎么来，别汇报机制。"
   };
+}
+
+// 她撤回了一条消息（v1.261.0，微信「打了又删」同构）：小概率在这轮回复前先出「打了又删」
+// 的戏票——页面落一条灰字行（pat 家族，不进 LLM 历史），note 并进本轮 sysExtra 让她带一点
+// 欲言又止的余味；删掉的原文连模型都不知道（戏票不入账，复述不出=穿不了帮）。门控与概率
+// 在 unsay.decide（档位/轮数/4h 冷却），档位取她当前心情（moodTier 同 pat 取法）。
+function maybeUnsay(opts) {
+  const o = opts || {};
+  const m = mood.loadMood(o.now || Date.now());
+  return unsay.decide({
+    tier: mood.moodTier(m).key,
+    rand: o.rand,
+    lastAt: o.lastAt,
+    now: o.now,
+    rounds: o.rounds
+  });
 }
 
 // 组装请求 payload：系统提示词（人设+情绪+热点+地理+天气+时间+记忆+sysExtra）+ 最近 N 条（带图转 vision）
@@ -389,7 +406,7 @@ function nextUndescribedPhoto(messages) {
 }
 
 module.exports = {
-  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat,
+  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay,
   buildPayload, consolidateRound, nextUndescribedPhoto, digestRound,
   pickDigest: digest.pickDigest
 };
