@@ -189,6 +189,8 @@
 
   <view class="actions">
     <view class="btn primary" bindtap="save">保存</view>
+    <view class="btn" bindtap="setChatBg">设置聊天背景</view>
+    <view class="btn" bindtap="resetChatBg">恢复默认背景</view>
     <view class="btn danger" bindtap="clearChat">清空聊天记录</view>
   </view>
 

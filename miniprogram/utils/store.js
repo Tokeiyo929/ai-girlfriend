@@ -63,8 +63,25 @@ function saveFavorites(list) {
   }
 }
 
+// ---- 聊天背景（v1.190.0，微信 设置→聊天背景 同构）：只存图路径，图由设置页拷进用户目录 ----
+
+const BG_KEY = "aigf_chatbg";
+
+function loadChatBg() {
+  return wx.getStorageSync(BG_KEY) || "";
+}
+
+function saveChatBg(path) {
+  try {
+    wx.setStorageSync(BG_KEY, path || "");
+  } catch (e) {
+    // storage 异常静默
+  }
+}
+
 module.exports = {
   loadHistory, saveHistory, clearHistory, onHistoryCleared,
   loadGallery, saveGallery,
-  loadFavorites, saveFavorites
+  loadFavorites, saveFavorites,
+  loadChatBg, saveChatBg
 };

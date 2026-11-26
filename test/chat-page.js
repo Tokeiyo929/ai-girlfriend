@@ -358,6 +358,23 @@ async function run() {
   await clearActiveChat(other);
   assert.ok(savedFiles.has(favImgPath), "清空聊天记录不动收藏目录（副本独立留存）");
 
+  // v1.190.0 聊天背景（微信 设置→聊天背景 同构）：设置页选图拷 /aigf_chatbg/bg.jpg，
+  // 路径进 storage，聊天页 onShow 刷新生效；恢复默认即清路径
+  const st = openPage(settingsPage);
+  st.setChatBg();
+  await settle();
+  await settle();
+  assert.equal(store.loadChatBg(), "/test/aigf_chatbg/bg.jpg", "选图后路径落库");
+  assert.ok(savedFiles.has("/test/aigf_chatbg/bg.jpg"), "背景图已拷进独立目录");
+  // 聊天页 onShow 消费：变了才 setData
+  other.onShow();
+  assert.equal(other.data.chatBg, "/test/aigf_chatbg/bg.jpg");
+  // 恢复默认：只清路径不动聊天
+  st.resetChatBg();
+  assert.equal(store.loadChatBg(), "");
+  other.onShow();
+  assert.equal(other.data.chatBg, "", "恢复默认背景");
+
   const pending = [];
   flow.buildPayload = () => new Promise((resolve) => { pending.push(resolve); });
   sendText(other, "请求组装中");

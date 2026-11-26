@@ -1,6 +1,8 @@
 <view class="page">
+  <!-- 聊天背景（v1.190.0，微信 设置→聊天背景 同构）：铺满页面底，内容层浮其上 -->
+  <image wx:if="{{chatBg}}" class="chat-bg" src="{{chatBg}}" mode="aspectFill" />
   <!-- 微信式自绘导航：标题居中=她，右侧 … 进资料页（特有功能入口全部收在资料页） -->
-  <view class="nav" style="padding-top: {{statusBarH}}px;">
+  <view class="nav {{chatBg ? 'bg-on' : ''}}" style="padding-top: {{statusBarH}}px;">
     <view class="nav-bar">
       <view class="nav-title">{{personaName}}</view>
       <view class="nav-more" bindtap="goProfile">···</view>

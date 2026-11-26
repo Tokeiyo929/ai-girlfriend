@@ -14,6 +14,27 @@
   flex-shrink: 0;
 }
 
+/* 聊天背景（v1.190.0，微信 设置→聊天背景 同构）：底图铺满，导航与消息层抬到其上，
+   背景开启时导航让出透明（微信里背景也透到导航区），返回纯底色即原样 */
+.chat-bg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+}
+
+.nav,
+.chat-scroll {
+  position: relative;
+  z-index: 1;
+}
+
+.nav.bg-on {
+  background: transparent;
+}
+
 .nav-bar {
   position: relative;
   height: 44px;

@@ -26,7 +26,9 @@ Page({
     // 引用回复挂起态（v1.186.0）：她的摘录显示在输入栏上方，发送时进气泡与上下文
     quote: "",
     // 头像图源：assets/avatar.png 存在即启用，加载失败回退 🌸（换头像只需丢一张图进 assets）
-    avatarSrc: "/assets/avatar.png"
+    avatarSrc: "/assets/avatar.png",
+    // 聊天背景（v1.190.0）：设置页选图后的路径，空串=默认底色
+    chatBg: ""
   },
 
   onLoad() {
@@ -67,6 +69,9 @@ Page({
     if (this.settings) this.mood = chatFlow.reenter().mood;
     this.settings = config.loadSettings();
     this.setData({ personaName: this.settings.personaName || "小雅" });
+    // 聊天背景（v1.190.0）：onShow 刷新，设置页改完返回即生效
+    const bg = store.loadChatBg();
+    if (bg !== this.data.chatBg) this.setData({ chatBg: bg });
     hisData.autoSync(); // 静默增量同步他的档案（限流 6h，失败零打扰，v1.181.0）
     this.maybeGreet();
     this.consumeSearchJump();

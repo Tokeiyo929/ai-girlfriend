@@ -332,5 +332,41 @@ Page({
         }
       }
     });
+  },
+
+  // 聊天背景（v1.190.0，微信 设置→聊天背景 同构）：选一张拷进 /aigf_chatbg/bg.jpg，
+  // 路径进 storage（图文件独立于聊天照片目录，清空聊天记录不动它）。
+  setChatBg() {
+    wx.chooseMedia({
+      count: 1,
+      mediaType: ["image"],
+      sourceType: ["album", "camera"],
+      success: (res) => {
+        const src = res.tempFiles && res.tempFiles[0] && res.tempFiles[0].tempFilePath;
+        if (!src) return;
+        const fsm = wx.getFileSystemManager();
+        const DIR = wx.env.USER_DATA_PATH + "/aigf_chatbg";
+        const dest = DIR + "/bg.jpg";
+        fsm.mkdir({
+          dirPath: DIR,
+          recursive: true,
+          complete: () => fsm.copyFile({
+            srcPath: src,
+            destPath: dest,
+            success: () => {
+              store.saveChatBg(dest);
+              wx.showToast({ title: "背景已设置", icon: "success" });
+            },
+            fail: () => wx.showToast({ title: "背景没保存上", icon: "none" })
+          })
+        });
+      }
+    });
+  },
+
+  // 恢复默认背景：只动背景，不动聊天
+  resetChatBg() {
+    store.saveChatBg("");
+    wx.showToast({ title: "已恢复默认", icon: "none" });
   }
 });
