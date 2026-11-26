@@ -619,9 +619,14 @@ Page({
     });
   },
 
+  // 点图全屏预览（v1.209.0，微信同构）：整段会话的照片连滑浏览——微信点一张可左右滑到
+  // 前后图片，不再只看单张；撤回/已清理（imgFail）的不进列表，空列表兜底只看本张
   onPreviewImg(e) {
     const path = e.currentTarget.dataset.path;
-    wx.previewImage({ urls: [path], current: path });
+    const urls = this.messages
+      .filter((m) => m.imgPath && !m.recalled && !m.imgFail)
+      .map((m) => m.imgPath);
+    wx.previewImage({ urls: urls.length ? urls : [path], current: path });
   },
 
   // 流式时按钮=停止，否则=发送

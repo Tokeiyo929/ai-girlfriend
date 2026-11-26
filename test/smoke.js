@@ -3767,6 +3767,14 @@ asyncTests.push(async function testQuoteJump() {
   ok("qj.wxss", wxss.indexOf(".bubble.flash") >= 0 && wxss.indexOf("@keyframes bubble-flash") >= 0 && wxss.indexOf("rgba(255, 126, 157") >= 0, "品牌浅光 keyframes（不动背景色两种气泡通用）");
 });
 
+asyncTests.push(async function testPreviewSwipe() {
+  // v1.209.0 点图连滑（微信同构）：previewImage 收整段会话照片，点一张可左右滑到前后图
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+
+  ok("pj.multi", src.indexOf("onPreviewImg(e)") >= 0 && src.indexOf("m.imgPath && !m.recalled && !m.imgFail") >= 0 && src.indexOf(".map((m) => m.imgPath)") >= 0, "预览列表收全账本照片（撤回/已清理不进），current 指到点的这张");
+  ok("pj.fallback", src.indexOf("urls: urls.length ? urls : [path]") >= 0 && src.indexOf('wx.previewImage({ urls') >= 0, "空列表兜底只看本张，仍走 previewImage");
+});
+
 asyncTests.push(async function testFavorite() {
   // v1.189.0 收藏（微信长按→收藏同构）：消息副本独立留存，清空聊天记录不动它
   const store = require("../miniprogram/utils/store");
