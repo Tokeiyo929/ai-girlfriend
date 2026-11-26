@@ -3735,6 +3735,14 @@ asyncTests.push(async function testVoice() {
   ok("vo.clean", settingsSrc.indexOf('cleanDir(wx.env.USER_DATA_PATH + "/aigf_voice", new Set())') >= 0 && src.indexOf("history.filter((m) => m.voicePath).map((m) => m.voicePath)") >= 0 && storageSrc.indexOf('key: "voice", name: "聊天语音"') >= 0, "清空记录同清语音+onLoad 孤儿回收+存储页可清行");
 });
 
+asyncTests.push(async function testVoiceTranscribing() {
+  // v1.218.0 语音转写等待反馈：松手到落库的转写空窗亮「正在听…」，完成/失败/退出统一收
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+
+  ok("vg.loading", src.indexOf('wx.showLoading({ title: "正在听…", mask: false })') >= 0 && src.indexOf("wx.hideLoading();") >= 0, "配了 siliconKey 才亮等待态，finish 统一收（成功/失败同一出口）");
+  ok("vg.degrade", src.indexOf('if (!key) {\n      this.commitVoice(tempPath, durationMs, "");') >= 0, "没配 key 无空窗直接落库（不闪 loading）");
+});
+
 asyncTests.push(async function testAiVoice() {
   // v1.207.0 她的语音（SillyTavern TTS 扩展同构）：回复文字转 CosyVoice2 语音挂她方气泡，开关默认关
   const read = (p) => require("fs").readFileSync(__dirname + "/../miniprogram/" + p, "utf-8");

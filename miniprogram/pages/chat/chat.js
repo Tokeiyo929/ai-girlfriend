@@ -507,14 +507,19 @@ Page({
   },
 
   // 转写（SiliconFlow SenseVoice，与语义检索共用 siliconKey）：失败/没配 key 空文案降级，
-  // 语音照发——她看到 [语音] 知道你说了话（听不到内容），回放不依赖转写
+  // 语音照发——她看到 [语音] 知道你说了话（听不到内容），回放不依赖转写。
+  // 松手到落库有几秒上传转写（微信语音即时可见，这条降级链补等待态 v1.218.0）
   sendVoice(tempPath, durationMs) {
     const key = this.settings ? this.settings.siliconKey : "";
-    const finish = (text) => this.commitVoice(tempPath, durationMs, (text || "").trim());
     if (!key) {
-      finish("");
+      this.commitVoice(tempPath, durationMs, "");
       return;
     }
+    wx.showLoading({ title: "正在听…", mask: false });
+    const finish = (text) => {
+      wx.hideLoading();
+      this.commitVoice(tempPath, durationMs, (text || "").trim());
+    };
     wx.uploadFile({
       url: "https://api.siliconflow.cn/v1/audio/transcriptions",
       filePath: tempPath,
