@@ -3689,6 +3689,31 @@ asyncTests.push(async function testVideo() {
   ok("vd.recall", chatSrc.indexOf('let items = m.videoPath ? [] : ["复制", "收藏"];') >= 0 && chatSrc.indexOf('const editBack = m.videoPath ? "" : m.content || "";') >= 0 && chatSrc.indexOf('m.videoPath = "";') >= 0, "长按菜单收窄引用/撤回，撤回清 videoPath 且无「重新编辑」");
 });
 
+asyncTests.push(async function testEmoji() {
+  // v1.205.0 经典表情面板（微信输入栏笑脸同构）：emoji 网格+最近使用，点选插入输入栏
+  const store = require("../miniprogram/utils/store");
+  // store 层真行为：去重前插留最新 + 上限 24 + 非法入参不动清单
+  store.saveRecentEmoji("😀");
+  store.saveRecentEmoji("😍");
+  store.saveRecentEmoji("😀");
+  ok("em.store", JSON.stringify(store.loadRecentEmojis()) === JSON.stringify(["😀", "😍"]), "点过的去重前插，重复点回到最前");
+  for (let i = 0; i < 30; i += 1) store.saveRecentEmoji("e" + i);
+  const rec = store.loadRecentEmojis();
+  ok("em.cap", rec.length === 24 && rec[0] === "e29" && rec[23] === "e6", "上限 24 截尾留最新");
+  store.saveRecentEmoji("");
+  ok("em.empty", store.loadRecentEmojis().length === 24 && store.loadRecentEmojis()[0] === "e29", "空串不进清单");
+  // 聊天页：点选插入输入栏+记最近使用，面板开时刷新清单
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("em.js", src.indexOf("toggleSmile()") >= 0 && src.indexOf("recentEmojis: store.loadRecentEmojis()") >= 0 && src.indexOf("inputText: this.data.inputText + emoji") >= 0 && src.indexOf("store.saveRecentEmoji(emoji)") >= 0, "点选插入输入栏并记最近使用，面板打开刷新清单");
+  const smileFn = src.slice(src.indexOf("toggleSmile()"), src.indexOf("onEmojiTap"));
+  ok("em.mutex", src.slice(src.indexOf("togglePlus()"), src.indexOf("onPlusPhoto")).indexOf("smileOpen: false") >= 0 && src.slice(src.indexOf("toggleSticker()"), src.indexOf("addSticker()")).indexOf("smileOpen: false") >= 0 && smileFn.indexOf("plusOpen: false") >= 0 && smileFn.indexOf("stickerOpen: false") >= 0, "与 ⊕/表情包面板三方互斥");
+  ok("em.list", /const EMOJIS = \[[\s\S]{200,}\];/.test(src) && src.indexOf('emojis: EMOJIS,') >= 0, "emoji 全量清单模块常量进 data");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  ok("em.wxml", wxml.indexOf('class="smile-btn" bindtap="toggleSmile"') >= 0 && wxml.indexOf('wx:if="{{smileOpen}}" class="plus-mask"') >= 0 && wxml.indexOf("emoji-grid recent") >= 0 && wxml.indexOf('data-emoji="{{item}}" bindtap="onEmojiTap"') >= 0 && wxml.indexOf("最近使用") >= 0, "输入栏笑脸按钮+最近使用/全量双区网格");
+  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  ok("em.wxss", wxss.indexOf(".smile-btn::before") >= 0 && wxss.indexOf("box-shadow") >= 0 && wxss.indexOf(".smile-btn::after") >= 0 && wxss.indexOf("repeat(8, 1fr)") >= 0 && wxss.indexOf(".emoji-cell") >= 0, "线稿笑脸 CSS 画（眼睛 box-shadow+嘴弧）+8 列网格");
+});
+
 asyncTests.push(async function testFavorite() {
   // v1.189.0 收藏（微信长按→收藏同构）：消息副本独立留存，清空聊天记录不动它
   const store = require("../miniprogram/utils/store");

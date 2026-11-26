@@ -17,6 +17,18 @@ const STICKER_DIR = wx.env.USER_DATA_PATH + "/aigf_sticker";
 // 视频混进去会被当孤儿清掉；与收藏/表情包同构各占一目录，清空间页可单独看占用
 const VIDEO_DIR = wx.env.USER_DATA_PATH + "/aigf_video";
 
+// 经典表情面板（v1.205.0，微信输入栏笑脸同构）：常用 emoji 一屏网格（8×8），点选插入输入栏
+const EMOJIS = [
+  "😀", "😄", "😁", "😂", "🤣", "🥹", "😊", "🙂",
+  "😉", "😍", "🥰", "😘", "😗", "😙", "😚", "😋",
+  "😜", "🤪", "😝", "🤗", "🤭", "🫣", "🤫", "🤔",
+  "🫡", "🤐", "🤨", "😐", "😑", "😶", "😏", "😒",
+  "🙄", "😬", "😴", "😪", "😔", "😕", "🥺", "😢",
+  "😭", "😤", "😠", "😡", "🥵", "🥶", "😳", "🤯",
+  "🥳", "😷", "🤒", "🤕", "🤧", "🥴", "🤢", "🤮",
+  "👍", "👎", "👏", "🙏", "💪", "🤝", "❤️", "💔"
+];
+
 // 本页自 v1.4.9 起只做渲染与 wx 胶水（流式 UI/相册/剪贴板/滚动）：
 // 情绪/地理/热点/记忆的调度全部在 utils/chatFlow.js（Node 无头可测，见 smoke 页面审计用例）。
 Page({
@@ -35,6 +47,10 @@ Page({
     // 表情包面板（v1.191.0）：贴纸路径清单，面板打开时从 storage 刷新；与加号面板互斥
     stickers: [],
     stickerOpen: false,
+    // 经典表情面板（v1.205.0，微信输入栏笑脸同构）：emoji 网格 + 最近使用，与 ⊕/表情包面板互斥
+    smileOpen: false,
+    recentEmojis: [],
+    emojis: EMOJIS,
     // 引用回复挂起态（v1.186.0）：她的摘录显示在输入栏上方，发送时进气泡与上下文
     quote: "",
     // 头像图源：assets/avatar.png 存在即启用，加载失败回退 🌸（换头像只需丢一张图进 assets）
@@ -188,7 +204,7 @@ Page({
 
   // ⊕ 面板：微信同款半屏网格，只留消息能力（相册/拍摄）；特有功能都在资料页
   togglePlus() {
-    this.setData({ plusOpen: !this.data.plusOpen, stickerOpen: false });
+    this.setData({ plusOpen: !this.data.plusOpen, stickerOpen: false, smileOpen: false });
   },
 
   onPlusPhoto(e) {
@@ -353,7 +369,25 @@ Page({
     const stickers = store.loadStickers();
     // 存储卫生：清单里已不存在的贴纸文件清掉（同收藏页 onShow 模式，拷贝只增不删会吃配额）
     cleanDir(STICKER_DIR, new Set(stickers));
-    this.setData({ plusOpen: false, stickerOpen: true, stickers });
+    this.setData({ plusOpen: false, stickerOpen: true, smileOpen: false, stickers });
+  },
+
+  // ---- 经典表情面板（v1.205.0，微信输入栏笑脸同构）：emoji 网格点选插入输入栏，与 ⊕/表情包面板互斥 ----
+
+  toggleSmile() {
+    this.setData({
+      smileOpen: !this.data.smileOpen,
+      plusOpen: false,
+      stickerOpen: false,
+      recentEmojis: store.loadRecentEmojis()
+    });
+  },
+
+  // 点选插入输入栏（面板不收，微信同款继续连点），并记进最近使用
+  onEmojiTap(e) {
+    const emoji = e.currentTarget.dataset.emoji;
+    if (!emoji) return;
+    this.setData({ inputText: this.data.inputText + emoji, recentEmojis: store.saveRecentEmoji(emoji) });
   },
 
   addSticker() {

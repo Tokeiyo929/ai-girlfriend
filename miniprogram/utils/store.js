@@ -112,6 +112,28 @@ function saveStickers(list) {
   }
 }
 
+// ---- 经典表情面板（v1.205.0，微信输入栏笑脸同构）：最近使用只存 emoji 字符，去重前插留最新 ----
+
+const RECENT_EMOJI_KEY = "aigf_recent_emoji";
+const MAX_RECENT_EMOJIS = 24;
+
+function loadRecentEmojis() {
+  const list = wx.getStorageSync(RECENT_EMOJI_KEY) || [];
+  return list.filter((x) => typeof x === "string");
+}
+
+// 点过的去重前插，上限 24（微信同款留最新）；非法入参不动清单
+function saveRecentEmoji(emoji) {
+  if (typeof emoji !== "string" || !emoji) return loadRecentEmojis();
+  const list = [emoji].concat(loadRecentEmojis().filter((x) => x !== emoji)).slice(0, MAX_RECENT_EMOJIS);
+  try {
+    wx.setStorageSync(RECENT_EMOJI_KEY, list);
+  } catch (e) {
+    // storage 异常静默
+  }
+  return list;
+}
+
 // ---- 聊天字号（v1.196.0，微信 设置→聊天→字体大小 同构）：存档位 0-4，rpx 映射两边共用 ----
 
 const FONT_KEY = "aigf_fontsize";
@@ -140,5 +162,6 @@ module.exports = {
   loadChatBg, saveChatBg,
   loadStickers, saveStickers,
   loadFontSize, saveFontSize, FONT_SIZES, FONT_LABELS,
-  loadPatSuffix, savePatSuffix
+  loadPatSuffix, savePatSuffix,
+  loadRecentEmojis, saveRecentEmoji
 };

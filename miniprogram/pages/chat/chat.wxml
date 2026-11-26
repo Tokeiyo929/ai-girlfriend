@@ -105,6 +105,7 @@
 
   <!-- 微信式输入栏：空闲 ⊕，有字 绿色发送，流式 停止 -->
   <view class="input-bar">
+    <view class="smile-btn" bindtap="toggleSmile"></view>
     <textarea
       class="input"
       value="{{inputText}}"
@@ -156,5 +157,20 @@
       </view>
     </view>
     <view class="sticker-hint">长按表情可删除</view>
+  </view>
+
+  <!-- 经典表情面板（v1.205.0，微信输入栏笑脸同构）：最近使用+emoji 网格，点选插入输入栏，与 ⊕/表情包面板互斥 -->
+  <view wx:if="{{smileOpen}}" class="plus-mask" bindtap="toggleSmile"></view>
+  <view class="plus-panel smile-panel {{smileOpen ? 'open' : ''}}">
+    <block wx:if="{{recentEmojis.length}}">
+      <view class="emoji-title">最近使用</view>
+      <view class="emoji-grid recent">
+        <view wx:for="{{recentEmojis}}" wx:key="*this" class="emoji-cell" data-emoji="{{item}}" bindtap="onEmojiTap">{{item}}</view>
+      </view>
+    </block>
+    <view class="emoji-title">全部表情</view>
+    <view class="emoji-grid">
+      <view wx:for="{{emojis}}" wx:key="*this" class="emoji-cell" data-emoji="{{item}}" bindtap="onEmojiTap">{{item}}</view>
+    </view>
   </view>
 </view>
