@@ -29,6 +29,21 @@
     <view class="link" bindtap="restoreBackup">从备份文件恢复</view>
   </view>
 
+  <view class="group-title">他的档案</view>
+  <view class="card">
+    <view class="stat-row">
+      <text class="stat-k">已同步事实</text>
+      <text class="stat-v">{{stats.hisFactsCount}} 条 · 来自你的各项目真实数据</text>
+    </view>
+    <view class="field column">
+      <view class="label">bridge 地址</view>
+      <input class="value" value="{{form.bridgeBase}}" data-field="bridgeBase" bindinput="onBind" placeholder="http://127.0.0.1:8787" />
+    </view>
+    <view class="link" bindtap="syncHisProfile">同步他的档案（从 bridge 拉取最新事实）</view>
+    <view class="link" bindtap="clearHisProfile">清空他的档案</view>
+    <view class="hint">电脑上先运行 node bridge/server.js，再点同步；真机填电脑的局域网 IP（需开调试）。事实由各项目的 aigf-sdk 自动推送，只增不改、聊天时按话题检索注入。</view>
+  </view>
+
   <view class="group-title">她现在的心情</view>
   <view class="card">
     <view class="stat-row">

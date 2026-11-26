@@ -4,6 +4,7 @@ const memory = require("../../utils/memory");
 const mood = require("../../utils/mood");
 const trending = require("../../utils/trending");
 const geo = require("../../utils/geo");
+const hisData = require("../../utils/hisData");
 const { buildChatMarkdown } = require("../../utils/exporter");
 const { buildBackup, parseBackup } = require("../../utils/backup");
 const { cleanDir } = require("../../utils/cleanup");
@@ -31,6 +32,7 @@ Page({
     this.memoryEdited = false;
     this.profileEdited = false;
     const effortIdx = Math.max(0, EFFORTS.indexOf(form.effort || "high"));
+    const hisFacts = hisData.loadFacts();
     // 她此刻的心情（先结算时间账再看，跟聊天页同一套引擎）
     const m = mood.refreshMood();
     const tier = mood.moodTier(m);
@@ -49,7 +51,7 @@ Page({
         wishes: g.wishes.join("、"),
         tripInput: ""
       },
-      form,
+      form: Object.assign({}, form, { bridgeBase: hisData.loadBridgeBase() }),
       memoryText: entries.map((x) => x.text).join("\n"),
       profileText,
       maskedKey: key ? key.slice(0, 5) + "****" + key.slice(-4) : "（未内置）",
@@ -68,9 +70,41 @@ Page({
         profileLen: profileText.length,
         galleryCount: store.loadGallery().length,
         trendingCount: trend.count,
-        trendingWhen: trend.when
+        trendingWhen: trend.when,
+        hisFactsCount: hisFacts.length
       }
     });
+  },
+
+  // ---- 他的档案（v1.178.0）：从本机 bridge server 拉取各项目同步的真实事实 ----
+  syncHisProfile() {
+    const base = (this.data.form.bridgeBase || "").trim().replace(/\/+$/, "");
+    hisData.saveBridgeBase(base);
+    wx.showLoading({ title: "同步中" });
+    wx.request({
+      url: base + "/profile",
+      method: "GET",
+      timeout: 8000,
+      success: (res) => {
+        wx.hideLoading();
+        if (hisData.applyProfile(res.data)) {
+          wx.showToast({ title: "已同步", icon: "success" });
+          this.onShow();
+        } else {
+          wx.showToast({ title: "bridge 没有数据或未运行", icon: "none" });
+        }
+      },
+      fail: () => {
+        wx.hideLoading();
+        wx.showToast({ title: "连不上 bridge，检查地址与 server", icon: "none" });
+      }
+    });
+  },
+
+  clearHisProfile() {
+    hisData.clearFacts();
+    this.onShow();
+    wx.showToast({ title: "已清空", icon: "success" });
   },
 
   // 重置情绪状态（不动记忆/聊天）：调参或演示用

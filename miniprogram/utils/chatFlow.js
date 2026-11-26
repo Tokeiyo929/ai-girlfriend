@@ -28,6 +28,7 @@ const correct = require("./correct");
 const feed = require("./feed");
 const geo = require("./geo");
 const memory = require("./memory");
+const hisData = require("./hisData");
 const historySearch = require("./historySearch");
 const promises = require("./promises");
 const { buildTopicNotes } = require("./topics/index");
@@ -246,6 +247,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     nowBlock(new Date(now0)) +
     schedule.block(now0) +
     memory.memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast()) +
+    hisData.hisLoreBlock(recentUsers.map((m) => m.content).filter(Boolean), hisData.loadFacts()) +
     histBlock +
     style.block(history) +
     petname.block(history, now0, mood.moodTier(cur).key) +

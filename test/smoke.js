@@ -3339,6 +3339,144 @@ asyncTests.push(async function testJokes() {
   delete wx.request; // 还原，不影响其他用例
 });
 
+// ---- v1.178.0 他的档案：bridge server（真进程 HTTP 冒烟）+ hisData 组卷检索 + 记忆贪婪化 ----
+asyncTests.push(async function testHisProfile() {
+  const hisData = require("../miniprogram/utils/hisData");
+  const bridge = require("../bridge/server");
+  const fsHp = require("fs");
+  const osHp = require("os");
+  const pathHp = require("path");
+  const cpHp = require("child_process");
+  const httpHp = require("http");
+
+  // 1) normFact/factId：清洗与幂等
+  eq("his.norm-no-fact", bridge.normFact({ source: "x", category: "body" }), null);
+  eq("his.norm-no-source", bridge.normFact({ fact: "x" }), null);
+  const nf = bridge.normFact({ source: "healthlog", category: "nope", key: "body:back", fact: "腰痛缓解", ts: 1000 });
+  eq("his.norm-category-fallback", nf.category, "misc");
+  eq("his.norm-key", nf.key, "body:back");
+  eq("his.norm-id-stable", bridge.factId({ source: "a", key: "k", fact: "f" }), bridge.factId({ source: "a", key: "k", fact: "f" }));
+  ok("his.norm-id-differs", bridge.factId({ source: "a", key: "k", fact: "f" }) !== bridge.factId({ source: "a", key: "k2", fact: "f" }));
+  ok("his.norm-ts-default", bridge.normFact({ source: "a", fact: "f" }).ts > 0);
+
+  // 2) 真进程 HTTP 冒烟（临时数据目录，绝不碰 bridge/data 真账本）
+  const reqHp = (url, method, body) =>
+    new Promise((resolve) => {
+      const req = httpHp.request(url, { method, headers: body ? { "content-type": "application/json" } : {} }, (res) => {
+        let s = "";
+        res.on("data", (c) => { s += c; });
+        res.on("end", () => resolve(JSON.parse(s)));
+      });
+      req.on("error", () => resolve(null));
+      if (body) req.end(JSON.stringify(body));
+      else req.end();
+    });
+  const tmp = pathHp.join(osHp.tmpdir(), "aigf-bridge-smoke-" + Date.now());
+  const port = 8799;
+  const base = "http://127.0.0.1:" + port;
+  const child = cpHp.spawn(process.execPath, [pathHp.join(__dirname, "..", "bridge", "server.js")], {
+    env: Object.assign({}, process.env, { AIGF_BRIDGE_PORT: String(port), AIGF_BRIDGE_DATA: tmp }),
+    stdio: "ignore"
+  });
+  let health = null;
+  for (let i = 0; i < 50 && !health; i += 1) {
+    await new Promise((r) => setTimeout(r, 100));
+    health = await reqHp(base + "/health", "GET");
+  }
+  ok("his.server-up", !!health);
+  const factBatch = {
+    facts: [
+      { source: "healthlog", category: "body", key: "body:back", fact: "腰痛缓解了", ts: 1000 },
+      { source: "healthlog", category: "body", key: "body:back", fact: "腰痛缓解了", ts: 2000 },
+      { source: "blog", category: "blog", key: "post:7", fact: "他写了一篇关于数据接入的文章", ts: 3000 }
+    ]
+  };
+  if (health) {
+    const r1 = await reqHp(base + "/facts", "POST", factBatch);
+    eq("his.post-added", r1.added, 2); // 同 id 幂等：3 推 2 存
+    eq("his.post-total", r1.total, 2);
+    const r2 = await reqHp(base + "/facts", "POST", factBatch);
+    eq("his.post-idempotent", r2.added, 0);
+    eq("his.post-idempotent-total", r2.total, 2);
+    const g1 = await reqHp(base + "/profile", "GET");
+    eq("his.get-count", g1.count, 2);
+    eq("his.get-source", g1.facts.every((f) => ["healthlog", "blog"].indexOf(f.source) >= 0), true);
+    const g2 = await reqHp(base + "/profile?since=2000", "GET");
+    eq("his.get-since", g2.count, 1);
+    eq("his.get-since-fact", g2.facts[0].fact, "他写了一篇关于数据接入的文章");
+  }
+  child.kill();
+  fsHp.rmSync(tmp, { recursive: true, force: true });
+
+  // 3) hisData 组卷与检索（纯 storage 逻辑）
+  delete storage[hisData.SYNC_KEY];
+  eq("his.block-empty", hisData.hisLoreBlock(["今天天气真好"], hisData.loadFacts()), ""); // 零数据零注入
+  ok("his.apply-clean", hisData.applyProfile({
+    facts: [
+      { source: "healthlog", category: "body", key: "body:back", fact: "腰痛犯了", ts: 1000, id: "a" },
+      { source: "healthlog", category: "body", key: "body:back", fact: "腰痛缓解了", ts: 2000, id: "b" },
+      { source: "blog", category: "blog", key: "post:7", fact: "他写了一篇关于数据接入的文章", ts: 3000, id: "c" },
+      { source: "x", category: "misc", fact: "缺 id 也收", ts: 4000, id: "d" }
+    ]
+  }));
+  eq("his.apply-count", hisData.loadFacts().length, 4);
+  const cur = hisData.currentFacts(hisData.loadFacts());
+  eq("his.current-key-latest", cur.filter((f) => f.key === "body:back").length, 1);
+  eq("his.current-latest-fact", cur.find((f) => f.key === "body:back").fact, "腰痛缓解了");
+  const hit = hisData.hisLoreBlock(["最近腰又疼了"], hisData.loadFacts());
+  ok("his.block-body-hit", hit.indexOf("【他的身体】") >= 0 && hit.indexOf("腰痛缓解了") >= 0);
+  eq("his.block-skip-blog", hit.indexOf("【他的作品】") >= 0, false); // 没聊作品不注入
+  const miss = hisData.hisLoreBlock(["今天天气真好"], hisData.loadFacts());
+  ok("his.block-misc-fallback", miss.indexOf("【他的近况】") >= 0 && miss.indexOf("缺 id 也收") >= 0);
+  ok("his.block-nofact", hisData.hisLoreBlock(["腰疼"], []) === "");
+
+  // 4) bridgeBase 存取
+  eq("his.bridge-default", hisData.loadBridgeBase(), "http://127.0.0.1:8787");
+  hisData.saveBridgeBase("http://127.0.0.1:9001/");
+  eq("his.bridge-save", hisData.loadBridgeBase(), "http://127.0.0.1:9001/");
+  hisData.saveBridgeBase("");
+  eq("his.bridge-reset", hisData.loadBridgeBase(), "http://127.0.0.1:8787");
+  delete storage[hisData.SYNC_KEY];
+});
+
+// ---- v1.178.0 接线：chatFlow 注入【他的档案】卷 + memory 贪婪化常量与 prompt ----
+asyncTests.push(async function testHisProfileWiring() {
+  const hisData = require("../miniprogram/utils/hisData");
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const SET = { apiBase: "https://a.example", apiKey: "k", model: "m" };
+  // buildPayload 注入：storage 有 body 卷事实 + 最近用户消息命中身体词表
+  wx.setStorageSync(hisData.SYNC_KEY, [
+    { source: "healthlog", category: "body", key: "body:back", fact: "腰痛缓解了", ts: 2000, id: "b" },
+    { source: "blog", category: "blog", key: "post:7", fact: "他写了一篇关于数据接入的文章", ts: 3000, id: "c" }
+  ]);
+  store.saveHistory([{ role: "user", content: "最近腰又有点疼", ts: Date.now() }]);
+  const p = await chatFlow.buildPayload(SET, store.loadHistory(), () => "", "", Date.now() + 10);
+  ok("his.cf-inject", p[0].content.indexOf("他的档案") >= 0 && p[0].content.indexOf("【他的身体】") >= 0 && p[0].content.indexOf("腰痛缓解了") >= 0);
+  // 没聊作品时 blog 卷不进
+  eq("his.cf-skip-blog", p[0].content.indexOf("【他的作品】") >= 0, false);
+  // 零数据零注入：档案空串不出现在 sys
+  wx.setStorageSync(hisData.SYNC_KEY, []);
+  store.saveHistory([{ role: "user", content: "腰又疼了", ts: Date.now() }]);
+  const p2 = await chatFlow.buildPayload(SET, store.loadHistory(), () => "", "", Date.now() + 20);
+  eq("his.cf-empty", p2[0].content.indexOf("他的档案"), -1);
+  delete storage[hisData.SYNC_KEY];
+  store.clearHistory();
+
+  // 记忆贪婪化（v1.178.0）：容量与注入上限放大
+  eq("his.mem-cap", memory.MAX_ITEMS, 240);
+  eq("his.mem-past-cap", memory.PAST_CAP, 48);
+  eq("his.mem-past-inject", memory.PAST_INJECT, 16);
+  // consolidate prompt 收日常稳定细节
+  const prompts = [];
+  wx.request = (opts) => {
+    prompts.push(opts.data.messages[0].content);
+    opts.success({ data: { choices: [{ message: { content: '{"add":[],"del":[]}' } }] } });
+  };
+  await memory.consolidate(SET, [], "他：我常吃食堂二楼的麻辣香锅\n小雅：好，记住了");
+  delete wx.request;
+  ok("his.mem-prompt", prompts.length === 1 && prompts[0].indexOf("日常细节") >= 0 && prompts[0].indexOf("麻辣香锅") >= 0);
+});
+
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，

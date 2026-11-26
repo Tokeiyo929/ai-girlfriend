@@ -1,0 +1,162 @@
+"use strict";
+
+// 他的档案（v1.178.0 他的档案·真实数据接入）：他的信息原来只有 300 字画像 + 长期
+// 记忆——比起她的世界（七万字）差两个数量级，随便问他点什么他都答不上来。现在由
+// 他自己的项目（healthlog/blog/myfood/contactapp/travelarticle/outfit-scorer/
+// friends-app）通过 bridge SDK 推送真实事实到本机 bridge server，设置页一键同步进
+// storage，聊天时按话题检索组卷注入。
+// 铁律：零虚构——这里只存各项目推来的事实，不做改写不编内容；零数据零注入——
+// 没同步过就不出现这个块，她不知道的就是不知道。
+// 组卷参照 ActivityWatch bucket 思想：category 即桶；取数参照 mem0 新算法：事实
+// 只增不改，同 key 多条并存是时间线，注入时每 key 取最新一条当现状。
+
+const SYNC_KEY = "aigf_his_facts";
+const BRIDGE_KEY = "aigf_bridge_base";
+const DEFAULT_BRIDGE = "http://127.0.0.1:8787";
+
+// bridge 地址存取（设置页输入；开发者工具默认 localhost，真机填电脑局域网 IP）
+function loadBridgeBase() {
+  const v = wx.getStorageSync(BRIDGE_KEY);
+  return typeof v === "string" && v ? v : DEFAULT_BRIDGE;
+}
+
+function saveBridgeBase(v) {
+  try {
+    wx.setStorageSync(BRIDGE_KEY, String(v || "").trim() || DEFAULT_BRIDGE);
+  } catch (e) {
+    // storage 异常静默
+  }
+}
+const STORAGE_CAP = 2000; // storage 保险丝：同步总量上限（超了保留最新）
+const VOLUME_LINES = 12; // 注入时每卷行数上限（取最新）
+const VOLUME_BLOCKS = 4; // 一次注入的卷数上限
+const LINE_LEN = 80; // 每行字数截断（防个别长事实撑爆 prompt）
+
+// category → 卷名与检索词表。检索词表是「聊到这类话题才注入这卷」的门。
+const CATALOG = {
+  body: { label: "他的身体", keys: "身体|健康|腰|疼|痛|睡|失眠|体检|过敏|感冒|药|医生|医院|累|头晕|疲劳|体重" },
+  food: { label: "他的饮食", keys: "吃|饭|菜|饿|食|味|外卖|做饭|忌口|辣|早餐|晚餐|午餐|胃" },
+  travel: { label: "他的足迹", keys: "旅行|出差|去哪|玩|景点|游记|攻略|车票|飞机|高铁|旅程|周末|放假|爬山" },
+  work: { label: "他的工作", keys: "工作|项目|上线|代码|加班|同事|老板|需求|开会|周报|交付|测试|发布|赶工" },
+  social: { label: "他的朋友", keys: "朋友|哥们|同学|室友|聚会|约饭|兄弟|认识|叙旧" },
+  blog: { label: "他的作品", keys: "文章|博客|写完|技术|开源|发布|复盘|记录|总结|读书" },
+  style: { label: "他的穿搭", keys: "穿|衣|搭配|拍照|衣服|鞋|审美|显瘦|风格" },
+  contact: { label: "他的联络人", keys: "联系|微信|通讯录|好友|名片|电话|备注" },
+  misc: { label: "他的近况", keys: "" } // 兜底卷：不靠词表，其他卷零命中时注入最新几条
+};
+
+function loadFacts() {
+  const v = wx.getStorageSync(SYNC_KEY);
+  return Array.isArray(v) ? v : [];
+}
+
+// 同步落库：清洗 bridge 返回（缺字段剔除、按 ts 降序、截 cap）后整卷替换
+function applyProfile(json) {
+  const list = json && Array.isArray(json.facts) ? json.facts : null;
+  if (!list) return false;
+  const clean = list
+    .filter((f) => f && f.source && f.fact && f.category)
+    .map((f) => ({
+      source: String(f.source).slice(0, 40),
+      category: String(f.category).slice(0, 20),
+      key: String(f.key || "").slice(0, 80),
+      fact: String(f.fact).trim().slice(0, 500),
+      ts: Number.isFinite(f.ts) && f.ts > 0 ? Math.floor(f.ts) : Date.now(),
+      id: String(f.id || "")
+    }))
+    .sort((a, b) => b.ts - a.ts)
+    .slice(0, STORAGE_CAP);
+  if (!clean.length) return false;
+  try {
+    wx.setStorageSync(SYNC_KEY, clean);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function clearFacts() {
+  wx.removeStorageSync(SYNC_KEY);
+}
+
+// 组卷原始数据：只增不改 → 每 key 取 ts 最新一条当现状（无 key 的全保留）
+function currentFacts(facts) {
+  const byKey = {};
+  const noKey = [];
+  (facts || []).forEach((f) => {
+    if (f.key) {
+      const prev = byKey[f.key];
+      if (!prev || f.ts >= prev.ts) byKey[f.key] = f;
+    } else {
+      noKey.push(f);
+    }
+  });
+  return Object.keys(byKey).map((k) => byKey[k]).concat(noKey);
+}
+
+const MONTH = (ts) => {
+  const d = new Date(ts || Date.now());
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+};
+
+// 组卷：facts 按 category 分桶、桶内 ts 降序，产出 {category, label, lines}
+function buildVolumes(facts) {
+  const cur = currentFacts(facts || []);
+  const buckets = {};
+  cur.forEach((f) => {
+    if (!buckets[f.category]) buckets[f.category] = [];
+    buckets[f.category].push(f);
+  });
+  return Object.keys(buckets)
+    .map((cat) => {
+      const meta = CATALOG[cat] || { label: "他的近况", keys: "" };
+      const lines = buckets[cat]
+        .sort((a, b) => b.ts - a.ts)
+        .slice(0, VOLUME_LINES)
+        .map((f) => "- (" + MONTH(f.ts) + ") " + f.fact.slice(0, LINE_LEN));
+      return lines.length ? { category: cat, label: meta.label, lines } : null;
+    })
+    .filter(Boolean);
+}
+
+// 检索注入：最近消息文本对每卷词表做子串命中，命中卷才注入（misc 卷在零命中时兜底）。
+// 返回系统提示词块；零数据/零命中返回空串——她不知道的就不出现。
+function hisLoreBlock(recentTexts, facts) {
+  const text = (recentTexts || []).join(" ");
+  if (!facts || !facts.length || !text) return "";
+  const volumes = buildVolumes(facts);
+  if (!volumes.length) return "";
+  const hit = volumes.filter((v) => {
+    if (v.category === "misc") return false;
+    const meta = CATALOG[v.category];
+    if (!meta.keys) return false;
+    const re = new RegExp(meta.keys);
+    return re.test(text);
+  });
+  const picked = hit.length ? hit.slice(0, VOLUME_BLOCKS) : volumes.filter((v) => v.category === "misc").slice(0, 1);
+  if (!picked.length) return "";
+  let s =
+    "\n\n以下是「他的档案」里与现在话题相关的真实记录（来自他自己各项目的数据同步，" +
+    "都是他的真实情况，自然运用、别逐条念，也别说破来源）：";
+  picked.forEach((v) => {
+    s += "\n【" + v.label + "】\n" + v.lines.join("\n");
+  });
+  return s;
+}
+
+module.exports = {
+  SYNC_KEY,
+  CATALOG,
+  STORAGE_CAP,
+  VOLUME_LINES,
+  VOLUME_BLOCKS,
+  DEFAULT_BRIDGE,
+  loadBridgeBase,
+  saveBridgeBase,
+  loadFacts,
+  applyProfile,
+  clearFacts,
+  currentFacts,
+  buildVolumes,
+  hisLoreBlock
+};

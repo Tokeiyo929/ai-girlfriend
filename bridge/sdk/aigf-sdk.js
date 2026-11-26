@@ -1,0 +1,112 @@
+"use strict";
+
+// aigf-sdk.js（v1.178.0 他的档案接入 SDK）：给其他个人项目（healthlog/blog/myfood/
+// contactapp/travelarticle/outfit-scorer/friends-app）的 Node 工具链调用——项目里
+// 产生「关于他的真实事实」的地方（发布脚本/导出脚本/数据整理脚本）require 本文件，
+// 推事实进 ai-girlfriend 的 bridge server。那边更新数据就自动流过来，不用定时跑。
+// 语义参照 mem0 新算法：facts 只增不改、同 key 追加并存；参照 OTel SDK：内存批处理、
+// flush 失败退避重试。零依赖单文件，同步 require 即用。
+//
+// 用法（在宿主项目的 Node 脚本里）：
+//   const aigf = require("D:/GitHub/ai-girlfriend/bridge/sdk/aigf-sdk.js");
+//   aigf.configure({ bridge: "http://127.0.0.1:8787" });
+//   aigf.facts([{ source: "blog", category: "blog", key: "post:xx", fact: "他写了一篇关于xx的文章" }]);
+//   aigf.facts([...更多...]);
+//   await aigf.flush(); // 脚本收尾时冲一次；进程退不干净也没关系，下次再推幂等补上
+//
+// 事实三铁律：
+//   1. 零虚构——fact 必须来自宿主项目的真实数据，一个字不编；
+//   2. 自包含——fact 是一句他能被人读懂的第三人称陈述（「他在上海出差三天」），
+//      不要写只有项目内代码才懂的行话或 id；
+//   3. 幂等安心——同一 fact 推一万遍只存一遍（id=sha1(source+key+fact)），改了
+//      内容才算新事实；旧的不会被删（只增不改，注入端每 key 取最新）。
+
+const http = require("http");
+
+const DEFAULT_BRIDGE = "http://127.0.0.1:8787";
+const MAX_BATCH = 200;
+const RETRIES = 3;
+const RETRY_BASE_MS = 300;
+
+let bridge = DEFAULT_BRIDGE;
+
+function configure(opts) {
+  if (opts && opts.bridge) bridge = String(opts.bridge).replace(/\/+$/, "");
+}
+
+// 内存批处理队列（进程内 accumulate，flush 或凑满 MAX_BATCH 自动发）
+const queue = [];
+let flushing = null;
+
+function facts(list) {
+  if (!Array.isArray(list)) throw new Error("aigf.facts 需要数组参数");
+  for (const f of list) queue.push(f);
+  if (queue.length >= MAX_BATCH && !flushing) {
+    // 满批自动冲一次（不 await——调用方脚本继续跑，flush 收尾再兜底）
+    flush();
+  }
+  return queue.length;
+}
+
+function postBatch(list, attempt) {
+  return new Promise((resolve) => {
+    const body = JSON.stringify({ facts: list });
+    const req = http.request(
+      bridge + "/facts",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body) },
+        timeout: 5000
+      },
+      (res) => {
+        res.resume();
+        resolve(res.statusCode >= 200 && res.statusCode < 300);
+      }
+    );
+    req.on("timeout", () => req.destroy());
+    req.on("error", () => resolve(false));
+    req.end(body);
+  }).then((ok) => {
+    if (ok || attempt >= RETRIES) return ok;
+    // 退避重试：300ms/600ms/900ms；bridge 没起的场景由 flush().catch 兜底，不炸宿主脚本
+    return new Promise((r) => setTimeout(r, RETRY_BASE_MS * (attempt + 1))).then(() => postBatch(list, attempt + 1));
+  });
+}
+
+// 冲队列：失败把批还回队首（等下次 flush）；全部发完返回 true
+function flush() {
+  if (flushing) return flushing;
+  if (!queue.length) return Promise.resolve(true);
+  const batch = queue.splice(0, queue.length);
+  flushing = postBatch(batch, 0)
+    .then((ok) => {
+      if (!ok) queue.unshift(...batch);
+      flushing = null;
+      return ok;
+    })
+    .catch(() => {
+      queue.unshift(...batch);
+      flushing = null;
+      return false;
+    });
+  return flushing;
+}
+
+// 脚本收尾保险：进程退出前最后冲一次（同步 best-effort，失败不炸退出码）
+process.on("exit", () => {
+  if (!queue.length || flushing) return;
+  try {
+    const { request } = require("http");
+    const body = JSON.stringify({ facts: queue.splice(0, queue.length) });
+    const req = request(bridge + "/facts", {
+      method: "POST",
+      headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body) },
+      timeout: 2000
+    });
+    req.end(body);
+  } catch (e) {
+    // 退出时静默
+  }
+});
+
+module.exports = { configure, facts, flush, _bridge: () => bridge };
