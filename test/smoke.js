@@ -3807,6 +3807,20 @@ asyncTests.push(async function testEarpiece() {
   ok("ep.wxml", setWxml.indexOf("听筒播放语音") >= 0 && setWxml.indexOf('bindtap="onEarpiece"') >= 0 && setWxml.indexOf("earpieceOn ?") >= 0, "设置页行文案随开关翻转（像打电话/走扬声器）");
 });
 
+asyncTests.push(async function testVoiceFast() {
+  // v1.228.0 语音 2 倍速+长按语音条菜单（微信长按语音条 同构）：速率全局记忆，菜单速率+听筒双项
+  const read = (p) => require("fs").readFileSync(__dirname + "/../miniprogram/" + p, "utf-8");
+  const storeSrc = read("utils/store.js");
+  const src = read("pages/chat/chat.js");
+  const wxml = read("pages/chat/chat.wxml");
+
+  ok("vf.store", storeSrc.indexOf('VOICE_FAST_KEY = "aigf_voice_fast"') >= 0 && storeSrc.indexOf("loadVoiceFast, saveVoiceFast") >= 0, "速率开关存布尔 storage，导出成对");
+  ok("vf.play", src.indexOf("this.audio.playbackRate = store.loadVoiceFast() ? 2 : 1;") >= 0 && src.indexOf("playbackRate") < src.indexOf("this.audio.play();"), "每次回放前按全局档设 playbackRate（2/1），速率随档生效");
+  ok("vf.menu", src.indexOf("onVoiceRate()") >= 0 && src.indexOf('fast ? "恢复正常速度" : "2倍速播放"') >= 0 && src.indexOf('ear ? "用扬声器播放" : "用听筒播放"') >= 0 && src.indexOf("store.saveVoiceFast(!fast)") >= 0, "长按语音条 action sheet 双项（速率项+听筒反项）动态文案，切档即存");
+  ok("vf.live", src.indexOf("if (this.audio) this.audio.playbackRate = on ? 2 : 1;") >= 0 && src.indexOf("wx.setInnerAudioOption({ speakerOn: !on, fail() {} });") >= 0, "回放中切换立即生效（热改速率/重设听筒）不重播");
+  ok("vf.wxml", (wxml.match(/catchtap="playVoice" catchlongpress="onVoiceRate"/g) || []).length === 2, "两侧语音条挂长按（catch 阻断冒泡不触气泡菜单），点按回放照旧");
+});
+
 asyncTests.push(async function testQuoteJump() {
   // v1.208.0 点引用块跳原文（微信同构）：quoteId 随引用落库，点击滚回原文外圈闪一下
   const read = (p) => require("fs").readFileSync(__dirname + "/../miniprogram/" + p, "utf-8");

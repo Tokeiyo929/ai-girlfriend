@@ -680,8 +680,33 @@ Page({
     // 听筒播放（v1.227.0，微信 设置→聊天→使用听筒播放语音 同构）：播放前按开关档设置，
     // 开着走听筒（像打电话）关了走扬声器，切档即时生效；两侧语音（他的录音/她的 TTS）同管
     wx.setInnerAudioOption({ speakerOn: !store.loadEarpiece(), fail() {} });
+    // 2 倍速（v1.228.0，微信长按语音条→2倍速播放 同构）：播放前按全局档设速率，长按语音条可切换
+    this.audio.playbackRate = store.loadVoiceFast() ? 2 : 1;
     this.audio.play();
     this.setData({ playingVoice: m.id });
+  },
+
+  // 长按语音条（v1.228.0，微信长按语音条菜单同构）：action sheet 两项——速率切换（2倍速播放/恢复
+  // 正常速度，全局记忆）+ 听筒切换（用听筒播放/用扬声器播放，与设置页开关同源）；正在回放中切换
+  // 立即生效（速率热改 playbackRate，听筒重设 setInnerAudioOption 不重播），点别处取消零打扰
+  onVoiceRate() {
+    const fast = store.loadVoiceFast();
+    const ear = store.loadEarpiece();
+    wx.showActionSheet({
+      itemList: [fast ? "恢复正常速度" : "2倍速播放", ear ? "用扬声器播放" : "用听筒播放"],
+      success: (res) => {
+        if (res.tapIndex === 0) {
+          const on = store.saveVoiceFast(!fast);
+          if (this.audio) this.audio.playbackRate = on ? 2 : 1;
+          wx.showToast({ title: on ? "已切换 2 倍速" : "已恢复正常速度", icon: "none" });
+        } else if (res.tapIndex === 1) {
+          const on = store.saveEarpiece(!ear);
+          wx.setInnerAudioOption({ speakerOn: !on, fail() {} });
+          wx.showToast({ title: on ? "语音从听筒播放" : "语音从扬声器播放", icon: "none" });
+        }
+      },
+      fail() {}
+    });
   },
 
   // 她发语音（v1.207.0，SillyTavern TTS 扩展同构）：开关开着时把这条回复转语音，

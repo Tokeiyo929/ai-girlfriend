@@ -128,6 +128,22 @@ function saveEarpiece(on) {
   return on === true;
 }
 
+// ---- 语音 2 倍速（v1.228.0，微信长按语音条→2倍速播放 同构）：开关存布尔，全局记忆回放速率 ----
+const VOICE_FAST_KEY = "aigf_voice_fast";
+
+function loadVoiceFast() {
+  return wx.getStorageSync(VOICE_FAST_KEY) === true;
+}
+
+function saveVoiceFast(on) {
+  try {
+    wx.setStorageSync(VOICE_FAST_KEY, on === true);
+  } catch (e) {
+    // storage 异常静默
+  }
+  return on === true;
+}
+
 // ---- 表情包（v1.191.0，微信表情面板同构）：贴纸清单只存路径，图由聊天页拷进用户目录 ----
 
 const STICKER_KEY = "aigf_stickers";
@@ -198,5 +214,6 @@ module.exports = {
   loadPatSuffix, savePatSuffix,
   loadAiVoice, saveAiVoice,
   loadEarpiece, saveEarpiece,
+  loadVoiceFast, saveVoiceFast,
   loadRecentEmojis, saveRecentEmoji
 };
