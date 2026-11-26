@@ -3888,6 +3888,23 @@ asyncTests.push(async function testEmojiGroups() {
   ok("ec.react", wxml.indexOf('wx:for="{{emojis}}"') >= 0, "贴表情面板仍用全量平铺（语义不变）");
 });
 
+asyncTests.push(async function testMyStatus() {
+  // v1.234.0 我的状态（微信 我→状态 同构）：预设面板点选即存，24h 惰性过期，每轮注入她的上下文
+  const read = (p) => require("fs").readFileSync(__dirname + "/../miniprogram/" + p, "utf-8");
+  const storeSrc = read("utils/store.js");
+  const chatSrc = read("pages/chat/chat.js");
+  const setJs = read("pages/settings/settings.js");
+  const setWxml = read("pages/settings/settings.wxml");
+  const setWxss = read("pages/settings/settings.wxss");
+
+  ok("wxs.store", storeSrc.indexOf('const MY_STATUS_KEY = "aigf_mystatus";') >= 0 && storeSrc.indexOf("Date.now() - raw.ts > 24 * 60 * 60 * 1000") >= 0 && storeSrc.indexOf("loadMyStatus, saveMyStatus,") >= 0, "状态存取成对导出：24h 惰性过期 + saveMyStatus(null) 清除");
+  ok("wxs.inject", chatSrc.indexOf("const myStatus = store.loadMyStatus();") >= 0 && chatSrc.indexOf("〔他现在的状态是 ") >= 0, "每轮 extra 拼接状态注入——她下一轮就知道你现在什么情况");
+  ok("wxs.preset", /const STATUS_PRESETS = \[[\s\S]{300,}\];/.test(setJs) && setJs.indexOf("{ emoji: \"💼\", label: \"忙碌\" }") >= 0, "14 个预设 emoji+文案 4 列网格");
+  ok("wxs.wxml", setWxml.indexOf('bindtap="onStatusOpen"') >= 0 && setWxml.indexOf('data-emoji="{{item.emoji}}"') >= 0 && setWxml.indexOf('bindtap="onStatusClear"') >= 0, "状态行 + 预设面板（点选即存/底部清除）");
+  ok("wxs.js", setJs.indexOf("onStatusPick(e) {") >= 0 && setJs.indexOf("onStatusClose() {") >= 0 && setJs.indexOf("myStatus: store.loadMyStatus(),") >= 0, "面板 handler 与 onShow 双向挂态");
+  ok("wxs.wxss", setWxss.indexOf(".status-panel.open {") >= 0 && setWxss.indexOf("background: var(--wx-brand);") >= 0, "半屏面板样式落位（激活走品牌色）");
+});
+
 asyncTests.push(async function testQuoteJump() {
   // v1.208.0 点引用块跳原文（微信同构）：quoteId 随引用落库，点击滚回原文外圈闪一下
   const read = (p) => require("fs").readFileSync(__dirname + "/../miniprogram/" + p, "utf-8");

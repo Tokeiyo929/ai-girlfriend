@@ -128,6 +128,35 @@ function saveEarpiece(on) {
   return on === true;
 }
 
+// ---- 我的状态（v1.234.0，微信 我→状态 同构）：emoji+文案+时间戳存对象，读时
+// 超 24h 惰性过期返回 null（微信同款自动结束）；saveMyStatus(null) 即清除 ----
+const MY_STATUS_KEY = "aigf_mystatus";
+
+function loadMyStatus() {
+  try {
+    const raw = wx.getStorageSync(MY_STATUS_KEY);
+    if (!raw || typeof raw !== "object" || !raw.emoji || !raw.label || typeof raw.ts !== "number") return null;
+    if (Date.now() - raw.ts > 24 * 60 * 60 * 1000) return null;
+    return { emoji: raw.emoji, label: raw.label, ts: raw.ts };
+  } catch (e) {
+    return null;
+  }
+}
+
+function saveMyStatus(status) {
+  try {
+    if (!status || !status.emoji || !status.label) {
+      wx.removeStorageSync(MY_STATUS_KEY);
+      return null;
+    }
+    const rec = { emoji: String(status.emoji), label: String(status.label), ts: Date.now() };
+    wx.setStorageSync(MY_STATUS_KEY, rec);
+    return rec;
+  } catch (e) {
+    return null;
+  }
+}
+
 // ---- 语音 2 倍速（v1.228.0，微信长按语音条→2倍速播放 同构）：开关存布尔，全局记忆回放速率 ----
 const VOICE_FAST_KEY = "aigf_voice_fast";
 
@@ -238,6 +267,7 @@ module.exports = {
   loadPatSuffix, savePatSuffix,
   loadAiVoice, saveAiVoice,
   loadEarpiece, saveEarpiece,
+  loadMyStatus, saveMyStatus,
   loadVoiceFast, saveVoiceFast,
   loadDraft, saveDraft, clearDraft,
   loadRecentEmojis, saveRecentEmoji

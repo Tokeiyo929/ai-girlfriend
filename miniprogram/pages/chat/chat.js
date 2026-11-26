@@ -944,8 +944,11 @@ Page({
     this.scrollBottom(true);
 
     // payload 组装全在编排层（系统提示词各块 + 最近 N 条带图转 vision）；
-    // 拍一拍 pending（v1.8.1）并入本轮 sysExtra，用后即清
-    const extra = (sysExtra || "") + (this._patPending || "");
+    // 拍一拍 pending（v1.8.1）并入本轮 sysExtra，用后即清；
+    // 我的状态（v1.234.0，微信 我→状态 同构）每轮随上下文让她知道你现在什么情况，
+    // 24h 过期后自然消失（loadMyStatus 惰性判过期）
+    const myStatus = store.loadMyStatus();
+    const extra = (sysExtra || "") + (this._patPending || "") + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "");
     this._patPending = "";
     let finished = false;
     const version = this.historyVersion;

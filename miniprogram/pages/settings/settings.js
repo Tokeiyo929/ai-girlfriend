@@ -12,6 +12,24 @@ const { cleanDir } = require("../../utils/cleanup");
 const EFFORTS = ["low", "high", "max"];
 const EFFORT_LABELS = { low: "快", high: "均衡", max: "深想" };
 
+// 我的状态预设（v1.234.0，微信 我→状态 同构）：emoji+文案 4 列网格，点选即存她下一轮就知道
+const STATUS_PRESETS = [
+  { emoji: "💼", label: "忙碌" },
+  { emoji: "🐟", label: "摸鱼" },
+  { emoji: "🧱", label: "搬砖" },
+  { emoji: "🌙", label: "加班" },
+  { emoji: "✈️", label: "出差" },
+  { emoji: "🏠", label: "在家" },
+  { emoji: "🍜", label: "干饭" },
+  { emoji: "🥳", label: "开心" },
+  { emoji: "😢", label: "低落" },
+  { emoji: "🤒", label: "生病" },
+  { emoji: "😴", label: "失眠" },
+  { emoji: "💪", label: "冲鸭" },
+  { emoji: "🎮", label: "打游戏" },
+  { emoji: "❤️", label: "想她" }
+];
+
 Page({
   data: {
     form: null,
@@ -22,6 +40,9 @@ Page({
     effortLabel: "均衡",
     aiVoiceOn: false,
     earpieceOn: false,
+    statusOpen: false,
+    myStatus: null,
+    statusPresets: STATUS_PRESETS,
     stats: { historyCount: 0, memoryCount: 0, profileLen: 0, galleryCount: 0 }
   },
 
@@ -62,6 +83,7 @@ Page({
       patSuffix: store.loadPatSuffix(),
       aiVoiceOn: store.loadAiVoice(),
       earpieceOn: store.loadEarpiece(),
+      myStatus: store.loadMyStatus(),
       moodData: {
         tierName: tier.name,
         energyName: m.energy >= 0.55 ? "有精神" : m.energy >= 0.3 ? "状态一般" : "有点累",
@@ -405,6 +427,28 @@ Page({
     const on = store.saveEarpiece(!store.loadEarpiece());
     this.setData({ earpieceOn: on });
     wx.showToast({ title: on ? "语音从听筒播放" : "语音从扬声器播放", icon: "none" });
+  },
+
+  // ---- 我的状态（v1.234.0，微信 我→状态 同构）：半屏预设面板点选即存，24h 自动结束 ----
+
+  onStatusOpen() {
+    this.setData({ statusOpen: true, myStatus: store.loadMyStatus() });
+  },
+
+  onStatusClose() {
+    this.setData({ statusOpen: false });
+  },
+
+  // 点选预设即存收面板（微信同款一步到位），同款再点不重复落时间戳直接收
+  onStatusPick(e) {
+    const rec = store.saveMyStatus({ emoji: e.currentTarget.dataset.emoji, label: e.currentTarget.dataset.label });
+    this.setData({ statusOpen: false, myStatus: rec });
+    wx.showToast({ title: "她下一轮就会知道", icon: "none" });
+  },
+
+  onStatusClear() {
+    store.saveMyStatus(null);
+    this.setData({ myStatus: null });
   },
 
   // 存储空间（v1.201.0，微信 设置→通用→存储空间 同构）：算各图片资产占用，可清聊天图片

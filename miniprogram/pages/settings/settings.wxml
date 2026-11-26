@@ -205,6 +205,12 @@
     <view class="value">{{earpieceOn ? "已开启 · 语音像打电话" : "未开启 · 语音走扬声器"}}</view>
   </view>
 
+  <!-- 我的状态（v1.234.0，微信 我→状态 同构）：点开半屏预设面板，她下一轮就知道你现在的状态 -->
+  <view class="field" bindtap="onStatusOpen">
+    <view class="label">我的状态</view>
+    <view class="value">{{myStatus ? myStatus.emoji + " " + myStatus.label + " · 24 小时内有效" : "设一个让她知道你现在什么情况"}}</view>
+  </view>
+
   <view class="actions">
     <view class="btn primary" bindtap="save">保存</view>
     <view class="btn" bindtap="setChatBg">设置聊天背景</view>
@@ -216,5 +222,16 @@
 
   <view class="foot-hint">
     真机运行需在小程序后台配置接口的 request 合法域名。热点榜单默认使用 60s.viki.moe，可在体验版的「开发调试」中排查连接问题。
+  </view>
+
+  <!-- 状态预设面板（v1.234.0，微信 我→状态 同构）：4 列网格点选即存收面板，底部清除 -->
+  <view wx:if="{{statusOpen}}" class="status-mask" bindtap="onStatusClose"></view>
+  <view class="status-panel {{statusOpen ? 'open' : ''}}">
+    <view class="status-title">🧭 设个状态</view>
+    <view class="status-grid">
+      <view wx:for="{{statusPresets}}" wx:key="label" class="status-cell {{myStatus && myStatus.label === item.label ? 'on' : ''}}" data-emoji="{{item.emoji}}" data-label="{{item.label}}" bindtap="onStatusPick">{{item.emoji}} {{item.label}}</view>
+    </view>
+    <view class="status-clear" bindtap="onStatusClear">清除状态</view>
+    <view class="status-hint">她下一轮就会知道 · 24 小时自动结束（微信同款）</view>
   </view>
 </view>
