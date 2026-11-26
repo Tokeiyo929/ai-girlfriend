@@ -2,7 +2,7 @@
   <!-- 顶部总卡：微信存储空间同款「已用空间」+ 清理语义说明 -->
   <view class="head">
     <view class="head-total">已用空间 {{totalText}}</view>
-    <view class="head-note">聊天图片清理后，聊天里的图片将无法查看，文字仍会保留。</view>
+    <view class="head-note">聊天图片/视频清理后，聊天里的图片和视频将无法查看，文字仍会保留。</view>
   </view>
 
   <view class="list">

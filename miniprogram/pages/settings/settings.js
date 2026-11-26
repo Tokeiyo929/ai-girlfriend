@@ -326,8 +326,9 @@ Page({
         if (res.confirm) {
           store.clearHistory();
           this.setData({ "stats.historyCount": 0 });
-          // 聊天照片随账本一起清（keepSet 为空 = 全删）
+          // 聊天照片/视频随账本一起清（keepSet 为空 = 全删，v1.203.0 补视频目录）
           cleanDir(wx.env.USER_DATA_PATH + "/aigf_chat", new Set());
+          cleanDir(wx.env.USER_DATA_PATH + "/aigf_video", new Set());
           wx.showToast({ title: "已清空", icon: "success" });
         }
       }

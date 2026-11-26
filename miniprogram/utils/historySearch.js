@@ -92,6 +92,7 @@ function searchHistory(history, query, opts) {
     if (m.role !== "user" && m.role !== "ai") continue;
     if (m.recalled) continue; // 撤回灰字没有信息量（v1.187.0），注入与查找都不收
     if (m.imgPath && !m.content) continue; // 纯图消息没字可搜
+    if (m.videoPath) continue; // 视频消息（v1.203.0）的 [视频] 是占位无实义可搜（微信也不搜视频），注入与查找都不收
     if (typeof m.content !== "string" || !m.content) continue;
     usable.push({ i, m });
   }

@@ -3567,7 +3567,7 @@ asyncTests.push(async function testRecall() {
   ok("rc.wxml", wxml.indexOf('bindlongpress="onUserMsgLongPress"') >= 0 && wxml.indexOf("item.msg.recalled") >= 0 && wxml.indexOf("item.msg.imgPath && !item.msg.recalled") >= 0);
   // 重新编辑（v1.198.0，微信撤回灰字→重新编辑同构）：文字非空时原文另存 editBack+
   // 撤回时刻 recalledAt（仅本地恢复用，模型/导出看到的仍是灰字 content），5 分钟窗口内点蓝字填回输入栏
-  ok("re.store", src.indexOf("const editBack = m.content || \"\";") >= 0 && src.indexOf("if (editBack) m.editBack = editBack;") >= 0 && src.indexOf("m.recalledAt = Date.now();") >= 0, "原文另存+时刻入账");
+  ok("re.store", src.indexOf('const editBack = m.videoPath ? "" : m.content || "";') >= 0 && src.indexOf("if (editBack) m.editBack = editBack;") >= 0 && src.indexOf("m.recalledAt = Date.now();") >= 0, "原文另存+时刻入账（v1.203.0 起视频撤回是占位无原话，editBack 留空）");
   ok("re.guard", src.indexOf("if (!m || !m.recalled || !m.editBack) return;") >= 0 && src.indexOf("Date.now() - (m.recalledAt || 0) > 5 * 60 * 1000") >= 0 && src.indexOf("this.setData({ inputText: m.editBack });") >= 0, "撤回+有原文+窗口三重守卫，命中即填输入栏");
   ok("re.wxml", wxml.indexOf('catchtap="onRecallEdit"') >= 0 && wxml.indexOf("item.msg.editBack") >= 0 && wxml.indexOf("重新编辑") >= 0, "蓝字挂撤回气泡，editBack 存在才显示，catchtap 防冒泡长按");
   const chatWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
@@ -3654,7 +3654,7 @@ asyncTests.push(async function testStorage() {
   const cleanupSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/cleanup.js", "utf-8");
   ok("st.walk", cleanupSrc.indexOf("function walkDir") >= 0 && cleanupSrc.indexOf("recursive: false") >= 0 && cleanupSrc.indexOf("fail: () => resolve({ size: 0, files: 0 })") >= 0, "walkDir 递归 readdir+stat 求占用，目录没建/读不了记零不惊扰");
   const page = require("fs").readFileSync(__dirname + "/../miniprogram/pages/storage/storage.js", "utf-8");
-  ok("st.page", page.indexOf("aigf_chat") >= 0 && page.indexOf("aigf_fav") >= 0 && page.indexOf("aigf_sticker") >= 0 && page.indexOf("aigf_chatbg") >= 0 && page.split("clearable: true").length - 1 === 1 && page.indexOf("wx.showModal") >= 0 && page.indexOf("cleanDir(item.dir, new Set())") >= 0 && page.indexOf("onShow()") >= 0, "四目录清单只聊天图片 clearable，二次确认后 keepSet 空=全删，清完重算");
+  ok("st.page", page.indexOf("aigf_chat") >= 0 && page.indexOf("aigf_video") >= 0 && page.indexOf("aigf_fav") >= 0 && page.indexOf("aigf_sticker") >= 0 && page.indexOf("aigf_chatbg") >= 0 && page.split("clearable: true").length - 1 === 2 && page.indexOf("wx.showModal") >= 0 && page.indexOf("cleanDir(item.dir, new Set())") >= 0 && page.indexOf("onShow()") >= 0, "五目录清单聊天图片+聊天视频可清，二次确认后 keepSet 空=全删，清完重算");
   const storageWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/storage/storage.wxml", "utf-8");
   const storageWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/storage/storage.wxss", "utf-8");
   ok("st.wxml", storageWxml.indexOf("head-total") >= 0 && storageWxml.indexOf("{{item.count}} 个文件") >= 0 && storageWxml.indexOf('wx:if="{{item.clearable}}"') >= 0 && storageWxml.indexOf('bindtap="onClearTap"') >= 0, "总占用卡+行条数+清理入口仅可清行出现");
@@ -3667,6 +3667,26 @@ asyncTests.push(async function testStorage() {
   const chatWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   const chatWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
   ok("st.img-fail", chatSrc.indexOf("onImgErr") >= 0 && chatSrc.indexOf('.msg.imgFail"]: true') >= 0 && chatWxml.indexOf('binderror="onImgErr"') >= 0 && chatWxml.indexOf('wx:if="{{item.msg.imgFail}}"') >= 0 && chatWxml.indexOf("图片已清理") >= 0 && chatWxss.indexOf(".img-fail") >= 0, "图挂了 onImgErr 内存态灰块占位（不落库，重进再报错再占位），wxml 灰块/正常图互斥");
+});
+
+// 视频消息（v1.203.0，微信 ⊕ 拍摄/相册原生含视频同构）：sendVideo 拷独立目录 /aigf_video，
+// 模型侧 [视频] 占位同表情包语义，气泡内嵌 video 组件回放；占位不进搜索/记忆检索，
+// 清空记录与清空间都管视频文件；长按菜单收窄引用/撤回，撤回无「重新编辑」
+asyncTests.push(async function testVideo() {
+  const chatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const chatWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const chatWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  ok("vd.dir", chatSrc.indexOf("VIDEO_DIR = wx.env.USER_DATA_PATH") >= 0 && chatSrc.indexOf("独立于 /aigf_chat") >= 0, "视频独立目录（混进聊天图目录会被清账本 keepSet 当孤儿删）");
+  const vdFn = chatSrc.slice(chatSrc.indexOf("sendVideo() {"), chatSrc.indexOf("  // 视频落盘"));
+  ok("vd.send", vdFn.indexOf('mediaType: ["video"]') >= 0 && vdFn.indexOf("maxDuration: 60") >= 0 && vdFn.indexOf('sourceType: ["album", "camera"]') >= 0 && vdFn.indexOf('videoPath: saved, content: "[视频]"') >= 0 && vdFn.indexOf('"视频没存下来"') >= 0, "chooseMedia 一格通吃相册/拍摄 60s，落库 [视频] 占位，没存下来 toast");
+  ok("vd.glue", vdFn.indexOf("if (this.data.streaming || !this.checkApiKey()) return;") >= 0 && vdFn.indexOf("this.mood = chatFlow.photoShare().mood; // 发视频=分享，正向互动") >= 0 && vdFn.indexOf("this.requestAi(messages);") >= 0 && chatSrc.indexOf('VIDEO_DIR + "/v" + Date.now() + ".mp4"') >= 0, "流式守卫+分享情绪+落盘管线与发图同构");
+  ok("vd.wxml", chatWxml.indexOf('bindtap="sendVideo"') >= 0 && chatWxml.indexOf('<view class="plus-label">视频</view>') >= 0 && chatWxml.indexOf("item.msg.videoPath && !item.msg.recalled") >= 0 && chatWxml.indexOf('object-fit="cover"') >= 0 && chatWxml.indexOf("item.msg.content && !item.msg.videoPath") >= 0 && chatWxml.indexOf("视频已清理") >= 0, "⊕ 视频格+video 组件与灰块互斥+[视频]占位不重复渲染");
+  ok("vd.wxss", chatWxss.indexOf(".chat-video") >= 0 && chatWxss.indexOf("height: 240rpx") >= 0 && chatWxml.indexOf("item.msg.imgPath || item.msg.videoPath ? 'img-bubble'") >= 0, "16:9 同宽播放器，无底色纯圆角气泡");
+  ok("vd.search", require("fs").readFileSync(__dirname + "/../miniprogram/utils/historySearch.js", "utf-8").indexOf("if (m.videoPath) continue;") >= 0, "[视频] 占位不进文字搜索与她的记忆检索");
+  const settingsSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
+  const storageSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/storage/storage.js", "utf-8");
+  ok("vd.clean", settingsSrc.indexOf('cleanDir(wx.env.USER_DATA_PATH + "/aigf_video", new Set())') >= 0 && chatSrc.indexOf("history.filter((m) => m.videoPath).map((m) => m.videoPath)") >= 0 && storageSrc.indexOf('key: "video", name: "聊天视频"') >= 0, "清空记录同清视频+onLoad 孤儿回收+存储页可清行");
+  ok("vd.recall", chatSrc.indexOf('let items = m.videoPath ? [] : ["复制", "收藏"];') >= 0 && chatSrc.indexOf('const editBack = m.videoPath ? "" : m.content || "";') >= 0 && chatSrc.indexOf('m.videoPath = "";') >= 0, "长按菜单收窄引用/撤回，撤回清 videoPath 且无「重新编辑」");
 });
 
 asyncTests.push(async function testFavorite() {
@@ -3840,7 +3860,7 @@ asyncTests.push(async function testNewMsgBadge() {
 asyncTests.push(async function testUserQuote() {
   // v1.193.0 长按自己的消息→引用（微信长按任意消息→引用同构）：来源区分，纯图不引用
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
-  ok("uq.menu", src.indexOf('if (!this.data.streaming && m.content) items.push("引用");') >= 0 && src.indexOf('this.setQuote(m, "self")') >= 0, "他菜单非流式+有文字才出引用，走 setQuote(self)");
+  ok("uq.menu", src.indexOf('if (!m.videoPath && !this.data.streaming && m.content) items.push("引用");') >= 0 && src.indexOf('this.setQuote(m, "self")') >= 0, "他菜单非流式+有文字才出引用，走 setQuote(self)");
   ok("uq.who", src.indexOf('this._quoteWho = who || "her";') >= 0 && src.indexOf('this._quoteWho === "self" ? "他引用了自己说的「"') >= 0, "引用来源进模型文案，默认她");
   ok("uq.clear", src.indexOf('this._quoteWho = "";') >= 0, "取消与清空都连来源一起清");
 });

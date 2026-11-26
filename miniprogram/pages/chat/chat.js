@@ -13,6 +13,10 @@ const CHAT_PHOTO_DIR = wx.env.USER_DATA_PATH + "/aigf_chat";
 // 表情包持久化目录：贴纸图拷进来（选图 temp 路径会失效），清单存 storage，图与清单分离同收藏页
 const STICKER_DIR = wx.env.USER_DATA_PATH + "/aigf_sticker";
 
+// 视频消息持久化目录（v1.203.0）：独立于 /aigf_chat——清账本的 keepSet 只收照片路径，
+// 视频混进去会被当孤儿清掉；与收藏/表情包同构各占一目录，清空间页可单独看占用
+const VIDEO_DIR = wx.env.USER_DATA_PATH + "/aigf_video";
+
 // 本页自 v1.4.9 起只做渲染与 wx 胶水（流式 UI/相册/剪贴板/滚动）：
 // 情绪/地理/热点/记忆的调度全部在 utils/chatFlow.js（Node 无头可测，见 smoke 页面审计用例）。
 Page({
@@ -65,6 +69,11 @@ Page({
     cleanDir(
       CHAT_PHOTO_DIR,
       new Set(history.filter((m) => m.imgPath).map((m) => m.imgPath))
+    );
+    // 视频同理（v1.203.0）：账本里已不存在的视频文件清掉（撤回时 videoPath 已清空，自然成孤儿）
+    cleanDir(
+      VIDEO_DIR,
+      new Set(history.filter((m) => m.videoPath).map((m) => m.videoPath))
     );
   },
 
@@ -280,6 +289,54 @@ Page({
         compressedWidth: 1280,
         success: (r) => save(r.tempFilePath),
         fail: () => save(src)
+      });
+    });
+  },
+
+  // 发视频给她（v1.203.0，微信 ⊕ 拍摄/相册原生含视频同构）：chooseMedia 一格通吃相册/拍摄，
+  // 60s 内压缩视频拷独立目录 /aigf_video 持久化。视频没有照片描述管线可走（模型看不到画面），
+  // 模型侧固定 [视频] 占位文字（同表情包语义），气泡内嵌 video 组件可回放；搜索与她的记忆检索不收占位
+  sendVideo() {
+    if (this.data.streaming || !this.checkApiKey()) return;
+    const version = this.historyVersion;
+    wx.chooseMedia({
+      count: 1,
+      mediaType: ["video"],
+      maxDuration: 60,
+      sourceType: ["album", "camera"],
+      success: async (res) => {
+        if (version !== this.historyVersion || this.data.streaming) return;
+        const saved = await this.persistChatVideo(res.tempFiles[0].tempFilePath);
+        if (version !== this.historyVersion || this.data.streaming) {
+          if (saved) fsm.unlink({ filePath: saved, fail() {} });
+          return;
+        }
+        if (!saved) {
+          wx.showToast({ title: "视频没存下来", icon: "none" });
+          return;
+        }
+        const userMsg = { id: "m" + this.msgSeq++, role: "user", videoPath: saved, content: "[视频]", ts: Date.now() };
+        const messages = this.messages.concat(userMsg);
+        store.saveHistory(messages);
+        this.mood = chatFlow.photoShare().mood; // 发视频=分享，正向互动
+        this.requestAi(messages);
+      }
+    });
+  },
+
+  // 视频落盘：chooseMedia 默认已压缩，直接拷进独立目录（temp 路径会失效）
+  persistChatVideo(src) {
+    return new Promise((resolve) => {
+      const dest = VIDEO_DIR + "/v" + Date.now() + ".mp4";
+      fsm.mkdir({
+        dirPath: VIDEO_DIR,
+        recursive: true,
+        complete: () => fsm.copyFile({
+          srcPath: src,
+          destPath: dest,
+          success: () => resolve(dest),
+          fail: () => resolve("")
+        })
       });
     });
   },
@@ -623,9 +680,11 @@ Page({
     const id = e.currentTarget.dataset.id;
     const m = this.messages.find((x) => x.id === id);
     if (!m || m.role !== "user" || m.recalled) return;
-    const items = ["复制", "收藏"];
-    if (!this.data.streaming && m.content) items.push("引用"); // 微信长按任意消息都可引用；纯图无文字无从摘录
+    // 视频消息（v1.203.0）菜单收窄：[视频] 占位没有复制价值、收藏不拷视频文件，只留引用与撤回
+    let items = m.videoPath ? [] : ["复制", "收藏"];
+    if (!m.videoPath && !this.data.streaming && m.content) items.push("引用"); // 微信长按任意消息都可引用；纯图无文字无从摘录
     if (Date.now() - m.ts < 2 * 60 * 1000) items.push("撤回");
+    if (!items.length) return;
     wx.showActionSheet({
       itemList: items,
       success: (res) => {
@@ -697,18 +756,20 @@ Page({
   // 撤回时刻记 recalledAt 供 5 分钟编辑窗口判。
   recallMsg(m) {
     if (m.recalled || Date.now() - m.ts >= 2 * 60 * 1000) return;
-    const editBack = m.content || "";
+    const editBack = m.videoPath ? "" : m.content || ""; // 视频撤回无字可恢复（[视频] 是占位非他的话，同纯图）
     m.content = "你撤回了一条消息";
     m.recalled = true;
     m.recalledAt = Date.now();
     if (editBack) m.editBack = editBack;
     m.imgPath = "";
+    m.videoPath = ""; // 撤回即成孤儿，下次 onLoad 的 VIDEO_DIR 孤儿清理由此回收文件
     m.quote = "";
     const path = "renderList[" + this._renderIndex[m.id] + "].msg";
     this.setData({
       [path + ".content"]: m.content,
       [path + ".recalled"]: true,
       [path + ".imgPath"]: "",
+      [path + ".videoPath"]: "",
       [path + ".quote"]: "",
       ...(editBack ? { [path + ".editBack"]: editBack } : {})
     });

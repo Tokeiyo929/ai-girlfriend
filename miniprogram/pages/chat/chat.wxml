@@ -24,7 +24,7 @@
         <view wx:elif="{{item.kind === 'pat'}}" class="pat-line">{{item.msg.content}}</view>
         <view wx:elif="{{item.msg.role === 'user'}}" class="row user-row">
           <view
-            class="bubble user-bubble {{item.msg.imgPath ? 'img-bubble' : ''}} {{item.msg.recalled ? 'recalled' : ''}}"
+            class="bubble user-bubble {{item.msg.imgPath || item.msg.videoPath ? 'img-bubble' : ''}} {{item.msg.recalled ? 'recalled' : ''}}"
             id="{{item.msg.id}}"
             data-id="{{item.msg.id}}"
             bindlongpress="onUserMsgLongPress"
@@ -43,9 +43,22 @@
                 bindtap="onPreviewImg"
               />
             </block>
+            <block wx:if="{{item.msg.videoPath && !item.msg.recalled}}">
+              <!-- 视频消息（v1.203.0）：气泡内嵌原生 video 组件直接回放；被清后加载失败同款灰块占位 -->
+              <view wx:if="{{item.msg.imgFail}}" class="img-fail chat-video">视频已清理</view>
+              <video
+                wx:else
+                class="chat-video"
+                src="{{item.msg.videoPath}}"
+                object-fit="cover"
+                controls
+                data-id="{{item.msg.id}}"
+                binderror="onImgErr"
+              />
+            </block>
             <view wx:if="{{item.msg.quote}}" class="quote-chip">回应 {{item.msg.quote}}</view>
             <block wx:if="{{item.msg.recalled}}">你撤回了一条消息 <text wx:if="{{item.msg.editBack}}" class="re-edit" data-id="{{item.msg.id}}" catchtap="onRecallEdit">重新编辑</text></block>
-            <block wx:elif="{{item.msg.content}}">{{item.msg.content}}</block>
+            <block wx:elif="{{item.msg.content && !item.msg.videoPath}}">{{item.msg.content}}</block>
           </view>
           <view class="avatar user-avatar">我</view>
         </view>
@@ -108,7 +121,7 @@
     <view wx:else class="plus-btn" bindtap="togglePlus"></view>
   </view>
 
-  <!-- ⊕ 面板：微信同款半屏网格（相册/拍摄），只留消息能力 -->
+  <!-- ⊕ 面板：微信同款半屏网格（相册/拍摄/视频），只留消息能力 -->
   <view wx:if="{{plusOpen}}" class="plus-mask" bindtap="togglePlus"></view>
   <view class="plus-panel {{plusOpen ? 'open' : ''}}">
     <view class="plus-grid">
@@ -119,6 +132,10 @@
       <view class="plus-cell" data-src="camera" bindtap="onPlusPhoto">
         <view class="plus-icon">📷</view>
         <view class="plus-label">拍摄</view>
+      </view>
+      <view class="plus-cell" bindtap="sendVideo">
+        <view class="plus-icon">🎬</view>
+        <view class="plus-label">视频</view>
       </view>
       <view class="plus-cell" bindtap="toggleSticker">
         <view class="plus-icon">😛</view>
