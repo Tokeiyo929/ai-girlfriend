@@ -4076,6 +4076,33 @@ asyncTests.push(async function testKeyboardPad() {
   ok("kb.reset", src.indexOf("if (this.data.kbH) this.setData({ kbH: 0 });") >= 0, "onShow 兜底清残留防输入栏悬空");
 });
 
+asyncTests.push(async function testMarkdown() {
+  // v1.236.0 markdown 渲染（SillyTavern/ChatGPT-Web 同构）：AI 气泡吃富文本块，纯函数白名单解析
+  const md = require("../miniprogram/utils/markdown");
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+
+  const p0 = md.parse("**加粗**和*斜体*还有`code`与~~删掉~~以及[链接](https://x.com)").blocks[0];
+  const j = JSON.stringify(p0.nodes);
+  ok("md.inline", p0.type === "p" && j.indexOf('"md-b"') >= 0 && j.indexOf('"md-i"') >= 0 && j.indexOf('"md-c"') >= 0 && j.indexOf('"md-s"') >= 0 && j.indexOf('"md-a"') >= 0, "内联五件套（粗体/斜体/行内码/删除线/链接）各成白名单节点");
+  ok("md.escape", JSON.stringify(md.parse("\\*不是斜体\\*").blocks[0].nodes).indexOf("*不是斜体*") >= 0, "反斜杠转义还原字面量星号");
+  const plain = md.parse("你好呀").blocks[0];
+  ok("md.plain", plain.type === "p" && plain.nodes.length === 1 && plain.nodes[0].type === "text", "纯文本单 text 节点零意外节点");
+
+  const code = md.parse("```js\nconst a = 1;\n**b**;\n```").blocks[0];
+  ok("md.codefence", code.type === "code" && code.lang === "js" && code.text === "const a = 1;\n**b**;", "代码围栏保真（码内符号不再解析，语言标签单独出）");
+  const open = md.parse("```js\nconst a").blocks[0];
+  ok("md.fenceopen", open.type === "code" && open.text === "const a", "未闭合围栏吃尾即停——流式半截渲染安全");
+
+  const ls = md.parse("- 甲\n- 乙\n1. 一\n2. 二\n> 引一句\n## 小标题").blocks;
+  ok("md.blocks", ls.map((b) => b.type).join(",") === "ul,ol,quote,h" && ls[0].items.length === 2 && ls[3].level === 2, "列表/引用/标题块级各归各类，连续行聚组");
+  ok("md.safe", wxml.indexOf('<rich-text nodes="{{b.nodes}}" />') >= 0 && JSON.stringify(md.parse("<img>**x**")).indexOf('"name":"img"') < 0, "零 HTML 字符串产出——文本节点转义，标签仅 span/a 白名单");
+
+  ok("md.wire", src.indexOf("mdOf(m) {") >= 0 && src.split('["renderList[" + ').length - 1 >= 3 && wxml.indexOf('wx:for="{{item.md.blocks}}"') >= 0 && wxml.indexOf("<block wx:else>{{item.msg.content}}</block>") >= 0, "装配/流式/编辑/变体 content 落点全挂 md，无 md 退回纯文本");
+  ok("md.style", wxss.indexOf(".md-code") >= 0 && wxss.indexOf(".md-b") >= 0 && wxss.indexOf("@media (prefers-color-scheme: dark)") >= 0, "md-* 样式族亮暗双色 token 收口");
+});
+
 asyncTests.push(async function testMultiSelect() {
   // v1.226.0 多选（微信长按→多选 同构）：选择态勾选+底部工具栏批量删除（个人自用裁剪只留删除）
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");

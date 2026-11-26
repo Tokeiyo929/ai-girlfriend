@@ -2,6 +2,7 @@ const config = require("../../utils/config");
 const store = require("../../utils/store");
 const ai = require("../../utils/ai");
 const { buildChatView } = require("../../utils/timeGroup");
+const mdParse = require("../../utils/markdown");
 const { cleanDir } = require("../../utils/cleanup");
 const chatFlow = require("../../utils/chatFlow");
 const hisData = require("../../utils/hisData");
@@ -94,6 +95,7 @@ Page({
 
   onLoad() {
     this._inputText = ""; // 输入框真实内容镜像（v1.235.1）：打字路径不再 setData，防换行增高受控回写重建 textarea 收键盘
+    this._mdCache = {}; // markdown 渲染缓存（v1.236.0）：id → {src, md}
     const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
     this.setData({ statusBarH: win.statusBarHeight || 20 });
     // 引擎开屏：时间账+旅行落地+geo×mood+热点/天气刷新（编排层一手包办）
@@ -140,11 +142,24 @@ Page({
   // 分页渲染（v1.210.0，微信翻聊天记录同构）：只装配尾部窗口，头部灰字提示可上滑加载更早；
   // 窗口前 more 条占 1 位，indexById 下标相应 +1；窗口外消息的迟到更新由 _renderIndex
   // 守卫自然跳过（maybeSpeak/imgErr 同款），重装窗口时从全量账本带出
+  // markdown 渲染缓存（v1.236.0，SillyTavern/ChatGPT-Web 同构）：content 做 src 指纹，
+  // 变了才重算；md 挂 renderList item 层，不进 msg 对象防 saveHistory 持久化垃圾
+  mdOf(m) {
+    if (!m || m.role !== "ai" || !m.content) return null;
+    const hit = this._mdCache[m.id];
+    if (hit && hit.src === m.content) return hit.md;
+    const md = mdParse.parse(m.content);
+    this._mdCache[m.id] = { src: m.content, md };
+    return md;
+  },
+
   setMessages(messages, pageData) {
     this.messages = messages;
     if (this._visibleFrom > messages.length) this._visibleFrom = 0; // 清空/重载防越界
     const from = Math.max(0, this._visibleFrom);
     const { renderList, indexById } = buildChatView(messages.slice(from));
+    // markdown 渲染（v1.236.0）：AI 气泡逐条挂 md 到 item 层（缓存命中零重算）
+    for (const it of renderList) if (it.kind === "msg") it.md = this.mdOf(it.msg);
     if (from > 0) {
       for (const id in indexById) indexById[id] += 1;
       renderList.unshift({ kind: "more", key: "more" });
@@ -1101,8 +1116,9 @@ Page({
 
   updateBubble(message, content, failed) {
     message.content = content;
-    const path = "renderList[" + this._renderIndex[message.id] + "].msg";
-    const patch = { [path + ".content"]: content };
+    const idx = this._renderIndex[message.id];
+    const path = "renderList[" + idx + "].msg";
+    const patch = { [path + ".content"]: content, ["renderList[" + idx + "].md"]: this.mdOf(message) };
     if (failed) {
       message.failed = true;
       patch[path + ".failed"] = true;
@@ -1336,6 +1352,7 @@ Page({
       editId: "",
       editDraft: "",
       [path + ".content"]: draft,
+      ["renderList[" + this._renderIndex[id] + "].md"]: this.mdOf(m), // 编辑改稿 md 同步（v1.236.0）
       [path + ".voicePath"]: "",
       [path + ".translated"]: ""
     };
@@ -1578,7 +1595,7 @@ Page({
     m.content = m.variants[idx];
     store.saveHistory(this.messages);
     const path = "renderList[" + this._renderIndex[m.id] + "].msg";
-    this.setData({ [path + ".content"]: m.content, [path + ".variantIndex"]: idx });
+    this.setData({ [path + ".content"]: m.content, ["renderList[" + this._renderIndex[m.id] + "].md"]: this.mdOf(m), [path + ".variantIndex"]: idx });
   },
 
   // 图片加载失败（v1.201.0 清理空间配套）：账本图被清理/文件丢失时气泡灰块占位（微信清理后同款）。

@@ -1026,3 +1026,106 @@
 .quick-cell.on {
   background: #ffe9f0;
 }
+
+/* markdown 渲染（v1.236.0，SillyTavern/ChatGPT-Web 同构）：AI 气泡富文本块。
+   文字色/字号继承气泡（跟随 --chat-fs 字号档），只补块间距与专属底色 */
+.md-p {
+  margin: 4rpx 0;
+}
+.md-p:first-child {
+  margin-top: 0;
+}
+.md-p:last-child {
+  margin-bottom: 0;
+}
+.md-h {
+  font-weight: 600;
+  margin: 10rpx 0 4rpx;
+}
+.md-h:first-child {
+  margin-top: 0;
+}
+.md-h1 {
+  font-size: 1.18em;
+}
+.md-h2 {
+  font-size: 1.1em;
+}
+.md-h3 {
+  font-size: 1.03em;
+}
+.md-b {
+  font-weight: 600;
+}
+.md-i {
+  font-style: italic;
+}
+.md-s {
+  text-decoration: line-through;
+}
+.md-c {
+  font-size: 0.92em;
+  padding: 2rpx 8rpx;
+  border-radius: 6rpx;
+  background: rgba(0, 0, 0, 0.07);
+}
+.md-a {
+  color: var(--wx-link);
+  text-decoration: underline;
+}
+.md-code {
+  position: relative;
+  margin: 8rpx 0;
+  padding: 14rpx 16rpx;
+  border-radius: 12rpx;
+  background: rgba(0, 0, 0, 0.06);
+  overflow: hidden;
+}
+.md-lang {
+  position: absolute;
+  top: 8rpx;
+  right: 14rpx;
+  font-size: 20rpx;
+  color: var(--wx-text-3, #b2b2b2);
+}
+.md-code-t {
+  display: block;
+  font-size: 0.9em;
+  line-height: 1.5;
+  word-break: break-all;
+  white-space: pre-wrap;
+}
+.md-list {
+  margin: 4rpx 0;
+}
+.md-li {
+  display: flex;
+  align-items: baseline;
+  margin: 2rpx 0;
+}
+.md-dot,
+.md-ol-n {
+  flex-shrink: 0;
+  margin-right: 10rpx;
+}
+.md-li-t {
+  flex: 1;
+}
+.md-quote {
+  margin: 6rpx 0;
+  padding: 4rpx 0 4rpx 16rpx;
+  border-left: 6rpx solid rgba(0, 0, 0, 0.15);
+}
+
+@media (prefers-color-scheme: dark) {
+  /* markdown 暗色补全（v1.236.0）：行内码/代码块/引用条随主题反白 */
+  .md-c {
+    background: rgba(255, 255, 255, 0.12);
+  }
+  .md-code {
+    background: rgba(255, 255, 255, 0.09);
+  }
+  .md-quote {
+    border-left-color: rgba(255, 255, 255, 0.25);
+  }
+}

@@ -100,7 +100,20 @@
             bindtap="onBubbleTap"
             bindlongpress="onAiMsgLongPress"
           >
-            <block wx:if="{{item.msg.content !== ''}}">{{item.msg.content}}</block>
+            <block wx:if="{{item.msg.content !== ''}}">
+              <!-- markdown 渲染（v1.236.0，SillyTavern/ChatGPT-Web 同构）：AI 气泡吃富文本块，无 md 退回纯文本 -->
+              <block wx:if="{{item.md}}">
+                <block wx:for="{{item.md.blocks}}" wx:for-item="b" wx:key="k">
+                  <view wx:if="{{b.type === 'code'}}" class="md-code"><text wx:if="{{b.lang}}" class="md-lang">{{b.lang}}</text><text class="md-code-t">{{b.text}}</text></view>
+                  <view wx:elif="{{b.type === 'h'}}" class="md-h md-h{{b.level}}"><rich-text nodes="{{b.nodes}}" /></view>
+                  <view wx:elif="{{b.type === 'ul'}}" class="md-list"><view wx:for="{{b.items}}" wx:for-item="li" wx:key="k" class="md-li"><text class="md-dot">•</text><rich-text class="md-li-t" nodes="{{li.nodes}}" /></view></view>
+                  <view wx:elif="{{b.type === 'ol'}}" class="md-list"><view wx:for="{{b.items}}" wx:for-item="li" wx:key="k" class="md-li"><text class="md-ol-n">{{li.k + 1}}.</text><rich-text class="md-li-t" nodes="{{li.nodes}}" /></view></view>
+                  <view wx:elif="{{b.type === 'quote'}}" class="md-quote"><view wx:for="{{b.items}}" wx:for-item="li" wx:key="k" class="md-quote-l"><rich-text nodes="{{li.nodes}}" /></view></view>
+                  <view wx:else class="md-p"><rich-text nodes="{{b.nodes}}" /></view>
+                </block>
+              </block>
+              <block wx:else>{{item.msg.content}}</block>
+            </block>
             <view wx:else class="dots">
               <view class="dot d1"></view>
               <view class="dot d2"></view>
