@@ -293,6 +293,8 @@ Page({
     const json = buildBackup(memory.loadProfile(), memory.loadMemory(), config.loadSettings(), {
       lore: store.loadLorebook(),
       authorNote: store.loadAuthorNote(),
+      digest: store.loadDigestState().digest || "", // v1.259.0：对话脉络一并进备份
+
       patSuffix: store.loadPatSuffix(),
       hisFacts: hisData.loadFacts(),
       geo: geo.loadGeo()
@@ -351,6 +353,7 @@ Page({
             const x = parsed.extras || {};
             if (x.lore) store.saveLorebook(x.lore);
             if (x.authorNote) store.saveAuthorNote(x.authorNote);
+            if (x.digest) store.saveDigestState({ upTo: 0, digest: x.digest }); // v1.259.0 脉络写回（upTo 归 0 与新手机聊天从头对齐）
             if (x.patSuffix) store.savePatSuffix(x.patSuffix);
             if (Array.isArray(x.hisFacts) && x.hisFacts.length) hisData.mergeProfile({ facts: x.hisFacts });
             if (x.geo) geo.saveGeo(x.geo);
@@ -372,6 +375,7 @@ Page({
         if (res.confirm) {
           store.clearHistory();
           store.clearDraft(); // 清空记录连输入草稿一起清（v1.229.0，微信同款）
+          store.saveDigestState({}); // v1.259.0：清空聊天连对话脉络一起忘（清空=忘掉过去，摘要不能还记得已删对话）
           this.setData({ "stats.historyCount": 0 });
           // 聊天照片/视频/语音随账本一起清（keepSet 为空 = 全删，v1.203.0 补视频、v1.206.0 补语音）
           cleanDir(wx.env.USER_DATA_PATH + "/aigf_chat", new Set());

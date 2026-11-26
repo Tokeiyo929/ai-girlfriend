@@ -495,6 +495,13 @@ asyncTests.push(async function testPayload() {
   const weird = parseBackup('{"app":"ai-girlfriend","version":2,"memory":[],"lore":["x"],"geo":[1,2]}');
   eq("bk2.weird-lore", weird.extras.lore, "");
   eq("bk2.weird-geo", weird.extras.geo, null);
+  // v1.259.0 对话脉络进备份（digest 段；upTo 不存——备份不含聊天记录，恢复后从头对齐）
+  const json3 = buildBackup("画像", [{ text: "m", ts: 1 }], null, { digest: "他今天聊了项目与晚饭" });
+  const p3 = parseBackup(json3);
+  eq("bk3.digest", p3.extras.digest, "他今天聊了项目与晚饭");
+  eq("bk3.v1-digest", parseBackup('{"app":"ai-girlfriend","version":1,"memory":["a"]}').extras.digest, "");
+  const weird3 = parseBackup('{"app":"ai-girlfriend","version":2,"memory":[],"digest":[1]}');
+  eq("bk3.weird-digest", weird3.extras.digest, "");
 })();
 
 // ---- 9. cleanup.js：孤儿文件对账 ----
@@ -4323,6 +4330,8 @@ asyncTests.push(async function testDigest() {
   const setWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxss", "utf-8");
   ok("settings.digest-show", setSrc.indexOf("digestText: store.loadDigestState().digest || \"\"") >= 0 && setWxml.indexOf('wx:if="{{digestText}}" class="value digest-text">{{digestText}}') >= 0 && setWxml.indexOf("她记得的更早的聊天") >= 0 && setWxml.indexOf("还没有——聊天攒到一批被裁掉的旧消息") >= 0 && setWxss.indexOf(".digest-text") >= 0, "脉络卡只读展示：onShow 从账本刷 digestText，有摘要显全文块（digest-text 样式），无摘要显示攒批提示——摘要黑盒露出可见");
   ok("settings.digest-clear", setSrc.indexOf('title: "清除对话脉络"') >= 0 && setSrc.indexOf('confirmColor: "#fa5151"') >= 0 && setSrc.indexOf("store.saveDigestState({})") >= 0 && setSrc.indexOf("setData({ digestText: \"\" })") >= 0 && setWxml.indexOf('class="digest-clear" bindtap="onDigestClear"') >= 0, "清除走红字二次确认（她忘掉轮廓后攒新一批从头再滚），确认后账本清空+卡即隐；手动重摘不上（自动滚是日常态，个人裁剪）");
+  // v1.259.0 摘要生命周期：清空聊天连脉络一起忘 + 备份往返
+  ok("settings.digest-life", setSrc.indexOf("store.clearDraft(); // 清空记录连输入草稿一起清（v1.229.0，微信同款）\n          store.saveDigestState({}); // v1.259.0") >= 0 && setSrc.indexOf('digest: store.loadDigestState().digest || ""') >= 0 && setSrc.indexOf('store.saveDigestState({ upTo: 0, digest: x.digest })') >= 0, "生命周期收口：clearChat 连 saveDigestState({}) 一起清（清空=忘掉过去，摘要不能还记得已删对话）；备份出入口走 digest 字段（恢复 upTo 归 0 与新手机聊天从头对齐）");
 });
 
 asyncTests.push(async function testMultiSelect() {

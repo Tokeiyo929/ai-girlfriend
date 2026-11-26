@@ -19,6 +19,9 @@ function buildBackup(profile, memoryList, settings, extras) {
       // v2 新增：文本类资产存字符串；他的档案存原数组（恢复走 mergeProfile 清洗）；位置存 normalized 对象
       lore: typeof x.lore === "string" ? x.lore : "",
       authorNote: typeof x.authorNote === "string" ? x.authorNote : "",
+      // v1.259.0：对话脉络文本一并进备份（滚动摘要的 digest 段，upTo 不存——备份不含聊天记录，
+      // 恢复到新手机聊天从头积累，upTo 归 0 从 0 数起正好对齐）
+      digest: typeof x.digest === "string" ? x.digest : "",
       patSuffix: typeof x.patSuffix === "string" ? x.patSuffix : "",
       hisFacts: Array.isArray(x.hisFacts) ? x.hisFacts : [],
       geo: x.geo && typeof x.geo === "object" ? x.geo : null
@@ -50,6 +53,7 @@ function parseBackup(text) {
     const extras = {
       lore: typeof j.lore === "string" ? j.lore : "",
       authorNote: typeof j.authorNote === "string" ? j.authorNote : "",
+      digest: typeof j.digest === "string" ? j.digest : "",
       patSuffix: typeof j.patSuffix === "string" ? j.patSuffix : "",
       hisFacts: Array.isArray(j.hisFacts) ? j.hisFacts : null,
       geo: j.geo && typeof j.geo === "object" && !Array.isArray(j.geo) ? j.geo : null
