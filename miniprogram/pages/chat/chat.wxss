@@ -829,3 +829,60 @@
 }
 
 /* 贴表情面板（v1.225.0）：完全复用 plus-panel/emoji-grid/sticker-hint 既有样式，无独立规则 */
+
+/* 多选（v1.226.0，微信长按→多选 同构）：行首勾选圈（28rpx 圆，选中品牌绿底白勾） */
+.sel-circle {
+  flex-shrink: 0;
+  align-self: center;
+  width: 36rpx;
+  height: 36rpx;
+  margin: 0 10rpx;
+  border: 2rpx solid var(--wx-chev);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22rpx;
+  color: transparent;
+  box-sizing: border-box;
+}
+
+.sel-circle.on {
+  background: var(--wx-brand);
+  border-color: var(--wx-brand);
+  color: #ffffff;
+}
+
+/* 多选底部工具栏（v1.226.0，微信同构）：替换输入栏，左计数右操作，删除红字 */
+.multi-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  padding: 16rpx 32rpx;
+  padding-bottom: calc(16rpx + env(safe-area-inset-bottom));
+  background: var(--wx-panel);
+  border-top: 1rpx solid var(--wx-line);
+}
+
+.multi-info {
+  flex: 1;
+  color: var(--wx-fg-sub);
+  font-size: 26rpx;
+}
+
+.multi-cancel {
+  color: var(--wx-fg);
+  font-size: 30rpx;
+  padding: 8rpx 24rpx;
+}
+
+.multi-del {
+  color: #fa5151;
+  font-size: 30rpx;
+  font-weight: 500;
+  padding: 8rpx 24rpx;
+}
+
+.multi-del.off {
+  color: var(--wx-chev);
+}

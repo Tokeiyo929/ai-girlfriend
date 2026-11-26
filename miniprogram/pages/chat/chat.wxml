@@ -26,6 +26,8 @@
         <view wx:elif="{{item.kind === 'time'}}" class="time-sep">{{item.label}}</view>
         <view wx:elif="{{item.kind === 'pat'}}" class="pat-line">{{item.msg.content}}</view>
         <view wx:elif="{{item.msg.role === 'user'}}" class="row user-row">
+          <!-- 多选（v1.226.0，微信长按→多选 同构）：行首勾选圈，点圈或点气泡切换 -->
+          <view wx:if="{{multiOpen}}" class="sel-circle {{item.msg.selected ? 'on' : ''}}" data-id="{{item.msg.id}}" catchtap="toggleSel">✓</view>
           <view
             class="bubble user-bubble {{item.msg.imgPath || item.msg.videoPath ? 'img-bubble' : ''}} {{item.msg.recalled ? 'recalled' : ''}} {{flashId === item.msg.id ? 'flash' : ''}}"
             id="{{item.msg.id}}"
@@ -76,6 +78,8 @@
           <view class="avatar user-avatar">我</view>
         </view>
         <view wx:else class="row ai-row">
+          <!-- 多选（v1.226.0）：同款行首勾选圈 -->
+          <view wx:if="{{multiOpen}}" class="sel-circle {{item.msg.selected ? 'on' : ''}}" data-id="{{item.msg.id}}" catchtap="toggleSel">✓</view>
           <view class="avatar ai-avatar" bindtap="onAvatarTap">
             <image wx:if="{{avatarSrc}}" class="avatar-img" src="{{avatarSrc}}" binderror="onAvatarErr" />
             <block wx:else>🌸</block>
@@ -119,8 +123,8 @@
     <view class="quote-close" bindtap="onQuoteCancel">×</view>
   </view>
 
-  <!-- 微信式输入栏：空闲 ⊕，有字 绿色发送，流式 停止 -->
-  <view class="input-bar">
+  <!-- 微信式输入栏：空闲 ⊕，有字 绿色发送，流式 停止；多选态让位底部工具栏（微信同构） -->
+  <view wx:if="{{!multiOpen}}" class="input-bar">
     <!-- 语音（v1.206.0，微信输入栏话筒同构）：切换按住说话/文字，互收全部面板 -->
     <view class="voice-btn {{voiceMode ? 'on' : ''}}" bindtap="toggleVoice"></view>
     <view wx:if="{{voiceMode}}" class="hold-talk {{recording ? (talkCancel ? 'rec cancel' : 'rec') : ''}} {{talkLeft > 0 ? 'counting' : ''}}" bindtouchstart="onTalkStart" bindtouchmove="onTalkMove" bindtouchend="onTalkEnd" bindtouchcancel="onTalkCancel">{{recording ? (talkCancel ? "松开 取消" : (talkLeft > 0 ? "还能说 " + talkLeft + "″" : "松开 发送")) : "按住 说话"}}</view>
@@ -140,6 +144,13 @@
     <view wx:if="{{streaming}}" class="send-btn stop" bindtap="onSendTap">停止</view>
     <view wx:elif="{{inputText}}" class="send-btn" bindtap="onSendTap">发送</view>
     <view wx:else class="plus-btn" bindtap="togglePlus"></view>
+  </view>
+
+  <!-- 多选底部工具栏（v1.226.0，微信多选同构）：已选计数+取消+红字删除，替换输入栏 -->
+  <view wx:if="{{multiOpen}}" class="multi-bar">
+    <view class="multi-info">已选 {{selCount}} 条</view>
+    <view class="multi-cancel" bindtap="exitMulti">取消</view>
+    <view class="multi-del {{selCount ? '' : 'off'}}" bindtap="multiDelete">删除</view>
   </view>
 
   <!-- ⊕ 面板：微信同款半屏网格（相册/拍摄，图+视频一格通吃 v1.215.0），只留消息能力 -->

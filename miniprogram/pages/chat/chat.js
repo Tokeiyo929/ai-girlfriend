@@ -64,6 +64,9 @@ Page({
     // 贴表情面板（v1.225.0，微信长按消息→贴表情同构）：reactTargetId 指向贴哪条
     reactOpen: false,
     reactTargetId: "",
+    // 多选（v1.226.0，微信长按→多选 同构）：选择态勾选计数，selected 只挂内存不落库
+    multiOpen: false,
+    selCount: 0,
     emojis: EMOJIS,
     // 语音消息（v1.206.0，微信按住说话同构）：voiceMode 按住说话/文字两态，recording 按住中，playingVoice 回放中的消息 id
     voiceMode: false,
@@ -763,6 +766,7 @@ Page({
   // 点图全屏预览（v1.209.0，微信同构）：整段会话的照片连滑浏览——微信点一张可左右滑到
   // 前后图片，不再只看单张；撤回/已清理（imgFail）的不进列表，空列表兜底只看本张
   onPreviewImg(e) {
+    if (this.data.multiOpen) return this.toggleSel(e); // 多选态点气泡=切换勾选（微信同款）
     const path = e.currentTarget.dataset.path;
     const urls = this.messages
       .filter((m) => m.imgPath && !m.recalled && !m.imgFail)
@@ -987,6 +991,7 @@ Page({
 
   // 失败气泡点击重试（chatgpt-web「重新生成」的 tap 版）
   onAiBubbleTap(e) {
+    if (this.data.multiOpen) return this.toggleSel(e); // 多选态点气泡=切换勾选（微信同款）
     if (this.data.streaming) return;
     const id = e.currentTarget.dataset.id;
     const idx = this.messages.findIndex((m) => m.id === id);
@@ -1019,6 +1024,8 @@ Page({
       items.push("删除");
       // 贴表情（v1.225.0，微信长按消息→贴表情同构）：气泡角挂回执表情
       items.push("贴表情");
+      // 多选（v1.226.0，微信长按→多选 同构）：进选择态批量删除
+      items.push("多选");
     }
     wx.showActionSheet({
       itemList: items,
@@ -1029,6 +1036,7 @@ Page({
         else if (pick === "翻译") this.translateMsg(m);
         else if (pick === "不翻译") this.untranslateMsg(m);
         else if (pick === "贴表情") this.openReact(m.id);
+        else if (pick === "多选") this.enterMulti();
         else if (pick === "编辑") this.onEditMsg(m);
         else if (pick === "删除") this.delReply(m);
         else if (pick === "收藏") this.favoriteMsg(m);
@@ -1058,6 +1066,7 @@ Page({
     if (!m.videoPath && !this.data.streaming && m.content && m.content !== "[语音]") items.push("引用"); // 微信长按任意消息都可引用；纯图无文字无从摘录
     if (Date.now() - m.ts < 2 * 60 * 1000) items.push("撤回");
     items.push("贴表情"); // v1.225.0（微信长按消息→贴表情同构）：任何未撤回消息都可贴
+    if (!this.data.streaming) items.push("多选"); // v1.226.0（微信长按→多选 同构）：流式中不进选择态
     if (!items.length) return;
     wx.showActionSheet({
       itemList: items,
@@ -1066,6 +1075,7 @@ Page({
         if (pick === "撤回") this.recallMsg(m);
         else if (pick === "引用") this.setQuote(m, "self");
         else if (pick === "贴表情") this.openReact(m.id);
+        else if (pick === "多选") this.enterMulti();
         else if (pick === "收藏") this.favoriteMsg(m);
         else if (pick === "保存图片") this.saveChatPhoto(m);
         else wx.setClipboardData({ data: m.content || "" });
@@ -1183,6 +1193,69 @@ Page({
         this.messages.splice(idx, 1);
         store.saveHistory(this.messages);
         this.setMessages(this.messages); // 分页渲染下重装窗口（v1.210.0），时间条重算
+      }
+    });
+  },
+
+  // ---- 多选（v1.226.0，微信长按→多选 同构）：选择态勾选+底部工具栏批量删除。
+  // 个人自用裁剪只留「删除」（合并/逐条转发在单会话无意义）；selected 只挂内存不落库，
+  // 模型上下文/导出/搜索全然不见；媒体文件不删（delReply 同构），由 onLoad 孤儿回收兜底
+  enterMulti() {
+    if (this.data.streaming || this.unloaded) return;
+    this.setData({
+      multiOpen: true,
+      selCount: 0,
+      plusOpen: false,
+      stickerOpen: false,
+      smileOpen: false,
+      reactOpen: false,
+      editOpen: false
+    });
+  },
+
+  // 退出选择态：把窗口内勾选气泡归零（账本里的 selected 同步清，防重装窗口带出残留）
+  exitMulti() {
+    const patch = {};
+    this.data.renderList.forEach((it, i) => {
+      if (it.msg && it.msg.selected) patch["renderList[" + i + "].msg.selected"] = false;
+    });
+    this.messages.forEach((m) => { m.selected = false; });
+    this.setData({ ...patch, multiOpen: false, selCount: 0 });
+  },
+
+  // 点选择圈或点气泡切换勾选（微信同款两处都能点），计数随动
+  toggleSel(e) {
+    if (!this.data.multiOpen) return;
+    const id = e.currentTarget.dataset.id;
+    const m = this.messages.find((x) => x.id === id);
+    if (!m || m.role === "pat") return;
+    m.selected = !m.selected;
+    const path = "renderList[" + this._renderIndex[id] + "].msg";
+    this.setData({ [path + ".selected"]: m.selected, selCount: this.data.selCount + (m.selected ? 1 : -1) });
+  },
+
+  // 批量删除：红字二次确认（微信同款）后整批移出账本，重装窗口时间条重算
+  multiDelete() {
+    if (!this.data.multiOpen || !this.data.selCount) return;
+    const n = this.data.selCount;
+    wx.showModal({
+      title: "删除所选消息",
+      content: "删除 " + n + " 条消息？删除后不再出现在聊天记录里，她的下一轮也看不到",
+      confirmText: "删除",
+      confirmColor: "#fa5151",
+      success: (res) => {
+        if (!res.confirm || this.unloaded || this.data.streaming) return;
+        // 正在回放的那条语音恰好被删才先停（delReply 同款守卫，不动别的回放）
+        const dead = this.messages.find((m) => m.selected && m.voicePath && m.id === this.data.playingVoice);
+        if (this.audio && dead) {
+          this.audio.stop();
+          this.setData({ playingVoice: "" });
+        }
+        this.messages = this.messages.filter((m) => !m.selected);
+        store.saveHistory(this.messages);
+        this.setData({ multiOpen: false, selCount: 0 });
+        this.setMessages(this.messages); // 分页渲染下重装窗口（v1.210.0），时间条重算
+        wx.showToast({ title: "已删除 " + n + " 条", icon: "none" });
       }
     });
   },

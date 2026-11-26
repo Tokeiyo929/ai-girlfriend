@@ -3947,6 +3947,21 @@ asyncTests.push(async function testReaction() {
   ok("rt.wxss", wxss.indexOf(".react-tag") >= 0 && wxss.indexOf("rgba(0, 0, 0, 0.12)") >= 0, "白底圆角贴纸叠气泡外沿（微信同款阴影）");
 });
 
+asyncTests.push(async function testMultiSelect() {
+  // v1.226.0 多选（微信长按→多选 同构）：选择态勾选+底部工具栏批量删除（个人自用裁剪只留删除）
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+
+  ok("ms.menu", src.split('"多选"').length - 1 >= 4 && src.indexOf("if (!this.data.streaming) items.push(\"多选\")") >= 0, "两侧长按菜单都出「多选」，user 侧流式中不出（AI 侧本就在非流式分支）");
+  ok("ms.tap", src.indexOf("onPreviewImg(e) {") >= 0 && src.indexOf("if (this.data.multiOpen) return this.toggleSel(e);") >= 0 && src.indexOf("toggleSel(e) {") >= 0, "多选态点圈/点气泡都切换勾选（两个 tap handler 开头守卫转 toggleSel）");
+  ok("ms.state", src.indexOf("multiOpen: false,") >= 0 && src.indexOf("m.selected = !m.selected;") >= 0 && src.indexOf("this.messages.forEach((m) => { m.selected = false; });") >= 0, "selected 只挂内存不落库，exitMulti 窗口+账本双清防残留");
+  ok("ms.del", src.indexOf("multiDelete() {") >= 0 && src.indexOf("this.messages.filter((m) => !m.selected)") >= 0 && src.indexOf("confirmColor: \"#fa5151\"") >= 0, "红字二次确认后整批移出账本+setMessages 重装窗口时间条重算");
+  ok("ms.voice", src.indexOf("m.selected && m.voicePath && m.id === this.data.playingVoice") >= 0, "只在被删的正是回放中语音时先停（不动别的回放）");
+  ok("ms.wxml", wxml.split("sel-circle").length - 1 >= 2 && wxml.indexOf('wx:if="{{!multiOpen}}" class="input-bar"') >= 0 && wxml.indexOf('class="multi-bar"') >= 0, "两行首勾选圈，多选态输入栏让位底部工具栏（微信同构）");
+  ok("ms.wxss", wxss.indexOf(".sel-circle.on") >= 0 && wxss.indexOf(".multi-del") >= 0 && wxss.indexOf("var(--wx-brand)") >= 0, "选中品牌绿底白勾，删除红字零选灰");
+});
+
 asyncTests.push(async function testFavorite() {
   // v1.189.0 收藏（微信长按→收藏同构）：消息副本独立留存，清空聊天记录不动它
   const store = require("../miniprogram/utils/store");
