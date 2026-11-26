@@ -4196,6 +4196,52 @@ function registerTopicTests(asyncTests, { eq, ok }) {
     eq("petstay.note-0", petstay.note([mk("今天天气不错", now - 60000)], now), "");
   });
 
+  // ---- 22kd. kiddo.js：她接他熊孩子闹场毁物之苦（v1.154.0，裸收+和稀泥名句+称谓桥；毛孩子归 pet、邻居噪音归 neighbor）----
+  asyncTests.push(async () => {
+    const kiddo = require("../miniprogram/utils/topics/kiddo.js");
+    const pet = require("../miniprogram/utils/topics/pet.js");
+    const neighbor = require("../miniprogram/utils/topics/neighbor.js");
+    const jealousy = require("../miniprogram/utils/topics/jealousy.js");
+    const now = Date.now();
+    const mk = (t, ts) => ({ role: "user", content: t, ts });
+    // 命中：裸收 + 和稀泥名句直收 + 称谓桥 + 余威
+    ok("kiddo.hit-1", kiddo.kiddoHit("熊孩子把我手办拆了")); // 熊孩子裸收
+    ok("kiddo.hit-2", kiddo.kiddoHit("餐厅里小屁孩一直尖叫")); // 小屁孩裸收
+    ok("kiddo.hit-3", kiddo.kiddoHit("我说他两句，他爸说他还是个孩子")); // 和稀泥名句
+    ok("kiddo.hit-4", kiddo.kiddoHit("总不能跟孩子计较吧，可我咽不下")); // 计较名句
+    ok("kiddo.hit-5", kiddo.kiddoHit("小孩把我的画册涂鸦了")); // 小孩锚桥涂鸦
+    ok("kiddo.hit-6", kiddo.kiddoHit("我侄子把我游戏存档删了")); // 侄子桥删
+    ok("kiddo.hit-7", kiddo.kiddoHit("亲戚家孩子在餐厅又哭又闹")); // 亲戚桥闹
+    ok("kiddo.hit-8", kiddo.kiddoHit("高铁上后座娃一直踢我椅背")); // 娃桥踢
+    ok("kiddo.hit-9", kiddo.kiddoHit("小外甥把我的耳机弄丢了")); // 外甥桥弄丢
+    ok("kiddo.hit-10", kiddo.kiddoHit("我小时候被熊孩子抢过玩具")); // 过去时不排除（余威，同 nap 先例）
+    ok("kiddo.hit-11", kiddo.kiddoHit("别人家的娃清空了我的收藏夹")); // 别人家的娃桥
+    ok("kiddo.hit-12", kiddo.kiddoHit("表弟来我家乱按我电脑")); // 表弟桥乱按
+    // 不命中：回忆自嘲/喜态/纯宠物/无毁动词/外域
+    ok("kiddo.no-1", !kiddo.kiddoHit("我小时候就是个熊孩子，拆过收音机")); // 回忆自嘲（历史陈述无当下苦）
+    ok("kiddo.no-2", !kiddo.kiddoHit("他小时候特别皮")); // 聊别人回忆
+    ok("kiddo.no-3", !kiddo.kiddoHit("我侄子考上大学了")); // 亲缘喜态（升学不在动词表）
+    ok("kiddo.no-4", !kiddo.kiddoHit("亲戚家孩子考得不错")); // 喜态
+    ok("kiddo.no-5", !kiddo.kiddoHit("猫又拆家了")); // 纯日常归 pet
+    ok("kiddo.no-6", !kiddo.kiddoHit("毛孩子半夜闹腾") && pet.petHit("毛孩子半夜闹腾")); // 宠物孩子归 pet
+    ok("kiddo.no-7", !kiddo.kiddoHit("那小孩长得好可爱")); // 无毁动词
+    ok("kiddo.no-8", !kiddo.kiddoHit("他家孩子会背古诗了")); // 无毁动词
+    ok("kiddo.no-9", !kiddo.kiddoHit("我妈又给我安排相亲了")); // 相亲归 family/jealous 域
+    ok("kiddo.no-10", !kiddo.kiddoHit("今天天气不错")); // 空文
+    // 分工：neighbor 双注并存（邻居的孩子闹=噪音苦+毁闹苦）；毛孩子/纯噪音让路；吃醋域不抢
+    ok("kiddo.x-neighbor-both", kiddo.kiddoHit("邻居的孩子在楼道闹") && neighbor.neighborHit("邻居的孩子在楼道闹")); // 双注并存
+    ok("kiddo.x-neighbor-pure", !kiddo.kiddoHit("邻居装修吵得头疼") && neighbor.neighborHit("邻居装修吵得头疼")); // 纯噪音归 neighbor
+    ok("kiddo.x-pet-yield", !kiddo.kiddoHit("毛孩子寄养回来不吃东西") && pet.petHit("毛孩子寄养回来不吃东西")); // 毛孩子让路 pet
+    ok("kiddo.x-jealousy", kiddo.kiddoHit("熊孩子把我手办拆了") && !jealousy.jealousHit("熊孩子把我手办拆了")); // 吃醋域不抢
+    // 窗口计数：12h
+    eq("kiddo.count-2", kiddo.kiddoCount([mk("熊孩子拆我手办", now), mk("他爸说他还是个孩子", now - 1000)], now), 2);
+    eq("kiddo.count-0", kiddo.kiddoCount([mk("今天天气不错", now - 60000)], now), 0);
+    // note 分级：1 次=双层痛+分寸线+实用招；≥2 次=递终点+压惊费；0 次=空串
+    ok("kiddo.note-1", (await checkTopicPrompt("kiddo", kiddo, [mk("被熊孩子毁了一下午", now)], now)).indexOf("拍张照") > 0);
+    ok("kiddo.note-2", kiddo.note([mk("熊孩子把我手办拆了", now), mk("他爸说他还是个孩子，你说气不气", now - 1000)], now).indexOf("奶茶") > 0);
+    eq("kiddo.note-0", kiddo.note([mk("今天天气不错", now - 60000)], now), "");
+  });
+
   asyncTests.push(async function testTopicWindowsAndOrder() {
     const now = new Date(2026, 9, 1, 12).getTime();
     const user = (content) => ({ role: "user", content, ts: now });
