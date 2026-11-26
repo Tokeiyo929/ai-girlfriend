@@ -9,6 +9,17 @@
     </view>
   </view>
 
+  <!-- 她主动来电浮条（v1.267.0，微信「对方邀请你语音通话」同构）：接听/挂断 -->
+  <view wx:if="{{callin.open}}" class="callin-bar">
+    <image class="callin-avatar" src="{{avatarSrc}}" mode="aspectFill" binderror="onAvatarErr" />
+    <view class="callin-info">
+      <view class="callin-name">{{personaName}}</view>
+      <view class="callin-tip">她邀请你语音通话</view>
+    </view>
+    <view class="callin-act decline" bindtap="callinDecline">挂断</view>
+    <view class="callin-act answer" bindtap="callinAnswer">接听</view>
+  </view>
+
   <scroll-view
     class="chat-scroll"
     scroll-y

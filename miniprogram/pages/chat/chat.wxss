@@ -1395,3 +1395,37 @@
 .pips-5 .d1, .pips-5 .d3, .pips-5 .d5, .pips-5 .d7, .pips-5 .d9,
 .pips-6 .d1, .pips-6 .d3, .pips-6 .d4, .pips-6 .d6, .pips-6 .d7, .pips-6 .d9 { opacity: 1; }
 .rps-face { font-size: 56rpx; line-height: 1.1; }
+
+/* 她主动来电浮条（v1.267.0，微信「对方邀请你语音通话」同构） */
+.callin-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  padding: calc(env(safe-area-inset-top) + 24rpx) 32rpx 24rpx;
+  background: #ededed;
+  box-shadow: 0 6rpx 24rpx rgba(0, 0, 0, 0.12);
+}
+.callin-avatar {
+  width: 88rpx;
+  height: 88rpx;
+  border-radius: 50%;
+  background: #f0f0f0;
+  flex-shrink: 0;
+}
+.callin-info { flex: 1; min-width: 0; margin-left: 24rpx; }
+.callin-name { font-size: 30rpx; color: #111; font-weight: 500; }
+.callin-tip { font-size: 24rpx; color: #888; margin-top: 6rpx; }
+.callin-act {
+  flex-shrink: 0;
+  margin-left: 20rpx;
+  padding: 14rpx 32rpx;
+  border-radius: 40rpx;
+  font-size: 28rpx;
+  color: #fff;
+}
+.callin-act.answer { background: #07c160; }
+.callin-act.decline { background: #fa5151; }

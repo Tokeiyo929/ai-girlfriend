@@ -41,6 +41,7 @@ Page({
   data: {
     renderList: [],
     inputText: "",
+    callin: { open: false, opener: "", note: "" }, // 她主动来电浮条（v1.267.0，接听/挂断）
     streaming: false,
     scrollInto: "",
     scrollAnim: false,
@@ -1042,6 +1043,23 @@ Page({
   onDiceTap() { this.sendGame("dice"); },
   onRpsTap() { this.sendGame("rps"); },
 
+  // 她的来电浮条（v1.267.0，微信来电浮条同构）：接听→通话页她先开口（opener/note 单条
+  // 交接键走 callTranscript 同配方），拒接→落灰字「未接听」（pat 家族不进 LLM，通话记录
+  // 行微信里也没人拿它聊天），横幅收起。挂断落账用账本唯一写入门（这里就是聊天页）。
+  callinAnswer() {
+    const c = this.data.callin || {};
+    this.setData({ callin: { open: false, opener: "", note: "" } });
+    wx.setStorageSync("callIncoming", { opener: c.opener || "喂？", note: c.note || "" });
+    wx.navigateTo({ url: "/pages/call/call?mode=incoming" });
+  },
+  callinDecline() {
+    this.setData({ callin: { open: false, opener: "", note: "" } });
+    const hist = this.messages.concat({ id: "m" + this.msgSeq++, role: "pat", content: "未接听——她给你打了个语音通话", ts: Date.now() });
+    store.saveHistory(hist);
+    this.setMessages(hist);
+    this.scrollBottom(true);
+  },
+
   sendGame(kind) {
     if (this.data.streaming || !this.checkApiKey()) return;
     const value = game.rollValue(kind, Math.random());
@@ -1160,8 +1178,22 @@ Page({
         diceSys = d.note;
       }
     }
-    // 她撤回了一条消息（v1.261.0，微信「打了又删」同构）：小概率在这轮回复前先落一条灰字
-    // （pat 家族，不进 LLM 历史），sysExtra 只告诉模型「她打了又删」——删掉的原文连模型都
+  // 她主动打来语音电话（v1.267.0，微信「对方邀请你语音通话」同构）：有些时刻她不想打字，
+  // 直接打了个电话过来——气头上想当面说清楚，难过时想听听声音。来电是「这轮回复的替代」：
+  // 弹来电浮条（接听/挂断），本轮她不再发文字消息（话在电话里说），直接 return。守卫同
+  // 家族：重答轮/续写轮/变体挂账/自动重试不演；骰子局（diceSys）优先——她接了就专心玩，
+  // 不来电；24h 冷却账 store 独立键。接听→通话页（mode=incoming，她先开口），拒接→落灰字
+  // 「未接听」（pat 家族不进 LLM，微信拒接也只留一条通话记录行没人拿它聊天）。
+  if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys) {
+    const ci = chatFlow.maybeCallin({ rand: Math.random(), pick: Math.random(), lastAt: store.loadCallinAt(), rounds: hist.length });
+    if (ci) {
+      store.saveCallinAt(Date.now());
+      this.setData({ callin: { open: true, opener: ci.opener, note: ci.note } });
+      return; // 她这轮只来电不回话（微信来电同款，话到电话里说）
+    }
+  }
+  // 她撤回了一条消息（v1.261.0，微信「打了又删」同构）：小概率在这轮回复前先落一条灰字
+  // （pat 家族，不进 LLM 历史），sysExtra 只告诉模型「她打了又删」——删掉的原文连模型都
     // 不知道（戏票不入账，复述不出=穿不了帮）。重答轮（变体挂账认 [-2] 位是他，灰字插队
     // 会顶掉）/续写轮/自动重试（同一轮不双票）都不演；4h 冷却账在 store，跨开关页仍有效。
     let unsayNote = "";

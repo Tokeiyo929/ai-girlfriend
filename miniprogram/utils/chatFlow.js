@@ -39,6 +39,7 @@ const unsay = require("./unsay");
 const redpacket = require("./redpacket");
 const herpat = require("./herpat");
 const dice = require("./dice");
+const callin = require("./callin");
 const { buildApiMessages } = require("./chatPayload");
 const { nowBlock, shouldGreet } = require("./timeGroup");
 
@@ -265,6 +266,22 @@ function maybeDice(opts) {
   });
 }
 
+// 她主动打来语音电话（v1.267.0，微信「对方邀请你语音通话」同构）：回复前小概率她直接来电
+// ——不想打字了想听声音/带情绪想当面说清。门控（档位 upset 高位/轮数/24h 冷却）与来电语境
+// （opener 接起第一句 + note）在 callin.decide，编排层只管弹横幅、拒接落灰字、接听交接。
+function maybeCallin(opts) {
+  const o = opts || {};
+  const m = mood.loadMood(o.now || Date.now());
+  return callin.decide({
+    tier: mood.moodTier(m).key,
+    rand: o.rand,
+    pick: o.pick,
+    lastAt: o.lastAt,
+    now: o.now,
+    rounds: o.rounds
+  });
+}
+
 // 组装请求 payload：系统提示词（人设+情绪+热点+地理+天气+时间+记忆+sysExtra）+ 最近 N 条（带图转 vision）
 async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
   const now0 = now || Date.now();
@@ -460,7 +477,7 @@ function nextUndescribedPhoto(messages) {
 }
 
 module.exports = {
-  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay, maybeRedpacket, maybeHerpat, maybeDice,
+  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay, maybeRedpacket, maybeHerpat, maybeDice, maybeCallin,
   buildPayload, consolidateRound, nextUndescribedPhoto, digestRound,
   pickDigest: digest.pickDigest
 };

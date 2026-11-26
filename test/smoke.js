@@ -4440,11 +4440,39 @@ asyncTests.push(async function testDiceWire() {
   const cp = require("fs").readFileSync(__dirname + "/chat-page.js", "utf-8");
   ok("dp.tail", src.indexOf('tailMsg.type === "dice"') >= 0 && src.indexOf('tailMsg.type === "rps"') >= 0 && src.indexOf("chatFlow.maybeDice({ rand: Math.random(), vrand: Math.random(), kind: tailMsg.type, his: tailMsg.value, rounds: hist.length })") >= 0 && src.indexOf("她上一把已经在账") >= 0, "tail 守卫：账本尾条是他的骰子/猜拳才接，自动重试不重甩");
   ok("dp.wire", src.indexOf('role: "ai", type: d.kind, value: d.value') >= 0 && src.indexOf("content: d.text") >= 0 && src.indexOf("store.saveHistory(hist);") >= 0 && cf.indexOf('require("./dice")') >= 0 && cf.indexOf("dice.decide") >= 0 && cf.indexOf("maybeDice,") >= 0, "接线：她甩的 role:\"ai\" 带 type 进 LLM 历史+落账立即 saveHistory；chatFlow.maybeDice 包装器+exports");
-  ok("dp.excl", src.split("&& !diceSys").length - 1 === 3 && src.indexOf("patSys + diceSys") >= 0, "游戏轮排他：diceSys 命中则撤回/红包/拍一拍三家守卫全跳过，note 并进 extra 拼接链");
+  ok("dp.excl", src.split("&& !diceSys").length - 1 === 4 && src.indexOf("patSys + diceSys") >= 0, "游戏轮排他：diceSys 命中则撤回/红包/拍一拍/她来电四家守卫全跳过，note 并进 extra 拼接链");
   ok("dp.entry", src.indexOf('onDiceTap() { this.sendGame("dice")') >= 0 && src.indexOf('onRpsTap() { this.sendGame("rps")') >= 0 && src.indexOf("game.rollValue(kind, Math.random())") >= 0 && src.indexOf("smileOpen: false") >= 0, "入口：点即甩出（随机值当场定死）+面板收起，content 文字层给模型看");
   ok("dp.wxml", wxml.indexOf("emoji-extras") >= 0 && wxml.indexOf('bindtap="onDiceTap"') >= 0 && wxml.indexOf('bindtap="onRpsTap"') >= 0 && (wxml.match(/dice-grid pips-/g) || []).length === 2 && (wxml.match(/!item\.msg\.type/g) || []).length === 2 && wxml.indexOf("wx:elif=\"{{item.msg.content === ''}}\" class=\"dots\"") >= 0, "两侧气泡骰面/拳面+文字层避让 type；pending dots 改 elif 不误显");
   ok("dp.wxss", wxss.indexOf(".emoji-extras") >= 0 && wxss.indexOf(".dice-face") >= 0 && wxss.indexOf(".pips-1 .d5") >= 0 && wxss.indexOf(".pips-6 .d9") >= 0 && wxss.indexOf(".rps-face") >= 0, "CSS 九宫点骰面（pips-N 点位亮子）+面板快捷行样式");
   ok("dp.chatpage", cp.indexOf("maybeDice: () => null") >= 0, "chat-page 概率门家族 stub 铁律：maybeDice 同 unsay/redpacket/herpat 钉死防随机命中顶断言");
+});
+
+asyncTests.push(async function testCallin() {
+  // v1.267.0 她主动打来语音电话（微信「对方邀请你语音通话」同构）：回复前小概率她直接来电
+  // ——来电是这轮回复的替代（弹浮条本轮不回话），接听→通话页她先开口，拒接→落灰字「未接听」。
+  const d = require("../miniprogram/utils/callin.js");
+  ok("ci.gate", d.decide({ tier: "flat", rand: 0.01, pick: 0, rounds: 5, now: 100000, lastAt: 0 }) === null && d.decide({ tier: "flat", rand: 0.01, pick: 0, rounds: 30, now: 100000, lastAt: 90000 }) === null && d.OPENERS.length === 4 && d.MIN_ROUNDS === 12, "门控：轮数不够不来电（MIN_ROUNDS 12 半熟不熟直接来电很冒昧）+24h 冷却+词表 4 条");
+  const a = d.decide({ tier: "upset", rand: 0.01, pick: 0, rounds: 30, now: 100000, lastAt: 0 });
+  ok("ci.hit", a && a.opener === "喂？" && a.note.indexOf("她主动打来了语音电话") >= 0 && a.note.indexOf("口语短句，一次一两句") >= 0 && a.note.indexOf("别郑重其事地提起") >= 0 && a.note.indexOf("别把这通电话说成打扰") >= 0, "hit 带接起开场白+通话语境轻锚（口语短句/别说成打扰/别郑重其事）");
+  ok("ci.upset", d.CHANCE.upset > d.CHANCE.flat && d.CHANCE.upset > d.CHANCE.good, "upset 高位（0.12）：带情绪反而更想打电话当面说清，同红包和好诉求逻辑");
+  ok("ci.out", d.decide({ tier: "flat", rand: 0.05, pick: 0, rounds: 30, now: 100000, lastAt: 0 }) === null, "概率外不来电（flat 0.03 卡点）");
+
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const cf = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
+  const st = require("fs").readFileSync(__dirname + "/../miniprogram/utils/store.js", "utf-8");
+  const cp = require("fs").readFileSync(__dirname + "/../test/chat-page.js", "utf-8");
+  ok("ci.wire", src.indexOf("chatFlow.maybeCallin({ rand: Math.random(), pick: Math.random(), lastAt: store.loadCallinAt(), rounds: hist.length })") >= 0 && src.indexOf("store.saveCallinAt(Date.now());") >= 0 && src.indexOf("this.setData({ callin: { open: true, opener: ci.opener, note: ci.note } });") >= 0 && src.indexOf("this.setData({ callin: { open: true, opener: ci.opener, note: ci.note } });\n      return;") >= 0, "接线：来电是这轮回复的替代——弹浮条立即 return 本轮不回话，冷却账落账");
+  ok("ci.excl", src.indexOf("!this._variantsPending && !diceSys) {\n    const ci = chatFlow.maybeCallin") >= 0, "守卫串同家族：重答轮/续写轮/变体挂账/自动重试不演，骰子局优先（diceSys 命中不来电）");
+  ok("ci.answer", src.indexOf('wx.setStorageSync("callIncoming", { opener: c.opener || "喂？", note: c.note || "" });') >= 0 && src.indexOf('wx.navigateTo({ url: "/pages/call/call?mode=incoming" });') >= 0 && src.indexOf('content: "未接听——她给你打了个语音通话"') >= 0 && src.indexOf('role: "pat", content: "未接听') >= 0, "浮条两钮：接听→交接键（opener/note）进通话页她先开口；拒接→灰字「未接听」（pat 家族不进 LLM，微信通话记录行同构）");
+  ok("ci.store", st.indexOf('const CALLIN_KEY = "aigf_chat_callin";') >= 0 && st.indexOf("loadCallinAt, saveCallinAt,") >= 0 && cf.indexOf('require("./callin")') >= 0 && cf.indexOf("callin.decide") >= 0 && cf.indexOf("maybeCallin,") >= 0, "24h 冷却账 store 独立键跨开关页有效；chatFlow.maybeCallin 包装器+exports");
+  ok("ci.chatpage", cp.indexOf("maybeCallin: () => null") >= 0, "chat-page 概率门家族第五员钉死（maybeCallin stub）");
+
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  const callSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/call/call.js", "utf-8");
+  ok("ci.banner", wxml.indexOf('wx:if="{{callin.open}}"') >= 0 && wxml.indexOf("她邀请你语音通话") >= 0 && wxml.indexOf('bindtap="callinAnswer"') >= 0 && wxml.indexOf('bindtap="callinDecline"') >= 0 && wxml.indexOf('binderror="onAvatarErr"') >= 0, "来电浮条（微信「对方邀请你语音通话」同构）：头像+文案+接听/挂断，头像加载失败走既有降级");
+  ok("ci.wxss", wxss.indexOf(".callin-bar") >= 0 && wxss.indexOf(".callin-act.answer") >= 0 && wxss.indexOf(".callin-act.decline") >= 0 && wxss.indexOf("#07c160") >= 0, "浮条样式：微信绿接听/红挂断");
+  ok("ci.call", callSrc.indexOf("onLoad(options)") >= 0 && callSrc.indexOf('options.mode === "incoming"') >= 0 && callSrc.indexOf('wx.setStorageSync("callIncoming", "");') >= 0 && callSrc.indexOf("this.transcript.push({ role: \"ai\", content: ci.opener, ts: Date.now() });") >= 0 && callSrc.indexOf("this.speak(ci.opener);") >= 0 && callSrc.indexOf("CALL_EXTRA + (this.callinExtra || \"\")") >= 0, "通话页收她来电：接通即聊不振铃，开场白直出上屏+进 transcript（她说过的话在账里）+TTS 念出，语境轻锚并进通语境叮嘱，消费即删交接键");
 });
 
 asyncTests.push(async function testCall() {
@@ -4459,7 +4487,7 @@ asyncTests.push(async function testCall() {
 
   ok("call.files", appJson.indexOf('"pages/call/call"') >= 0 && callJson.indexOf('"navigationStyle": "custom"') >= 0 && callWxml.indexOf("call-hangup") >= 0 && callWxml.indexOf("等待对方接听") >= 0, "通话页四件套+app.json 注册：全屏深底（navigationStyle custom），振铃/计时/挂断键同构");
   ok("call.extra", callSrc.indexOf("【你们正在语音通话中】这不是打字聊天") >= 0 && callSrc.indexOf("口语、短句") >= 0 && callSrc.indexOf("一次只说一两句") >= 0, "通语境叮嘱 sysExtra 每轮带：电话里口语短句不说长篇（微信通话无字幕的说话节奏）");
-  ok("call.wire", callSrc.indexOf("chatFlow.buildPayload(this.settings, this.hist.concat(this.transcript), null, CALL_EXTRA)") >= 0 && callSrc.indexOf("ai.chatStream({") >= 0 && callSrc.indexOf("this.streamHandle.abort()") >= 0 && callSrc.indexOf('tts.synthesize(text, this.settings.siliconKey || "")') >= 0 && callSrc.indexOf("wx.setStorageSync(\"callTranscript\", { messages: this.transcript, duration })") >= 0 && callSrc.indexOf("onUnload() {\n    this.hangup(true);") >= 0, "通话一轮全走编排层 payload（图降级文字占位）+chatStream 流式收整段；挂断 abort 保留已生成部分（她话说到一半被打断，账里是她已出口的话）+整段落交接，onUnload 兜底同收（防返回手势漏交接）");
+  ok("call.wire", callSrc.indexOf('chatFlow.buildPayload(this.settings, this.hist.concat(this.transcript), null, CALL_EXTRA + (this.callinExtra || ""))') >= 0 && callSrc.indexOf("ai.chatStream({") >= 0 && callSrc.indexOf("this.streamHandle.abort()") >= 0 && callSrc.indexOf('tts.synthesize(text, this.settings.siliconKey || "")') >= 0 && callSrc.indexOf("wx.setStorageSync(\"callTranscript\", { messages: this.transcript, duration })") >= 0 && callSrc.indexOf("onUnload() {\n    this.hangup(true);") >= 0, "通话一轮全走编排层 payload（图降级文字占位）+chatStream 流式收整段；挂断 abort 保留已生成部分（她话说到一半被打断，账里是她已出口的话）+整段落交接，onUnload 兜底同收（防返回手势漏交接）");
   ok("call.plus", chatWxml.indexOf('bindtap="onPlusCall"') >= 0 && chatWxml.indexOf("📞") >= 0 && chatWxml.indexOf("语音通话") >= 0 && chatSrc.indexOf('wx.navigateTo({ url: "/pages/call/call", fail() {} })') >= 0, "⊕ 面板第六格语音通话入口（微信同款网格），点击进全屏通话页");
   ok("call.consume", chatSrc.indexOf("consumeCallTranscript() {") >= 0 && chatSrc.indexOf('wx.removeStorageSync("callTranscript")') >= 0 && chatSrc.indexOf('(m.role === "user" || m.role === "ai") && m.content') >= 0 && chatSrc.indexOf('role: "pat", content: "通话时长 " + call.duration') >= 0 && chatSrc.indexOf("if (this.data.streaming || this.unloaded) return;") >= 0 && chatSrc.indexOf("this.consumeCallTranscript();") >= 0, "聊天页 onShow 统一入账（唯一写入门）：通话原话逐条进账本（她记得聊过什么），尾落灰字「通话时长 xx:xx」（pat 家族不进 LLM，微信通话记录行同构）；流式中不插交接键留着下轮再消费零丢失");
   ok("call.no-write", callSrc.indexOf("saveHistory") < 0 && callSrc.indexOf("store.loadHistory()") >= 0, "通话页零直写账本：只读 loadHistory 快照，写入只发生在聊天页 setMessages 门（铁律）；写入门断言防后续改挂");

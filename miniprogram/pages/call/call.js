@@ -34,12 +34,28 @@ Page({
     broken: false // 这轮没送出去/没收到（通话中断线提示，再说话即重试）
   },
 
-  onLoad() {
+  onLoad(options) {
     this.settings = config.loadSettings();
     this.hist = store.loadHistory(); // 进通话时的账本快照（通话中聊天页被覆盖不会有新消息）
     this.transcript = []; // 通话整段，挂断统一交接回聊天页
     this.audio = wx.createInnerAudioContext();
     this.setData({ name: this.settings.personaName || "她" });
+    // 她主动打来的电话（v1.267.0）：聊天页来电浮条接听后带 mode=incoming 进来，
+    // 接通即聊（不振铃——她拨的，接听这个动作在聊天页浮条上已发生）；她的开场白
+    // （opener）直出上屏+TTS，语境轻锚（note）并进这轮通语境叮嘱，消费即删交接键。
+    this.callinExtra = "";
+    const incoming = options && options.mode === "incoming";
+    const ci = incoming ? wx.getStorageSync("callIncoming") : null;
+    if (ci && ci.opener) {
+      try { wx.setStorageSync("callIncoming", ""); } catch (e2) { /* 静默 */ }
+      this.callinExtra = ci.note || "";
+      this.setData({ ringing: false });
+      this.connect();
+      this.push("her", ci.opener);
+      this.transcript.push({ role: "ai", content: ci.opener, ts: Date.now() });
+      this.speak(ci.opener);
+      return;
+    }
     this.ringTimer = setTimeout(() => this.connect(), 2000);
   },
 
@@ -85,7 +101,7 @@ Page({
     this.setData({ thinking: true, curText: "" });
     let payload;
     try {
-      payload = await chatFlow.buildPayload(this.settings, this.hist.concat(this.transcript), null, CALL_EXTRA);
+      payload = await chatFlow.buildPayload(this.settings, this.hist.concat(this.transcript), null, CALL_EXTRA + (this.callinExtra || ""));
     } catch (e) {
       this.setData({ thinking: false, broken: true });
       return;
