@@ -4907,6 +4907,28 @@ function registerTopicTests(asyncTests, { eq, ok }) {
     eq("bos.note-0", bossy.note([mk("今天天气不错", now - 60000)], now), "");
   });
 
+  // ---- 28az. squir.js：她接他收藏吃灰之苦（v1.175.0，收藏吃灰裸收/数字桥（persona 原话「收藏了一百个教程，打开过三个」接得住）/囤书课桥/知识的松鼠症原话锚；天天用/求推荐/整理收藏夹排除）----
+  asyncTests.push(async () => {
+    const squir = require("../miniprogram/utils/topics/squir.js");
+    const now = Date.now();
+    const mk = (t, ts) => ({ role: "user", content: t, ts });
+    ok("squ.hit-1", squir.squirHit("收藏了一百个教程，打开过三个"));
+    ok("squ.hit-2", squir.squirHit("收藏夹全是吃灰的课"));
+    ok("squ.hit-3", squir.squirHit("码住就等于看了"));
+    ok("squ.hit-4", squir.squirHit("囤了一堆书从没打开"));
+    ok("squ.hit-5", squir.squirHit("知识的松鼠症没救了"));
+    ok("squ.hit-6", squir.squirHit("收藏了一堆课没打开过"));
+    ok("squ.no-1", !squir.squirHit("这个教程收藏了天天用"));
+    ok("squ.no-2", !squir.squirHit("那篇文章我反复看了好几遍"));
+    ok("squ.no-3", !squir.squirHit("有什么好书推荐一下"));
+    ok("squ.no-4", !squir.squirHit("我把收藏夹整理好了"));
+    eq("squ.count-2", squir.squirCount([mk("收藏夹全是吃灰的", now), mk("又囤了一堆课", now - 1000)], now), 2);
+    eq("squ.count-0", squir.squirCount([mk("今天天气不错", now - 60000)], now), 0);
+    ok("squ.note-1", squir.note([mk("收藏夹全是吃灰的", now)], now).indexOf("松鼠症") > 0);
+    ok("squ.note-2", squir.note([mk("收藏夹全是吃灰的", now), mk("又囤了一堆课", now - 1000)], now).indexOf("正在学") > 0);
+    eq("squ.note-0", squir.note([mk("今天天气不错", now - 60000)], now), "");
+  });
+
   asyncTests.push(async function testTopicWindowsAndOrder() {
     const now = new Date(2026, 9, 1, 12).getTime();
     const user = (content) => ({ role: "user", content, ts: now });
