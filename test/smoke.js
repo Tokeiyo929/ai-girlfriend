@@ -4152,6 +4152,15 @@ asyncTests.push(async function testMarkdown() {
   })(), "缩进列表行挂父项 children（k 取子级序），ul/ol 同构，任务列表子项 done 透传；无父项悬空缩进降级顶层；顶格行 \\s* 前缀判定不炸");
   ok("md.nest-ui", wxml.indexOf('wx:if="{{li.children.length}}"') >= 0 && wxml.indexOf("md-dot-sub") >= 0 && wxml.indexOf("md-ol-n-sub") >= 0 && wxss.indexOf(".md-sub") >= 0 && wxss.indexOf(".md-dot-sub") >= 0, "子级渲染：md-sub 缩进列 + 弱色空心圆 ◦ / 弱序号（wxml ul 任务框透传、ol 子序号 sub.k+1；wxss opacity 降层次）");
 
+  // ---- 有序列表起始编号（v1.244.0，GFM start 同构）：首项字面数字就是起点，AI 续写编号列表从断点开始不被重编号 ----
+  ok("md.olstart", (() => {
+    const b = md.parse("3. 第三步\n4. 第四步\n5. 第五步").blocks[0];
+    const s = md.parse("10. 两位数\n11. 也对").blocks[0];
+    const n = md.parse("1. 正常\n2. 序列").blocks[0];
+    return b.start === 3 && (b.start + b.items[2].k) === 5 && s.start === 10 && n.start === 1 && md.parse("- 无序").blocks[0].start === undefined;
+  })(), "ol 块挂 start=首项字面数字（10 两位数也认），渲染 (start||1)+k——3.4.5. 不再被重编成 1.2.3.，ul 无此属性");
+  ok("md.olstart-ui", wxml.indexOf("(b.start || 1) + li.k") >= 0 && wxml.indexOf("sub.k + 1") >= 0, "wxml 顶层序号走 (b.start||1)+li.k（旧缓存/无 start 兜底 1），子级仍从 1 起编号（归并子列表同嵌套决策）");
+
   // ---- 继续生成（v1.239.0，SillyTavern/ChatGPT-Web Continue 同构）：她最后一条回复像被截断时长按「继续」，原文做前缀流式续写 ----
   ok("ct.menu", src.indexOf('if (last && last.id === m.id) items.push("重新生成");') >= 0 && src.indexOf('if (last && last.id === m.id) items.push("继续");') >= 0 && src.indexOf("this.continueReply(m);") >= 0, "长按菜单「继续」紧邻「重新生成」（last 守卫同款），pick 接线 continueReply");
   ok("ct.call", src.indexOf("this._continuePending = { msg: m, base: m.content };") >= 0 && src.indexOf('content: "继续"') >= 0 && src.indexOf('id: "__cont"') >= 0, "continueReply 记原文前缀挂账 + requestAi 内部补临时「继续」user 消息（重试自动重带）+ sysExtra 续写指令");

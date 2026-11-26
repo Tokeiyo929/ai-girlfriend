@@ -182,6 +182,9 @@ function parse(src) {
       continue;
     }
     if (/^\s*\d+[.、)]\s+/.test(line)) {
+      // 有序列表起始编号（v1.244.0，GFM start 同构）：首项字面数字就是起点——
+      // AI 续写编号列表从断点开始（"3. 4. 5."），按位置重编号成 1. 2. 3. 是错的
+      const start = parseInt((line.match(/^\s*(\d+)[.、)]\s+/) || [0, "1"])[1], 10);
       const items = [];
       while (i < lines.length && /^\s*\d+[.、)]\s+/.test(lines[i])) {
         const it = { nodes: inlineNodes(lines[i].replace(/^\s*\d+[.、)]\s+/, "")), k: items.length, children: [] };
@@ -193,7 +196,7 @@ function parse(src) {
         } else items.push(it);
         i += 1;
       }
-      push({ type: "ol", items });
+      push({ type: "ol", items, start });
       continue;
     }
     if (/^\s*>\s?/.test(line)) {
