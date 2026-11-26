@@ -4192,6 +4192,9 @@ asyncTests.push(async function testMarkdown() {
   ok("think.cfg", cfgSrc.indexOf("think: false") >= 0 && setWxml.indexOf("深度思考") >= 0 && setSrc.indexOf("onThinkMode()") >= 0 && setSrc.indexOf("think: next") >= 0, "config 默认关；设置页「深度思考」开关行点击翻转写回 settings 本体（聊天页 onShow 刷新快照即生效，无需独立 storage 键）");
   ok("think.timeout", (aiSrc.match(/timeout: settings\.think \? 300000 : 120000/g) || []).length === 2, "深度思考放宽超时（v1.247.0）：流式主路与整段兜底两处请求 think 模式 timeout 300s（reasoner CoT 可能超 2 分钟被砍），非 think 模式仍 120s");
   ok("voice.prog", (wxml.match(/; --vp:' \+ voiceProg \+ '%'/g) || []).length === 2 && src.indexOf("onTimeUpdate") >= 0 && src.indexOf("voiceProg: 0") >= 0 && (src.match(/voiceProg: 0/g) || []).length >= 4 && wxss.indexOf(".voice-chip.playing::before") >= 0 && wxss.indexOf("width: var(--vp, 0%)") >= 0, "语音条播放进度填充（v1.248.0，iOS 微信语音条同构）：两侧语音 chip 共用 onTimeUpdate 算百分比经 --vp 下发，playing 态伪元素从左到右品牌淡粉推进（深色白系淡推进），值变化才 setData（_lastVoiceProg 守卫，以真实 duration 为准），停止/结束/失败/删除/多选删除五处收口清零，chip 建 stacking context 填充落背景上文字下");
+
+  const storeSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/store.js", "utf-8");
+  ok("anote", storeSrc.indexOf("aigf_author_note") >= 0 && storeSrc.indexOf("loadAuthorNote, saveAuthorNote") >= 0 && src.indexOf('store.loadAuthorNote()') >= 0 && src.indexOf("〔他常驻的叮嘱：") >= 0 && setWxml.indexOf("onAuthorNote") >= 0 && setSrc.indexOf("onAuthorNote(e)") >= 0 && setSrc.indexOf("store.saveAuthorNote(v)") >= 0 && setSrc.indexOf("authorNote: store.loadAuthorNote()") >= 0, "作者注释（v1.249.0，SillyTavern Author's Note 同构）：设置页 textarea 输入即存（同拍一拍后缀家族，storage 独立键），聊天页每轮请求读最新值拼进 extra「〔他常驻的叮嘱：…〕」，留空不注入零影响，模型侧常驻提示不用每次重复说");
 });
 
 asyncTests.push(async function testMultiSelect() {

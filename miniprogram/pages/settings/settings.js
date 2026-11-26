@@ -81,6 +81,7 @@ Page({
       effortIndex: effortIdx,
       effortLabel: EFFORT_LABELS[EFFORTS[effortIdx]],
       patSuffix: store.loadPatSuffix(),
+      authorNote: store.loadAuthorNote(), // 作者注释（v1.249.0，SillyTavern Author's Note 同构）
       thinkOn: !!form.think, // 深度思考（v1.246.0）：走 settings 本体（ai 层按 think 切 reasoner）
       aiVoiceOn: store.loadAiVoice(),
       earpieceOn: store.loadEarpiece(),
@@ -413,6 +414,14 @@ Page({
     const v = e.detail.value;
     this.setData({ patSuffix: v });
     store.savePatSuffix(v);
+  },
+
+  // 作者注释（v1.249.0，SillyTavern Author's Note 同构）：输入即存（同拍一拍后缀家族），
+  // 聊天页每轮请求时读最新值，无需保存按钮
+  onAuthorNote(e) {
+    const v = e.detail.value;
+    this.setData({ authorNote: v });
+    store.saveAuthorNote(v);
   },
 
   // 她发语音（v1.207.0，SillyTavern TTS 同构）：点击翻转即存，开着时她每轮回复自动转语音挂气泡

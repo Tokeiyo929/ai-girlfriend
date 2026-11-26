@@ -206,6 +206,20 @@
     <view class="value">{{thinkOn ? "已开启 · 她会先想清楚再回" : "未开启 · 直接回复更快"}}</view>
   </view>
 
+  <!-- 作者注释（v1.249.0，SillyTavern Author's Note 同构）：输入即存，常驻叮嘱每轮注入上下文，
+       不用每次重复说；留空不注入 -->
+  <view class="field column">
+    <view class="label">作者注释（每轮都告诉她的常驻叮嘱）</view>
+    <textarea
+      class="value textarea"
+      value="{{authorNote}}"
+      bindinput="onAuthorNote"
+      auto-height
+      maxlength="200"
+      placeholder="如：最近项目赶工，别老问我累不累，多陪我聊点别的。"
+    />
+  </view>
+
   <!-- 听筒播放语音（v1.227.0，微信 设置→聊天→使用听筒播放语音 同构）：点击翻转即存，语音回放前即时生效 -->
   <view class="field" bindtap="onEarpiece">
     <view class="label">听筒播放语音</view>

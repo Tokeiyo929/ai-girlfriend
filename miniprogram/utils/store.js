@@ -95,6 +95,21 @@ function savePatSuffix(text) {
   }
 }
 
+// 作者注释（v1.249.0，SillyTavern Author's Note 同构）：常驻叮嘱每轮注入上下文
+const NOTE_KEY = "aigf_author_note";
+
+function loadAuthorNote() {
+  return wx.getStorageSync(NOTE_KEY) || "";
+}
+
+function saveAuthorNote(text) {
+  try {
+    wx.setStorageSync(NOTE_KEY, String(text || "").trim());
+  } catch (e) {
+    // storage 异常静默
+  }
+}
+
 // ---- 她的语音（v1.207.0，SillyTavern TTS 同构）：开关存布尔，开着时她每轮回复自动转语音挂气泡 ----
 const AI_VOICE_KEY = "aigf_ai_voice";
 
@@ -265,6 +280,7 @@ module.exports = {
   loadStickers, saveStickers,
   loadFontSize, saveFontSize, FONT_SIZES, FONT_LABELS,
   loadPatSuffix, savePatSuffix,
+  loadAuthorNote, saveAuthorNote,
   loadAiVoice, saveAiVoice,
   loadEarpiece, saveEarpiece,
   loadMyStatus, saveMyStatus,
