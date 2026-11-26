@@ -4242,6 +4242,54 @@ function registerTopicTests(asyncTests, { eq, ok }) {
     eq("kiddo.note-0", kiddo.note([mk("今天天气不错", now - 60000)], now), "");
   });
 
+  // ---- 22cp. cramp.js：她接他抽筋之苦（v1.155.0，抽筋裸收+部位桥+运动桥；眼皮痉挛归 eyelid、健身场景与 fit 双注并存）----
+  asyncTests.push(async () => {
+    const cramp = require("../miniprogram/utils/topics/cramp.js");
+    const sick = require("../miniprogram/utils/topics/sick.js");
+    const eyelid = require("../miniprogram/utils/topics/eyelid.js");
+    const fit = require("../miniprogram/utils/topics/fitness.js");
+    const now = Date.now();
+    const mk = (t, ts) => ({ role: "user", content: t, ts });
+    // 命中：裸收 + 部位桥 + 运动桥
+    ok("cramp.hit-1", cramp.crampHit("腿抽筋了")); // 抽筋裸收
+    ok("cramp.hit-2", cramp.crampHit("睡到半夜转筋疼醒")); // 转筋裸收
+    ok("cramp.hit-3", cramp.crampHit("小腿抽了")); // 部位桥
+    ok("cramp.hit-4", cramp.crampHit("脚趾痉挛")); // 部位桥痉挛
+    ok("cramp.hit-5", cramp.crampHit("肩膀抽住了")); // 部位桥抽住
+    ok("cramp.hit-6", cramp.crampHit("脖子抽筋不敢转头")); // 部位桥
+    ok("cramp.hit-7", cramp.crampHit("夜里小腿抽筋疼醒了")); // 夜里疼醒（被动疼醒非失眠，sick 无此词面）
+    ok("cramp.hit-8", cramp.crampHit("游泳时腿抽筋")); // 游泳桥（危险场她要真紧张）
+    ok("cramp.hit-9", cramp.crampHit("爬山下山腿抽筋")); // 爬山桥
+    ok("cramp.hit-10", cramp.crampHit("爬完楼小腿抽了")); // 爬楼桥
+    ok("cramp.hit-11", cramp.crampHit("拉伸的时候抽了")); // 拉伸桥
+    ok("cramp.hit-12", cramp.crampHit("肌肉痉挛")); // 肌肉桥
+    // 不命中：眼皮（eyelid 域）/笑态/sick 词/纯健身/抽卡抽烟/无部位单字抽
+    ok("cramp.no-1", !cramp.crampHit("眼皮一直在跳，眼轮匝肌痉挛吧")); // 眼皮痉挛归 eyelid
+    ok("cramp.no-2", !cramp.crampHit("眼睑痉挛")); // 眼睑排除
+    ok("cramp.no-3", !cramp.crampHit("笑得我腿都抽了")); // 笑态排除
+    ok("cramp.no-4", !cramp.crampHit("笑到脚抽筋")); // 笑到排除
+    ok("cramp.no-5", !cramp.crampHit("我感冒了")); // sick 域
+    ok("cramp.no-6", !cramp.crampHit("头疼得厉害")); // sick 域
+    ok("cramp.no-7", !cramp.crampHit("又抽卡歪了")); // 抽卡不进桥
+    ok("cramp.no-8", !cramp.crampHit("戒了三天烟没抽了")); // 抽烟不进桥
+    ok("cramp.no-9", !cramp.crampHit("看到账单心里一抽")); // 无部位单字抽
+    ok("cramp.no-10", !cramp.crampHit("今天天气不错")); // 空文
+    // 分工：健身/跑步场景 fit 双注并存（同 petstay×pet 先例）；cramp 独占；fit 独占；eyelid 让路
+    ok("cramp.x-both-fit", cramp.crampHit("健身的时候小腿抽了") && fit.fitHit("健身的时候小腿抽了")); // 双注并存
+    ok("cramp.x-both-run", cramp.crampHit("跑步抽筋了") && fit.fitHit("跑步抽筋了")); // 双注并存
+    ok("cramp.x-solo", cramp.crampHit("腿抽筋了") && !fit.fitHit("腿抽筋了") && !sick.sickHit("腿抽筋了")); // 独占
+    ok("cramp.x-night", cramp.crampHit("夜里小腿抽筋疼醒了") && !sick.sickHit("夜里小腿抽筋疼醒了")); // sick 让位
+    ok("cramp.x-fit-pure", !cramp.crampHit("健身好累") && fit.fitHit("健身好累")); // 纯健身归 fit
+    ok("cramp.x-eyelid", !cramp.crampHit("眼皮跳了一天") && eyelid.eyelidHit("眼皮跳了一天")); // 眼皮归 eyelid
+    // 窗口计数：12h
+    eq("cramp.count-2", cramp.crampCount([mk("腿抽筋了", now), mk("小腿又抽了，疼死", now - 1000)], now), 2);
+    eq("cramp.count-0", cramp.crampCount([mk("今天天气不错", now - 60000)], now), 0);
+    // note 分级：1 次=实用招先给+河边跑步桥+游泳危险场认真；≥2 次=身体报警+递终点监工；0 次=空串
+    ok("cramp.note-1", (await checkTopicPrompt("cramp", cramp, [mk("腿抽筋了", now)], now)).indexOf("脚掌往膝盖方向扳") > 0);
+    ok("cramp.note-2", cramp.note([mk("腿抽筋了", now), mk("健身又抽了", now - 1000)], now).indexOf("监工") > 0);
+    eq("cramp.note-0", cramp.note([mk("今天天气不错", now - 60000)], now), "");
+  });
+
   asyncTests.push(async function testTopicWindowsAndOrder() {
     const now = new Date(2026, 9, 1, 12).getTime();
     const user = (content) => ({ role: "user", content, ts: now });
