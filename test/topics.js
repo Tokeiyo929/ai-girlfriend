@@ -4592,6 +4592,40 @@ function registerTopicTests(asyncTests, { eq, ok }) {
     eq("freg.note-0", forcedreg.note([mk("今天天气不错", now - 60000)], now), "");
   });
 
+  // ---- 27cp. cardpush.js：她接他被推销办卡/充卡之苦（v1.165.0，推销/死缠/忽悠办充/不办不让走/私教课/办充卡苦态桥/店型人物桥；自动扣费让autorenew/被骗让scam/被迫注册让forcedreg；聊别人/报喜/躲过排除）----
+  asyncTests.push(async () => {
+    const cardpush = require("../miniprogram/utils/topics/cardpush.js");
+    const autorenew = require("../miniprogram/utils/topics/autorenew.js");
+    const forcedreg = require("../miniprogram/utils/topics/forcedreg.js");
+    const scam = require("../miniprogram/utils/topics/scam.js");
+    const now = Date.now();
+    const mk = (t, ts) => ({ role: "user", content: t, ts });
+    // 命中：被推销/办卡苦组合面
+    ok("cpush.hit-1", cardpush.cpushHit("理发店办卡被推销了一路"));
+    ok("cpush.hit-2", cardpush.cpushHit("健身房教练缠着我办私教课"));
+    ok("cpush.hit-3", cardpush.cpushHit("被忽悠充了张美容卡"));
+    ok("cpush.hit-4", cardpush.cpushHit("不办卡不让走,堵在门口"));
+    ok("cpush.hit-5", cardpush.cpushHit("办了张健身卡现在根本不去"));
+    ok("cpush.hit-6", cardpush.cpushHit("店员一直推销办会员"));
+    // 不命中：无词面/聊别人/报喜/让路/躲过
+    ok("cpush.no-1", !cardpush.cpushHit("今天天气不错"));
+    ok("cpush.no-2", !cardpush.cpushHit("她办了张公交卡"));
+    ok("cpush.no-3", !cardpush.cpushHit("办卡挺划算的,真值"));
+    ok("cpush.no-4", !cardpush.cpushHit("会员自动续费被白扣了"));
+    ok("cpush.no-5", !cardpush.cpushHit("卡退掉了,清爽了"));
+    // 让路互证：自动扣费归 autorenew、被迫注册归 forcedreg、被骗归 scam
+    ok("cpush.yield-1", autorenew.autorenewHit("健身卡被自动扣费了") && !cardpush.cpushHit("健身卡被自动扣费了"));
+    ok("cpush.yield-2", forcedreg.fregHit("注册会员才能用") && !cardpush.cpushHit("注册会员才能用"));
+    ok("cpush.yield-3", scam.scamHit("被忽悠充卡还被骗了五百") && !cardpush.cpushHit("被忽悠充卡还被骗了五百"));
+    // 窗口计数：12h
+    eq("cpush.count-2", cardpush.cpushCount([mk("理发店推销办卡真烦", now), mk("健身房又推销私教课", now - 1000)], now), 2);
+    eq("cpush.count-0", cardpush.cpushCount([mk("今天天气不错", now - 60000)], now), 0);
+    // note 分级：1 次=三件套；≥2 次=冷静三天规矩；0 次=空串
+    ok("cpush.note-1", cardpush.note([mk("理发店推销办卡真烦", now)], now).indexOf("已经有会员了") > 0);
+    ok("cpush.note-2", cardpush.note([mk("理发店推销办卡真烦", now), mk("健身房又推销私教课", now - 1000)], now).indexOf("冷静三天") > 0);
+    eq("cpush.note-0", cardpush.note([mk("今天天气不错", now - 60000)], now), "");
+  });
+
   asyncTests.push(async function testTopicWindowsAndOrder() {
     const now = new Date(2026, 9, 1, 12).getTime();
     const user = (content) => ({ role: "user", content, ts: now });
