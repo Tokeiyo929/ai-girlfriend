@@ -23,6 +23,8 @@ Page({
     personaName: "",
     statusBarH: 20,
     plusOpen: false,
+    // 引用回复挂起态（v1.186.0）：她的摘录显示在输入栏上方，发送时进气泡与上下文
+    quote: "",
     // 头像图源：assets/avatar.png 存在即启用，加载失败回退 🌸（换头像只需丢一张图进 assets）
     avatarSrc: "/assets/avatar.png"
   },
@@ -40,7 +42,8 @@ Page({
     this.unsubscribeClear = store.onHistoryCleared(() => {
       this.cancelPending();
       this._patPending = "";
-      this.setMessages([], { streaming: false, follow: true, scrollInto: "" });
+      this._quotePending = "";
+      this.setMessages([], { streaming: false, follow: true, scrollInto: "", quote: "" });
     });
     this.setMessages(history);
     this.scrollBottom(false);
@@ -246,8 +249,12 @@ Page({
     const text = (this.data.inputText || "").trim();
     if (!text || !this.checkApiKey()) return;
     const userMsg = { id: "m" + this.msgSeq++, role: "user", content: text, ts: Date.now() };
+    if (this._quotePending) userMsg.quote = this._quotePending; // 引用块随气泡显示+进账本
+    const quoteExtra = this._quotePending
+      ? "他引用了你说的「" + this._quotePending + "」来回应：" : "";
     const messages = this.messages.concat(userMsg);
-    this.setData({ inputText: "" });
+    this.setData({ inputText: "", quote: "" });
+    this._quotePending = "";
     store.saveHistory(messages);
     // 缺席结算 + 情绪/位置/愿望结算（直接发消息也可能隔了大半天）
     const settled = chatFlow.absenceSettle(this.mood, this.messages, this._absenceSettledAt);
@@ -256,7 +263,7 @@ Page({
       this._absenceSettledAt = settled.settledAt;
     }
     this.mood = chatFlow.onUserText(text).mood;
-    this.requestAi(messages);
+    this.requestAi(messages, quoteExtra);
   },
 
   async requestAi(history, sysExtra, attempt) {
@@ -426,21 +433,39 @@ Page({
     this.requestAi(history);
   },
 
-  // 长按她的消息：action sheet（微信原生长按菜单形态）——复制；非流式时的最后一条回复可重新生成
+  // 长按她的消息：action sheet（微信原生长按菜单形态）——复制/引用；非流式时的最后一条回复可重新生成
   onAiMsgLongPress(e) {
     const id = e.currentTarget.dataset.id;
     const m = this.messages.find((x) => x.id === id);
     if (!m || m.role !== "ai" || m.failed || !m.content) return;
     const items = ["复制"];
     const last = this.messages[this.messages.length - 1];
-    if (!this.data.streaming && last && last.id === m.id) items.push("重新生成");
+    if (!this.data.streaming) {
+      items.push("引用");
+      if (last && last.id === m.id) items.push("重新生成");
+    }
     wx.showActionSheet({
       itemList: items,
       success: (res) => {
-        if (items[res.tapIndex] === "重新生成") this.regenerateReply(m);
+        const pick = items[res.tapIndex];
+        if (pick === "重新生成") this.regenerateReply(m);
+        else if (pick === "引用") this.setQuote(m);
         else wx.setClipboardData({ data: m.content });
       }
     });
+  },
+
+  // 引用回复（微信长按→引用，v1.186.0）：摘录挂起在输入栏上方，他下一条文字消息带上
+  // 引用块，sysExtra 告诉她在回应哪句——他说「这句说得对」时她有锚可对。
+  setQuote(m) {
+    const q = m.content.length > 40 ? m.content.slice(0, 40) + "…" : m.content;
+    this._quotePending = q;
+    this.setData({ quote: q });
+  },
+
+  onQuoteCancel() {
+    this._quotePending = "";
+    this.setData({ quote: "" });
   },
 
   // 重新生成她的最后一条回复（chatgpt-web regenerate 同构，v1.185.0）：去掉这条回复，

@@ -183,6 +183,49 @@
   z-index: 5;
 }
 
+/* 引用回复（v1.186.0，微信长按→引用同款）：输入栏上方挂摘录条，气泡内带引用块 */
+.quote-bar {
+  display: flex;
+  align-items: center;
+  padding: 12rpx 24rpx;
+  background: var(--wx-panel);
+  border-top: 1rpx solid var(--wx-line);
+  flex-shrink: 0;
+}
+
+.quote-text {
+  flex: 1;
+  font-size: 26rpx;
+  color: var(--wx-fg-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quote-close {
+  margin-left: 20rpx;
+  padding: 4rpx 12rpx;
+  font-size: 36rpx;
+  line-height: 1;
+  color: var(--wx-fg-sub);
+}
+
+.quote-chip {
+  display: block;
+  margin-bottom: 10rpx;
+  padding: 8rpx 14rpx;
+  border-left: 4rpx solid var(--wx-fg-sub);
+  background: rgba(0, 0, 0, 0.05);
+  border-radius: 6rpx;
+  font-size: 24rpx;
+  line-height: 1.4;
+  color: var(--wx-fg-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
 .input-bar {
   display: flex;
   align-items: flex-end;

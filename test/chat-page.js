@@ -197,8 +197,8 @@ async function run() {
   assert.equal(rows().at(-1).msg.content, "好啦");
   assert.equal(store.loadHistory().at(-1).content, "好啦");
 
-  // v1.185.0 长按她的最后一条回复 → 重新生成（chatgpt-web regenerate 同构）
-  actionSheetChoice = 1;
+  // v1.185.0 长按她的最后一条回复 → 重新生成（chatgpt-web regenerate 同构；引用在 1，重新生成在 2）
+  actionSheetChoice = 2;
   page.onAiMsgLongPress({ currentTarget: { dataset: { id: rows().at(-1).msg.id } } });
   await settle();
   const regen = streams.at(-1);
@@ -214,6 +214,28 @@ async function run() {
   actionSheetChoice = 0;
   page.onAiMsgLongPress({ currentTarget: { dataset: { id: rows().at(-1).msg.id } } });
   assert.equal(clip, "换个说法");
+
+  // v1.186.0 长按她的回复 → 引用（微信长按→引用同构）：气泡带引用块，sysExtra 有锚
+  let capturedExtra = "";
+  const realBuildPayload = flow.buildPayload;
+  flow.buildPayload = async (s, h, r, extra) => { capturedExtra = extra || ""; return structuredClone(h); };
+  actionSheetChoice = 1;
+  page.onAiMsgLongPress({ currentTarget: { dataset: { id: rows().at(-1).msg.id } } });
+  assert.equal(page.data.quote, "换个说法", "引用条挂在输入栏上方");
+  sendText(page, "这句说得对");
+  await settle();
+  const quoteStream = streams.at(-1);
+  assert.equal(quoteStream.messages.at(-1).quote, "换个说法", "引用块随气泡进账本");
+  assert.ok(capturedExtra.indexOf("他引用了你说的「换个说法」") >= 0, "sysExtra 告诉她在回应哪句");
+  assert.equal(page.data.quote, "", "发送后引用条清空");
+  quoteStream.onFinish("谢谢你说");
+  await settle();
+  flow.buildPayload = realBuildPayload;
+  // 超长回复截断到 40 字 + …，可取消
+  page.setQuote({ content: "一".repeat(45) });
+  assert.equal(page.data.quote, "一".repeat(40) + "…");
+  page.onQuoteCancel();
+  assert.equal(page.data.quote, "");
 
   page.onPlusPhoto({ currentTarget: { dataset: { src: "album" } } });
   await settle();

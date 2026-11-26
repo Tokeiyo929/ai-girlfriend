@@ -34,6 +34,7 @@
               data-path="{{item.msg.imgPath}}"
               bindtap="onPreviewImg"
             />
+            <view wx:if="{{item.msg.quote}}" class="quote-chip">回应 {{item.msg.quote}}</view>
             <block wx:if="{{item.msg.content}}">{{item.msg.content}}</block>
           </view>
           <view class="avatar user-avatar">我</view>
@@ -65,6 +66,11 @@
   </scroll-view>
 
   <view wx:if="{{!follow}}" class="to-bottom" bindtap="onToBottom">↓</view>
+
+  <view wx:if="{{quote}}" class="quote-bar">
+    <view class="quote-text">回应 {{quote}}</view>
+    <view class="quote-close" bindtap="onQuoteCancel">×</view>
+  </view>
 
   <!-- 微信式输入栏：空闲 ⊕，有字 绿色发送，流式 停止 -->
   <view class="input-bar">
