@@ -3898,6 +3898,10 @@ asyncTests.push(async function testDarkMode() {
   ok("dk.base", appJson.indexOf('"darkmode": true') >= 0 && appWxss.indexOf("--wx-bg: #111111;") >= 0 && appWxss.indexOf("--wx-bubble-me: #3eb575;") >= 0 && appWxss.indexOf("prefers-color-scheme: dark") >= 0, "骨架同构：darkmode 声明+token 双色（暗底 #111/深绿气泡 #3eb575）");
   ok("dk.dark", wxss.indexOf(".user-bubble {\n    color: rgba(255, 255, 255, 0.9);") >= 0 && wxss.indexOf(".quote-chip {\n    background: rgba(255, 255, 255, 0.08);") >= 0 && wxss.indexOf(".voice-chip {\n    background: rgba(255, 255, 255, 0.1);") >= 0 && wxss.indexOf(".react-tag {\n    background: var(--wx-card);") >= 0, "dark 块补齐四处：自己气泡白字/引用块/语音条反白底/贴纸深卡底");
   ok("dk.token", wxss.indexOf(".loc-name {\n  color: var(--wx-link);") >= 0 && wxss.indexOf("#576b95") < 0, "位置卡蓝字换链接 token（暗色 #7d90a9 自适），聊天页不再硬编码 #576b95");
+  // v1.253.0 设置页深色收口（v1.234.0 状态面板的暗色补全）：浮层面板硬编码亮色随主题收，
+  // 页面主体 --wx-* 变量已自动跟随；遮罩半透明黑天然双色不收
+  const setWxss = read("pages/settings/settings.wxss");
+  ok("dk.settings", setWxss.indexOf("@media (prefers-color-scheme: dark)") >= 0 && setWxss.indexOf(".status-panel {\n    background: #2a2230;") >= 0 && setWxss.indexOf(".status-cell {\n    background: rgba(255, 255, 255, 0.08);") >= 0 && setWxss.indexOf(".status-clear {\n    border-color: rgba(255, 255, 255, 0.16);") >= 0, "设置页状态浮层面板深色收口：面板底/标题与cell反白字/半透明白cell底/清除按钮边字/hint 暗灰全随主题");
 });
 
 asyncTests.push(async function testHaptic() {

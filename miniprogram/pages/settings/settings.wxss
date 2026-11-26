@@ -219,3 +219,25 @@
   font-size: 22rpx;
   color: #b3aab5;
 }
+
+/* 深色补全（v1.253.0，v1.230.0 聊天页深色收口的设置页同构续作）：状态浮层面板硬编码
+   亮色在暗页面上是刺眼白块，随主题收口；页面主体走 --wx-* 变量已自动跟随 */
+@media (prefers-color-scheme: dark) {
+  .status-panel {
+    background: #2a2230;
+  }
+  .status-title,
+  .status-cell {
+    color: #f0e6ee;
+  }
+  .status-cell {
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .status-clear {
+    border-color: rgba(255, 255, 255, 0.16);
+    color: #b8aebc;
+  }
+  .status-hint {
+    color: #7a7080;
+  }
+}
