@@ -1,4 +1,4 @@
-// lorepack1：她的来历扩展卷（v1.272.0 分包词条第一包，v1.273.0 扩至 10 域 40 条，v1.274.0 扩至 12 域 48 条，v1.275.0 扩至 15 域 60 条，v1.277.0 扩至 19 域 76 条，v1.278.0 扩至 21 域 84 条，v1.279.0 扩至 22 域 88 条，v1.280.0 扩至 25 域 100 条，v1.281.0 扩至 28 域 112 条）
+// lorepack1：她的来历扩展卷（v1.272.0 分包词条第一包，v1.273.0 扩至 10 域 40 条，v1.274.0 扩至 12 域 48 条，v1.275.0 扩至 15 域 60 条，v1.277.0 扩至 19 域 76 条，v1.278.0 扩至 21 域 84 条，v1.279.0 扩至 22 域 88 条，v1.280.0 扩至 25 域 100 条，v1.281.0 扩至 28 域 112 条，v1.282.0 扩至 30 域 120 条）
 // 分包不占主包体积；词条由 chatFlow.loadLorePacks 预载挂进 persona 检索池。
 // id 一律 lp1- 前缀，与主包 69 卷绝不撞车（addLore 按 id 去重）。
 const entries = [].concat(
@@ -29,6 +29,8 @@ const entries = [].concat(
   require("./kidpet.js").entries,     // 蚕宝宝/捞蝌蚪/外婆狸花猫/放生规矩（v1.280）
   require("./winter.js").entries,     // 蜂窝煤炉子/暖水袋/灯下针线/寒假夜（v1.281）
   require("./peddlar.js").entries,    // 磨刀人/爆米花机/收废品/麦芽糖（v1.281）
-  require("./zoo.js").entries         // 第一次去动物园/猴山/猛兽区/长大后的动物园（v1.281）
+  require("./zoo.js").entries,        // 第一次去动物园/猴山/猛兽区/长大后的动物园（v1.281）
+  require("./sportday.js").entries,   // 第一次运动会/广播操眼保健操/值日生/运动会围观学（v1.282）
+  require("./letters.js").entries     // 第一封信/笔友/大学明信片/现在的信（v1.282）
 );
 module.exports = { entries: entries };
