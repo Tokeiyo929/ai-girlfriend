@@ -4761,6 +4761,42 @@ function registerTopicTests(asyncTests, { eq, ok }) {
     eq("un.note-0", ungr.note([mk("今天天气不错", now - 60000)], now), "");
   });
 
+  // ---- 28au. dismis.js：她接他被敷衍之苦（v1.170.0，敷衍裸收/好太真敷衍/拟态回复桥回个哦/打发桥/嗯哦随便三连；job 已读不回让路/refund 客服让路/嗯嗯双叠积极确认排除；vent 无语双注）----
+  asyncTests.push(async () => {
+    const dismis = require("../miniprogram/utils/topics/dismis.js");
+    const job = require("../miniprogram/utils/topics/job.js");
+    const refund = require("../miniprogram/utils/topics/refund.js");
+    const vent = require("../miniprogram/utils/topics/vent.js");
+    const now = Date.now();
+    const mk = (t, ts) => ({ role: "user", content: t, ts });
+    // 命中：敷衍裸收/拟态回复/打发桥/三连
+    ok("dis.hit-1", dismis.dismisHit("他回我全是嗯和哦"));
+    ok("dis.hit-2", dismis.dismisHit("发了一大段，就回个哦"));
+    ok("dis.hit-3", dismis.dismisHit("跟他说话好敷衍"));
+    ok("dis.hit-4", dismis.dismisHit("同事回消息就回个嗯"));
+    ok("dis.hit-5", dismis.dismisHit("一句哦就把我打发了"));
+    ok("dis.hit-6", dismis.dismisHit("嗯哦随便三连，明显在赶我走"));
+    // 不命中：job 让路/refund 让路/已解决/转述/积极确认
+    ok("dis.no-1", !dismis.dismisHit("今天天气不错"));
+    ok("dis.no-2", !dismis.dismisHit("投了简历已读不回"));
+    ok("dis.no-3", !dismis.dismisHit("客服太敷衍了"));
+    ok("dis.no-4", !dismis.dismisHit("他回复得很认真"));
+    ok("dis.no-5", !dismis.dismisHit("他朋友敷衍他，跟我没关系"));
+    ok("dis.no-6", !dismis.dismisHit("嗯嗯，好的"));
+    // 域分工互证：求职已读不回归 job、客服敷衍归 refund
+    ok("dis.yield-job", !dismis.dismisHit("投了简历已读不回") && job.jobHit("投了简历已读不回"));
+    ok("dis.yield-refund", !dismis.dismisHit("客服太敷衍了") && refund.refundHit("客服太敷衍了"));
+    // 双注并存：无语裸词 vent 泛吐槽兜底
+    ok("dis.dual", dismis.dismisHit("他就回个哦，无语死了") && vent.ventHit("他就回个哦，无语死了"));
+    // 计数
+    eq("dis.count-2", dismis.dismisCount([mk("他就回个哦", now), mk("又好敷衍", now - 1000)], now), 2);
+    eq("dis.count-0", dismis.dismisCount([mk("今天天气不错", now - 60000)], now), 0);
+    // note 分级
+    ok("dis.note-1", dismis.note([mk("他就回个哦", now)], now).indexOf("用心收回来") > 0);
+    ok("dis.note-2", dismis.note([mk("他就回个哦", now), mk("又好敷衍", now - 1000)], now).indexOf("优先级里安静地挪下去") > 0);
+    eq("dis.note-0", dismis.note([mk("今天天气不错", now - 60000)], now), "");
+  });
+
   asyncTests.push(async function testTopicWindowsAndOrder() {
     const now = new Date(2026, 9, 1, 12).getTime();
     const user = (content) => ({ role: "user", content, ts: now });
