@@ -4527,6 +4527,37 @@ function registerTopicTests(asyncTests, { eq, ok }) {
     eq("stiff.note-0", stiffneck.note([mk("今天天气不错", now - 60000)], now), "");
   });
 
+  // ---- 27sm. smog.js：她接他雾霾/大雾天之苦（v1.163.0，雾霾/大雾/雾天/扬尘/沙尘/空气差裸收+天灰蒙蒙桥；eyefog NOT_RE 亲口排雾霾=镜片雾归 eyefog、天气雾归本域；心情灰蒙蒙/报喜/聊别人排除）----
+  asyncTests.push(async () => {
+    const smog = require("../miniprogram/utils/topics/smog.js");
+    const eyefog = require("../miniprogram/utils/topics/eyefog.js");
+    const now = Date.now();
+    const mk = (t, ts) => ({ role: "user", content: t, ts });
+    // 命中：裸收+桥
+    ok("smog.hit-1", smog.smogHit("今天雾霾好严重"));
+    ok("smog.hit-2", smog.smogHit("起大雾了,路上什么都看不清"));
+    ok("smog.hit-3", smog.smogHit("雾天出门一鼻子灰"));
+    ok("smog.hit-4", smog.smogHit("沙尘天窗户缝全进土"));
+    ok("smog.hit-5", smog.smogHit("这几天空气差得不行"));
+    ok("smog.hit-6", smog.smogHit("天灰蒙蒙的没精神"));
+    // 不命中：外域/报喜/聊别人/情绪比喻
+    ok("smog.no-1", !smog.smogHit("今天天气不错"));
+    ok("smog.no-2", !smog.smogHit("心情灰蒙蒙的没劲"));
+    ok("smog.no-3", !smog.smogHit("雾霾散了,空气好了"));
+    ok("smog.no-4", !smog.smogHit("他那边大雾了吗"));
+    ok("smog.no-5", !smog.smogHit("想画一张雾里看花的插画"));
+    // 让路互证：纯镜片雾归 eyefog、天气雾主诉归本域
+    ok("smog.yield-1", eyefog.eyefogHit("眼镜起雾了") && !smog.smogHit("眼镜起雾了"));
+    ok("smog.yield-2", !eyefog.eyefogHit("雾天眼镜起雾") && smog.smogHit("雾天眼镜起雾"));
+    // 窗口计数：12h
+    eq("smog.count-2", smog.smogCount([mk("雾霾好大", now), mk("外面还是灰蒙蒙", now - 1000)], now), 2);
+    eq("smog.count-0", smog.smogCount([mk("今天天气不错", now - 60000)], now), 0);
+    // note 分级：1 次=KN95 四件套；≥2 次=错峰+等风来；0 次=空串
+    ok("smog.note-1", smog.note([mk("雾霾好大", now)], now).indexOf("KN95") > 0);
+    ok("smog.note-2", smog.note([mk("雾霾好大", now), mk("外面还是灰蒙蒙", now - 1000)], now).indexOf("错峰") > 0);
+    eq("smog.note-0", smog.note([mk("今天天气不错", now - 60000)], now), "");
+  });
+
   asyncTests.push(async function testTopicWindowsAndOrder() {
     const now = new Date(2026, 9, 1, 12).getTime();
     const user = (content) => ({ role: "user", content, ts: now });
