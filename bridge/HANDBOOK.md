@@ -13,11 +13,15 @@
 ```js
 const aigf = require("D:/GitHub/ai-girlfriend/bridge/sdk/aigf-sdk.js");
 
+// 端点二选一（push 脚本里不 configure 时 SDK 读 env.AIGF_BRIDGE_BASE，缺省本地）：
+aigf.configure({ bridge: "https://aigf.tuqingyu.xyz" }); // 公网 Worker（推荐，需 PIN）
+aigf.configure({ bridge: "http://127.0.0.1:8787" });     // 本地调试（免 PIN）
+
 aigf.facts([
   { source: "你的项目名", category: "分类", key: "唯一键", fact: "一句第三人称能读懂的陈述", ts: 1700000000000 },
   // …可以一次塞很多条，SDK 自动分批
 ]);
-await aigf.flush(); // 脚本收尾冲一次
+await aigf.flush(); // 脚本收尾冲一次（返回 false = 全没送出去，失败处理见下）
 ```
 
 - `source`：项目标识，如 `"blog"`、`"travelarticles"`。
@@ -28,7 +32,12 @@ await aigf.flush(); // 脚本收尾冲一次
 - **幂等**：同一 `(source, key, fact)` 推一万遍只存一遍。所以全量推放心推，重复的 added=0。
 - bridge 没起时 SDK 退避重试，还不行就把事实还回队首等下次补——**脚本不用管失败**，打个警告继续跑即可。
 
-前置：本机跑着 `node D:/GitHub/ai-girlfriend/bridge/server.js`（默认 `http://127.0.0.1:8787`）。
+前置（二选一，公网为主）：
+
+- **公网 Worker**（推荐）：`https://aigf.tuqingyu.xyz`，X-Pin 鉴权。推送脚本以环境变量带 PIN：
+  `AIGF_PIN=xxx node 你的推送.mjs`。本机直连 Cloudflare 被干扰时加代理：
+  `NODE_USE_ENV_PROXY=1 HTTPS_PROXY=http://127.0.0.1:7897 AIGF_PIN=xxx node 你的推送.mjs`
+- **本地 server**：本机跑着 `node D:/GitHub/ai-girlfriend/bridge/server.js`（默认 `http://127.0.0.1:8787`，免 PIN）。
 
 ## 二、Python 项目挂钩
 
@@ -45,7 +54,7 @@ except Exception:
 
 ---
 
-## 三、blog 接入（未接，待办）
+## 三、blog 接入（已接，2026-11-26）
 
 数据源：`D:\GitHub\blog\posts-config.json`（26 篇文章的 title/excerpt/date/category/project）。
 
@@ -73,7 +82,7 @@ console.log("[aigf] blog pushed:", facts.length);
 
 挂钩点：`create_post.py` 发布成功后调上面的脚本（第二节模板）。可选加一条聚合事实：按 `project` 统计 `他给项目「X」写过N篇技术文章`（category `work`，key `blog-project:X`）。
 
-## 四、travel-articles 接入（未接，待办）
+## 四、travel-articles 接入（已接）
 
 数据源：`D:\GitHub\travel-articles\journeys.json`（21 条真实行程：date/mode/from/to/no）+ `trips-config.json`（游记 title/date/location/spots）。
 
@@ -109,13 +118,15 @@ await aigf.flush();
 console.log("[aigf] travel pushed:", facts.length);
 ```
 
-挂钩点：`create_trip.py` 生成/更新手帖后调上面的脚本。
+挂钩点已挂：`create_trip.py` 的 `build_trip` 末尾调 `notify_aigf()`（subprocess 模板，失败不影响主流程）。
 
-## 五、health-log 接入（未接，待办）
+## 五、health-log 接入（已接入）
 
 数据源：手机 `wx.storage` 的 `body_records`（`{id, date, time, region, symptom, createTime}`），零云端。PC 拿不到，只能手机局域网直推。
 
-做法（health-log 小程序加一个「同步他的档案」入口）：
+已落地：health-log 查看页底部「同步他的档案」入口（`miniprogram/utils/aigf.js` + `pages/view/view.js`），点开弹窗填 bridge 地址（记住在 storage，默认 `http://127.0.0.1:8787`），全量聚合成事实直推；老版本分区代码由小程序自己迁移后再聚合。
+
+做法要点（health-log 内已实现，参考）：
 
 1. bridge 用局域网模式起：`node D:/GitHub/ai-girlfriend/bridge/server.js --lan`（只调试时开，注意隐私）。
 2. 手机填电脑局域网 IP（如 `http://192.168.1.5:8787`），开发者工具里可用默认 `http://127.0.0.1:8787`；开发者工具需开「不校验合法域名」。
@@ -146,4 +157,5 @@ wx.request({
 
 ## 已接入（参考成品）
 
-Neon 库四表已由 `bridge/watchers/push-neon.mjs` 接入（MyFood foods/quotes、contacts 族记、friends 好友、outfits 穿搭，全量幂等 1319 条）。它复用 contacts-app 的 `@neondatabase/serverless` 与 MyFood `.env` 的 `DATABASE_URL`，手动跑即可；要自动就在库有写入后跑一遍。
+- **blog**（2026-11-26）：`bridge/watchers/push-blog.mjs` 已按上节模板落地（加项目篇数聚合 + BOM 剥离），首推 29 条（26 篇文章 + 3 个项目聚合）；`create_post.py` 在发布成功和全量同步后自动调（subprocess 模板，失败静默）。
+- Neon 库四表已由 `bridge/watchers/push-neon.mjs` 接入（MyFood foods/quotes、contacts 族记、friends 好友、outfits 穿搭，全量幂等 1319 条）。它复用 contacts-app 的 `@neondatabase/serverless` 与 MyFood `.env` 的 `DATABASE_URL`，手动跑即可；要自动就在库有写入后跑一遍。

@@ -4,7 +4,11 @@
 
 铁律：**零虚构**——只存 SDK 推来的事实，一个字不编；**只增不改**——同 key 的新事实追加并存（mem0 新算法语义），小程序端注入时每 key 取最新；**本地私有**——数据文件 `data/`（已 gitignore）只在本机，server 只绑 `127.0.0.1`。
 
-## 运行
+## 运行（双轨）
+
+**公网 Worker（主）**：`https://aigf.tuqingyu.xyz`——数据存 Cloudflare D1，X-Pin 鉴权，手机/电脑随处可同步。源码 `worker/`（`wrangler deploy` 部署，secret `AIGF_PIN`，`schema.sql` 建 D1 表；D1 单语句 100 绑定参数上限，`INSERT_CHUNK=14` 别调大）。
+
+**本地 server（备/调试）**：只绑本机，免鉴权：
 
 ```sh
 node bridge/server.js          # 默认 http://127.0.0.1:8787
@@ -12,31 +16,40 @@ AIGF_BRIDGE_PORT=9000 node bridge/server.js   # 换端口
 node bridge/server.js --lan    # 绑 0.0.0.0，供真机局域网调试（注意隐私边界）
 ```
 
-API：
+两端幂等算法一致（id=sha1(source\0key\0fact)），互推不重复。
+
+API（两端同构）：
 
 - `POST /facts` body `{"facts":[{source,category,key,fact,ts}]}` → `{ok,added,total,rejected}`；同一 `(source,key,fact)` 重复推送幂等
 - `GET /profile?since=` → `{ok,count,facts}`（首次不传 since 全量）
 - `GET /health` → `{ok,version}`
 
+公网 `/facts` 与 `/profile` 需请求头 `X-Pin: <AIGF_PIN>`；`/health` 免鉴权。
+
 `category` 枚举对齐小程序组卷：`body`身体 / `food`饮食 / `travel`足迹 / `work`工作 / `social`朋友 / `blog`作品 / `style`穿搭 / `contact`联络人 / `misc`近况兜底。
 
 ## SDK（宿主项目接入）
 
-零依赖单文件，Node 侧 require：
+零依赖单文件，Node 侧 require（默认推公网，PIN 走 env）：
+
+```sh
+AIGF_PIN=xxx node 你的推送.mjs   # 本机直连被干扰时加 NODE_USE_ENV_PROXY=1 HTTPS_PROXY=http://127.0.0.1:7897
+```
 
 ```js
 const aigf = require("D:/GitHub/ai-girlfriend/bridge/sdk/aigf-sdk.js");
+aigf.configure({ bridge: "https://aigf.tuqingyu.xyz" }); // 或 http://127.0.0.1:8787 本地调试
 aigf.facts([{ source: "healthlog", category: "body", key: "body:back", fact: "腰痛缓解了" }]);
-await aigf.flush(); // 脚本收尾冲一次；失败退避重试，重试不回来等下次再推也幂等补上
+await aigf.flush(); // 返回 false = 没送出去；失败退避重试，重试不回来等下次再推也幂等补上
 ```
 
 事实三铁律：零虚构（必须来自宿主项目真实数据）；自包含（一句第三人称能读懂的陈述，不写项目内行话/id）；幂等安心（同 fact 推一万遍只存一遍）。
 
 ## 小程序端
 
-「她的设置 → 他的档案」填 bridge 地址（工具默认 `http://127.0.0.1:8787`；真机填电脑局域网 IP，需开调试模式），点「同步他的档案」。事实落在 storage，聊天时 `hisData.js` 按最近消息对词表检索，命中卷才注入（每卷 ≤12 行、一次 ≤4 卷），零数据/零命中零注入——她不知道的就不出现。
+「她的设置 → 他的档案」填 bridge 地址 + 访问密码（公网 `https://aigf.tuqingyu.xyz` 必填 PIN；本地工具默认 `http://127.0.0.1:8787` 可空，真机填电脑局域网 IP 需开调试模式），点「同步他的档案」（同步自动带 X-Pin 头，401 提示密码不对）。事实落在 storage，聊天时 `hisData.js` 按最近消息对词表检索，命中卷才注入（每卷 ≤12 行、一次 ≤4 卷），零数据/零命中零注入——她不知道的就不出现。
 
 ## 各项目接入
 
-- **已接入**：Neon 库四表（MyFood foods/quotes、contacts 族记、friends 好友、outfits 穿搭）由 `bridge/watchers/push-neon.mjs` 全量幂等推送，手动跑 `node bridge/watchers/push-neon.mjs` 即可。
+- **已接入**：Neon 库四表（MyFood foods/quotes、contacts 族记、friends 好友、outfits 穿搭）由 `bridge/watchers/push-neon.mjs` 全量幂等推送，默认推公网：`AIGF_PIN=xxx node bridge/watchers/push-neon.mjs`（`--local` 切推本地 server；`--foods|--quotes|--contacts|--friends|--outfits` 只推指定表）。
 - **未接入**（blog / travel-articles / health-log）：接入手册见 `bridge/HANDBOOK.md`，含可照抄的推送模板与挂钩点。

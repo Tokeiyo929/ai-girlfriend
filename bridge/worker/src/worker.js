@@ -1,0 +1,103 @@
+// 他的档案 bridge · Cloudflare Worker 版（aigf.tuqingyu.xyz）
+// 与本地 bridge/server.js 同构：POST /facts 幂等、GET /profile?since=、GET /health。
+// 差异：数据存 D1（facts 表，只增不改）；/facts 与 /profile 需 X-Pin 鉴权（env.AIGF_PIN）。
+// 幂等 id = sha1(source\0key\0fact).slice(0,20)，与本地账本同算法——两端互推不重复。
+import { createHash } from "node:crypto";
+
+const VERSION = "1.178.0";
+const CATEGORIES = ["body", "food", "travel", "work", "social", "blog", "style", "contact", "misc"];
+const MAX_FACT_LEN = 500;
+const INSERT_CHUNK = 14; // 每条 INSERT 的 VALUES 行数上限：D1 单语句 100 绑定参数上限（14 行×7 列=98）
+
+const json = (data, status = 200) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+  });
+
+function factId(f) {
+  return createHash("sha1")
+    .update(String(f.source) + "\u0000" + String(f.key || "") + "\u0000" + String(f.fact))
+    .digest("hex")
+    .slice(0, 20);
+}
+
+// 单条清洗：与本地 normFact 同规则。source/category/fact 必填合法；ts 缺省补当下；key 缺省空串。
+function normFact(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const source = String(raw.source || "").trim().slice(0, 40);
+  const fact = String(raw.fact || "").trim().slice(0, MAX_FACT_LEN);
+  const category = CATEGORIES.indexOf(raw.category) >= 0 ? raw.category : "misc";
+  const key = String(raw.key || "").trim().slice(0, 80);
+  if (!source || !fact) return null;
+  const ts = Number.isFinite(raw.ts) && raw.ts > 0 ? Math.floor(raw.ts) : Date.now();
+  return { source, category, key, fact, ts };
+}
+
+function checkPin(request, env) {
+  if (typeof env.AIGF_PIN !== "string" || !env.AIGF_PIN) {
+    return { err: json({ error: "AIGF_PIN missing" }, 500) };
+  }
+  if (request.headers.get("X-Pin") !== env.AIGF_PIN) {
+    return { err: json({ error: "未授权" }, 401) };
+  }
+  return {};
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+
+    // ---------- 健康检查（免鉴权，探活用） ----------
+    if (url.pathname === "/health") {
+      return json({ ok: true, version: VERSION });
+    }
+
+    // ---------- 推送事实（幂等） ----------
+    if (url.pathname === "/facts" && request.method === "POST") {
+      const { err } = checkPin(request, env);
+      if (err) return err;
+
+      const body = await request.json().catch(() => null);
+      const rawList = body && Array.isArray(body.facts) ? body.facts : null;
+      if (!rawList) return json({ error: "需要 {facts:[...]}" }, 400);
+
+      const rows = [];
+      let rejected = 0;
+      for (const raw of rawList) {
+        const f = normFact(raw);
+        if (!f) { rejected++; continue; }
+        rows.push({ ...f, id: factId(f) });
+      }
+
+      // 多值 INSERT OR IGNORE 分片：D1 单语句参数有上限，100 行/条安全
+      let added = 0;
+      for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
+        const chunk = rows.slice(i, i + INSERT_CHUNK);
+        const placeholders = chunk.map(() => "(?,?,?,?,?,?,?)").join(",");
+        const params = chunk.flatMap((r) => [r.id, r.source, r.category, r.key, r.fact, r.ts, Date.now()]);
+        const res = await env.DB.prepare(
+          `INSERT OR IGNORE INTO facts (id, source, category, key, fact, ts, created_at) VALUES ${placeholders}`
+        ).bind(...params).run();
+        added += res.meta.changes || 0;
+      }
+      return json({ ok: true, added, total: rows.length, rejected });
+    }
+
+    // ---------- 拉取档案 ----------
+    if (url.pathname === "/profile" && request.method === "GET") {
+      const { err } = checkPin(request, env);
+      if (err) return err;
+
+      // ?since= 增量：只回 ts >= since 的事实（首次全量不传 since），与本地语义一致
+      const since = Number(url.searchParams.get("since")) || 0;
+      const stmt = since
+        ? env.DB.prepare("SELECT id, source, category, key, fact, ts, created_at FROM facts WHERE ts >= ? ORDER BY ts, id").bind(since)
+        : env.DB.prepare("SELECT id, source, category, key, fact, ts, created_at FROM facts ORDER BY ts, id");
+      const { results } = await stmt.all();
+      return json({ ok: true, count: results.length, facts: results });
+    }
+
+    return json({ error: "not found" }, 404);
+  },
+};

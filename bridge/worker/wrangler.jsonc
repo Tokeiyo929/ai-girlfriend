@@ -1,0 +1,17 @@
+{
+  "name": "aigf-bridge",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-09-28",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "routes": [
+    { "pattern": "aigf.tuqingyu.xyz", "custom_domain": true }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "aigf-facts",
+      "database_id": "fccffd6f-e59c-400f-a961-ddab14ee8d9b"
+    }
+  ]
+}

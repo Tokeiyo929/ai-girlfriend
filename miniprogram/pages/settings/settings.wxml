@@ -37,11 +37,15 @@
     </view>
     <view class="field column">
       <view class="label">bridge 地址</view>
-      <input class="value" value="{{form.bridgeBase}}" data-field="bridgeBase" bindinput="onBind" placeholder="http://127.0.0.1:8787" />
+      <input class="value" value="{{form.bridgeBase}}" data-field="bridgeBase" bindinput="onBind" placeholder="https://aigf.tuqingyu.xyz" />
+    </view>
+    <view class="field column">
+      <view class="label">访问密码（公网 bridge 必填，本地可空）</view>
+      <input class="value" value="{{form.bridgePin}}" data-field="bridgePin" bindinput="onBind" password placeholder="X-Pin 鉴权，与电脑端 AIGF_PIN 相同" />
     </view>
     <view class="link" bindtap="syncHisProfile">同步他的档案（从 bridge 拉取最新事实）</view>
     <view class="link" bindtap="clearHisProfile">清空他的档案</view>
-    <view class="hint">电脑上先运行 node bridge/server.js，再点同步；真机填电脑的局域网 IP（需开调试）。事实由各项目的 aigf-sdk 自动推送，只增不改、聊天时按话题检索注入。</view>
+    <view class="hint">两条路都行：① 公网 https://aigf.tuqingyu.xyz + 访问密码（手机随时同步）；② 电脑上运行 node bridge/server.js，地址填 http://127.0.0.1:8787（工具）/电脑局域网 IP（真机，需开调试），密码可空。事实由各项目的 aigf-sdk 自动推送，只增不改、聊天时按话题检索注入。</view>
   </view>
 
   <view class="group-title">她现在的心情</view>

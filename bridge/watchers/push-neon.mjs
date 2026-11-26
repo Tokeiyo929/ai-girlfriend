@@ -1,7 +1,9 @@
 // Neon 库四表 → 他的档案：foods/quotes（MyFood）+ contacts + friends + outfits 全量幂等推送
 // 零虚构：事实全部直译自库里的真实字段，一个字不编；重复推送幂等（added=0）
 // 用法：node bridge/watchers/push-neon.mjs
-//   [bridge] [--foods|--contacts|--friends|--outfits|--quotes]  只推指定表（缺省全推）
+//   [--local]                    推本地 server（127.0.0.1:8787）；缺省推公网 aigf.tuqingyu.xyz（需 AIGF_PIN）
+//   [--foods|--contacts|--friends|--outfits|--quotes]  只推指定表（缺省全推）
+// 公网直连被干扰时走代理：NODE_USE_ENV_PROXY=1 HTTPS_PROXY=http://127.0.0.1:7897 node ...
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 
@@ -15,8 +17,21 @@ const envText = readFileSync("D:/GitHub/MyFood/.env", "utf-8");
 const DATABASE_URL = envText.match(/^DATABASE_URL=(.*)$/m)[1].trim().replace(/^["']|["']$/g, "");
 const sql = neon(DATABASE_URL);
 
-const only = new Set(process.argv.slice(2).filter((a) => a.startsWith("--")).map((a) => a.slice(2)));
+const args = process.argv.slice(2);
+const local = args.includes("--local");
+const only = new Set(args.filter((a) => a.startsWith("--") && a !== "--local").map((a) => a.slice(2)));
 const want = (name) => only.size === 0 || only.has(name);
+
+if (local) {
+  aigf.configure({ bridge: "http://127.0.0.1:8787" });
+} else {
+  // 公网缺省：没配 pin 直接报错退出，避免静默推到错误端点（SDK 默认是本地 8787）
+  if (!process.env.AIGF_PIN) {
+    console.error("公网推送需要 AIGF_PIN（X-Pin 鉴权）。用法：AIGF_PIN=xxx node bridge/watchers/push-neon.mjs");
+    process.exit(1);
+  }
+  aigf.configure({ bridge: process.env.AIGF_BRIDGE_BASE || "https://aigf.tuqingyu.xyz" });
+}
 
 function safeJson(text) {
   try { return JSON.parse(text); } catch (e) { return null; }
@@ -136,7 +151,11 @@ async function main() {
     total += n;
     console.log(`[aigf] ${name}: ${n} facts queued`);
   }
-  await aigf.flush();
+  const ok = await aigf.flush();
+  if (!ok) {
+    console.error("[aigf] 推送失败（队列还回进程内已丢，下次再推幂等补上）——检查 bridge/代理");
+    process.exit(1);
+  }
   console.log("[aigf] neon facts pushed:", total);
 }
 

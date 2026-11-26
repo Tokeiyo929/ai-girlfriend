@@ -51,7 +51,7 @@ Page({
         wishes: g.wishes.join("、"),
         tripInput: ""
       },
-      form: Object.assign({}, form, { bridgeBase: hisData.loadBridgeBase() }),
+      form: Object.assign({}, form, { bridgeBase: hisData.loadBridgeBase(), bridgePin: hisData.loadBridgePin() }),
       memoryText: entries.map((x) => x.text).join("\n"),
       profileText,
       maskedKey: key ? key.slice(0, 5) + "****" + key.slice(-4) : "（未内置）",
@@ -76,17 +76,26 @@ Page({
     });
   },
 
-  // ---- 他的档案（v1.178.0）：从本机 bridge server 拉取各项目同步的真实事实 ----
+  // ---- 他的档案（v1.178.0）：从 bridge server 拉取各项目同步的真实事实 ----
+  // 本地 server（http://127.0.0.1:8787）免鉴权；公网 Worker（https://aigf.tuqingyu.xyz）校验 X-Pin
   syncHisProfile() {
     const base = (this.data.form.bridgeBase || "").trim().replace(/\/+$/, "");
+    const pin = (this.data.form.bridgePin || "").trim();
     hisData.saveBridgeBase(base);
+    hisData.saveBridgePin(pin);
+    const header = pin ? { "X-Pin": pin } : {};
     wx.showLoading({ title: "同步中" });
     wx.request({
       url: base + "/profile",
       method: "GET",
+      header,
       timeout: 8000,
       success: (res) => {
         wx.hideLoading();
+        if (res.statusCode === 401) {
+          wx.showToast({ title: "PIN 不对，公网 bridge 需要正确的访问密码", icon: "none" });
+          return;
+        }
         if (hisData.applyProfile(res.data)) {
           wx.showToast({ title: "已同步", icon: "success" });
           this.onShow();

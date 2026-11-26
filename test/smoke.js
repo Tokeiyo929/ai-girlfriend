@@ -3436,6 +3436,13 @@ asyncTests.push(async function testHisProfile() {
   eq("his.bridge-save", hisData.loadBridgeBase(), "http://127.0.0.1:9001/");
   hisData.saveBridgeBase("");
   eq("his.bridge-reset", hisData.loadBridgeBase(), "http://127.0.0.1:8787");
+
+  // 5) bridgePin 存取（v1.178.1 公网 X-Pin 鉴权；默认空串=本地免鉴权）
+  eq("his.pin-default", hisData.loadBridgePin(), "");
+  hisData.saveBridgePin("  abc123  ");
+  eq("his.pin-save-trim", hisData.loadBridgePin(), "abc123");
+  hisData.saveBridgePin("");
+  eq("his.pin-reset", hisData.loadBridgePin(), "");
   delete storage[hisData.SYNC_KEY];
 });
 

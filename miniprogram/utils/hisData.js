@@ -12,9 +12,11 @@
 
 const SYNC_KEY = "aigf_his_facts";
 const BRIDGE_KEY = "aigf_bridge_base";
+const PIN_KEY = "aigf_bridge_pin";
 const DEFAULT_BRIDGE = "http://127.0.0.1:8787";
 
-// bridge 地址存取（设置页输入；开发者工具默认 localhost，真机填电脑局域网 IP）
+// bridge 地址存取（设置页输入；开发者工具默认 localhost，真机填电脑局域网 IP；
+// 公网 https://aigf.tuqingyu.xyz 需配 PIN）
 function loadBridgeBase() {
   const v = wx.getStorageSync(BRIDGE_KEY);
   return typeof v === "string" && v ? v : DEFAULT_BRIDGE;
@@ -23,6 +25,20 @@ function loadBridgeBase() {
 function saveBridgeBase(v) {
   try {
     wx.setStorageSync(BRIDGE_KEY, String(v || "").trim() || DEFAULT_BRIDGE);
+  } catch (e) {
+    // storage 异常静默
+  }
+}
+
+// X-Pin 鉴权存取：本地 server 免鉴权可空；公网 Worker 校验 X-Pin
+function loadBridgePin() {
+  const v = wx.getStorageSync(PIN_KEY);
+  return typeof v === "string" ? v : "";
+}
+
+function saveBridgePin(v) {
+  try {
+    wx.setStorageSync(PIN_KEY, String(v || "").trim());
   } catch (e) {
     // storage 异常静默
   }
@@ -153,6 +169,8 @@ module.exports = {
   DEFAULT_BRIDGE,
   loadBridgeBase,
   saveBridgeBase,
+  loadBridgePin,
+  saveBridgePin,
   loadFacts,
   applyProfile,
   clearFacts,
