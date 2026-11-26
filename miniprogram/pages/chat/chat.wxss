@@ -170,6 +170,15 @@
   font-size: 26rpx;
 }
 
+/* 上滑加载更早提示（v1.210.0 分页渲染配套）：窗口头灰字居中，滚到顶装载上一页，
+   微信翻聊天记录同款无感加载；窗口到账本头（from=0）时不再出现 */
+.load-earlier {
+  text-align: center;
+  color: var(--wx-fg-sub);
+  font-size: 24rpx;
+  padding: 12rpx 0 4rpx;
+}
+
 /* 引用跳转高亮（v1.208.0，微信同构）：点引用块滚到原文后气泡外圈闪一下品牌浅光，
    1.2s 自退——滚过去了一眼能看到是哪条，不动背景色，两种气泡通用 */
 .bubble.flash {

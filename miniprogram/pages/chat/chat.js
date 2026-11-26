@@ -21,6 +21,9 @@ const VIDEO_DIR = wx.env.USER_DATA_PATH + "/aigf_video";
 // 语音消息持久化目录（v1.206.0）：录音拷进来（temp 路径会失效），独立于 /aigf_chat 同视频理由
 const VOICE_DIR = wx.env.USER_DATA_PATH + "/aigf_voice";
 
+// 分页渲染窗口（v1.210.0，微信翻聊天记录同构）：首屏与每次上滑装载的消息条数
+const PAGE_SIZE = 60;
+
 // 经典表情面板（v1.205.0，微信输入栏笑脸同构）：常用 emoji 一屏网格（8×8），点选插入输入栏
 const EMOJIS = [
   "😀", "😄", "😁", "😂", "🤣", "🥹", "😊", "🙂",
@@ -88,6 +91,8 @@ Page({
       this._variantsPending = null;
       this.setMessages([], { streaming: false, follow: true, scrollInto: "", quote: "", newCount: 0 });
     });
+    // 分页渲染（v1.210.0）：首屏只装配尾部一页，更早的滚到顶再装载
+    this._visibleFrom = Math.max(0, history.length - PAGE_SIZE);
     this.setMessages(history);
     this.scrollBottom(false);
     // 存储卫生：账本里已不存在的聊天照片文件清掉（temp 拷贝只增不减会吃光 200MB 配额）
@@ -110,12 +115,42 @@ Page({
     this.recorder.onStop((res) => this.onVoiceRecorded(res));
   },
 
-  // 结构变化后重建渲染列表（含时间条）与 msg→render 下标映射
+  // 结构变化后重建渲染列表（含时间条）与 msg→render 下标映射。
+  // 分页渲染（v1.210.0，微信翻聊天记录同构）：只装配尾部窗口，头部灰字提示可上滑加载更早；
+  // 窗口前 more 条占 1 位，indexById 下标相应 +1；窗口外消息的迟到更新由 _renderIndex
+  // 守卫自然跳过（maybeSpeak/imgErr 同款），重装窗口时从全量账本带出
   setMessages(messages, pageData) {
     this.messages = messages;
-    const { renderList, indexById } = buildChatView(messages);
+    if (this._visibleFrom > messages.length) this._visibleFrom = 0; // 清空/重载防越界
+    const from = Math.max(0, this._visibleFrom);
+    const { renderList, indexById } = buildChatView(messages.slice(from));
+    if (from > 0) {
+      for (const id in indexById) indexById[id] += 1;
+      renderList.unshift({ kind: "more", key: "more" });
+    }
     this._renderIndex = indexById;
     this.setData(Object.assign({ renderList }, pageData));
+  },
+
+  // 上滑加载更早（v1.210.0，微信同构）：滚到顶把窗口再向前扩一页，锚定原第一条不跳位
+  loadEarlier() {
+    if (this._loadingEarlier || this._visibleFrom <= 0) return;
+    this._loadingEarlier = true;
+    const anchor = this.messages[this._visibleFrom];
+    this._visibleFrom = Math.max(0, this._visibleFrom - PAGE_SIZE);
+    this.setMessages(this.messages, { scrollInto: anchor ? anchor.id : "" });
+    this.setData({}, () => { this._loadingEarlier = false; });
+  },
+
+  // 确保某条消息在窗口内（v1.210.0 分页配套）：搜索/引用跳转用，目标在窗口外先扩窗再锚定
+  revealIndex(idx) {
+    const m = this.messages[idx];
+    if (!m) return "";
+    if (idx < this._visibleFrom) {
+      this._visibleFrom = Math.max(0, idx);
+      this.setMessages(this.messages, { scrollInto: m.id });
+    }
+    return m.id;
   },
 
   onShow() {
@@ -143,7 +178,8 @@ Page({
     wx.removeStorageSync("searchJump");
     const m = this.messages[jump.index];
     if (!m || this.unloaded) return;
-    this.setData({ follow: false, scrollInto: m.id });
+    const id = this.revealIndex(jump.index); // 分页渲染（v1.210.0）：目标在窗口外先扩窗
+    this.setData({ follow: false, scrollInto: id || m.id });
   },
 
   // 收藏转发回聊天（v1.194.0，微信收藏→转发到聊天同构）：收藏页长按「再发一次」一次性交接，
@@ -1034,8 +1070,9 @@ Page({
   onQuoteJump(e) {
     const id = e.currentTarget.dataset.id;
     if (!id || this.data.streaming || this.unloaded) return;
-    if (!this.messages.some((x) => x.id === id)) return;
-    this.setData({ follow: false, scrollInto: id });
+    const idx = this.messages.findIndex((x) => x.id === id);
+    if (idx < 0) return;
+    this.setData({ follow: false, scrollInto: this.revealIndex(idx) || id }); // 窗口外先扩窗（v1.210.0）
     this.flashMessage(id);
   },
 

@@ -17,10 +17,13 @@
     enhanced
     show-scrollbar="{{false}}"
     bindscroll="onChatScroll"
+    bindscrolltoupper="loadEarlier"
+    upper-threshold="100"
   >
     <view class="msg-list">
       <block wx:for="{{renderList}}" wx:key="key">
-        <view wx:if="{{item.kind === 'time'}}" class="time-sep">{{item.label}}</view>
+        <view wx:if="{{item.kind === 'more'}}" class="load-earlier">上滑加载更早的消息</view>
+        <view wx:elif="{{item.kind === 'time'}}" class="time-sep">{{item.label}}</view>
         <view wx:elif="{{item.kind === 'pat'}}" class="pat-line">{{item.msg.content}}</view>
         <view wx:elif="{{item.msg.role === 'user'}}" class="row user-row">
           <view

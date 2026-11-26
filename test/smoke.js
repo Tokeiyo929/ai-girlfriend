@@ -3612,7 +3612,7 @@ asyncTests.push(async function testSearchHistory() {
   ok("sh.entry", profileJs.indexOf("goSearch") >= 0 && profileWxml.indexOf('bindtap="goSearch"') >= 0 && profileWxml.indexOf("查找聊天内容") >= 0);
   // 聊天页：onShow 消费 searchJump 定位消息，气泡挂 id 供 scroll-into-view
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
-  ok("sh.jump-glue", src.indexOf("consumeSearchJump()") >= 0 && src.indexOf('wx.getStorageSync("searchJump")') >= 0 && src.indexOf('wx.removeStorageSync("searchJump")') >= 0 && src.indexOf("{ follow: false, scrollInto: m.id }") >= 0);
+  ok("sh.jump-glue", src.indexOf("consumeSearchJump()") >= 0 && src.indexOf('wx.getStorageSync("searchJump")') >= 0 && src.indexOf('wx.removeStorageSync("searchJump")') >= 0 && src.indexOf("scrollInto: id || m.id") >= 0);
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   ok("sh.wxml-id", wxml.indexOf('id="{{item.msg.id}}"') >= 0, "消息气泡挂元素 id，scroll-into-view 可定位");
   // 查找聊天记录「图片」分类（v1.197.0，微信搜索页「全部/图片」tab 同构）：
@@ -3761,7 +3761,7 @@ asyncTests.push(async function testQuoteJump() {
   const wxss = read("pages/chat/chat.wxss");
 
   ok("qj.link", src.indexOf("this._quotePendingId = m.id;") >= 0 && src.indexOf("userMsg.quoteId = this._quotePendingId") >= 0 && src.indexOf('this._quotePendingId = "";') >= 0, "setQuote 记原消息 id，发送落库 quoteId，取消/清空/发送后同步清");
-  ok("qj.jump", src.indexOf("onQuoteJump(e)") >= 0 && src.indexOf("if (!id || this.data.streaming || this.unloaded) return;") >= 0 && src.indexOf("if (!this.messages.some((x) => x.id === id)) return;") >= 0 && src.indexOf("this.setData({ follow: false, scrollInto: id });") >= 0, "点击滚回原文（关跟随同搜索跳转语义），流式/退出/找不到守卫");
+  ok("qj.jump", src.indexOf("onQuoteJump(e)") >= 0 && src.indexOf("if (!id || this.data.streaming || this.unloaded) return;") >= 0 && src.indexOf("if (idx < 0) return;") >= 0 && src.indexOf("this.revealIndex(idx) || id") >= 0, "点击滚回原文（关跟随同搜索跳转语义），流式/退出/找不到守卫");
   ok("qj.flash", src.indexOf("flashMessage(id)") >= 0 && src.indexOf("_flashTimer") >= 0 && src.indexOf("1200") >= 0, "外圈闪光 1.2s 自退，连点重置计时器");
   ok("qj.wxml", wxml.indexOf('data-id="{{item.msg.quoteId}}" bindtap="onQuoteJump"') >= 0 && (wxml.match(/flashId === item.msg.id \? 'flash' : ''/g) || []).length === 2, "quote-chip 挂跳转，user/ai 两气泡都接 flash 态");
   ok("qj.wxss", wxss.indexOf(".bubble.flash") >= 0 && wxss.indexOf("@keyframes bubble-flash") >= 0 && wxss.indexOf("rgba(255, 126, 157") >= 0, "品牌浅光 keyframes（不动背景色两种气泡通用）");
@@ -3773,6 +3773,19 @@ asyncTests.push(async function testPreviewSwipe() {
 
   ok("pj.multi", src.indexOf("onPreviewImg(e)") >= 0 && src.indexOf("m.imgPath && !m.recalled && !m.imgFail") >= 0 && src.indexOf(".map((m) => m.imgPath)") >= 0, "预览列表收全账本照片（撤回/已清理不进），current 指到点的这张");
   ok("pj.fallback", src.indexOf("urls: urls.length ? urls : [path]") >= 0 && src.indexOf('wx.previewImage({ urls') >= 0, "空列表兜底只看本张，仍走 previewImage");
+});
+
+asyncTests.push(async function testPagedRender() {
+  // v1.210.0 聊天记录分页渲染（微信翻聊天记录同构）：首屏只装配尾部一页，滚到顶扩窗装载更早
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+
+  ok("pg.window", src.indexOf("const PAGE_SIZE = 60;") >= 0 && src.indexOf("this._visibleFrom = Math.max(0, history.length - PAGE_SIZE);") >= 0 && src.indexOf("buildChatView(messages.slice(from))") >= 0, "首屏只装配尾部一页（PAGE_SIZE 60），窗口外账本仍在");
+  ok("pg.more", src.indexOf('renderList.unshift({ kind: "more", key: "more" });') >= 0 && src.indexOf("indexById[id] += 1") >= 0 && src.indexOf("if (this._visibleFrom > messages.length) this._visibleFrom = 0;") >= 0, "窗口头 more 条占位 + indexById 整体 +1 + 清空/重载防越界");
+  ok("pg.load", src.indexOf("loadEarlier() {") >= 0 && src.indexOf("if (this._loadingEarlier || this._visibleFrom <= 0) return;") >= 0 && src.indexOf("this._visibleFrom = Math.max(0, this._visibleFrom - PAGE_SIZE);") >= 0 && src.indexOf("scrollInto: anchor ? anchor.id :") >= 0, "滚到顶向前扩一页并锚定原第一条不跳位，装载锁防重入，到头不再装");
+  ok("pg.reveal", src.indexOf("revealIndex(idx) {") >= 0 && src.indexOf("if (idx < this._visibleFrom)") >= 0 && src.indexOf("this.revealIndex(jump.index)") >= 0 && src.indexOf("this.revealIndex(idx) || id") >= 0, "搜索/引用跳转窗口外先扩窗再锚定");
+  ok("pg.wxml", wxml.indexOf('bindscrolltoupper="loadEarlier"') >= 0 && wxml.indexOf("item.kind === 'more'") >= 0 && wxml.indexOf("上滑加载更早的消息") >= 0 && wxss.indexOf(".load-earlier") >= 0, "scroll-view 挂上滑装载 + more 条灰字渲染与样式");
 });
 
 asyncTests.push(async function testFavorite() {
