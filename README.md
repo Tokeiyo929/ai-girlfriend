@@ -27,6 +27,7 @@ module.exports = {
 - `miniprogram/utils/chatFlow.js` 组织开屏、收发消息、请求组装和回合结算。历史检索、记忆和情绪各自管理所需的历史范围。
 - `miniprogram/utils/schedule.js` 是她一天的时刻账：当前活动纯查表，注入块按段中，刚换段，睡着三态带完成时刻，活动文字不带数字，时刻只以 H:MM 形态出现。
 - 新增话题时可参考 `miniprogram/utils/topics/busy.js`，编写匹配条件和分级提示，在同目录的 `index.js` 注册，再在 `test/topics.js` 加入命中、排除和实际请求用例。注册顺序就是多条提示同时命中时的排列顺序。
+- 他的档案（v1.178.0）：其他个人项目的真实数据通过 `bridge/` 接入——各项目脚本层 require `bridge/sdk/aigf-sdk.js` 推事实到本机 `bridge/server.js`（只绑 127.0.0.1，数据文件不进 git），设置页一键同步进手机，`miniprogram/utils/hisData.js` 按话题检索组卷注入聊天。只增不改、零虚构，详见 `bridge/README.md`。长期记忆上限随之放宽到 240 条，提炼时也收录日常稳定细节。
 - 常规话题共享最近三条有效用户文字，再按十二小时窗口计数。需要更长历史的规则在模块上声明 `usesFullHistory` 并自行限定范围，现有例子是随礼和宠物寄养。
 
 ## 验证
@@ -51,4 +52,4 @@ node ci/upload-miniprogram.js --version 1.167.0 --desc "本次改动说明" --ro
 
 第一条命令生成 `ci/output/preview-qr.png`，供体验成员或管理员扫码。第二条命令上传开发版本，执行时填写本次的实际版本号和说明。本项目使用机器人 3，与山河手帖等项目共用 AppID。上传会更新后台开发版本，切换体验版会影响其他项目的体验成员。在公众平台「版本管理」选择本次开发版本时，清除上一个项目的体验路径，填写本项目首页 `pages/chat/chat`。
 
-最近的功能版本为 v1.177.0（被语音方阵之苦引擎 voice.js——五条六十秒裸收、数量桥量词可缺、60秒时长桥、「我先文字问一句：出什么事了」规矩、家人方阵消化分寸线），逐版改动可在仓库根目录用 `git log --oneline` 查看。
+最近的功能版本为 v1.178.0（他的档案·真实数据接入——bridge server + aigf-sdk 推送式接入各个人项目，hisData.js 按话题检索组卷注入，记忆上限 240 提炼收录日常细节），逐版改动可在仓库根目录用 `git log --oneline` 查看。
