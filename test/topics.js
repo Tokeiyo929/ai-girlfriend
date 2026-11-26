@@ -4951,6 +4951,28 @@ function registerTopicTests(asyncTests, { eq, ok }) {
     eq("hat.note-0", hate.note([mk("今天天气不错", now - 60000)], now), "");
   });
 
+  // ---- 28bb. voice.js：她接他被语音方阵轰炸之苦（v1.177.0，语音方阵/轰炸/长语音裸收/数量桥（量词可缺）/60秒时长桥/全是语音沟通桥/别发语音桥；自己要发/通话/转文字/已听/语音指挥/聊别人排除）----
+  asyncTests.push(async () => {
+    const voice = require("../miniprogram/utils/topics/voice.js");
+    const now = Date.now();
+    const mk = (t, ts) => ({ role: "user", content: t, ts });
+    ok("voc.hit-1", voice.voiceHit("同事给我发了五条语音"));
+    ok("voc.hit-2", voice.voiceHit("一串六十秒语音听不完"));
+    ok("voc.hit-3", voice.voiceHit("又被人语音轰炸了"));
+    ok("voc.hit-4", voice.voiceHit("发了一堆语音"));
+    ok("voc.hit-5", voice.voiceHit("群里全是语音没人打字"));
+    ok("voc.hit-6", voice.voiceHit("能不能别用语音"));
+    ok("voc.no-1", !voice.voiceHit("我想发个语音给他"));
+    ok("voc.no-2", !voice.voiceHit("打了个语音通话"));
+    ok("voc.no-3", !voice.voiceHit("我把那几条转成文字了"));
+    ok("voc.no-4", !voice.voiceHit("他朋友给我发语音方阵"));
+    eq("voc.count-2", voice.voiceCount([mk("同事发了五条语音", now), mk("又是语音轰炸", now - 1000)], now), 2);
+    eq("voc.count-0", voice.voiceCount([mk("今天天气不错", now - 60000)], now), 0);
+    ok("voc.note-1", voice.note([mk("同事发了五条语音", now)], now).indexOf("出什么事了") > 0);
+    ok("voc.note-2", voice.note([mk("同事发了五条语音", now), mk("又是语音轰炸", now - 1000)], now).indexOf("还在轰炸") > 0);
+    eq("voc.note-0", voice.note([mk("今天天气不错", now - 60000)], now), "");
+  });
+
   asyncTests.push(async function testTopicWindowsAndOrder() {
     const now = new Date(2026, 9, 1, 12).getTime();
     const user = (content) => ({ role: "user", content, ts: now });
