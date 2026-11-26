@@ -45,6 +45,7 @@ const entries = [].concat(
   require("./slipper.js").entries,    // 塑料拖鞋/浴室拖鞋趿拉/棉拖鞋/换鞋一次一双（v1.297）
   require("./soap.js").entries,       // 洗衣皂/香皂洗澡/皂盒剩皂/洗手液现在（v1.298）
   require("./lamp.js").entries,       // 白炽灯泡/台灯护眼/床头灯睡前/小夜灯感应灯（v1.299）
-  require("./keyring.js").entries     // 挂钥匙红绳/钥匙串配钥匙/门锁开锁/密码指纹（v1.300）
+  require("./keyring.js").entries,    // 挂钥匙红绳/钥匙串配钥匙/门锁开锁/密码指纹（v1.300）
+  require("./headphone.js").entries   // 耳机降噪/单曲循环/外放音量/耳机线缠线（v1.301）
 );
 module.exports = { entries: entries };

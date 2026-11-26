@@ -66,6 +66,8 @@ const entries = [].concat(
   require("./pig.js").entries,        // 猪圈猪栏/猪食喂猪/年猪杀猪/腊肉腊味（v1.299）
   require("./plow.js").entries,       // 耕牛犁田/牛背放牛/牛栏草料/耕牛退场（v1.299）
   require("./carry.js").entries,      // 挑水扁担/晒场挑谷/换肩歇肩/扁担退场（v1.300）
-  require("./tree.js").entries        // 枣树打枣/爬树树杈/老树量树/树荫乘凉（v1.300）
+  require("./tree.js").entries,       // 枣树打枣/爬树树杈/老树量树/树荫乘凉（v1.300）
+  require("./sewing.js").entries,     // 缝纫机锁边/改裤脚针线包/线轴针脚/缝补扣子（v1.301）
+  require("./pickle.js").entries      // 腌菜坛/雪里蕻萝卜干/咸菜酱菜/下饭菜开胃（v1.301）
 );
 module.exports = { entries: entries };
