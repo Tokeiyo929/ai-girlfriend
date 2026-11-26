@@ -334,6 +334,7 @@ function nextUndescribedPhoto(messages) {
   for (let i = msgs.length - 1; i >= 0; i -= 1) {
     const m = msgs[i];
     if (!m.imgPath) continue;
+    if (m.sticker) continue; // 表情包有 [表情] 占位文案，不是给她看的照片，不进 vision 描述
     if (m.content || m.failed) return null; // 已描述过/失败的不重复
     return m;
   }

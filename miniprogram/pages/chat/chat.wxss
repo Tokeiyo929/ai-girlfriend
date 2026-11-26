@@ -387,6 +387,49 @@
   color: var(--wx-fg-sub);
 }
 
+/* 表情包面板：复用 plus-panel 半屏骨架，网格 4 列铺贴纸 */
+.sticker-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.sticker-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 24rpx;
+}
+
+.sticker-cell {
+  aspect-ratio: 1;
+  border-radius: 16rpx;
+  background: var(--wx-card);
+  overflow: hidden;
+}
+
+.sticker-cell image {
+  width: 100%;
+  height: 100%;
+}
+
+.sticker-cell.add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sticker-add {
+  font-size: 64rpx;
+  color: var(--wx-fg-sub);
+  font-weight: 300;
+}
+
+.sticker-hint {
+  margin-top: 28rpx;
+  font-size: 22rpx;
+  color: var(--wx-fg-sub);
+  text-align: center;
+}
+
 @media (prefers-color-scheme: dark) {
   .ai-avatar {
     background: #3a3042;

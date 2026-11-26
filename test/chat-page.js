@@ -55,7 +55,9 @@ ai.chatStream = (callbacks) => {
   streams.push(stream);
   return stream;
 };
+let describeCalls = 0;
 ai.describePhoto = async (_, image) => {
+  describeCalls += 1;
   assert.equal(image, "cGhvdG8=");
   return "窗台上的猫";
 };
@@ -374,6 +376,37 @@ async function run() {
   assert.equal(store.loadChatBg(), "");
   other.onShow();
   assert.equal(other.data.chatBg, "", "恢复默认背景");
+
+  // v1.191.0 表情包（微信表情面板同构）：⊕ 面板「表情包」格进贴纸面板（与加号面板互斥），
+  // 添加拷图进独立目录，点贴纸发 [表情] 占位消息（不进照片描述管线），长按删贴纸只删清单
+  describeCalls = 0;
+  other.toggleSticker();
+  assert.equal(other.data.stickerOpen, true);
+  assert.equal(other.data.plusOpen, false, "与加号面板互斥");
+  assert.deepEqual(other.data.stickers, [], "空清单起步");
+  other.addSticker();
+  await settle();
+  await settle();
+  const stickers = store.loadStickers();
+  assert.equal(stickers.length, 1);
+  assert.ok(savedFiles.has(stickers[0]), "贴纸图已拷进独立目录 /aigf_sticker");
+  assert.deepEqual(other.data.stickers, stickers, "面板清单与 storage 同步");
+  other.sendSticker({ currentTarget: { dataset: { path: stickers[0] } } });
+  assert.equal(other.data.stickerOpen, false, "发送即收面板");
+  assert.equal(other.data.streaming, true, "贴纸也是一轮对话");
+  await settle();
+  const stickerMsg = other.messages.at(-2); // 她的流式占位在最后，贴纸在倒数第二
+  assert.equal(stickerMsg.content, "[表情]");
+  assert.equal(stickerMsg.sticker, true);
+  assert.equal(stickerMsg.imgPath, stickers[0]);
+  streams.at(-1).onFinish("哈哈这张存了");
+  await settle();
+  await settle();
+  assert.equal(other.data.streaming, false);
+  assert.equal(describeCalls, 0, "表情包不进照片描述管线（[表情] 占位即已描述语义）");
+  other.removeSticker({ currentTarget: { dataset: { path: stickers[0] } } });
+  assert.deepEqual(store.loadStickers(), [], "showModal 确认后从清单移除");
+  assert.ok(savedFiles.has(stickers[0]), "贴纸文件留给下次面板开时的孤儿清理");
 
   const pending = [];
   flow.buildPayload = () => new Promise((resolve) => { pending.push(resolve); });

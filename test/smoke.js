@@ -3650,6 +3650,38 @@ asyncTests.push(async function testChatBg() {
   ok("bg.chat-wxss", chatWxss.indexOf(".chat-bg") >= 0 && chatWxss.indexOf("z-index: 0") >= 0 && chatWxss.indexOf(".nav.bg-on") >= 0 && chatWxss.indexOf("background: transparent") >= 0);
 });
 
+asyncTests.push(async function testSticker() {
+  // v1.191.0 表情包（微信表情面板同构）：贴纸清单独立留存，发送不进照片描述管线
+  const store = require("../miniprogram/utils/store");
+  store.saveStickers(["/test/aigf_sticker/s0.jpg"]);
+  const many = [];
+  for (let i = 0; i < 105; i += 1) many.push("/test/aigf_sticker/s" + i + ".jpg");
+  store.saveStickers(many);
+  const stickers = store.loadStickers();
+  ok("st.store", stickers.length === 100 && stickers[99].endsWith("s104.jpg") && stickers[0].endsWith("s5.jpg"), "slice(-100) 留最新，读回与写入一致");
+  store.saveStickers([]);
+  ok("st.empty", store.loadStickers().length === 0);
+  // 编排层真行为：贴纸不是给她看的照片，nextUndescribedPhoto 跳过，不进 vision 描述
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  eq("st.flow-skip", chatFlow.nextUndescribedPhoto([
+    { role: "user", imgPath: "s", content: "[表情]", sticker: true, ts: 1 },
+    { role: "user", imgPath: "p", content: "", ts: 2 }
+  ]).imgPath, "p");
+  eq("st.flow-skip-only", chatFlow.nextUndescribedPhoto([
+    { role: "user", imgPath: "s", content: "[表情]", sticker: true, ts: 1 }
+  ]), null);
+  // 聊天页 wx 胶水：面板互斥、添加拷图独立目录、发送占位、长按删清单
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("st.glue", src.indexOf('"/aigf_sticker"') >= 0 && src.indexOf("toggleSticker") >= 0 && src.indexOf("addSticker") >= 0 && src.indexOf("sendSticker") >= 0 && src.indexOf("removeSticker") >= 0 && src.indexOf("store.loadStickers()") >= 0 && src.indexOf("store.saveStickers(stickers)") >= 0 && src.indexOf("cleanDir(STICKER_DIR") >= 0, "贴纸图拷独立目录，清单走 storage");
+  ok("st.send", src.indexOf('content: "[表情]"') >= 0 && src.indexOf("sticker: true") >= 0 && src.indexOf("chatFlow.photoShare().mood") >= 0, "[表情] 占位内容，发表情=分享向互动");
+  ok("st.mutual", src.indexOf("stickerOpen: false })") >= 0 && src.indexOf("plusOpen: false, stickerOpen: true") >= 0, "两个半屏面板互斥");
+  ok("st.remove", src.indexOf('title: "删除表情"') >= 0 && src.indexOf("filter((p) => p !== path)") >= 0, "长按删贴纸只删清单");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  ok("st.wxml", wxml.indexOf('bindtap="toggleSticker"') >= 0 && wxml.indexOf("表情包") >= 0 && wxml.indexOf('bindtap="sendSticker"') >= 0 && wxml.indexOf('bindlongpress="removeSticker"') >= 0 && wxml.indexOf('bindtap="addSticker"') >= 0 && wxml.indexOf("长按表情可删除") >= 0);
+  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  ok("st.wxss", wxss.indexOf(".sticker-panel") >= 0 && wxss.indexOf(".sticker-grid") >= 0 && wxss.indexOf("repeat(4, 1fr)") >= 0 && wxss.indexOf(".sticker-cell") >= 0);
+});
+
 asyncTests.push(async function testQuoteReply() {
   // v1.186.0 引用回复（微信长按→引用同构）：页面 wx 胶水层，源码锚点审计
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");

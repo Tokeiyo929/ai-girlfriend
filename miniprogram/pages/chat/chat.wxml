@@ -106,6 +106,24 @@
         <view class="plus-icon">📷</view>
         <view class="plus-label">拍摄</view>
       </view>
+      <view class="plus-cell" bindtap="toggleSticker">
+        <view class="plus-icon">😛</view>
+        <view class="plus-label">表情包</view>
+      </view>
     </view>
+  </view>
+
+  <!-- 表情包面板：微信表情面板同款半屏网格，贴纸+添加格，与 ⊕ 面板互斥 -->
+  <view wx:if="{{stickerOpen}}" class="plus-mask" bindtap="toggleSticker"></view>
+  <view class="plus-panel sticker-panel {{stickerOpen ? 'open' : ''}}">
+    <view class="sticker-grid">
+      <view wx:for="{{stickers}}" wx:key="*this" class="sticker-cell" data-path="{{item}}" bindtap="sendSticker" bindlongpress="removeSticker">
+        <image src="{{item}}" mode="aspectFill" />
+      </view>
+      <view class="sticker-cell add" bindtap="addSticker">
+        <view class="sticker-add">＋</view>
+      </view>
+    </view>
+    <view class="sticker-hint">长按表情可删除</view>
   </view>
 </view>

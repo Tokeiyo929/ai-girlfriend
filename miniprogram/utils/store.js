@@ -79,9 +79,27 @@ function saveChatBg(path) {
   }
 }
 
+// ---- 表情包（v1.191.0，微信表情面板同构）：贴纸清单只存路径，图由聊天页拷进用户目录 ----
+
+const STICKER_KEY = "aigf_stickers";
+const MAX_STICKERS = 100;
+
+function loadStickers() {
+  return wx.getStorageSync(STICKER_KEY) || [];
+}
+
+function saveStickers(list) {
+  try {
+    wx.setStorageSync(STICKER_KEY, (list || []).slice(-MAX_STICKERS));
+  } catch (e) {
+    // storage 异常静默
+  }
+}
+
 module.exports = {
   loadHistory, saveHistory, clearHistory, onHistoryCleared,
   loadGallery, saveGallery,
   loadFavorites, saveFavorites,
-  loadChatBg, saveChatBg
+  loadChatBg, saveChatBg,
+  loadStickers, saveStickers
 };

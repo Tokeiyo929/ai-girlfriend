@@ -10,6 +10,9 @@ const hisData = require("../../utils/hisData");
 const fsm = wx.getFileSystemManager();
 const CHAT_PHOTO_DIR = wx.env.USER_DATA_PATH + "/aigf_chat";
 
+// 表情包持久化目录：贴纸图拷进来（选图 temp 路径会失效），清单存 storage，图与清单分离同收藏页
+const STICKER_DIR = wx.env.USER_DATA_PATH + "/aigf_sticker";
+
 // 本页自 v1.4.9 起只做渲染与 wx 胶水（流式 UI/相册/剪贴板/滚动）：
 // 情绪/地理/热点/记忆的调度全部在 utils/chatFlow.js（Node 无头可测，见 smoke 页面审计用例）。
 Page({
@@ -23,6 +26,9 @@ Page({
     personaName: "",
     statusBarH: 20,
     plusOpen: false,
+    // 表情包面板（v1.191.0）：贴纸路径清单，面板打开时从 storage 刷新；与加号面板互斥
+    stickers: [],
+    stickerOpen: false,
     // 引用回复挂起态（v1.186.0）：她的摘录显示在输入栏上方，发送时进气泡与上下文
     quote: "",
     // 头像图源：assets/avatar.png 存在即启用，加载失败回退 🌸（换头像只需丢一张图进 assets）
@@ -127,7 +133,7 @@ Page({
 
   // ⊕ 面板：微信同款半屏网格，只留消息能力（相册/拍摄）；特有功能都在资料页
   togglePlus() {
-    this.setData({ plusOpen: !this.data.plusOpen });
+    this.setData({ plusOpen: !this.data.plusOpen, stickerOpen: false });
   },
 
   onPlusPhoto(e) {
@@ -229,6 +235,76 @@ Page({
         success: (r) => save(r.tempFilePath),
         fail: () => save(src)
       });
+    });
+  },
+
+  // ---- 表情包面板（v1.191.0，微信表情面板同构）：贴纸网格+添加格，与加号面板互斥 ----
+
+  toggleSticker() {
+    const open = !this.data.stickerOpen;
+    if (!open) {
+      this.setData({ stickerOpen: false });
+      return;
+    }
+    const stickers = store.loadStickers();
+    // 存储卫生：清单里已不存在的贴纸文件清掉（同收藏页 onShow 模式，拷贝只增不删会吃配额）
+    cleanDir(STICKER_DIR, new Set(stickers));
+    this.setData({ plusOpen: false, stickerOpen: true, stickers });
+  },
+
+  addSticker() {
+    wx.chooseMedia({
+      count: 1,
+      mediaType: ["image"],
+      sourceType: ["album"],
+      success: (res) => {
+        const dest = STICKER_DIR + "/s" + Date.now() + ".jpg";
+        fsm.mkdir({
+          dirPath: STICKER_DIR,
+          recursive: true,
+          complete: () => fsm.copyFile({
+            srcPath: res.tempFiles[0].tempFilePath,
+            destPath: dest,
+            success: () => {
+              const stickers = store.loadStickers();
+              stickers.push(dest);
+              store.saveStickers(stickers);
+              this.setData({ stickers });
+              wx.showToast({ title: "已添加", icon: "success" });
+            },
+            fail: () => wx.showToast({ title: "没存下来", icon: "none" })
+          })
+        });
+      }
+    });
+  },
+
+  sendSticker(e) {
+    if (this.data.streaming || !this.checkApiKey()) return;
+    const path = e.currentTarget.dataset.path;
+    if (!path) return;
+    this.setData({ stickerOpen: false });
+    // 模型看图走的是照片描述管线，表情包不是给她看的照片：内容固定 [表情] 占位（账本照常保留，撤回/搜索/导出与文字消息同构）
+    const userMsg = { id: "m" + this.msgSeq++, role: "user", imgPath: path, content: "[表情]", sticker: true, ts: Date.now() };
+    const messages = this.messages.concat(userMsg);
+    store.saveHistory(messages);
+    this.mood = chatFlow.photoShare().mood; // 发表情包=分享，正向互动
+    this.requestAi(messages);
+  },
+
+  removeSticker(e) {
+    const path = e.currentTarget.dataset.path;
+    if (!path) return;
+    wx.showModal({
+      title: "删除表情",
+      content: "删除后聊天里已发的表情不受影响",
+      confirmText: "删除",
+      success: (r) => {
+        if (!r.confirm) return;
+        const stickers = store.loadStickers().filter((p) => p !== path);
+        store.saveStickers(stickers);
+        this.setData({ stickers });
+      }
     });
   },
 
