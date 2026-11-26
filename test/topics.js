@@ -4829,6 +4829,38 @@ function registerTopicTests(asyncTests, { eq, ok }) {
     eq("gos.note-0", gossip.note([mk("今天天气不错", now - 60000)], now), "");
   });
 
+  // ---- 28aw. emb.js：她接他被拿糗事当谈资之苦（v1.172.0，笑话我/被…笑话/开涮桥/谈资桥/反复讲桥/社交货币原话锚；自嘲/施话方/主动讲笑话/已解决排除；selfmock 我就是个笑话域分工）----
+  asyncTests.push(async () => {
+    const emb = require("../miniprogram/utils/topics/emb.js");
+    const selfmock = require("../miniprogram/utils/topics/selfmock.js");
+    const now = Date.now();
+    const mk = (t, ts) => ({ role: "user", content: t, ts });
+    // 命中
+    ok("emb.hit-1", emb.embHit("他们老拿这事开玩笑"));
+    ok("emb.hit-2", emb.embHit("被同事笑话了，说了一星期了"));
+    ok("emb.hit-3", emb.embHit("领导拿那个开涮"));
+    ok("emb.hit-4", emb.embHit("这事成了他们的段子，逢人就讲"));
+    ok("emb.hit-5", emb.embHit("我的糗事成了笑柄，说个没完"));
+    ok("emb.hit-6", emb.embHit("拿别人的糗事当社交货币，讲一次可以反复讲"));
+    // 排除
+    ok("emb.no-1", !emb.embHit("我先笑自己，主动权就还在"));
+    ok("emb.no-2", !emb.embHit("我自己也拿这事说，都翻篇了"));
+    ok("emb.no-3", !emb.embHit("讲个笑话给大家听"));
+    ok("emb.no-4", !emb.embHit("这事翻篇了，没人再提"));
+    ok("emb.no-5", !emb.embHit("我拿他的糗事开玩笑"));
+    ok("emb.no-6", !emb.embHit("他今天讲了个笑话，挺好笑"));
+    // 域分工：我就是个笑话归 selfmock 自贬域，本域不接
+    ok("emb.no-7", !emb.embHit("我就是个笑话"));
+    ok("emb.split", emb.embHit("被同事笑话了，说了一星期了") && selfmock.mockHit("我就是个笑话"));
+    // 计数
+    eq("emb.count-2", emb.embCount([mk("他们老拿这事开玩笑", now), mk("又把我当段子讲", now - 1000)], now), 2);
+    eq("emb.count-0", emb.embCount([mk("今天天气不错", now - 60000)], now), 0);
+    // note 分级
+    ok("emb.note-1", emb.note([mk("他们老拿这事开玩笑", now)], now).indexOf("社交货币") > 0);
+    ok("emb.note-2", emb.note([mk("他们老拿这事开玩笑", now), mk("又把我当段子讲", now - 1000)], now).indexOf("主动权") > 0);
+    eq("emb.note-0", emb.note([mk("今天天气不错", now - 60000)], now), "");
+  });
+
   asyncTests.push(async function testTopicWindowsAndOrder() {
     const now = new Date(2026, 9, 1, 12).getTime();
     const user = (content) => ({ role: "user", content, ts: now });
