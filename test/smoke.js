@@ -3624,6 +3624,17 @@ asyncTests.push(async function testSearchHistory() {
   ok("si.wxml", searchWxml.indexOf('data-tab="all"') >= 0 && searchWxml.indexOf('data-tab="img"') >= 0 && searchWxml.indexOf("wx:if=\"{{tab === 'all'}}\"") >= 0 && searchWxml.indexOf("photo-grid") >= 0 && searchWxml.indexOf('bindtap="onPhotoTap"') >= 0, "tab 行+互斥两栏+照片墙网格");
   const searchWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/search/search.wxss", "utf-8");
   ok("si.wxss", searchWxss.indexOf(".tab.on") >= 0 && searchWxss.indexOf("var(--wx-brand)") >= 0 && searchWxss.indexOf("repeat(3, 1fr)") >= 0 && searchWxss.indexOf("aspect-ratio: 1") >= 0, "选中绿短线+三列方图网格");
+  // 查找聊天记录「日期」分类（v1.200.0，微信搜索页 全部/图片/日期 三分类齐）：
+  // 日子列表免关键词直接出（按自然日分组倒序），点某天走同一 jumpBack 跳回那天第一条
+  const tg = require("../miniprogram/utils/timeGroup.js");
+  const today0 = new Date(2026, 10, 26, 9, 0, 0).getTime(); // 固定「今天」锚，纯函数可测
+  ok("dt.day-fn", tg.dayLabel(today0, today0) === "今天" && tg.dayLabel(today0 - 24 * 3600e3, today0) === "昨天" && tg.dayLabel(new Date(2026, 2, 5).getTime(), today0) === "3月5日" && tg.dayLabel(new Date(2025, 2, 5).getTime(), today0) === "2025年3月5日", "dayLabel 四分支：今天/昨天/今年 M月D日/跨年带年份（与聊天页时间条同措辞）");
+  ok("dt.day-key", tg.dayKey(new Date(2026, 10, 26, 23, 59).getTime()) === tg.dayKey(new Date(2026, 10, 26, 0, 1).getTime()) && tg.dayKey(new Date(2026, 10, 27, 0, 0).getTime()) !== tg.dayKey(new Date(2026, 10, 26, 23, 59).getTime()), "dayKey 按本地自然日分组，跨天键不同");
+  ok("dt.tab", page.indexOf('if (tab === "date") this.collectDates()') >= 0 && page.indexOf("dayKey, dayLabel") >= 0 && page.indexOf("dates: []") >= 0, "日期 tab 切换即收集，纯函数从 timeGroup 复用");
+  ok("dt.collect", page.indexOf("dayKey(m.ts)") >= 0 && page.indexOf("byDay[key].count += 1") >= 0 && page.indexOf("dates.reverse()") >= 0 && page.indexOf("!m.ts") >= 0, "自然日分组计数（首见下标作跳转目标），倒序最新在前，无 ts 不计入");
+  ok("dt.jump", page.indexOf("onDateTap") >= 0 && page.indexOf("this.jumpBack(e.currentTarget.dataset.index)") >= 0, "点日子与结果/照片共用同一跳转通道");
+  ok("dt.wxml", searchWxml.indexOf('data-tab="date"') >= 0 && searchWxml.indexOf('wx:elif="{{tab === \'img\'}}"') >= 0 && searchWxml.indexOf("date-cell") >= 0 && searchWxml.indexOf('bindtap="onDateTap"') >= 0, "三 tab 互斥栏+日期列表行");
+  ok("dt.wxss", searchWxss.indexOf(".date-cell") >= 0 && searchWxss.indexOf(".date-label") >= 0 && searchWxss.indexOf("margin-right: auto") >= 0, "日期行左标签右弱灰条数");
 });
 
 asyncTests.push(async function testFavorite() {

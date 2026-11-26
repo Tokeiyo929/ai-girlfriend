@@ -10,10 +10,11 @@
     />
   </view>
 
-  <!-- 分类 tab（v1.197.0，微信搜索页「全部/图片」同构）：选中项加粗+绿短线 -->
+  <!-- 分类 tab（v1.197.0 图片 + v1.200.0 日期，微信搜索页 全部/图片/日期 同构）：选中项加粗+绿短线 -->
   <view class="tabs">
     <view class="tab {{tab === 'all' ? 'on' : ''}}" data-tab="all" bindtap="onTabTap">全部</view>
     <view class="tab {{tab === 'img' ? 'on' : ''}}" data-tab="img" bindtap="onTabTap">图片</view>
+    <view class="tab {{tab === 'date' ? 'on' : ''}}" data-tab="date" bindtap="onTabTap">日期</view>
   </view>
 
   <!-- 全部 tab：文字搜索结果列表 -->
@@ -38,7 +39,7 @@
   </block>
 
   <!-- 图片 tab：三列照片墙，点图跳回那条消息 -->
-  <block wx:else>
+  <block wx:elif="{{tab === 'img'}}">
     <view class="photo-grid">
       <view
         wx:for="{{photos}}"
@@ -52,5 +53,22 @@
       </view>
     </view>
     <view wx:if="{{!photos.length}}" class="empty">还没有照片</view>
+  </block>
+
+  <!-- 日期 tab（v1.200.0，微信搜索日期分类同构）：有消息的日子倒序，点某天跳回那天第一条 -->
+  <block wx:else>
+    <view class="date-list">
+      <view
+        wx:for="{{dates}}"
+        wx:key="key"
+        class="date-cell"
+        data-index="{{item.index}}"
+        bindtap="onDateTap"
+      >
+        <text class="date-label">{{item.label}}</text>
+        <text class="date-count">{{item.count}} 条</text>
+      </view>
+      <view wx:if="{{!dates.length}}" class="empty">还没有聊天记录</view>
+    </view>
   </block>
 </view>

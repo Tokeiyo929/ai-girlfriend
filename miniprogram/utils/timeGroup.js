@@ -27,6 +27,23 @@ function label(ts, now) {
   return y + (d.getMonth() + 1) + "月" + d.getDate() + "日 " + hm;
 }
 
+// 日期分组（v1.200.0，搜索页「日期」分类用）：dayKey 给本地自然日的稳定分组键，
+// dayLabel 与聊天页时间条同措辞——今天/昨天/今年 M月D日/跨年带年份。
+function dayKey(ts) {
+  const d = new Date(ts);
+  return d.getFullYear() + "-" + d.getMonth() + "-" + d.getDate();
+}
+
+function dayLabel(ts, now) {
+  const d = new Date(ts);
+  const nowD = toDate(now);
+  if (sameDay(d, nowD)) return "今天";
+  const yesterday = new Date(nowD.getTime() - 24 * 3600 * 1000);
+  if (sameDay(d, yesterday)) return "昨天";
+  const y = d.getFullYear() === nowD.getFullYear() ? "" : d.getFullYear() + "年";
+  return y + (d.getMonth() + 1) + "月" + d.getDate() + "日";
+}
+
 // 她的时间感知（mem0「时间感知」的落地）：每轮请求注入当前时间，她才能自然地说早安/晚安/深夜关心
 const WEEK = ["日", "一", "二", "三", "四", "五", "六"];
 
@@ -81,4 +98,4 @@ function buildChatView(messages, nowTs, gapMs) {
   return { renderList, indexById };
 }
 
-module.exports = { buildChatView, label, nowBlock, shouldGreet };
+module.exports = { buildChatView, label, dayKey, dayLabel, nowBlock, shouldGreet };

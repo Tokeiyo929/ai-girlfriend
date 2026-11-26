@@ -2,17 +2,20 @@
 // 引擎直接复用 historySearch.searchHistory（她翻聊天记录的同一套抽词/AND→OR 放宽），
 // 用户侧传大 limit 全量出结果；点结果原路跳回聊天页滚到那条消息（storage 单条交接）。
 // v1.197.0 起加分类 tab（微信搜索页「全部/图片」同构）：点「图片」免关键词直接出照片墙。
+// v1.200.0 补「日期」分类（微信搜索页 全部/图片/日期 三分类齐）：列出有消息的日子，点某天跳回那天第一条。
 const store = require("../../utils/store");
 const hs = require("../../utils/historySearch");
 const exporter = require("../../utils/exporter");
+const { dayKey, dayLabel } = require("../../utils/timeGroup");
 
 Page({
   data: {
-    tab: "all", // all=全部（文字搜索） img=图片（照片墙）
+    tab: "all", // all=全部（文字搜索） img=图片（照片墙） date=日期（日子列表）
     keyword: "",
     results: [],
     searched: false,
-    photos: []
+    photos: [],
+    dates: []
   },
 
   onInput(e) {
@@ -21,12 +24,13 @@ Page({
     this.runSearch(q);
   },
 
-  // 微信搜索分类同构：tab 切换，点「图片」立即收集账本照片（无需关键词）
+  // 微信搜索分类同构：tab 切换，点「图片」收照片墙、点「日期」收日子列表（均无需关键词）
   onTabTap(e) {
     const tab = e.currentTarget.dataset.tab;
     if (tab === this.data.tab) return;
     this.setData({ tab });
     if (tab === "img") this.collectPhotos();
+    if (tab === "date") this.collectDates();
   },
 
   // 照片墙：账本里所有带图消息倒序（最新在前）。表情包不算图片（sticker 标志排除），
@@ -45,10 +49,37 @@ Page({
     this.setData({ photos });
   },
 
-  // 点结果/点图共用的跳转通道：把目标消息的历史下标交给聊天页（onShow 消费），原路返回
+  // 点结果/点图/点日子共用的跳转通道：把目标消息的历史下标交给聊天页（onShow 消费），原路返回
   jumpBack(index) {
     wx.setStorageSync("searchJump", { index });
     wx.navigateBack({ delta: 2, fail: () => wx.navigateBack({ fail: () => wx.redirectTo({ url: "/pages/chat/chat" }) }) });
+  },
+
+  // 日期分类：账本按自然日分组（dayKey 稳定键），列出有消息的日子倒序（最新在前），
+  // 每天记首条消息的下标作跳转目标（历史按时间追加，首见即当天最早）；撤回灰字也是
+  // 那天在聊天里可见的记录，照常计入。标签措辞与聊天页时间条同源（timeGroup.dayLabel）。
+  collectDates() {
+    const history = store.loadHistory();
+    const byDay = {};
+    const dates = [];
+    for (let i = 0; i < history.length; i++) {
+      const m = history[i];
+      if (!m.ts) continue;
+      const key = dayKey(m.ts);
+      if (!byDay[key]) {
+        const item = {
+          key,
+          index: i,
+          label: dayLabel(m.ts, Date.now()),
+          count: 1
+        };
+        byDay[key] = item;
+        dates.push(item);
+      } else {
+        byDay[key].count += 1;
+      }
+    }
+    this.setData({ dates: dates.reverse() });
   },
 
   // 账本原文搜索：只收 user/ai 文字（纯图/失败/撤回灰字没字可搜，引擎已滤），
@@ -78,6 +109,11 @@ Page({
 
   // 点照片墙的图跳回那条消息
   onPhotoTap(e) {
+    this.jumpBack(e.currentTarget.dataset.index);
+  },
+
+  // 点某天跳回那天第一条消息
+  onDateTap(e) {
     this.jumpBack(e.currentTarget.dataset.index);
   }
 });
