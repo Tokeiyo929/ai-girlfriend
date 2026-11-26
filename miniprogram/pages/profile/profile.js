@@ -57,6 +57,11 @@ Page({
     wx.navigateTo({ url: "/pages/search/search" });
   },
 
+  // 我的收藏（v1.189.0，微信收藏同构）
+  goFavorites() {
+    wx.navigateTo({ url: "/pages/favorites/favorites" });
+  },
+
   goSettings() {
     wx.navigateTo({ url: "/pages/settings/settings" });
   }

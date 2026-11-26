@@ -5,7 +5,8 @@
     "pages/settings/settings",
     "pages/profile/profile",
     "pages/moments/moments",
-    "pages/search/search"
+    "pages/search/search",
+    "pages/favorites/favorites"
   ],
   "window": {
     "navigationBarTitleText": "小雅",

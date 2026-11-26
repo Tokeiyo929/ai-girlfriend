@@ -1,0 +1,57 @@
+/* 我的收藏（v1.189.0）：微信收藏列表同构——灰底、白卡片条目、灰字元信息。 */
+.page {
+  min-height: 100vh;
+  background: var(--wx-bg);
+}
+
+.list {
+  padding: 16rpx 0;
+}
+
+.cell {
+  margin: 0 24rpx 16rpx;
+  padding: 24rpx;
+  border-radius: 12rpx;
+  background: var(--wx-card);
+}
+
+.head-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: 12rpx;
+}
+
+.who {
+  font-size: 28rpx;
+  font-weight: 500;
+  color: var(--wx-fg);
+  margin-right: auto;
+}
+
+.when {
+  font-size: 24rpx;
+  color: var(--wx-fg-weak);
+}
+
+.fav-img {
+  width: 240rpx;
+  height: 240rpx;
+  border-radius: 8rpx;
+  margin-bottom: 12rpx;
+  display: block;
+}
+
+.content {
+  font-size: 30rpx;
+  line-height: 1.55;
+  color: var(--wx-fg);
+  word-break: break-all;
+  white-space: pre-wrap;
+}
+
+.empty {
+  text-align: center;
+  padding: 120rpx 48rpx;
+  font-size: 26rpx;
+  color: var(--wx-fg-weak);
+}

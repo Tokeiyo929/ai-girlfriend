@@ -1,0 +1,19 @@
+<view class="page">
+  <view class="list">
+    <view
+      wx:for="{{items}}"
+      wx:key="savedAt"
+      class="cell"
+      data-index="{{index}}"
+      bindlongpress="onItemLongPress"
+    >
+      <view class="head-row">
+        <text class="who">{{item.who}}</text>
+        <text class="when">{{item.when}}</text>
+      </view>
+      <image wx:if="{{item.imgPath}}" class="fav-img" src="{{item.imgPath}}" mode="aspectFill" />
+      <view wx:if="{{item.content}}" class="content">{{item.content}}</view>
+    </view>
+    <view wx:if="{{!items.length}}" class="empty">还没有收藏，长按聊天消息可以收藏</view>
+  </view>
+</view>

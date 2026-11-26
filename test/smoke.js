@@ -3596,6 +3596,39 @@ asyncTests.push(async function testSearchHistory() {
   ok("sh.wxml-id", wxml.indexOf('id="{{item.msg.id}}"') >= 0, "消息气泡挂元素 id，scroll-into-view 可定位");
 });
 
+asyncTests.push(async function testFavorite() {
+  // v1.189.0 收藏（微信长按→收藏同构）：消息副本独立留存，清空聊天记录不动它
+  const store = require("../miniprogram/utils/store");
+  // store 层真行为：存取往返 + 上限 200 截尾（留最新的）
+  store.saveFavorites([{ content: "旧" }]);
+  const many = [];
+  for (let i = 0; i < 205; i += 1) many.push({ content: "c" + i });
+  store.saveFavorites(many);
+  const favs = store.loadFavorites();
+  ok("fv.store", favs.length === 200 && favs[199].content === "c204" && favs[0].content === "c5", "slice(-200) 留最新，读回与写入一致");
+  store.saveFavorites([]);
+  ok("fv.empty", store.loadFavorites().length === 0);
+  // 聊天页 wx 胶水层：两个长按菜单都有「收藏」，照片收藏拷图进 /aigf_fav
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("fv.menu", src.split('["复制", "收藏"]').length - 1 === 2 && src.split('pick === "收藏"').length - 1 === 2 && src.split("this.favoriteMsg(m)").length - 1 === 2, "她/他的长按菜单各挂一个收藏");
+  ok("fv.guard", src.indexOf("favoriteMsg(m)") >= 0 && src.indexOf("if (m.recalled) return;") >= 0 && src.indexOf('title: "已收藏"') >= 0);
+  ok("fv.img-copy", src.indexOf('"/aigf_fav"') >= 0 && src.indexOf("fsm.copyFile({") >= 0 && src.indexOf("fsm.mkdir({") >= 0 && src.indexOf("fav.imgPath = dest") >= 0, "照片收藏自带原图，不随 /aigf_chat 清场");
+  ok("fv.copy-fallback", src.indexOf("fail: done") >= 0, "图没拷成也收藏文字部分");
+  // 清空聊天不清收藏：settings clearChat 只动账本+相册目录，不碰收藏
+  const settings = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
+  ok("fv.clear-guard", settings.indexOf("store.clearHistory();") >= 0 && settings.indexOf("/aigf_chat") >= 0 && settings.indexOf("Favorites") < 0, "清空现场不出现收藏接口");
+  // 收藏页：读副本清单出列表、长按删除、孤儿图卫生
+  const page = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.js", "utf-8");
+  ok("fv.page-glue", page.indexOf("store.loadFavorites()") >= 0 && page.indexOf("onItemLongPress") >= 0 && page.indexOf("favs.splice(index, 1)") >= 0 && page.indexOf("store.saveFavorites(favs)") >= 0 && page.indexOf("cleanDir(DIR") >= 0 && page.indexOf('"/aigf_fav"') >= 0);
+  const appJson = JSON.parse(require("fs").readFileSync(__dirname + "/../miniprogram/app.json", "utf-8"));
+  ok("fv.register", appJson.pages.indexOf("pages/favorites/favorites") >= 0);
+  const profileJs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/profile/profile.js", "utf-8");
+  const profileWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/profile/profile.wxml", "utf-8");
+  ok("fv.entry", profileJs.indexOf("goFavorites") >= 0 && profileWxml.indexOf('bindtap="goFavorites"') >= 0 && profileWxml.indexOf("我的收藏") >= 0);
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.wxml", "utf-8");
+  ok("fv.wxml", wxml.indexOf('bindlongpress="onItemLongPress"') >= 0 && wxml.indexOf('wx:if="{{item.imgPath}}"') >= 0 && wxml.indexOf("还没有收藏") >= 0);
+});
+
 asyncTests.push(async function testQuoteReply() {
   // v1.186.0 引用回复（微信长按→引用同构）：页面 wx 胶水层，源码锚点审计
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");

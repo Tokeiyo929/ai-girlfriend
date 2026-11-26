@@ -15,7 +15,7 @@ let actionSheetChoice = 0;
 let sheetCalls = 0;
 let clip = "";
 const files = {
-  readdir: ({ success }) => success({ files: [...savedFiles].map((path) => path.split("/").pop()) }),
+  readdir: ({ dirPath, success }) => success({ files: [...savedFiles].filter((p) => p.indexOf(dirPath + "/") === 0).map((path) => path.split("/").pop()) }),
   unlink: ({ filePath }) => savedFiles.delete(filePath),
   mkdir: ({ dirPath, complete }) => setImmediate(() => { photoDir = dirPath; complete(); }),
   copyFile: ({ destPath, success }) => {
@@ -128,7 +128,7 @@ async function clearActiveChat(chat) {
   await settle();
   assert.equal(streams.length, started);
   assert.deepEqual(store.loadHistory(), []);
-  assert.equal(savedFiles.size, 0);
+  assert.ok(![...savedFiles].some((p) => p.indexOf("/aigf_chat/") >= 0), "聊天照片目录清空");
 }
 
 async function run() {
@@ -201,8 +201,8 @@ async function run() {
   assert.equal(rows().at(-1).msg.content, "好啦");
   assert.equal(store.loadHistory().at(-1).content, "好啦");
 
-  // v1.185.0 长按她的最后一条回复 → 重新生成（chatgpt-web regenerate 同构；引用在 1，重新生成在 2）
-  actionSheetChoice = 2;
+  // v1.185.0 长按她的最后一条回复 → 重新生成（chatgpt-web regenerate 同构；收藏 1.189 进菜单后引用在 2，重新生成在 3）
+  actionSheetChoice = 3;
   page.onAiMsgLongPress({ currentTarget: { dataset: { id: rows().at(-1).msg.id } } });
   await settle();
   const regen = streams.at(-1);
@@ -223,7 +223,7 @@ async function run() {
   let capturedExtra = "";
   const realBuildPayload = flow.buildPayload;
   flow.buildPayload = async (s, h, r, extra) => { capturedExtra = extra || ""; return structuredClone(h); };
-  actionSheetChoice = 1;
+  actionSheetChoice = 2;
   page.onAiMsgLongPress({ currentTarget: { dataset: { id: rows().at(-1).msg.id } } });
   assert.equal(page.data.quote, "换个说法", "引用条挂在输入栏上方");
   sendText(page, "这句说得对");
@@ -248,7 +248,7 @@ async function run() {
   typoStream.onFinish("嗯?");
   await settle();
   const typoId = rows().at(-2).msg.id;
-  actionSheetChoice = 1;
+  actionSheetChoice = 2;
   page.onUserMsgLongPress({ currentTarget: { dataset: { id: typoId } } });
   const recalledMsg = rows().at(-2).msg;
   assert.equal(recalledMsg.content, "你撤回了一条消息");
@@ -257,13 +257,13 @@ async function run() {
   assert.equal(store.loadHistory().at(-2).recalled, true);
   // 已撤回的消息再长按不出菜单
   const sheetsBefore = sheetCalls;
-  actionSheetChoice = 1;
+  actionSheetChoice = 2;
   page.onUserMsgLongPress({ currentTarget: { dataset: { id: typoId } } });
   assert.equal(sheetCalls, sheetsBefore, "已撤回的消息长按不出菜单");
   // 超两分钟的旧消息只有复制，没有撤回项
   const oldMsg = page.messages.find((m) => m.content === "再问一次");
   oldMsg.ts = Date.now() - 3 * 60 * 1000;
-  actionSheetChoice = 1;
+  actionSheetChoice = 0;
   page.onUserMsgLongPress({ currentTarget: { dataset: { id: oldMsg.id } } });
   assert.equal(oldMsg.recalled, undefined, "超两分钟不出现撤回项");
   assert.equal(clip, "再问一次", "旧消息长按走复制");
@@ -291,6 +291,42 @@ async function run() {
   storage.set("searchJump", { index: 9999 });
   page.consumeSearchJump();
   assert.equal(page.data.scrollInto, askId, "越界不动当前定位");
+
+  // v1.189.0 长按 → 收藏（微信长按→收藏同构）：副本进收藏夹独立留存，撤回灰字不收
+  sendText(page, "这条值得留");
+  await settle();
+  streams.at(-1).onFinish("我记住了");
+  await settle();
+  // 他的消息：菜单 [复制, 收藏, 撤回]，choice 1 = 收藏
+  const keepId = rows().at(-2).msg.id;
+  actionSheetChoice = 1;
+  page.onUserMsgLongPress({ currentTarget: { dataset: { id: keepId } } });
+  let favs = storage.get("aigf_favorites");
+  assert.equal(favs.length, 1);
+  assert.equal(favs[0].content, "这条值得留");
+  assert.equal(favs[0].role, "user");
+  assert.ok(favs[0].savedAt);
+  // 她的消息：choice 1 = 收藏（引用/重新生成在其后）
+  const favReply = rows().at(-1).msg;
+  page.onAiMsgLongPress({ currentTarget: { dataset: { id: favReply.id } } });
+  favs = storage.get("aigf_favorites");
+  assert.equal(favs.length, 2);
+  assert.equal(favs[1].content, "我记住了");
+  assert.equal(favs[1].role, "ai");
+  // 照片收藏：图拷进 /aigf_fav，清聊天记录（清的是 /aigf_chat）删不到它
+  await page.favoriteMsg({ content: "", imgPath: "/test/aigf_chat/p1.jpg", role: "user", ts: Date.now() });
+  await settle();
+  await settle();
+  favs = storage.get("aigf_favorites");
+  assert.equal(favs.length, 3);
+  assert.ok(favs[2].imgPath.indexOf("/aigf_fav/f") >= 0, "收藏图落在独立目录");
+  assert.ok(savedFiles.has(favs[2].imgPath), "原图已拷进收藏目录");
+  const favImgPath = favs[2].imgPath;
+  // 撤回灰字没有收藏价值：favoriteMsg 直接返回
+  const beforeRecallFav = favs.length;
+  await page.favoriteMsg({ content: "你撤回了一条消息", recalled: true, role: "user", ts: Date.now() });
+  await settle();
+  assert.equal(storage.get("aigf_favorites").length, beforeRecallFav, "已撤回的消息不收");
 
   page.onPlusPhoto({ currentTarget: { dataset: { src: "album" } } });
   await settle();
@@ -320,6 +356,7 @@ async function run() {
   assert.equal(other.data.renderList.find((row) => row.msg && row.msg.imgPath).msg.content, "窗台上的猫");
   assert.equal(store.loadHistory().find((msg) => msg.imgPath).content, "窗台上的猫");
   await clearActiveChat(other);
+  assert.ok(savedFiles.has(favImgPath), "清空聊天记录不动收藏目录（副本独立留存）");
 
   const pending = [];
   flow.buildPayload = () => new Promise((resolve) => { pending.push(resolve); });

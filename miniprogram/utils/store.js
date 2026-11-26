@@ -46,4 +46,25 @@ function saveGallery(list) {
   }
 }
 
-module.exports = { loadHistory, saveHistory, clearHistory, onHistoryCleared, loadGallery, saveGallery };
+// ---- 收藏（v1.189.0，微信长按→收藏同构）：消息副本独立留存，清空聊天不动它 ----
+
+const FAV_KEY = "aigf_favorites";
+const MAX_FAVS = 200;
+
+function loadFavorites() {
+  return wx.getStorageSync(FAV_KEY) || [];
+}
+
+function saveFavorites(list) {
+  try {
+    wx.setStorageSync(FAV_KEY, (list || []).slice(-MAX_FAVS));
+  } catch (e) {
+    // storage 异常静默
+  }
+}
+
+module.exports = {
+  loadHistory, saveHistory, clearHistory, onHistoryCleared,
+  loadGallery, saveGallery,
+  loadFavorites, saveFavorites
+};

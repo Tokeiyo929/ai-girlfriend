@@ -450,7 +450,7 @@ Page({
     const id = e.currentTarget.dataset.id;
     const m = this.messages.find((x) => x.id === id);
     if (!m || m.role !== "ai" || m.failed || !m.content) return;
-    const items = ["复制"];
+    const items = ["复制", "收藏"];
     const last = this.messages[this.messages.length - 1];
     if (!this.data.streaming) {
       items.push("引用");
@@ -462,24 +462,59 @@ Page({
         const pick = items[res.tapIndex];
         if (pick === "重新生成") this.regenerateReply(m);
         else if (pick === "引用") this.setQuote(m);
+        else if (pick === "收藏") this.favoriteMsg(m);
         else wx.setClipboardData({ data: m.content });
       }
     });
   },
 
-  // 长按自己的消息：action sheet——复制；两分钟内可撤回（微信原生）
+  // 长按自己的消息：action sheet——复制/收藏；两分钟内可撤回（微信原生）
   onUserMsgLongPress(e) {
     const id = e.currentTarget.dataset.id;
     const m = this.messages.find((x) => x.id === id);
     if (!m || m.role !== "user" || m.recalled) return;
-    const items = ["复制"];
+    const items = ["复制", "收藏"];
     if (Date.now() - m.ts < 2 * 60 * 1000) items.push("撤回");
     wx.showActionSheet({
       itemList: items,
       success: (res) => {
-        if (items[res.tapIndex] === "撤回") this.recallMsg(m);
+        const pick = items[res.tapIndex];
+        if (pick === "撤回") this.recallMsg(m);
+        else if (pick === "收藏") this.favoriteMsg(m);
         else wx.setClipboardData({ data: m.content || "" });
       }
+    });
+  },
+
+  // 收藏（v1.189.0，微信长按→收藏同构）：消息副本进收藏夹，独立于账本——
+  // 清空聊天记录不清收藏（留存的贴心话不该跟着清场），撤回灰字没有收藏价值。
+  // 照片收藏把图拷进 /aigf_fav（聊天图挂在 /aigf_chat 下，清账本 cleanDir 会删），
+  // 收藏夹因此自带原图，不随聊天文件生死；纯文字消息直接收藏。
+  favoriteMsg(m) {
+    if (m.recalled) return;
+    const fav = { content: m.content || "", imgPath: "", role: m.role, ts: m.ts, savedAt: Date.now() };
+    const done = () => {
+      const favs = store.loadFavorites();
+      favs.push(fav);
+      store.saveFavorites(favs);
+      wx.showToast({ title: "已收藏", icon: "success" });
+    };
+    if (!m.imgPath) {
+      done();
+      return;
+    }
+    const fsm = wx.getFileSystemManager();
+    const DIR = wx.env.USER_DATA_PATH + "/aigf_fav";
+    const dest = DIR + "/f" + Date.now() + ".jpg";
+    fsm.mkdir({
+      dirPath: DIR,
+      recursive: true,
+      complete: () => fsm.copyFile({
+        srcPath: m.imgPath,
+        destPath: dest,
+        success: () => { fav.imgPath = dest; done(); },
+        fail: done // 图没拷成也收藏文字部分，不让收藏空手而归
+      })
     });
   },
 
