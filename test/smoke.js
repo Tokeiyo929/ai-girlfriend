@@ -4111,6 +4111,10 @@ asyncTests.push(async function testMarkdown() {
   const tb0 = md.parse("| 周 | 事 |\n|---|---|").blocks[0];
   ok("md.table-stream", tb0.type === "table" && tb0.rows.length === 0, "表头+分隔行即成表——流式半截安全，行到了自然补");
   ok("md.table-style", wxss.indexOf(".md-table") >= 0 && wxss.indexOf(".md-td") >= 0 && wxss.indexOf(".md-tr-h") >= 0, "表格样式族亮暗双色 token 收口");
+
+  ok("md.copy-wxml", wxml.indexOf('data-code="{{b.text}}"') >= 0 && wxml.indexOf('catchtap="onCopyCode"') >= 0, "代码块右上角复制按钮带整块源码，catchtap 阻断气泡 tap 防双击误触回应浮条");
+  ok("md.copy-js", src.indexOf("onCopyCode(e) {") >= 0 && src.indexOf("if (!code) return;") >= 0 && src.indexOf("wx.setClipboardData({ data: code })") >= 0, "空码守卫后 setClipboardData——微信原生自带「内容已复制」toast");
+  ok("md.copy-style", wxss.indexOf(".md-copy") >= 0 && wxss.indexOf("right: 14rpx;\n  font-size: 20rpx;") >= 0 && wxss.indexOf(".md-lang") >= 0, "复制钮右上角语言标签挪左上（SillyTavern 代码块 header 同构），同 --wx-text-3 弱色");
 });
 
 asyncTests.push(async function testMultiSelect() {

@@ -1084,6 +1084,13 @@
 .md-lang {
   position: absolute;
   top: 8rpx;
+  left: 14rpx;
+  font-size: 20rpx;
+  color: var(--wx-text-3, #b2b2b2);
+}
+.md-copy {
+  position: absolute;
+  top: 8rpx;
   right: 14rpx;
   font-size: 20rpx;
   color: var(--wx-text-3, #b2b2b2);

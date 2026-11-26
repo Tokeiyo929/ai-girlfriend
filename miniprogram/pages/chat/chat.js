@@ -153,6 +153,14 @@ Page({
     return md;
   },
 
+  // 代码块复制（v1.238.0，SillyTavern/ChatGPT-Web 同构）：代码块右上角「复制」整块代码，
+  // setClipboardData 微信原生自带「内容已复制」toast；catchtap 阻断气泡 tap 防双击误触回应浮条
+  onCopyCode(e) {
+    const code = e.currentTarget.dataset.code;
+    if (!code) return;
+    wx.setClipboardData({ data: code });
+  },
+
   setMessages(messages, pageData) {
     this.messages = messages;
     if (this._visibleFrom > messages.length) this._visibleFrom = 0; // 清空/重载防越界
