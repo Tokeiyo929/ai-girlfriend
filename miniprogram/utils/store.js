@@ -136,6 +136,26 @@ function saveRedpacketAt(ts) {
   }
 }
 
+// 她拍一拍冷却账（v1.265.0）：独立键跨开关页仍有效，6h 内最多一次
+const HERPAT_KEY = "aigf_chat_herpat";
+
+function loadHerpatAt() {
+  try {
+    const v = wx.getStorageSync(HERPAT_KEY);
+    return typeof v === "number" && v > 0 ? v : 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
+function saveHerpatAt(ts) {
+  try {
+    wx.setStorageSync(HERPAT_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
+  } catch (e) {
+    // storage 异常静默
+  }
+}
+
 // 作者注释（v1.249.0，SillyTavern Author's Note 同构）：常驻叮嘱每轮注入上下文
 const NOTE_KEY = "aigf_author_note";
 
@@ -380,6 +400,7 @@ module.exports = {
   loadPatSuffix, savePatSuffix,
   loadUnsayAt, saveUnsayAt,
   loadRedpacketAt, saveRedpacketAt,
+  loadHerpatAt, saveHerpatAt,
   loadAuthorNote, saveAuthorNote,
   loadLorebook, saveLorebook, loadLoreSticky, saveLoreSticky,
   loadDigestState, saveDigestState,

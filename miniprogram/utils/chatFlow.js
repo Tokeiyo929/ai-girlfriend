@@ -37,6 +37,7 @@ const budget = require("./budget");
 const digest = require("./digest");
 const unsay = require("./unsay");
 const redpacket = require("./redpacket");
+const herpat = require("./herpat");
 const { buildApiMessages } = require("./chatPayload");
 const { nowBlock, shouldGreet } = require("./timeGroup");
 
@@ -220,6 +221,23 @@ function maybeRedpacket(opts) {
   const o = opts || {};
   const m = mood.loadMood(o.now || Date.now());
   return redpacket.decide({
+    tier: mood.moodTier(m).key,
+    rand: o.rand,
+    pick: o.pick,
+    lastAt: o.lastAt,
+    now: o.now,
+    rounds: o.rounds
+  });
+}
+
+// 她拍了拍你（v1.265.0，微信「对方拍了拍你」同构）：小概率在这轮回复前先伸手拍他一下——
+// 页面落一条灰字行（pat 家族，不进 LLM 历史），note 并进本轮 sysExtra 让她自然接住。
+// 他拍她早就有（v1.8.1/v1.204），这里补的是双向的另一侧。门控与概率在 herpat.decide
+//（档位/轮数/6h 冷却），档位取她当前心情（moodTier 同 pat 取法）。
+function maybeHerpat(opts) {
+  const o = opts || {};
+  const m = mood.loadMood(o.now || Date.now());
+  return herpat.decide({
     tier: mood.moodTier(m).key,
     rand: o.rand,
     pick: o.pick,
@@ -424,7 +442,7 @@ function nextUndescribedPhoto(messages) {
 }
 
 module.exports = {
-  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay, maybeRedpacket,
+  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay, maybeRedpacket, maybeHerpat,
   buildPayload, consolidateRound, nextUndescribedPhoto, digestRound,
   pickDigest: digest.pickDigest
 };

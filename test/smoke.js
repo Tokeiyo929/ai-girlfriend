@@ -4388,6 +4388,27 @@ asyncTests.push(async function testUnsay() {
   ok("rp.split", rpChatSrc.indexOf('if (m.role !== "user") {') >= 0 && rpChatSrc.indexOf('title: "🧧 心意红包"') >= 0, "onRedTap 按 role 分流：她发的进拆红包浮层，我发的保持金额详情");
 });
 
+asyncTests.push(async function testHerpat() {
+  // 她拍了拍你（v1.265.0，微信「对方拍了拍你」同构）：小概率回复前先伸手拍他一下，pat 家族
+  // 灰字行（不进 LLM 历史），sysExtra 轻锚自然接住；他拍她早就有（v1.8.1/v1.204），补双向另一侧
+  const hp = require("../miniprogram/utils/herpat.js");
+  const usStoreSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/store.js", "utf-8");
+  const rpChatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  eq("hp.rounds", hp.decide({ tier: "happy", rand: 0.01, rounds: hp.MIN_ROUNDS - 1, now: 1000 }), null); // 拍是熟络后的动作
+  eq("hp.cool-in", hp.decide({ tier: "happy", rand: 0.01, rounds: 30, now: hp.COOLDOWN_MS, lastAt: 1 }), null); // 冷却期内不发
+  ok("hp.cool-out", !!hp.decide({ tier: "happy", rand: 0.01, pick: 0, rounds: 30, now: hp.COOLDOWN_MS + 1, lastAt: 1 }), "冷却卡点过线（整 6h）即恢复出手");
+  eq("hp.rand", hp.decide({ tier: "good", rand: 0.5, rounds: 30, now: 1000 }), null); // 概率外不拍
+  eq("hp.upset", hp.decide({ tier: "upset", rand: 0, rounds: 30, now: 1000 }), null); // 气头上碰都不想碰，恒不拍
+  const hpHit = hp.decide({ tier: "happy", rand: 0.01, pick: 0, rounds: 30, now: 1000 });
+  ok("hp.hit", hpHit && hpHit.text === "她拍了拍你的肩膀", "命中出票：pick=0 定值复现首拍法「肩膀」");
+  const hpPick = hp.decide({ tier: "happy", rand: 0.01, pick: 0.9, rounds: 30, now: 1000 });
+  ok("hp.pick", hp.ACTIONS.length >= 5 && hp.ACTIONS.indexOf(hpPick.text.replace("她拍了拍你的", "")) >= 0, "拍法词表：微信「拍了拍你的 xxx」格式随档位随机走");
+  ok("hp.note", hp.NOTE.indexOf("别郑重其事") >= 0 && hp.NOTE.indexOf("亲昵的小动作") >= 0, "sysExtra 轻锚：拍了拍、别郑重其事地提起（微信里被拍也没人郑重聊起）");
+  const hpCfSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
+  ok("hp.wire", hpCfSrc.indexOf('require("./herpat")') >= 0 && hpCfSrc.indexOf("maybeHerpat,") >= 0 && usStoreSrc.indexOf("aigf_chat_herpat") >= 0 && usStoreSrc.indexOf("loadHerpatAt, saveHerpatAt") >= 0 && rpChatSrc.indexOf("chatFlow.maybeHerpat({ rand: Math.random(), pick: Math.random(), lastAt: store.loadHerpatAt(), rounds: hist.length })") >= 0 && rpChatSrc.indexOf('content: p.text') >= 0 && rpChatSrc.indexOf("store.saveHerpatAt(p.at)") >= 0 && rpChatSrc.indexOf("patSys +") >= 0, "接线：chatFlow.maybeHerpat 档位取她当前心情；chat 回复前落 role:\"pat\" 灰字行（pat 家族直出不改 wxml）+NOTE 并进本轮 sysExtra；6h 冷却账 aigf_chat_herpat 独立键");
+  ok("hp.guard", rpChatSrc.split("!cont && attempt0 === 0 && !this._variantsPending").length - 1 >= 3, "同 unsay/红包守卫：重答轮/续写轮/自动重试不重演");
+});
+
 asyncTests.push(async function testCall() {
   // v1.262.0 语音通话（微信 →语音通话 同构）：⊕ 面板进全屏通话页，免提打字说给她听，
   // 她的回应短句直出+TTS 念出来；挂断整段走 callTranscript 交接回聊天页统一入账

@@ -1156,6 +1156,19 @@ Page({
         redSys = rp.NOTE;
       }
     }
+    // 她拍了拍你（v1.265.0，微信「对方拍了拍你」同构）：小概率在这轮回复前先伸手拍他一下，
+    // 灰字行落账（pat 家族，不进 LLM 历史），sysExtra 轻锚让她自然接住。他拍她早就有
+    //（v1.8.1 语义+v1.204 后缀），这里补双向的另一侧。同 unsay 守卫：重答轮/续写轮/
+    // 自动重试不重演；6h 冷却账在 store，跨开关页仍有效。
+    let patSys = "";
+    if (!cont && attempt0 === 0 && !this._variantsPending) {
+      const p = chatFlow.maybeHerpat({ rand: Math.random(), pick: Math.random(), lastAt: store.loadHerpatAt(), rounds: hist.length });
+      if (p) {
+        hist = hist.concat({ id: "m" + this.msgSeq++, role: "pat", content: p.text, ts: Date.now() });
+        store.saveHerpatAt(p.at);
+        patSys = p.note;
+      }
+    }
     // 流式打字机光标（v1.241.0，ChatGPT-Web 同构）：_typingId 页面实例态，装配层据此给
     // renderList item 挂 typing（不进 msg 对象防落库垃圾，同 md 铁律）；finish 落定即清
     this._typingId = aiMsg.id;
@@ -1200,7 +1213,7 @@ Page({
     // 滚动摘要（v1.257.0，SillyTavern Summarize 同构）：窗口外旧对话的脉络每轮常驻注入，
     // 账本有摘要才拼（pickDigest 空串零影响），补上「今天聊了一天的整体线索」
     const digestBlock = chatFlow.pickDigest(store.loadDigestState());
-    const extra = (sysExtra || "") + (this._patPending || "") + unsayNote + redSys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + lore + digestBlock;
+    const extra = (sysExtra || "") + (this._patPending || "") + unsayNote + redSys + patSys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + lore + digestBlock;
     this._patPending = "";
     let finished = false;
     const version = this.historyVersion;
