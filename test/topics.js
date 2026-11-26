@@ -4861,6 +4861,29 @@ function registerTopicTests(asyncTests, { eq, ok }) {
     eq("emb.note-0", emb.note([mk("今天天气不错", now - 60000)], now), "");
   });
 
+  // ---- 28ax. apolog.js：她接他被敷衍道歉之苦（v1.173.0，敷衍道歉裸收/对不起三连/道歉带但是/行了行了我错了不耐烦桥/说得太顺口原话锚；他是道歉方/已和解/评理语境排除）----
+  asyncTests.push(async () => {
+    const apolog = require("../miniprogram/utils/topics/apolog.js");
+    const now = Date.now();
+    const mk = (t, ts) => ({ role: "user", content: t, ts });
+    ok("apo.hit-1", apolog.apologHit("他敷衍道歉，一句对不起就完事"));
+    ok("apo.hit-2", apolog.apologHit("对不起对不起对不起，说了十遍了"));
+    ok("apo.hit-3", apolog.apologHit("道歉还带但是，有什么诚意"));
+    ok("apo.hit-4", apolog.apologHit("行了行了我错了，你还要怎样"));
+    ok("apo.hit-5", apolog.apologHit("我错了还不行吗，真是的"));
+    ok("apo.hit-6", apolog.apologHit("一句抱歉就想翻篇，想得美"));
+    ok("apo.no-1", !apolog.apologHit("我跟他道歉了，和好了"));
+    ok("apo.no-2", !apolog.apologHit("我认错了，不该那样说话"));
+    ok("apo.no-3", !apolog.apologHit("他认真道了歉，很有诚意"));
+    ok("apo.no-4", !apolog.apologHit("该道歉的是他"));
+    ok("apo.no-5", !apolog.apologHit("今天该道歉的是我"));
+    eq("apo.count-2", apolog.apologCount([mk("他敷衍道歉，不走心", now), mk("又一句对不起完了", now - 1000)], now), 2);
+    eq("apo.count-0", apolog.apologCount([mk("今天天气不错", now - 60000)], now), 0);
+    ok("apo.note-1", apolog.note([mk("他敷衍道歉，不走心", now)], now).indexOf("说得太顺口") > 0);
+    ok("apo.note-2", apolog.note([mk("他敷衍道歉，不走心", now), mk("又一句对不起完了", now - 1000)], now).indexOf("错在哪") > 0);
+    eq("apo.note-0", apolog.note([mk("今天天气不错", now - 60000)], now), "");
+  });
+
   asyncTests.push(async function testTopicWindowsAndOrder() {
     const now = new Date(2026, 9, 1, 12).getTime();
     const user = (content) => ({ role: "user", content, ts: now });
