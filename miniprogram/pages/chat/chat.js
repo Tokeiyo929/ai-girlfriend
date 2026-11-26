@@ -225,6 +225,7 @@ Page({
     this.maybeGreet();
     this.consumeSearchJump();
     this.consumeFavResend();
+    this.consumeCallTranscript();
     // 输入草稿（v1.229.0）：输入框空才回填（不覆盖正在打的字），有草稿恢复微信同款
     if (!this.data.inputText) {
       const draft = store.loadDraft();
@@ -281,6 +282,28 @@ Page({
         fail: () => send("")
       })
     });
+  },
+
+  // 语音通话交接（v1.262.0）：通话页挂断把整段放 callTranscript（单条 storage 交接，
+  // 同 searchJump 配方），这里统一入账——通话里的原话逐条进账本（她记得打过这通电话
+  // 聊了什么），尾部落一条灰字「通话时长 xx:xx」（pat 家族不进 LLM，微信通话后只留
+  // 一条通话记录同构）。流式中不插（交接键留着，下轮 onShow 再消费，零丢失）。
+  consumeCallTranscript() {
+    const call = wx.getStorageSync("callTranscript");
+    if (!call || !Array.isArray(call.messages) || !call.messages.length) return;
+    wx.removeStorageSync("callTranscript");
+    if (this.data.streaming || this.unloaded) return;
+    let hist = this.messages.slice();
+    call.messages.forEach((m) => {
+      if (m && (m.role === "user" || m.role === "ai") && m.content) {
+        hist.push({ id: "m" + this.msgSeq++, role: m.role, content: m.content, ts: m.ts || Date.now() });
+      }
+    });
+    if (call.duration) {
+      hist.push({ id: "m" + this.msgSeq++, role: "pat", content: "通话时长 " + call.duration, ts: Date.now() });
+    }
+    this.setMessages(hist);
+    this.scrollBottom(true);
   },
 
   // 隔了几小时回来，她先开口（判定+缺席结算+语气素材全在编排层；一次生命周期最多一次，流式中不打断）
@@ -380,6 +403,13 @@ Page({
   // 领取只改卡零打扰不触发请求
   onPlusRed() {
     this.setData({ plusOpen: false, redOpen: true, stickerOpen: false, smileOpen: false, reactOpen: false, reactQuickOpen: false });
+  },
+
+  // 语音通话（v1.262.0，微信 →语音通话 同构）：⊕ 面板进全屏通话页；账本零直写，
+  // 挂断整段走 callTranscript 交接回这里统一入账（onShow consumeCallTranscript）
+  onPlusCall() {
+    this.setData({ plusOpen: false, stickerOpen: false, smileOpen: false, reactOpen: false, reactQuickOpen: false });
+    wx.navigateTo({ url: "/pages/call/call", fail() {} });
   },
 
   onRedCancel() {

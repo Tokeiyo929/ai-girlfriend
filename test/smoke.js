@@ -4360,6 +4360,25 @@ asyncTests.push(async function testUnsay() {
   ok("unsay.wire", usCfSrc.indexOf("const unsay = require(\"./unsay\")") >= 0 && usCfSrc.indexOf("mood.moodTier(m).key") >= 0 && usCfSrc.indexOf("pat, maybeUnsay,") >= 0 && usStoreSrc.indexOf("aigf_chat_unsay") >= 0 && usStoreSrc.indexOf("loadUnsayAt, saveUnsayAt") >= 0 && usChatSrc.indexOf("chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length })") >= 0 && usChatSrc.indexOf('role: "pat", content: "她撤回了一条消息"') >= 0 && usChatSrc.indexOf("store.saveUnsayAt(u.at)") >= 0 && usChatSrc.indexOf("(this._patPending || \"\") + unsayNote +") >= 0 && usChatSrc.indexOf("!this._variantsPending") >= 0, "接线：chatFlow.maybeUnsay 档位取她当前心情；chat 回复前小概率落灰字行（pat 家族不进 LLM 历史）+note 并进本轮 sysExtra；重答/续写/自动重试不演；4h 冷却账 aigf_chat_unsay 独立键跨开关页有效");
 });
 
+asyncTests.push(async function testCall() {
+  // v1.262.0 语音通话（微信 →语音通话 同构）：⊕ 面板进全屏通话页，免提打字说给她听，
+  // 她的回应短句直出+TTS 念出来；挂断整段走 callTranscript 交接回聊天页统一入账
+  const appJson = require("fs").readFileSync(__dirname + "/../miniprogram/app.json", "utf-8");
+  const callSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/call/call.js", "utf-8");
+  const callWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/call/call.wxml", "utf-8");
+  const callJson = require("fs").readFileSync(__dirname + "/../miniprogram/pages/call/call.json", "utf-8");
+  const chatWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const chatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+
+  ok("call.files", appJson.indexOf('"pages/call/call"') >= 0 && callJson.indexOf('"navigationStyle": "custom"') >= 0 && callWxml.indexOf("call-hangup") >= 0 && callWxml.indexOf("等待对方接听") >= 0, "通话页四件套+app.json 注册：全屏深底（navigationStyle custom），振铃/计时/挂断键同构");
+  ok("call.extra", callSrc.indexOf("【你们正在语音通话中】这不是打字聊天") >= 0 && callSrc.indexOf("口语、短句") >= 0 && callSrc.indexOf("一次只说一两句") >= 0, "通语境叮嘱 sysExtra 每轮带：电话里口语短句不说长篇（微信通话无字幕的说话节奏）");
+  ok("call.wire", callSrc.indexOf("chatFlow.buildPayload(this.settings, this.hist.concat(this.transcript), null, CALL_EXTRA)") >= 0 && callSrc.indexOf("ai.chatStream({") >= 0 && callSrc.indexOf("this.streamHandle.abort()") >= 0 && callSrc.indexOf('tts.synthesize(text, this.settings.siliconKey || "")') >= 0 && callSrc.indexOf("wx.setStorageSync(\"callTranscript\", { messages: this.transcript, duration })") >= 0 && callSrc.indexOf("onUnload() {\n    this.hangup(true);") >= 0, "通话一轮全走编排层 payload（图降级文字占位）+chatStream 流式收整段；挂断 abort 保留已生成部分（她话说到一半被打断，账里是她已出口的话）+整段落交接，onUnload 兜底同收（防返回手势漏交接）");
+  ok("call.plus", chatWxml.indexOf('bindtap="onPlusCall"') >= 0 && chatWxml.indexOf("📞") >= 0 && chatWxml.indexOf("语音通话") >= 0 && chatSrc.indexOf('wx.navigateTo({ url: "/pages/call/call", fail() {} })') >= 0, "⊕ 面板第六格语音通话入口（微信同款网格），点击进全屏通话页");
+  ok("call.consume", chatSrc.indexOf("consumeCallTranscript() {") >= 0 && chatSrc.indexOf('wx.removeStorageSync("callTranscript")') >= 0 && chatSrc.indexOf('(m.role === "user" || m.role === "ai") && m.content') >= 0 && chatSrc.indexOf('role: "pat", content: "通话时长 " + call.duration') >= 0 && chatSrc.indexOf("if (this.data.streaming || this.unloaded) return;") >= 0 && chatSrc.indexOf("this.consumeCallTranscript();") >= 0, "聊天页 onShow 统一入账（唯一写入门）：通话原话逐条进账本（她记得聊过什么），尾落灰字「通话时长 xx:xx」（pat 家族不进 LLM，微信通话记录行同构）；流式中不插交接键留着下轮再消费零丢失");
+  ok("call.no-write", callSrc.indexOf("saveHistory") < 0 && callSrc.indexOf("store.loadHistory()") >= 0, "通话页零直写账本：只读 loadHistory 快照，写入只发生在聊天页 setMessages 门（铁律）；写入门断言防后续改挂");
+  eq("call.fmt", (callSrc.indexOf('return (m < 10 ? "0" + m : "" + m) + ":" + (s < 10 ? "0" + s : "" + s);') >= 0), true); // 时长两位补零 mm:ss（微信通话计时同款）
+});
+
 asyncTests.push(async function testMultiSelect() {
   // v1.226.0 多选（微信长按→多选 同构）：选择态勾选+底部工具栏批量删除（个人自用裁剪只留删除）
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");

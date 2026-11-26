@@ -211,6 +211,10 @@
         <view class="plus-icon">🧧</view>
         <view class="plus-label">红包</view>
       </view>
+      <view class="plus-cell" bindtap="onPlusCall">
+        <view class="plus-icon">📞</view>
+        <view class="plus-label">语音通话</view>
+      </view>
     </view>
   </view>
 
