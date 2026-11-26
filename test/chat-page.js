@@ -250,7 +250,7 @@ async function run() {
   typoStream.onFinish("嗯?");
   await settle();
   const typoId = rows().at(-2).msg.id;
-  actionSheetChoice = 2;
+  actionSheetChoice = 3; // v1.193.0 起他的菜单是 [复制,收藏,引用,撤回]，撤回移到 3
   page.onUserMsgLongPress({ currentTarget: { dataset: { id: typoId } } });
   const recalledMsg = rows().at(-2).msg;
   assert.equal(recalledMsg.content, "你撤回了一条消息");
@@ -259,7 +259,7 @@ async function run() {
   assert.equal(store.loadHistory().at(-2).recalled, true);
   // 已撤回的消息再长按不出菜单
   const sheetsBefore = sheetCalls;
-  actionSheetChoice = 2;
+  actionSheetChoice = 3;
   page.onUserMsgLongPress({ currentTarget: { dataset: { id: typoId } } });
   assert.equal(sheetCalls, sheetsBefore, "已撤回的消息长按不出菜单");
   // 超两分钟的旧消息只有复制，没有撤回项
@@ -269,6 +269,24 @@ async function run() {
   page.onUserMsgLongPress({ currentTarget: { dataset: { id: oldMsg.id } } });
   assert.equal(oldMsg.recalled, undefined, "超两分钟不出现撤回项");
   assert.equal(clip, "再问一次", "旧消息长按走复制");
+
+  // v1.193.0 长按自己的消息 → 引用（微信长按任意消息→引用同构）：摘录挂起，sysExtra 区分「自己说的」
+  sendText(page, "我之前说过的那句话");
+  await settle();
+  streams.at(-1).onFinish("嗯嗯");
+  await settle();
+  const realBuildPayload2 = flow.buildPayload;
+  flow.buildPayload = async (s, h, r, extra) => { capturedExtra = extra || ""; return structuredClone(h); };
+  const selfId = rows().at(-2).msg.id;
+  actionSheetChoice = 2;
+  page.onUserMsgLongPress({ currentTarget: { dataset: { id: selfId } } });
+  assert.equal(page.data.quote, "我之前说过的那句话", "自己的消息也能挂引用条");
+  sendText(page, "接着说");
+  await settle();
+  assert.ok(capturedExtra.indexOf("他引用了自己说的「我之前说过的那句话」") >= 0, "sysExtra 区分引用来源");
+  streams.at(-1).onFinish("好");
+  await settle();
+  flow.buildPayload = realBuildPayload2;
 
   // v1.188.0 查找聊天内容（微信搜索结果点按回跳同构）：搜索页→storage 交接→聊天页定位
   const sp = openPage(searchPage);

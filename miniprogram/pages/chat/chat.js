@@ -53,6 +53,7 @@ Page({
       this.cancelPending();
       this._patPending = "";
       this._quotePending = "";
+      this._quoteWho = "";
       this.setMessages([], { streaming: false, follow: true, scrollInto: "", quote: "", newCount: 0 });
     });
     this.setMessages(history);
@@ -346,7 +347,8 @@ Page({
     const userMsg = { id: "m" + this.msgSeq++, role: "user", content: text, ts: Date.now() };
     if (this._quotePending) userMsg.quote = this._quotePending; // 引用块随气泡显示+进账本
     const quoteExtra = this._quotePending
-      ? "他引用了你说的「" + this._quotePending + "」来回应：" : "";
+      ? (this._quoteWho === "self" ? "他引用了自己说的「" : "他引用了你说的「")
+        + this._quotePending + "」来回应：" : "";
     const messages = this.messages.concat(userMsg);
     this.setData({ inputText: "", quote: "" });
     this._quotePending = "";
@@ -555,18 +557,20 @@ Page({
     });
   },
 
-  // 长按自己的消息：action sheet——复制/收藏；两分钟内可撤回（微信原生）
+  // 长按自己的消息：action sheet——复制/收藏/引用；两分钟内可撤回（微信原生）
   onUserMsgLongPress(e) {
     const id = e.currentTarget.dataset.id;
     const m = this.messages.find((x) => x.id === id);
     if (!m || m.role !== "user" || m.recalled) return;
     const items = ["复制", "收藏"];
+    if (!this.data.streaming && m.content) items.push("引用"); // 微信长按任意消息都可引用；纯图无文字无从摘录
     if (Date.now() - m.ts < 2 * 60 * 1000) items.push("撤回");
     wx.showActionSheet({
       itemList: items,
       success: (res) => {
         const pick = items[res.tapIndex];
         if (pick === "撤回") this.recallMsg(m);
+        else if (pick === "引用") this.setQuote(m, "self");
         else if (pick === "收藏") this.favoriteMsg(m);
         else wx.setClipboardData({ data: m.content || "" });
       }
@@ -626,14 +630,18 @@ Page({
 
   // 引用回复（微信长按→引用，v1.186.0）：摘录挂起在输入栏上方，他下一条文字消息带上
   // 引用块，sysExtra 告诉她在回应哪句——他说「这句说得对」时她有锚可对。
-  setQuote(m) {
+  // 引用挂起（v1.186.0，微信长按→引用同款）：摘录截 40 字挂在输入栏上方，发送时进气泡与上下文。
+  // v1.193.0 起她的消息（who=her，默认）与自己的消息（who=self）都可引用——模型侧文案区分来源。
+  setQuote(m, who) {
     const q = m.content.length > 40 ? m.content.slice(0, 40) + "…" : m.content;
     this._quotePending = q;
+    this._quoteWho = who || "her";
     this.setData({ quote: q });
   },
 
   onQuoteCancel() {
     this._quotePending = "";
+    this._quoteWho = "";
     this.setData({ quote: "" });
   },
 

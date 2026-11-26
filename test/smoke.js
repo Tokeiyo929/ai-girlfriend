@@ -3705,6 +3705,14 @@ asyncTests.push(async function testNewMsgBadge() {
   ok("nm.wxss", wxss.indexOf(".to-bottom.has-new") >= 0 && wxss.indexOf("var(--wx-brand)") >= 0 && wxss.indexOf("white-space: nowrap") >= 0, "绿底 pill 走 --wx-brand");
 });
 
+asyncTests.push(async function testUserQuote() {
+  // v1.193.0 长按自己的消息→引用（微信长按任意消息→引用同构）：来源区分，纯图不引用
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("uq.menu", src.indexOf('if (!this.data.streaming && m.content) items.push("引用");') >= 0 && src.indexOf('this.setQuote(m, "self")') >= 0, "他菜单非流式+有文字才出引用，走 setQuote(self)");
+  ok("uq.who", src.indexOf('this._quoteWho = who || "her";') >= 0 && src.indexOf('this._quoteWho === "self" ? "他引用了自己说的「"') >= 0, "引用来源进模型文案，默认她");
+  ok("uq.clear", src.indexOf('this._quoteWho = "";') >= 0, "取消与清空都连来源一起清");
+});
+
 asyncTests.push(async function testMemBudget() {
   // v1.183.0 记忆块条目级预算：新记忆优先入，超限丢旧条目而非整块失忆
   const memory = require("../miniprogram/utils/memory");
