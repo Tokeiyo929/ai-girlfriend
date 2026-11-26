@@ -36,8 +36,7 @@ await aigf.flush(); // 脚本收尾冲一次；失败退避重试，重试不回
 
 「她的设置 → 他的档案」填 bridge 地址（工具默认 `http://127.0.0.1:8787`；真机填电脑局域网 IP，需开调试模式），点「同步他的档案」。事实落在 storage，聊天时 `hisData.js` 按最近消息对词表检索，命中卷才注入（每卷 ≤12 行、一次 ≤4 卷），零数据/零命中零注入——她不知道的就不出现。
 
-## 各项目接入示例
+## 各项目接入
 
-- **blog**（发布脚本里推）：发布一篇文章成功后推 `{source:"blog", category:"blog", key:"post:"+slug, fact:"他发布了一篇文章《"+title+"》"}`。
-- **healthlog**（数据导出脚本里推）：痛点记录变更后推 `{source:"healthlog", category:"body", key:"body:"+部位, fact:"他的"+部位+当前状态"}`。
-- 其余项目（contactapp/myfood/travelarticle/outfit-scorer/friends-app）同构：找到产生数据的脚本层，require SDK，按上表 category 映射推送即可。
+- **已接入**：Neon 库四表（MyFood foods/quotes、contacts 族记、friends 好友、outfits 穿搭）由 `bridge/watchers/push-neon.mjs` 全量幂等推送，手动跑 `node bridge/watchers/push-neon.mjs` 即可。
+- **未接入**（blog / travel-articles / health-log）：接入手册见 `bridge/HANDBOOK.md`，含可照抄的推送模板与挂钩点。
