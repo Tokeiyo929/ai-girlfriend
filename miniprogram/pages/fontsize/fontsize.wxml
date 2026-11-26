@@ -1,0 +1,32 @@
+<view class="page">
+  <view class="hint">拖动滑块可改变聊天文字大小</view>
+
+  <!-- 预览区：聊天页同款气泡形态，字号随档位实时缩放 -->
+  <view class="preview">
+    <view class="row">
+      <view class="avatar ai-avatar">雅</view>
+      <view class="bubble ai-bubble" style="font-size: {{sizes[level]}}rpx">今天过得怎么样呀？</view>
+    </view>
+    <view class="row me-row">
+      <view class="bubble me-bubble" style="font-size: {{sizes[level]}}rpx">刚下班，想吃火锅！</view>
+    </view>
+  </view>
+
+  <!-- 微信同款五档滑块：小/标准/大/超大/特大 -->
+  <view class="slider-zone">
+    <slider
+      class="level-slider"
+      min="0"
+      max="4"
+      step="1"
+      value="{{level}}"
+      activeColor="#07c160"
+      block-size="24"
+      bindchanging="onLevelChange"
+      bindchange="onLevelChange"
+    />
+    <view class="ticks">
+      <text wx:for="{{labels}}" wx:key="*this" class="tick {{index === level ? 'on' : ''}}">{{item}}</text>
+    </view>
+  </view>
+</view>

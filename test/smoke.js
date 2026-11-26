@@ -3642,6 +3642,39 @@ asyncTests.push(async function testFavResend() {
   ok("fr.mood", chat.indexOf("chatFlow.photoShare().mood") >= 0 && chat.indexOf("chatFlow.onUserText(userMsg.content).mood") >= 0, "重发照片走分享管线，纯文字走话题引擎");
 });
 
+asyncTests.push(async function testFontSize() {
+  // v1.196.0 聊天字体大小（微信 设置→聊天→字体大小 同构）：五档滑块，气泡/输入框跟随
+  const store = require("../miniprogram/utils/store");
+  ok("fs.default", store.loadFontSize() === 1, "未设置默认标准档");
+  store.saveFontSize(0);
+  ok("fs.store", store.loadFontSize() === 0);
+  store.saveFontSize(4);
+  ok("fs.store-top", store.loadFontSize() === 4);
+  store.saveFontSize(9);
+  ok("fs.clamp-high", store.loadFontSize() === 1, "越界回落标准档");
+  store.saveFontSize(-1);
+  ok("fs.clamp-low", store.loadFontSize() === 1);
+  eq("fs.map", store.FONT_SIZES.join(","), "26,30,34,38,42");
+  eq("fs.labels", store.FONT_LABELS.join(","), "小,标准,大,超大,特大");
+  // 设置页入口：按钮进独立预览页
+  const sjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
+  ok("fs.settings", sjs.indexOf("goFontsize") >= 0 && sjs.indexOf('"/pages/fontsize/fontsize"') >= 0);
+  const swxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxml", "utf-8");
+  ok("fs.entry", swxml.indexOf('bindtap="goFontsize"') >= 0 && swxml.indexOf("字体大小") >= 0);
+  // 字号页真行为：拖动（changing/change 同一 handler）实时存档位，onLoad 读回
+  const fjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/fontsize/fontsize.js", "utf-8");
+  ok("fs.page", fjs.indexOf("store.loadFontSize()") >= 0 && fjs.indexOf("store.FONT_SIZES") >= 0 && fjs.indexOf("onLevelChange(e)") >= 0 && fjs.indexOf("store.saveFontSize(level)") >= 0);
+  const fwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/fontsize/fontsize.wxml", "utf-8");
+  ok("fs.wxml", fwxml.indexOf('bindchanging="onLevelChange"') >= 0 && fwxml.indexOf('bindchange="onLevelChange"') >= 0 && fwxml.indexOf("{{sizes[level]}}rpx") >= 0 && fwxml.indexOf("wx:for=\"{{labels}}\"") >= 0, "预览气泡与五档刻度");
+  // 聊天页消费：onShow 读档位换 rpx（变了才 setData），经 CSS 变量下发到气泡与输入框
+  const chat = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("fs.chat-glue", chat.indexOf("store.FONT_SIZES[store.loadFontSize()]") >= 0 && chat.indexOf("if (fs !== this.data.chatFs) this.setData({ chatFs: fs });") >= 0);
+  const chatWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  ok("fs.chat-wxml", chatWxml.indexOf('style="--chat-fs: {{chatFs}}rpx;"') >= 0);
+  const chatWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  ok("fs.chat-wxss", chatWxss.split("var(--chat-fs, 30rpx)").length - 1 === 2, "气泡与输入框同源跟随");
+});
+
 asyncTests.push(async function testVariant() {
   // v1.195.0 回复变体切换（SillyTavern swipe 同构）：重新生成不丢旧答案
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");

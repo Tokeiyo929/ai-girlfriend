@@ -36,7 +36,9 @@ Page({
     // 头像图源：assets/avatar.png 存在即启用，加载失败回退 🌸（换头像只需丢一张图进 assets）
     avatarSrc: "/assets/avatar.png",
     // 聊天背景（v1.190.0）：设置页选图后的路径，空串=默认底色
-    chatBg: ""
+    chatBg: "",
+    // 聊天字号（v1.196.0，微信 设置→聊天→字体大小 同构）：气泡/输入框文字 rpx，经 CSS 变量下发
+    chatFs: 30
   },
 
   onLoad() {
@@ -82,6 +84,9 @@ Page({
     // 聊天背景（v1.190.0）：onShow 刷新，设置页改完返回即生效
     const bg = store.loadChatBg();
     if (bg !== this.data.chatBg) this.setData({ chatBg: bg });
+    // 聊天字号（v1.196.0）：onShow 读档位换 rpx，变了才 setData（字号页拖完返回即生效）
+    const fs = store.FONT_SIZES[store.loadFontSize()];
+    if (fs !== this.data.chatFs) this.setData({ chatFs: fs });
     hisData.autoSync(); // 静默增量同步他的档案（限流 6h，失败零打扰，v1.181.0）
     this.maybeGreet();
     this.consumeSearchJump();

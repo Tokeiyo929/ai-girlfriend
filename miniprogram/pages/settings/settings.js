@@ -368,5 +368,11 @@ Page({
   resetChatBg() {
     store.saveChatBg("");
     wx.showToast({ title: "已恢复默认", icon: "none" });
+  },
+
+  // 字体大小（v1.196.0，微信 设置→聊天→字体大小 同构）：独立预览页拖档位，
+  // 拖动即存，返回聊天页 onShow 生效
+  goFontsize() {
+    wx.navigateTo({ url: "/pages/fontsize/fontsize" });
   }
 });

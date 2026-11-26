@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "字体大小",
+  "navigationBarBackgroundColor": "@navBgColor",
+  "navigationBarTextStyle": "@navTxtStyle",
+  "backgroundColor": "@bgColor"
+}

@@ -136,7 +136,8 @@
   padding: 18rpx 24rpx;
   border-radius: 10rpx;
   line-height: 1.55;
-  font-size: 30rpx;
+  /* 字号走 --chat-fs（v1.196.0 字体大小档位下发），缺省 30rpx=标准档 */
+  font-size: var(--chat-fs, 30rpx);
   word-break: break-all;
   white-space: pre-wrap;
   color: var(--wx-fg);
@@ -311,7 +312,8 @@
   background: var(--wx-card);
   border-radius: 10rpx;
   padding: 14rpx 24rpx;
-  font-size: 30rpx;
+  /* 字号跟随字体大小档位（v1.196.0），与气泡同源 */
+  font-size: var(--chat-fs, 30rpx);
   line-height: 1.5;
   color: var(--wx-fg);
 }

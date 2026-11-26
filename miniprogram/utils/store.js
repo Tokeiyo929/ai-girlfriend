@@ -96,10 +96,32 @@ function saveStickers(list) {
   }
 }
 
+// ---- 聊天字号（v1.196.0，微信 设置→聊天→字体大小 同构）：存档位 0-4，rpx 映射两边共用 ----
+
+const FONT_KEY = "aigf_fontsize";
+// 微信同款五档：小/标准/大/超大/特大（标准 30rpx 即现状默认）
+const FONT_SIZES = [26, 30, 34, 38, 42];
+const FONT_LABELS = ["小", "标准", "大", "超大", "特大"];
+
+function loadFontSize() {
+  const v = wx.getStorageSync(FONT_KEY);
+  return (typeof v === "number" && v >= 0 && v <= 4) ? v : 1;
+}
+
+function saveFontSize(level) {
+  try {
+    const n = Number(level);
+    wx.setStorageSync(FONT_KEY, (n >= 0 && n <= 4) ? Math.round(n) : 1);
+  } catch (e) {
+    // storage 异常静默
+  }
+}
+
 module.exports = {
   loadHistory, saveHistory, clearHistory, onHistoryCleared,
   loadGallery, saveGallery,
   loadFavorites, saveFavorites,
   loadChatBg, saveChatBg,
-  loadStickers, saveStickers
+  loadStickers, saveStickers,
+  loadFontSize, saveFontSize, FONT_SIZES, FONT_LABELS
 };

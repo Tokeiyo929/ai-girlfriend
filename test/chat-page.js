@@ -72,6 +72,8 @@ require("../miniprogram/pages/settings/settings");
 const settingsPage = definition;
 require("../miniprogram/pages/search/search");
 const searchPage = definition;
+require("../miniprogram/pages/fontsize/fontsize");
+const fontsizePage = definition;
 function openPage(spec = chatPage) {
   const page = {
     ...spec, data: structuredClone(spec.data), writes: [],
@@ -416,6 +418,22 @@ async function run() {
   assert.equal(orows().length, beforeGuard, "流式中交接静默放弃，不落新消息");
   assert.ok(!storage.has("favResend"));
   other.setData({ streaming: false });
+
+  // v1.196.0 聊天字体大小（微信 设置→聊天→字体大小 同构）：预览页拖档位即存，返回聊天页生效
+  const fpage = openPage(fontsizePage);
+  assert.equal(fpage.data.level, 1, "未设置默认标准档");
+  fpage.onLevelChange({ detail: { value: 3 } });
+  assert.equal(fpage.data.level, 3, "拖动实时换档（changing/change 同 handler）");
+  assert.equal(store.loadFontSize(), 3, "拖动即存");
+  other.onShow();
+  assert.equal(other.data.chatFs, 38, "超大档 38rpx 换算进聊天页");
+  const fpage2 = openPage(fontsizePage);
+  assert.equal(fpage2.data.level, 3, "再进字号页读回已存档位");
+  fpage2.onLevelChange({ detail: { value: 1 } });
+  assert.equal(store.loadFontSize(), 1);
+  other.onShow();
+  assert.equal(other.data.chatFs, 30, "回标准档");
+  assert.equal(typeof settingsPage.goFontsize, "function", "设置页入口按钮就位");
 
   // v1.195.0 回复变体切换（SillyTavern swipe 同构）：重新生成的旧答案保留可切回
   sendText(other, "变体测试");
