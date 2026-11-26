@@ -3835,6 +3835,15 @@ asyncTests.push(async function testMixedMedia() {
   ok("mx.wxml", wxml.indexOf('bindtap="sendVideo"') < 0 && wxml.indexOf('<view class="plus-label">视频</view>') < 0 && wxml.indexOf("item.msg.videoPath && !item.msg.recalled") >= 0, "⊕ 面板无视频格，视频气泡渲染链路原样保留");
 });
 
+asyncTests.push(async function testTypingIndicator() {
+  // v1.216.0 对方正在输入…（微信单聊顶部状态同构）：她流式回复时导航标题切换，纯数据绑定零新增状态
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+
+  ok("ti.wxml", wxml.indexOf('nav-title">{{streaming ? "对方正在输入…" : personaName}}</view>') >= 0, "导航标题流式中显示对方正在输入…，收尾归位她");
+  ok("ti.live", src.indexOf("{ streaming: true }") >= 0 && src.indexOf("this.setData({ streaming: false })") >= 0, "标题只挂既有 streaming 翻转点（开笔/收尾），自动重试期间保持不变，无新增计时器");
+});
+
 asyncTests.push(async function testVoiceSlideCancel() {
   // v1.214.0 语音按住上滑取消（微信按住说话 touchmove 同构）：上滑进取消区松手不发送，滑回恢复正常发送
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
