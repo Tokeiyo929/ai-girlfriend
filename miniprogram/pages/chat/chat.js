@@ -5,8 +5,6 @@ const { buildChatView } = require("../../utils/timeGroup");
 const { cleanDir } = require("../../utils/cleanup");
 const chatFlow = require("../../utils/chatFlow");
 
-let msgSeq = 1;
-
 // 聊天照片持久化目录：压缩后拷进来（temp 路径会失效），气泡显示与发给模型同一份
 const fsm = wx.getFileSystemManager();
 const CHAT_PHOTO_DIR = wx.env.USER_DATA_PATH + "/aigf_chat";
@@ -15,7 +13,6 @@ const CHAT_PHOTO_DIR = wx.env.USER_DATA_PATH + "/aigf_chat";
 // 情绪/地理/热点/记忆的调度全部在 utils/chatFlow.js（Node 无头可测，见 smoke 页面审计用例）。
 Page({
   data: {
-    messages: [],
     renderList: [],
     inputText: "",
     streaming: false,
@@ -32,16 +29,19 @@ Page({
   onLoad() {
     const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
     this.setData({ statusBarH: win.statusBarHeight || 20 });
-    this.settings = config.loadSettings();
-    this.applyPersona();
     // 引擎开屏：时间账+旅行落地+geo×mood+热点/天气刷新（编排层一手包办）
     const opened = chatFlow.pageOpen();
     this.mood = opened.mood;
     // 载入历史并重排 id（保证页面内唯一、可恢复滚动锚点）
     const history = store.loadHistory().map((m, i) => Object.assign({}, m, { id: "m" + (i + 1) }));
-    msgSeq = history.length + 1;
-    this.setData({ messages: history });
-    this.rebuildView();
+    this.msgSeq = history.length + 1;
+    this.historyVersion = 0;
+    this.unsubscribeClear = store.onHistoryCleared(() => {
+      this.cancelPending();
+      this._patPending = "";
+      this.setMessages([], { streaming: false, follow: true, scrollInto: "" });
+    });
+    this.setMessages(history);
     this.scrollBottom(false);
     // 存储卫生：账本里已不存在的聊天照片文件清掉（temp 拷贝只增不减会吃光 200MB 配额）
     cleanDir(
@@ -51,38 +51,47 @@ Page({
   },
 
   // 结构变化后重建渲染列表（含时间条）与 msg→render 下标映射
-  rebuildView() {
-    const { renderList, indexById } = buildChatView(this.data.messages);
+  setMessages(messages, pageData) {
+    this.messages = messages;
+    const { renderList, indexById } = buildChatView(messages);
     this._renderIndex = indexById;
-    this.setData({ renderList });
+    this.setData(Object.assign({ renderList }, pageData));
   },
 
   onShow() {
-    // 从设置页回来后人设/接口配置可能变了
-    this.applyPersona();
-    this.mood = chatFlow.reenter().mood;
+    // 首次展示已在 onLoad 结算过，返回时才补算离开期间的心情。
+    if (this.settings) this.mood = chatFlow.reenter().mood;
+    this.settings = config.loadSettings();
+    this.setData({ personaName: this.settings.personaName || "小雅" });
     this.maybeGreet();
   },
 
   // 隔了几小时回来，她先开口（判定+缺席结算+语气素材全在编排层；一次生命周期最多一次，流式中不打断）
   maybeGreet() {
-    if (this.greeted || this.data.streaming || this.unloaded) return;
-    const g = chatFlow.greetCheck(this.mood, this.data.messages, this._absenceSettledAt);
+    if (this.greeted || this.data.streaming || this.unloaded || !this.settings.apiKey) return;
+    const g = chatFlow.greetCheck(this.mood, this.messages, this._absenceSettledAt);
     if (!g) return;
     this.greeted = true;
     this.mood = g.mood;
     this._absenceSettledAt = g.settledAt;
-    this.requestAi(this.data.messages, g.sysExtra);
+    this.requestAi(this.messages, g.sysExtra);
   },
 
   onUnload() {
     this.unloaded = true;
-    if (this.streamHandle) this.streamHandle.abort();
+    this.unsubscribeClear();
+    this.cancelPending();
   },
 
-  applyPersona() {
-    this.settings = config.loadSettings();
-    this.setData({ personaName: this.settings.personaName || "小雅" });
+  cancelPending() {
+    // 即使中止请求时同步触发回调，旧一轮也不能再改聊天或写回存储。
+    this.historyVersion++;
+    clearTimeout(this._avatarTimer);
+    clearTimeout(this.flushTimer);
+    this.flushTimer = null;
+    const handle = this.streamHandle;
+    this.streamHandle = null;
+    if (handle) handle.abort();
   },
 
   // 头像图加载失败 → 回退 emoji 色块
@@ -135,38 +144,40 @@ Page({
     this.mood = res.mood;
     this._patPending = (this._patPending || "") + res.note;
     const patMsg = {
-      id: "m" + msgSeq++,
+      id: "m" + this.msgSeq++,
       role: "pat",
       content: "你拍了拍『" + (this.settings.personaName || "小雅") + "』",
       ts: Date.now()
     };
-    const messages = this.data.messages.concat(patMsg);
-    this.setData({ messages });
-    this.rebuildView();
+    const messages = this.messages.concat(patMsg);
+    this.setMessages(messages);
     store.saveHistory(messages);
     this.scrollBottom(true);
   },
 
   // 发照片给她看：chooseMedia → 压缩(1280)持久化 → 带图消息 → 请求
   sendPhoto(sourceType) {
-    if (this.data.streaming) return;
+    if (this.data.streaming || !this.checkApiKey()) return;
+    const version = this.historyVersion;
     wx.chooseMedia({
       count: 1,
       mediaType: ["image"],
       sourceType: [sourceType || "album"],
       success: async (res) => {
+        if (version !== this.historyVersion || this.data.streaming) return;
         const src = res.tempFiles[0].tempFilePath;
         const saved = await this.persistChatPhoto(src);
+        if (version !== this.historyVersion || this.data.streaming) {
+          if (saved) fsm.unlink({ filePath: saved, fail() {} });
+          return;
+        }
         if (!saved) {
           wx.showToast({ title: "照片没存下来", icon: "none" });
           return;
         }
-        const userMsg = { id: "m" + msgSeq++, role: "user", imgPath: saved, content: "", ts: Date.now() };
-        const messages = this.data.messages.concat(userMsg);
-        this.setData({ messages });
-        this.rebuildView();
+        const userMsg = { id: "m" + this.msgSeq++, role: "user", imgPath: saved, content: "", ts: Date.now() };
+        const messages = this.messages.concat(userMsg);
         store.saveHistory(messages);
-        this.scrollBottom(true);
         this.mood = chatFlow.photoShare().mood; // 给她看照片=分享，正向互动
         this.requestAi(messages);
       }
@@ -176,9 +187,17 @@ Page({
   persistChatPhoto(src) {
     return new Promise((resolve) => {
       const save = (p) => {
-        fsm.mkdir({ dirPath: CHAT_PHOTO_DIR, recursive: true, success: () => {}, fail: () => {} });
         const dest = CHAT_PHOTO_DIR + "/c" + Date.now() + ".jpg";
-        fsm.copyFile({ srcPath: p, destPath: dest, success: () => resolve(dest), fail: () => resolve("") });
+        fsm.mkdir({
+          dirPath: CHAT_PHOTO_DIR,
+          recursive: true,
+          complete: () => fsm.copyFile({
+            srcPath: p,
+            destPath: dest,
+            success: () => resolve(dest),
+            fail: () => resolve("")
+          })
+        });
       };
       // 发图看的是内容不是收藏：压到 1280 宽给请求和气泡都省事（原图仍在手机相册）
       wx.compressImage({
@@ -211,28 +230,25 @@ Page({
     this.send();
   },
 
+  checkApiKey() {
+    if (this.settings.apiKey) return true;
+    wx.showModal({
+      title: "还未配置聊天接口",
+      content: "请在项目的 miniprogram/utils/secret.js 中配置 apiKey，然后重新编译小程序。",
+      showCancel: false
+    });
+    return false;
+  },
+
   send() {
     const text = (this.data.inputText || "").trim();
-    if (!text) return;
-    if (!this.settings.apiKey) {
-      wx.showModal({
-        title: "还没填 API Key",
-        content: "去「设置」里填入 API Key 就能开聊啦（默认智谱 glm-4-flash，免费）",
-        confirmText: "去设置",
-        success: (res) => {
-          if (res.confirm) wx.navigateTo({ url: "/pages/settings/settings" });
-        }
-      });
-      return;
-    }
-    const userMsg = { id: "m" + msgSeq++, role: "user", content: text, ts: Date.now() };
-    const messages = this.data.messages.concat(userMsg);
-    this.setData({ messages, inputText: "" });
-    this.rebuildView();
+    if (!text || !this.checkApiKey()) return;
+    const userMsg = { id: "m" + this.msgSeq++, role: "user", content: text, ts: Date.now() };
+    const messages = this.messages.concat(userMsg);
+    this.setData({ inputText: "" });
     store.saveHistory(messages);
-    this.scrollBottom(true);
     // 缺席结算 + 情绪/位置/愿望结算（直接发消息也可能隔了大半天）
-    const settled = chatFlow.absenceSettle(this.mood, this.data.messages, this._absenceSettledAt);
+    const settled = chatFlow.absenceSettle(this.mood, this.messages, this._absenceSettledAt);
     if (settled) {
       this.mood = settled.mood;
       this._absenceSettledAt = settled.settledAt;
@@ -242,48 +258,29 @@ Page({
   },
 
   async requestAi(history, sysExtra) {
-    const aiMsg = { id: "m" + msgSeq++, role: "ai", content: "", ts: Date.now() };
-    const aiIndex = this.data.messages.length;
-    this.setData({ messages: this.data.messages.concat(aiMsg), streaming: true });
-    this.rebuildView();
+    const aiMsg = { id: "m" + this.msgSeq++, role: "ai", content: "", ts: Date.now() };
+    this.setMessages(history.concat(aiMsg), { streaming: true });
     this.scrollBottom(true);
 
     // payload 组装全在编排层（系统提示词各块 + 最近 N 条带图转 vision）；
     // 拍一拍 pending（v1.8.1）并入本轮 sysExtra，用后即清
     const extra = (sysExtra || "") + (this._patPending || "");
     this._patPending = "";
-    const payloadMessages = await chatFlow.buildPayload(
-      this.settings,
-      history,
-      (p) => this.readPhotoBase64(p),
-      extra
-    );
-
-    // 打字机节流：AI 全文累积在 pending，每 120ms 刷一次 UI
-    let pending = "";
-    this.flushTimer = setInterval(() => {
-      if (!pending) return;
-      const text = pending;
-      pending = "";
-      this.updateAiBubble(aiIndex, text, true);
-    }, 120);
-
+    let finished = false;
+    const version = this.historyVersion;
+    const active = () => !finished && version === this.historyVersion;
     const finish = (finalText, failed) => {
-      if (this.flushTimer) {
-        clearInterval(this.flushTimer);
-        this.flushTimer = null;
-      }
-      if (this.unloaded) return;
+      if (!active()) return;
+      finished = true;
+      clearTimeout(this.flushTimer);
+      this.flushTimer = null;
+      this.streamHandle = null;
       const content = failed
         ? (finalText || "呜……网络好像开小差了，点我重试")
         : finalText;
-      this.updateAiBubble(aiIndex, content, true);
-      if (failed) {
-        this.setData({ ["messages[" + aiIndex + "].failed"]: true });
-      }
+      this.updateBubble(aiMsg, content, failed);
       this.setData({ streaming: false });
-      this.streamHandle = null;
-      store.saveHistory(this.data.messages);
+      store.saveHistory(this.messages);
       this.scrollBottom(true);
       if (!failed) {
         this.consolidate();
@@ -291,56 +288,79 @@ Page({
       }
     };
 
-    this.streamHandle = ai.chatStream({
-      settings: this.settings,
-      messages: payloadMessages,
-      onDelta: (piece, full) => { pending = full; },
-      onFinish: (full) => finish(full, !full),
-      onError: (reason, partial) => finish(partial, true)
-    });
+    // 读照片和检索期间也可以按停止；退出页面后不再启动聊天请求。
+    this.streamHandle = { abort: () => finish("", true) };
+    try {
+      const payload = await chatFlow.buildPayload(this.settings, history, (p) => this.readPhotoBase64(p), extra);
+      if (!active()) return;
+      let pending = "";
+      const handle = ai.chatStream({
+        settings: this.settings,
+        messages: payload,
+        onDelta: (piece, full) => {
+          if (!active()) return;
+          pending = full || piece;
+          if (this.flushTimer) return;
+          this.flushTimer = setTimeout(() => {
+            if (!active()) return;
+            this.flushTimer = null;
+            this.updateBubble(aiMsg, pending);
+            this.scrollBottom(true);
+          }, 120);
+        },
+        onFinish: (full) => finish(full, !full),
+        onError: (reason, partial) => finish(partial, true)
+      });
+      if (active()) this.streamHandle = handle;
+    } catch (e) {
+      finish("", true);
+    }
   },
 
-  updateAiBubble(index, content, scroll) {
-    const m = this.data.messages[index];
-    const patch = { ["messages[" + index + "].content"]: content };
-    // 流式双路径同步：renderList 里的 msg 副本也要跟着走
-    if (this._renderIndex && m && this._renderIndex[m.id] !== undefined) {
-      patch["renderList[" + this._renderIndex[m.id] + "].msg.content"] = content;
+  updateBubble(message, content, failed) {
+    message.content = content;
+    const path = "renderList[" + this._renderIndex[message.id] + "].msg";
+    const patch = { [path + ".content"]: content };
+    if (failed) {
+      message.failed = true;
+      patch[path + ".failed"] = true;
     }
     this.setData(patch);
-    if (scroll) this.scrollBottom(true);
   },
 
   // 每轮成功回复后：照片描述（视图侧）+ 后台结算（编排层：精评/记忆/画像，静默）
   async consolidate() {
-    if (this.consolidating) return;
-    this.consolidating = true;
+    const version = this.historyVersion;
+    if (this.consolidatingVersion === version) return;
+    this.consolidatingVersion = version;
     try {
       await this.describeLatestPhoto();
+      if (version !== this.historyVersion) return;
       const res = await chatFlow.consolidateRound(
         this.settings,
-        this.data.messages,
+        this.messages,
         this.llmAppraiseCount,
         this.consolidateCount
       );
+      if (version !== this.historyVersion) return;
       this.llmAppraiseCount = res.llmAppraiseCount;
       this.consolidateCount = res.consolidateCount;
       if (res.mood) this.mood = res.mood;
     } finally {
-      this.consolidating = false;
+      if (this.consolidatingVersion === version) this.consolidatingVersion = null;
     }
   },
 
   // 最近一张没描述过的照片 → 一句话描述写进消息 content（气泡显示+进上下文/记忆）
   async describeLatestPhoto() {
-    const m = chatFlow.nextUndescribedPhoto(this.data.messages);
+    const m = chatFlow.nextUndescribedPhoto(this.messages);
     if (!m) return;
     const b64 = await this.readPhotoBase64(m.imgPath);
-    if (!b64) return;
+    if (!b64 || this.unloaded || this._renderIndex[m.id] === undefined) return;
     const desc = await ai.describePhoto(this.settings, b64);
-    if (desc) {
-      this.updateAiBubble(this.data.messages.indexOf(m), desc, false);
-      store.saveHistory(this.data.messages);
+    if (desc && !this.unloaded && this._renderIndex[m.id] !== undefined) {
+      this.updateBubble(m, desc);
+      store.saveHistory(this.messages);
       chatFlow.onPhotoDescribed(this.settings, desc); // 照片提炼入她的记忆账（v1.24.0，静默）
     }
   },
@@ -379,14 +399,12 @@ Page({
   onAiBubbleTap(e) {
     if (this.data.streaming) return;
     const id = e.currentTarget.dataset.id;
-    const idx = this.data.messages.findIndex((m) => m.id === id);
+    const idx = this.messages.findIndex((m) => m.id === id);
     if (idx < 0) return;
-    const msgs = this.data.messages;
+    const msgs = this.messages;
     const m = msgs[idx];
-    if (!m || m.role !== "ai" || !m.failed) return;
+    if (!m || m.role !== "ai" || !m.failed || !this.checkApiKey()) return;
     const history = msgs.slice(0, idx);
-    this.setData({ messages: history });
-    this.rebuildView();
     store.saveHistory(history);
     this.requestAi(history);
   },
@@ -394,7 +412,7 @@ Page({
   // 长按复制消息
   onCopyMsg(e) {
     const id = e.currentTarget.dataset.id;
-    const m = this.data.messages.find((x) => x.id === id);
+    const m = this.messages.find((x) => x.id === id);
     if (!m || !m.content || m.failed) return;
     wx.setClipboardData({ data: m.content });
   },

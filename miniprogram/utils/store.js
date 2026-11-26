@@ -2,15 +2,16 @@
 
 const HISTORY_KEY = "aigf_history";
 const MAX_KEEP = 500;
+const clearListeners = new Set();
 
 function loadHistory() {
   return wx.getStorageSync(HISTORY_KEY) || [];
 }
 
-// 只存有内容的消息；失败/空的 AI 占位不进账本。
+// 照片即使尚无描述也要保留路径，开屏清理会以账本判断文件是否仍在使用。
 function saveHistory(messages) {
   const keep = (messages || [])
-    .filter((m) => m && m.content && !m.failed)
+    .filter((m) => m && !m.failed && (m.content || (m.role === "user" && m.imgPath)))
     .slice(-MAX_KEEP);
   try {
     wx.setStorageSync(HISTORY_KEY, keep);
@@ -21,6 +22,12 @@ function saveHistory(messages) {
 
 function clearHistory() {
   wx.removeStorageSync(HISTORY_KEY);
+  clearListeners.forEach((listener) => listener());
+}
+
+function onHistoryCleared(listener) {
+  clearListeners.add(listener);
+  return () => clearListeners.delete(listener);
 }
 
 // ---- 心动相册：照片文件存用户目录，清单存 storage ----
@@ -39,4 +46,4 @@ function saveGallery(list) {
   }
 }
 
-module.exports = { loadHistory, saveHistory, clearHistory, loadGallery, saveGallery };
+module.exports = { loadHistory, saveHistory, clearHistory, onHistoryCleared, loadGallery, saveGallery };

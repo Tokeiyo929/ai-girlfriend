@@ -50,7 +50,7 @@ function shouldGreet(lastTs, nowTs, gapMs) {
 
 // 返回 {renderList, indexById}：
 // renderList 元素 = {kind:"time", label, key} | {kind:"msg", msg, key} | {kind:"pat", msg, key}
-// indexById: msg.id → renderList 下标（流式更新双路径用）
+// indexById: msg.id → renderList 下标（定位要刷新的气泡）
 function buildChatView(messages, nowTs, gapMs) {
   const now = new Date(nowTs || Date.now());
   const gap = gapMs || 5 * 60 * 1000;

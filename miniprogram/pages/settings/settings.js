@@ -22,14 +22,14 @@ Page({
     stats: { historyCount: 0, memoryCount: 0, profileLen: 0, galleryCount: 0 }
   },
 
-  onLoad() {
-    this.setData({ form: config.loadSettings() });
-  },
-
   onShow() {
     // 每次进来都刷新状态与记忆（含从聊天/相册返回）
     const form = config.loadSettings();
     const key = form.apiKey || "";
+    const entries = memory.loadMemory();
+    const profileText = memory.loadProfile();
+    this.memoryEdited = false;
+    this.profileEdited = false;
     const effortIdx = Math.max(0, EFFORTS.indexOf(form.effort || "high"));
     // 她此刻的心情（先结算时间账再看，跟聊天页同一套引擎）
     const m = mood.refreshMood();
@@ -50,8 +50,8 @@ Page({
         tripInput: ""
       },
       form,
-      memoryText: memory.loadMemory().map((x) => x.text).join("\n"),
-      profileText: memory.loadProfile(),
+      memoryText: entries.map((x) => x.text).join("\n"),
+      profileText,
       maskedKey: key ? key.slice(0, 5) + "****" + key.slice(-4) : "（未内置）",
       effortIndex: effortIdx,
       effortLabel: EFFORT_LABELS[EFFORTS[effortIdx]],
@@ -64,8 +64,8 @@ Page({
       },
       stats: {
         historyCount: store.loadHistory().length,
-        memoryCount: memory.loadMemory().length,
-        profileLen: (memory.loadProfile() || "").length,
+        memoryCount: entries.length,
+        profileLen: profileText.length,
         galleryCount: store.loadGallery().length,
         trendingCount: trend.count,
         trendingWhen: trend.when
@@ -135,6 +135,7 @@ Page({
   },
 
   onMemoryInput(e) {
+    this.memoryEdited = true;
     this.setData({ memoryText: e.detail.value });
   },
 
@@ -144,6 +145,7 @@ Page({
   },
 
   onProfileInput(e) {
+    this.profileEdited = true;
     this.setData({ profileText: e.detail.value });
   },
 
@@ -156,17 +158,14 @@ Page({
   },
 
   save() {
-    const form = this.data.form;
-    if (!form.apiKey) {
-      wx.showToast({ title: "API Key 还没填", icon: "none" });
-      return;
+    config.saveSettings(this.data.form);
+    if (this.memoryEdited) {
+      // 未改的条目沿用原记录，保留提炼时间和重要程度。
+      const byText = new Map(memory.loadMemory().map((entry) => [entry.text, entry]));
+      const lines = this.data.memoryText.split("\n").map((s) => s.trim()).filter(Boolean);
+      memory.saveMemory(lines.map((line) => byText.get(line) || line));
     }
-    config.saveSettings(form);
-    // 记忆/画像整表写回（自动提炼也写同一份，谁后保存谁生效）
-    memory.saveMemory(
-      this.data.memoryText.split("\n").map((s) => s.trim()).filter(Boolean)
-    );
-    memory.saveProfile(this.data.profileText.trim());
+    if (this.profileEdited) memory.saveProfile(this.data.profileText.trim());
     wx.showToast({ title: "已保存", icon: "success" });
     setTimeout(() => wx.navigateBack(), 500);
   },
@@ -274,6 +273,7 @@ Page({
       success: (res) => {
         if (res.confirm) {
           store.clearHistory();
+          this.setData({ "stats.historyCount": 0 });
           // 聊天照片随账本一起清（keepSet 为空 = 全删）
           cleanDir(wx.env.USER_DATA_PATH + "/aigf_chat", new Set());
           wx.showToast({ title: "已清空", icon: "success" });

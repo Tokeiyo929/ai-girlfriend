@@ -1,5 +1,5 @@
 // LLM 对话请求（OpenAI 兼容 /chat/completions）。
-// 主路：enableChunked SSE 流式输出（打字机效果）；流式不可用/未收到任何增量时回退整段请求。
+// 主路：enableChunked SSE 流式输出（打字机效果）；不支持分块或首段到达前请求失败时回退整段请求。
 
 const { createUtf8Decoder } = require("./utf8");
 
@@ -8,9 +8,10 @@ function chatStream(opts) {
 
   let finished = false;      // 已走完成功/失败收尾
   let gotAny = false;        // 是否已收到过流式增量（决定能否回退）
-  let cancelled = false;     // 用户主动停止：不再触发整段兜底
+  let usingFallback = false;
   let fullText = "";
   let task = null;
+  let fallbackTask = null;
 
   function done() {
     if (finished) return;
@@ -18,25 +19,29 @@ function chatStream(opts) {
     onFinish(fullText);
   }
 
-  function failTo(reason) {
+  function finishError(reason) {
     if (finished) return;
-    if (cancelled) {
-      finished = true;
-      onError(reason, fullText);
-      return;
-    }
-    if (!gotAny) {
-      fallbackWhole(reason);
-      return;
-    }
     finished = true;
     onError(reason, fullText);
   }
 
+  function failTo(reason) {
+    if (finished || usingFallback) return;
+    if (!gotAny) {
+      try {
+        fallbackWhole(reason);
+      } catch (e) {
+        finishError((e && e.message) || reason);
+      }
+      return;
+    }
+    finishError(reason);
+  }
+
   // 整段请求兜底：某些环境不支持 enableChunked 时也能聊
   function fallbackWhole(reason) {
-    finished = true;
-    wx.request({
+    usingFallback = true;
+    fallbackTask = wx.request({
       url: settings.apiBase,
       method: "POST",
       timeout: 120000,
@@ -52,6 +57,7 @@ function chatStream(opts) {
         effort: settings.effort
       },
       success(res) {
+        if (finished) return;
         const body = res && res.data;
         const text =
           body &&
@@ -60,14 +66,15 @@ function chatStream(opts) {
           body.choices[0].message &&
           body.choices[0].message.content;
         if (typeof text === "string" && text) {
-          onDelta(text);
-          onFinish(text);
+          fullText = text;
+          onDelta(text, fullText);
+          done();
         } else {
-          onError(`响应异常(${(res && res.statusCode) || "?"})`, "");
+          finishError(`响应异常(${(res && res.statusCode) || "?"})`);
         }
       },
       fail(err) {
-        onError((err && err.errMsg) || reason || "网络请求失败", "");
+        finishError((err && err.errMsg) || reason || "网络请求失败");
       }
     });
   }
@@ -76,7 +83,7 @@ function chatStream(opts) {
   let lineBuf = "";
 
   function handleChunk(chunk) {
-    if (finished) return;
+    if (finished || usingFallback) return;
     const text = typeof chunk === "string" ? chunk : decodeChunk(chunk);
     lineBuf += text;
     const lines = lineBuf.split("\n");
@@ -126,7 +133,7 @@ function chatStream(opts) {
       },
       success() {
         // 流正常结束（或 [DONE] 后）也会走 success
-        done();
+        if (!usingFallback) done();
       },
       fail(err) {
         failTo((err && err.errMsg) || "网络请求失败");
@@ -137,6 +144,7 @@ function chatStream(opts) {
     } else {
       // 老基础库不支持分块：等 success 拿不到内容，直接走整段兜底
       failTo("当前基础库不支持流式输出");
+      if (task && task.abort) task.abort();
     }
   } catch (e) {
     failTo(String(e && e.message ? e.message : e));
@@ -144,12 +152,13 @@ function chatStream(opts) {
 
   return {
     abort() {
-      cancelled = true;
-      if (task && task.abort) {
-        try { task.abort(); } catch (e) { /* 已结束 */ }
-      }
+      if (finished) return;
       if (gotAny) done(); // 停止时保留已生成的部分
-      else if (!finished) failTo("已取消");
+      else finishError("已取消");
+      const active = usingFallback ? fallbackTask : task;
+      if (active && active.abort) {
+        try { active.abort(); } catch (e) { /* 已结束 */ }
+      }
     }
   };
 }

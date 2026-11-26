@@ -11,7 +11,7 @@
     </view>
     <view class="stat-row">
       <text class="stat-k">你的画像</text>
-      <text class="stat-v">{{stats.profileLen}} 字 · 每 8 轮自动更新</text>
+      <text class="stat-v">{{stats.profileLen}} 字 · 每 8 次记忆更新后整理</text>
     </view>
     <view class="stat-row">
       <text class="stat-k">心动相册</text>
@@ -114,7 +114,7 @@
   <view class="group-title">她记住的事</view>
   <view class="card">
     <view class="field column">
-      <view class="label">她眼中你的画像（每 8 轮聊天自动更新，可手改）</view>
+      <view class="label">她眼中你的画像（可手动修改）</view>
       <textarea
         class="value textarea"
         value="{{profileText}}"
@@ -138,7 +138,7 @@
     </view>
   </view>
 
-  <view class="group-title">接口（内置，一个人用无需填写）</view>
+  <view class="group-title">聊天接口与偏好</view>
   <view class="card">
     <view class="field column">
       <view class="label">API 地址</view>
@@ -151,7 +151,7 @@
     <view class="field column">
       <view class="label">API Key</view>
       <view class="value readonly">{{maskedKey}}</view>
-      <view class="hint">密钥写在 miniprogram/utils/secret.js（gitignore 不入库）；换接口/密钥改这个文件后重新上传即可。</view>
+      <view class="hint">在 miniprogram/utils/secret.js 配置接口与密钥，修改后重新编译。</view>
     </view>
     <view class="field column">
       <view class="label">语气温度：{{form.temperature}}</view>
@@ -174,9 +174,6 @@
   </view>
 
   <view class="foot-hint">
-    接口默认走 DeepSeek，密钥已内置（一个人用，无需填写）。
-    真机体验版需在小程序后台把 api.deepseek.com 加入 request 合法域名（或打开调试模式）；
-    开发者工具已默认关闭域名校验。
-    热点榜单走 60s.viki.moe（公共实例，未备案无法加白名单）：真机上要让她聊得来热点，需在体验版里打开调试模式（右上角菜单 → 开发调试）；拉不到热点时她只是「这会儿没刷手机」，聊天不受影响。
+    真机运行需在小程序后台配置接口的 request 合法域名。热点榜单默认使用 60s.viki.moe，可在体验版的「开发调试」中排查连接问题。
   </view>
 </view>

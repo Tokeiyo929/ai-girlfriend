@@ -1,0 +1,222 @@
+// 离线运行真实聊天 Page，模拟微信数据桥、文件与请求回调。
+const assert = require("node:assert/strict");
+const config = require("../miniprogram/utils/config");
+const flow = require("../miniprogram/utils/chatFlow");
+const ai = require("../miniprogram/utils/ai");
+const store = require("../miniprogram/utils/store");
+
+const storage = new Map();
+const streams = [];
+const timers = new Set();
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+const savedFiles = new Set();
+let photoDir;
+const files = {
+  readdir: ({ success }) => success({ files: [...savedFiles].map((path) => path.split("/").pop()) }),
+  unlink: ({ filePath }) => savedFiles.delete(filePath),
+  mkdir: ({ dirPath, complete }) => setImmediate(() => { photoDir = dirPath; complete(); }),
+  copyFile: ({ destPath, success }) => {
+    assert.equal(destPath.slice(0, destPath.lastIndexOf("/")), photoDir);
+    savedFiles.add(destPath);
+    success();
+  },
+  readFile: ({ success }) => success({ data: "cGhvdG8=" })
+};
+global.wx = {
+  env: { USER_DATA_PATH: "/test" },
+  getFileSystemManager: () => files,
+  getWindowInfo: () => ({ statusBarHeight: 20 }),
+  getStorageSync: (key) => structuredClone(storage.get(key)),
+  setStorageSync: (key, value) => storage.set(key, structuredClone(value)),
+  removeStorageSync: (key) => storage.delete(key),
+  showModal: ({ success }) => success({ confirm: true }),
+  showToast() {},
+  chooseMedia: ({ success }) => success({ tempFiles: [{ tempFilePath: "/tmp/photo.jpg" }] }),
+  compressImage: ({ src, success }) => success({ tempFilePath: src })
+};
+global.setTimeout = (tick) => { timers.add(tick); return tick; };
+global.clearTimeout = (tick) => timers.delete(tick);
+config.loadSettings = () => ({ apiKey: "test", personaName: "小雅" });
+Object.assign(flow, {
+  pageOpen: () => ({ mood: {} }), greetCheck: () => null, absenceSettle: () => null,
+  onUserText: () => ({ mood: {} }), photoShare: () => ({ mood: {} }),
+  pat: () => ({ mood: {}, note: "拍一拍" }), onAiReply() {}, onPhotoDescribed() {},
+  buildPayload: async (_, history) => structuredClone(history),
+  consolidateRound: async () => ({})
+});
+ai.chatStream = (callbacks) => {
+  const stream = { ...callbacks, aborted: false, abort() { this.aborted = true; } };
+  streams.push(stream);
+  return stream;
+};
+ai.describePhoto = async (_, image) => {
+  assert.equal(image, "cGhvdG8=");
+  return "窗台上的猫";
+};
+
+let definition;
+global.Page = (page) => { definition = page; };
+require("../miniprogram/pages/chat/chat");
+const chatPage = definition;
+require("../miniprogram/pages/settings/settings");
+const settingsPage = definition;
+function openPage(spec = chatPage) {
+  const page = {
+    ...spec, data: structuredClone(spec.data), writes: [],
+    setData(patch) {
+      for (const [path, value] of Object.entries(patch)) {
+        const keys = path.match(/[^.[\]]+/g);
+        assert.notEqual(keys[0], "messages", "原始聊天记录不应穿过数据桥");
+        this.writes.push(path);
+        const field = keys.pop();
+        const parent = keys.reduce((obj, key) => obj[key], this.data);
+        parent[field] = structuredClone(value);
+      }
+    }
+  };
+  if (page.onLoad) page.onLoad();
+  page.onShow();
+  return page;
+}
+
+function sendText(page, text) {
+  page.onInput({ detail: { value: text } });
+  page.onSendTap();
+}
+
+async function clearActiveChat(chat) {
+  const album = [{ path: "/test/gallery/kept.jpg" }];
+  store.saveGallery(album);
+  sendText(chat, "旧的对话");
+  await settle();
+  const stale = streams.at(-1);
+  stale.onDelta("旧", "旧");
+  const settings = openPage(settingsPage);
+  assert.ok(settings.data.stats.historyCount > 0);
+  settings.clearChat();
+  assert.ok(stale.aborted);
+  assert.equal(settings.data.stats.historyCount, 0);
+  assert.equal(settings.data.stats.galleryCount, 1);
+  stale.onDelta("回复", "旧回复");
+  stale.onFinish("旧回复");
+  await settle();
+  assert.equal(timers.size, 0);
+  assert.deepEqual(store.loadHistory(), []);
+  assert.deepEqual(store.loadGallery(), album);
+  chat.onShow();
+  assert.deepEqual(chat.data.renderList, []);
+  sendText(chat, "新聊天");
+  await settle();
+  const next = streams.at(-1);
+  assert.deepEqual(next.messages.map((msg) => msg.content), ["新聊天"]);
+  next.onFinish("新回复");
+  await settle();
+  assert.deepEqual(store.loadHistory().map((msg) => msg.content), ["新聊天", "新回复"]);
+
+  // 建目录尚未回调时清空，迟到的照片应从聊天照片目录删除。
+  const started = streams.length;
+  chat.onPlusPhoto({ currentTarget: { dataset: { src: "album" } } });
+  settings.clearChat();
+  await settle();
+  assert.equal(streams.length, started);
+  assert.deepEqual(store.loadHistory(), []);
+  assert.equal(savedFiles.size, 0);
+}
+
+async function run() {
+  store.saveHistory([{ role: "user", content: "旧聊天" }]);
+  const page = openPage();
+  const rows = () => page.data.renderList;
+  assert.deepEqual(rows().map((row) => row.kind), ["time", "msg"]);
+  assert.equal(rows()[0].label, "更早");
+  page.onAvatarTap();
+  page.onAvatarTap();
+  assert.equal(rows().at(-1).kind, "pat");
+  assert.equal(store.loadHistory().at(-1).role, "pat");
+
+  sendText(page, "你好");
+  await settle();
+  const first = streams.at(-1);
+  assert.equal(first.messages.at(-1).content, "你好");
+  assert.equal(timers.size, 0);
+  page.onChatScroll({ detail: { scrollTop: 100 } });
+  page.onChatScroll({ detail: { scrollTop: 50 } });
+  assert.equal(page.data.follow, false);
+  page.writes.length = 0;
+  first.onDelta("正", "正");
+  first.onDelta("在", "正在");
+  assert.equal(timers.size, 1, "同一批分片只安排一次界面刷新");
+  for (const tick of [...timers]) {
+    timers.delete(tick);
+    tick();
+  }
+  assert.equal(rows().at(-1).msg.content, "正在");
+  assert.ok(!page.writes.includes("renderList"), "流式分片不应重发整张渲染列表");
+  assert.ok(!page.writes.includes("scrollInto"), "用户在看上文时不应跳到底部");
+  page.onToBottom();
+  assert.equal(page.data.follow, true);
+  first.onError("断网", "正在");
+  const failed = rows().at(-1).msg;
+  assert.equal(failed.failed, true);
+  assert.equal(page.data.streaming, false);
+  assert.equal(store.loadHistory().at(-1).content, "你好");
+  page.onAiBubbleTap({ currentTarget: { dataset: { id: failed.id } } });
+  await settle();
+  const retry = streams.at(-1);
+  assert.notEqual(retry, first);
+  assert.deepEqual(retry.messages, first.messages);
+  retry.onFinish("回来啦");
+  await settle();
+  assert.equal(rows().at(-1).msg.content, "回来啦");
+  assert.equal(store.loadHistory().at(-1).content, "回来啦");
+
+  page.onPlusPhoto({ currentTarget: { dataset: { src: "album" } } });
+  await settle();
+  const active = streams.at(-1);
+  const imagePath = active.messages.at(-1).imgPath;
+  assert.ok(imagePath);
+  assert.equal(store.loadHistory().at(-1).imgPath, imagePath);
+  active.onDelta("迟", "迟");
+  page.onUnload();
+  assert.ok(active.aborted);
+  assert.equal(timers.size, 0);
+  const writes = page.writes.length;
+  active.onDelta("到", "迟到");
+  active.onFinish("迟到的回复");
+  assert.equal(page.writes.length, writes);
+  assert.equal(timers.size, 0);
+
+  const other = openPage();
+  const restored = other.data.renderList.at(-1).msg;
+  assert.equal(restored.imgPath, imagePath);
+  assert.equal(restored.content, "");
+  assert.ok(savedFiles.has(imagePath), "未描述的照片应在重开聊天后保留");
+  sendText(other, "看到我发的照片了吗");
+  await settle();
+  streams.at(-1).onFinish("看到了");
+  await settle();
+  assert.equal(other.data.renderList.find((row) => row.msg && row.msg.imgPath).msg.content, "窗台上的猫");
+  assert.equal(store.loadHistory().find((msg) => msg.imgPath).content, "窗台上的猫");
+  await clearActiveChat(other);
+
+  const pending = [];
+  flow.buildPayload = () => new Promise((resolve) => { pending.push(resolve); });
+  sendText(other, "请求组装中");
+  other.onSendTap();
+  const stopped = other.data.renderList.at(-1).msg;
+  assert.equal(stopped.failed, true);
+  other.onAiBubbleTap({ currentTarget: { dataset: { id: stopped.id } } });
+  const before = streams.length;
+  pending[0]([]);
+  await settle();
+  assert.equal(streams.length, before, "重试后旧请求不应启动");
+  assert.equal(other.data.streaming, true);
+  other.onUnload();
+  pending[1]([]);
+  await settle();
+  assert.equal(streams.length, before);
+  assert.equal(timers.size, 0);
+  console.log("chat-page: pass");
+}
+
+run().catch((error) => { console.error(error); process.exitCode = 1; });
