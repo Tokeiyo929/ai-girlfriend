@@ -3851,7 +3851,7 @@ asyncTests.push(async function testHaptic() {
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   const count = (src.match(/wx\.vibrateShort\(\{ type: "light", fail\(\) \{\} \}\);/g) || []).length;
 
-  ok("hp.count", count === 6, "六口同款轻震动（两侧长按菜单/语音条/贴纸长按/多选勾选/拍一拍）");
+  ok("hp.count", count === 7, "七口同款轻震动（两侧长按菜单/语音条/贴纸长按/多选勾选/拍一拍/回应浮条）");
   ok("hp.menu", src.indexOf('onUserMsgLongPress(e) {\n    wx.vibrateShort({ type: "light", fail() {} });') >= 0 && src.indexOf('onAiMsgLongPress(e) {\n    wx.vibrateShort({ type: "light", fail() {} });') >= 0, "两个长按菜单入口先震后判守卫（弹出必有触感）");
   ok("hp.tap", src.indexOf("toggleSel(e) {\n    if (!this.data.multiOpen) return;") >= 0 && src.indexOf('wx.vibrateShort({ type: "light", fail() {} }); // 勾选切换触感（v1.231.0，微信多选同款）') >= 0 && src.indexOf('wx.vibrateShort({ type: "light", fail() {} }); // 拍一拍触感（v1.231.0，微信拍一拍同款）') >= 0, "勾选与拍一拍在守卫后触发（无效操作不震动）");
 });
@@ -4052,9 +4052,15 @@ asyncTests.push(async function testReaction() {
   ok("rt.inject", out[0].content.indexOf("〔他在这条消息上贴了个表情 ❤️〕") >= 0 && out[1].content.indexOf("〔他在你这条回复上贴了个表情 🥰〕") >= 0 && out[2].content === "七点出发", "载荷双侧注入文案区分（他消息附情绪/她回复获回应），无贴纸原样");
 
   ok("rt.menu", src.split("\"贴表情\"").length - 1 >= 4, "两侧长按菜单都出「贴表情」（菜单项+分支）");
-  ok("rt.tap", src.indexOf("openReact(id) {") >= 0 && src.indexOf("m.reaction = emoji;") >= 0 && src.indexOf("onReactTap(e) {") >= 0, "点表情替换式落库（再贴覆盖）并收面板，目标缺失守卫");
+  ok("rt.tap", src.indexOf("openReact(id) {") >= 0 && src.indexOf('m.reaction = m.reaction === emoji ? "" : emoji;') >= 0 && src.indexOf("onReactTap(e) {") >= 0, "点表情落库并收面板（v1.235 起同款再点=取消），目标缺失守卫");
   ok("rt.remove", src.indexOf("onReactRemove(e) {") >= 0 && src.indexOf('m.reaction = "";') >= 0, "点气泡角贴纸撤销（微信点贴纸同款移除）");
   ok("rt.exclusive", src.split("reactOpen: false").length - 1 >= 5, "⊕/表情包/笑脸/语音/编辑面板互收 reactOpen");
+  // v1.235.0 快捷回应（微信双击消息→回应 同构）：双击弹六格浮条，同款取消，互收与接线
+  ok("rq.const", src.indexOf('const REACT_QUICK = ["👍", "❤️", "😂", "😮", "😢", "🎉"];') >= 0, "回应六格与微信同组（👍❤️😂😮😢🎉）");
+  ok("rq.double", src.indexOf("onBubbleTap(e) {") >= 0 && src.indexOf("_bubbleTapAt") >= 0 && src.indexOf("< 350") >= 0 && src.indexOf("openQuickReact(id)") >= 0, "双击气泡 350ms 窗弹浮条（拍一拍同款判定），多选/流式短路，AI 失败单击保重试");
+  ok("rq.bar", wxml.indexOf('class="quick-bar {{reactQuickOpen ? \'open\' : \'\'}}"') >= 0 && wxml.split("quick-cell").length - 1 >= 1 && wxml.indexOf("reactCur === item ? 'on' : ''") >= 0, "六格浮条挂聊天区上方，当前回应高亮");
+  ok("rq.exclusive", src.split("reactQuickOpen: false").length - 1 >= 8, "全部面板开关互收浮条（⊕/红包/表情包/笑脸/贴表情/编辑/多选/语音切换）");
+  ok("rq.wire", wxml.split('bindtap="onBubbleTap"').length - 1 >= 2 && src.indexOf("onAiBubbleTap") < 0, "两侧气泡统一双击入口，旧 onAiBubbleTap 无残留");
   ok("rt.wxml", wxml.indexOf('class="plus-panel react-panel') >= 0 && wxml.split("react-tag").length - 1 >= 2 && wxml.indexOf('catchtap="onReactRemove"') >= 0, "面板复用 plus-panel+emoji 网格，两侧气泡角挂贴纸点撤");
   ok("rt.wxss", wxss.indexOf(".react-tag") >= 0 && wxss.indexOf("rgba(0, 0, 0, 0.12)") >= 0, "白底圆角贴纸叠气泡外沿（微信同款阴影）");
 });

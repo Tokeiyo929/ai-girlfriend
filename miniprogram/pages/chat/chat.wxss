@@ -980,3 +980,49 @@
 .multi-del.off {
   color: var(--wx-chev);
 }
+
+/* 快捷回应浮条（v1.235.0，微信双击消息→回应 同构）：六格 emoji 横条浮在聊天区上方，点同款取消 */
+.quick-mask {
+  position: fixed;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 12;
+}
+
+.quick-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 42%;
+  transform: translate(-50%, 24rpx) scale(0.92);
+  display: flex;
+  gap: 8rpx;
+  padding: 12rpx 20rpx;
+  background: var(--wx-card);
+  border-radius: 88rpx;
+  box-shadow: 0 8rpx 40rpx rgba(0, 0, 0, 0.18);
+  z-index: 13;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.quick-bar.open {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, 0) scale(1);
+}
+
+.quick-cell {
+  width: 88rpx;
+  height: 88rpx;
+  line-height: 88rpx;
+  text-align: center;
+  font-size: 56rpx;
+  border-radius: 50%;
+}
+
+.quick-cell.on {
+  background: #ffe9f0;
+}

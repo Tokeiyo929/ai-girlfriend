@@ -203,7 +203,7 @@ async function run() {
   assert.equal(failed.failed, true, "主动停止立即落失败气泡");
   assert.equal(page.data.streaming, false);
   assert.equal(timers.size, 0, "已取消不排重试");
-  page.onAiBubbleTap({ currentTarget: { dataset: { id: failed.id } } });
+  page.onBubbleTap({ currentTarget: { dataset: { id: failed.id } } }); // v1.235 起双击入口统一，单击仍走失败重试
   await settle();
   const retry2 = streams.at(-1);
   assert.notEqual(retry2, second);
@@ -600,7 +600,7 @@ async function run() {
   other.onSendTap();
   const stopped = other.data.renderList.at(-1).msg;
   assert.equal(stopped.failed, true);
-  other.onAiBubbleTap({ currentTarget: { dataset: { id: stopped.id } } });
+  other.onBubbleTap({ currentTarget: { dataset: { id: stopped.id } } }); // v1.235 统一双击入口，单击仍走重试
   const before = streams.length;
   pending[0]([]);
   await settle();

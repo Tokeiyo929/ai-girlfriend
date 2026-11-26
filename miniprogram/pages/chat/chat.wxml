@@ -32,6 +32,7 @@
             class="bubble user-bubble {{item.msg.imgPath || item.msg.videoPath ? 'img-bubble' : ''}} {{item.msg.recalled ? 'recalled' : ''}} {{flashId === item.msg.id ? 'flash' : ''}}"
             id="{{item.msg.id}}"
             data-id="{{item.msg.id}}"
+            bindtap="onBubbleTap"
             bindlongpress="onUserMsgLongPress"
           >
             <block wx:if="{{item.msg.imgPath && !item.msg.recalled}}">
@@ -96,7 +97,7 @@
             class="bubble ai-bubble {{item.msg.failed ? 'failed' : ''}} {{item.msg.content === '' ? 'pending' : ''}} {{flashId === item.msg.id ? 'flash' : ''}}"
             id="{{item.msg.id}}"
             data-id="{{item.msg.id}}"
-            bindtap="onAiBubbleTap"
+            bindtap="onBubbleTap"
             bindlongpress="onAiMsgLongPress"
           >
             <block wx:if="{{item.msg.content !== ''}}">{{item.msg.content}}</block>
@@ -237,6 +238,12 @@
       <view wx:for="{{emojis}}" wx:key="*this" class="emoji-cell" data-emoji="{{item}}" bindtap="onReactTap">{{item}}</view>
     </view>
     <view class="sticker-hint">点表情贴上 · 点气泡角贴纸可撤</view>
+  </view>
+
+  <!-- 快捷回应浮条（v1.235.0，微信双击消息→回应 同构）：六格 emoji 横条浮在聊天区上方，点同款取消、点其他换新 -->
+  <view wx:if="{{reactQuickOpen}}" class="quick-mask" bindtap="onReactClose"></view>
+  <view class="quick-bar {{reactQuickOpen ? 'open' : ''}}">
+    <view wx:for="{{reactQuick}}" wx:key="*this" class="quick-cell {{reactCur === item ? 'on' : ''}}" data-emoji="{{item}}" bindtap="onReactTap">{{item}}</view>
   </view>
 
   <!-- 编辑她的回复（v1.211.0，SillyTavern Edit message 同构）：半屏改稿面板，保存落库（上下文/导出同步新文案），语音与译文随旧文字失效 -->

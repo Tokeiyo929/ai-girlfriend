@@ -15,6 +15,9 @@ const CHAT_PHOTO_DIR = wx.env.USER_DATA_PATH + "/aigf_chat";
 // 表情包持久化目录：贴纸图拷进来（选图 temp 路径会失效），清单存 storage，图与清单分离同收藏页
 const STICKER_DIR = wx.env.USER_DATA_PATH + "/aigf_sticker";
 
+// 快捷回应六格（v1.235.0，微信双击消息→回应 同构）：与微信回应条同组六 emoji，点同款取消
+const REACT_QUICK = ["👍", "❤️", "😂", "😮", "😢", "🎉"];
+
 // 视频消息持久化目录（v1.203.0）：独立于 /aigf_chat——清账本的 keepSet 只收照片路径，
 // 视频混进去会被当孤儿清掉；与收藏/表情包同构各占一目录，清空间页可单独看占用
 const VIDEO_DIR = wx.env.USER_DATA_PATH + "/aigf_video";
@@ -60,6 +63,10 @@ Page({
     // 贴表情面板（v1.225.0，微信长按消息→贴表情同构）：reactTargetId 指向贴哪条
     reactOpen: false,
     reactTargetId: "",
+    // 快捷回应浮条（v1.235.0，微信双击消息→回应 同构）：六格 emoji 横条，reactCur 高亮当前回应
+    reactQuick: REACT_QUICK,
+    reactQuickOpen: false,
+    reactCur: "",
     // 多选（v1.226.0，微信长按→多选 同构）：选择态勾选计数，selected 只挂内存不落库
     multiOpen: false,
     selCount: 0,
@@ -280,7 +287,7 @@ Page({
 
   // ⊕ 面板：微信同款半屏网格，只留消息能力（相册/拍摄）；特有功能都在资料页
   togglePlus() {
-    this.setData({ plusOpen: !this.data.plusOpen, stickerOpen: false, smileOpen: false, reactOpen: false, redOpen: false });
+    this.setData({ plusOpen: !this.data.plusOpen, stickerOpen: false, smileOpen: false, reactOpen: false, redOpen: false, reactQuickOpen: false });
   },
 
   onPlusPhoto(e) {
@@ -317,7 +324,7 @@ Page({
   // 承载与位置消息同策略。发出 2-5 秒后她「领取」state 翻转（unloaded 守卫），
   // 领取只改卡零打扰不触发请求
   onPlusRed() {
-    this.setData({ plusOpen: false, redOpen: true, stickerOpen: false, smileOpen: false, reactOpen: false });
+    this.setData({ plusOpen: false, redOpen: true, stickerOpen: false, smileOpen: false, reactOpen: false, reactQuickOpen: false });
   },
 
   onRedCancel() {
@@ -524,7 +531,7 @@ Page({
     const stickers = store.loadStickers();
     // 存储卫生：清单里已不存在的贴纸文件清掉（同收藏页 onShow 模式，拷贝只增不删会吃配额）
     cleanDir(STICKER_DIR, new Set(stickers));
-    this.setData({ plusOpen: false, stickerOpen: true, smileOpen: false, reactOpen: false, redOpen: false, stickers });
+    this.setData({ plusOpen: false, stickerOpen: true, smileOpen: false, reactOpen: false, redOpen: false, reactQuickOpen: false, stickers });
   },
 
   // ---- 经典表情面板（v1.205.0，微信输入栏笑脸同构）：emoji 网格点选插入输入栏，与 ⊕/表情包面板互斥 ----
@@ -536,6 +543,7 @@ Page({
       stickerOpen: false,
       reactOpen: false,
       redOpen: false,
+      reactQuickOpen: false,
       recentEmojis: store.loadRecentEmojis()
     });
   },
@@ -557,24 +565,64 @@ Page({
   // ---- 贴表情（v1.225.0，微信长按消息→贴表情同构）：气泡右下角挂回执表情，替换式（再贴换新），
   // 点贴纸撤销；模型侧由 chatPayload 双侧注入「他贴了个表情 X」，她看得见
   openReact(id) {
-    this.setData({ reactOpen: true, reactTargetId: id, plusOpen: false, stickerOpen: false, smileOpen: false, editOpen: false, redOpen: false });
+    this.setData({ reactOpen: true, reactTargetId: id, plusOpen: false, stickerOpen: false, smileOpen: false, editOpen: false, redOpen: false, reactQuickOpen: false });
   },
 
   onReactClose() {
-    this.setData({ reactOpen: false, reactTargetId: "" });
+    this.setData({ reactOpen: false, reactQuickOpen: false, reactTargetId: "", reactCur: "" });
   },
 
-  // 点表情即贴并收面板（微信同款一步到位）；替换式——同一条已有贴纸直接覆盖
+  // 点表情即贴并收面板（微信同款一步到位）；同一条已有贴纸直接覆盖，同款再点=取消
+  // （v1.235.0，微信回应条同款 toggle），全量面板与六格浮条共用
   onReactTap(e) {
     const emoji = e.currentTarget.dataset.emoji;
     const id = this.data.reactTargetId;
     if (!emoji || !id) return;
     const m = this.messages.find((x) => x.id === id);
     if (!m) return this.onReactClose();
-    m.reaction = emoji;
+    m.reaction = m.reaction === emoji ? "" : emoji;
     store.saveHistory(this.messages);
     const path = "renderList[" + this._renderIndex[id] + "].msg";
-    this.setData({ [path + ".reaction"]: emoji, reactOpen: false, reactTargetId: "" });
+    this.setData({ [path + ".reaction"]: m.reaction, reactOpen: false, reactQuickOpen: false, reactTargetId: "", reactCur: "" });
+  },
+
+  // 双击消息气泡=弹快捷回应条（v1.235.0，微信双击消息→回应 同构）：350ms 双击窗同拍一拍
+  // 模式；多选态点气泡仍走勾选（v1.226.0 原语义），流式中不弹；AI 失败气泡单击保持重试
+  onBubbleTap(e) {
+    const id = e.currentTarget.dataset.id;
+    if (this.data.multiOpen) return this.toggleSel(e);
+    if (this.data.streaming) return;
+    const now = Date.now();
+    if (this._bubbleTapAt && this._bubbleTapId === id && now - this._bubbleTapAt < 350) {
+      this._bubbleTapAt = 0;
+      return this.openQuickReact(id);
+    }
+    this._bubbleTapAt = now;
+    this._bubbleTapId = id;
+    const m = this.messages.find((x) => x.id === id);
+    if (m && m.role === "ai" && m.failed && this.checkApiKey()) {
+      const history = this.messages.slice(0, this.messages.indexOf(m));
+      store.saveHistory(history);
+      this.requestAi(history);
+    }
+  },
+
+  // 弹六格回应浮条（微信同款）：互收全部面板，reactCur 带出当前回应做高亮
+  openQuickReact(id) {
+    const m = this.messages.find((x) => x.id === id);
+    if (!m) return;
+    wx.vibrateShort({ type: "light", fail() {} }); // 回应浮条触感（v1.231.0 口）
+    this.setData({
+      reactQuickOpen: true,
+      reactOpen: false,
+      plusOpen: false,
+      stickerOpen: false,
+      smileOpen: false,
+      editOpen: false,
+      redOpen: false,
+      reactTargetId: id,
+      reactCur: m.reaction || ""
+    });
   },
 
   // 点气泡角的贴纸撤销（微信点贴纸同款移除），撤销零打扰
@@ -592,7 +640,7 @@ Page({
 
   // 输入栏左侧话筒：按住说话/文字两态切换（微信同款），切走时互收全部面板
   toggleVoice() {
-    this.setData({ voiceMode: !this.data.voiceMode, plusOpen: false, stickerOpen: false, smileOpen: false, reactOpen: false, redOpen: false });
+    this.setData({ voiceMode: !this.data.voiceMode, plusOpen: false, stickerOpen: false, smileOpen: false, reactOpen: false, redOpen: false, reactQuickOpen: false });
   },
 
   // 按下开录（60s 上限同微信单条语音），松开走 recorder.onStop → onVoiceRecorded
@@ -1106,21 +1154,6 @@ Page({
     this.scrollBottom(true);
   },
 
-  // 失败气泡点击重试（chatgpt-web「重新生成」的 tap 版）
-  onAiBubbleTap(e) {
-    if (this.data.multiOpen) return this.toggleSel(e); // 多选态点气泡=切换勾选（微信同款）
-    if (this.data.streaming) return;
-    const id = e.currentTarget.dataset.id;
-    const idx = this.messages.findIndex((m) => m.id === id);
-    if (idx < 0) return;
-    const msgs = this.messages;
-    const m = msgs[idx];
-    if (!m || m.role !== "ai" || !m.failed || !this.checkApiKey()) return;
-    const history = msgs.slice(0, idx);
-    store.saveHistory(history);
-    this.requestAi(history);
-  },
-
   // 长按她的消息：action sheet（微信原生长按菜单形态）——复制/引用；非流式时的最后一条回复可重新生成
   onAiMsgLongPress(e) {
     wx.vibrateShort({ type: "light", fail() {} }); // 触感反馈（v1.231.0，微信长按菜单同款轻震动）
@@ -1248,7 +1281,7 @@ Page({
   // 失效一并清（语音是旧文字的朗读），变体条当前选中版同步改、其他版不动；空文案/没改/
   // 中途退出/流式中保存一律静默取消不落库
   onEditMsg(m) {
-    this.setData({ editOpen: true, editId: m.id, editDraft: m.content, redOpen: false });
+    this.setData({ editOpen: true, editId: m.id, editDraft: m.content, redOpen: false, reactQuickOpen: false });
   },
 
   onEditInput(e) {
@@ -1328,6 +1361,7 @@ Page({
       stickerOpen: false,
       smileOpen: false,
       reactOpen: false,
+      reactQuickOpen: false,
       editOpen: false,
       redOpen: false
     });
