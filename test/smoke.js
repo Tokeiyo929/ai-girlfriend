@@ -3780,6 +3780,9 @@ asyncTests.push(async function testVoiceWave() {
   ok("vw.wave", (wxml.match(/class="voice-wave"><view\/><view\/><view\/><\/view>/g) || []).length === 2, "播放中才渲染三根波纹条（wx:if 挂 playingVoice）");
   ok("vw.wxss", wxss.indexOf(".voice-chip.playing") >= 0 && wxss.indexOf(".voice-wave") >= 0 && wxss.indexOf("@keyframes voice-bar") >= 0 && wxss.indexOf("scaleY(0.35)") >= 0, "品牌淡底+错相 delay 三条+底部缩放 keyframes");
   ok("vw.text", wxml.indexOf('playingVoice === item.msg.id ? "停止" : "播放"') >= 0, "播放中波纹替符号位，文字简化 停止/播放");
+  // v1.221.0 语音条随时长变宽（微信语音气泡同构）：两侧 chip 挂 min-width 内联（72+秒*6，320rpx 封顶），内容居中
+  ok("vw2.width", (wxml.match(/style="\{\{'min-width:' \+ \(72 \+ item\.msg\.voiceSec \* 6 > 320 \? 320 : 72 \+ item\.msg\.voiceSec \* 6\) \+ 'rpx'\}\}"/g) || []).length === 2, "两侧 chip 同一映射，纯表达式零新增状态");
+  ok("vw2.center", wxss.indexOf("justify-content: center") >= 0 && wxss.indexOf("box-sizing: border-box") >= 0 && wxss.indexOf("v1.221.0 长短语音条宽不同") >= 0, "chip 内容居中贴微信同款");
 });
 
 asyncTests.push(async function testQuoteJump() {

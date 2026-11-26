@@ -704,6 +704,7 @@
 .voice-chip {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8rpx;
   margin-top: 10rpx;
   padding: 6rpx 16rpx;
@@ -711,6 +712,8 @@
   background: rgba(0, 0, 0, 0.08);
   font-size: 24rpx;
   color: var(--wx-fg-sub);
+  /* v1.221.0 长短语音条宽不同，min-width 由 wxml 按秒数下发，内容居中 */
+  box-sizing: border-box;
 }
 
 /* 播放中波纹（v1.217.0，微信播放语音同构）：chip 转品牌淡底，三根错相跳动条 */

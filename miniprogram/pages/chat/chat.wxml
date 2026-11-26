@@ -60,8 +60,9 @@
               />
             </block>
             <view wx:if="{{item.msg.quote}}" class="quote-chip" data-id="{{item.msg.quoteId}}" bindtap="onQuoteJump">回应 {{item.msg.quote}}</view>
-            <!-- 语音消息（v1.206.0）：转写字直出气泡正文，chip 点按回放（微信点语音条同款），播放中变停止 -->
-            <view wx:if="{{item.msg.voicePath && !item.msg.recalled}}" class="voice-chip {{playingVoice === item.msg.id ? 'playing' : ''}}" data-id="{{item.msg.id}}" catchtap="playVoice"><view wx:if="{{playingVoice === item.msg.id}}" class="voice-wave"><view/><view/><view/></view>{{playingVoice === item.msg.id ? "停止" : "播放"}} · {{item.msg.voiceSec}}″</view>
+            <!-- 语音消息（v1.206.0）：转写字直出气泡正文，chip 点按回放（微信点语音条同款），播放中变停止；
+                 v1.221.0 起条宽随时长线性变宽（微信语音气泡同构）：72+秒数*6，320rpx 封顶 -->
+            <view wx:if="{{item.msg.voicePath && !item.msg.recalled}}" class="voice-chip {{playingVoice === item.msg.id ? 'playing' : ''}}" style="{{'min-width:' + (72 + item.msg.voiceSec * 6 > 320 ? 320 : 72 + item.msg.voiceSec * 6) + 'rpx'}}" data-id="{{item.msg.id}}" catchtap="playVoice"><view wx:if="{{playingVoice === item.msg.id}}" class="voice-wave"><view/><view/><view/></view>{{playingVoice === item.msg.id ? "停止" : "播放"}} · {{item.msg.voiceSec}}″</view>
             <block wx:if="{{item.msg.recalled}}">你撤回了一条消息 <text wx:if="{{item.msg.editBack}}" class="re-edit" data-id="{{item.msg.id}}" catchtap="onRecallEdit">重新编辑</text></block>
             <block wx:elif="{{item.msg.content && !item.msg.videoPath}}">{{item.msg.content}}</block>
           </view>
@@ -85,7 +86,7 @@
               <view class="dot d2"></view>
               <view class="dot d3"></view>
             </view>
-            <view wx:if="{{item.msg.voicePath}}" class="voice-chip {{playingVoice === item.msg.id ? 'playing' : ''}}" data-id="{{item.msg.id}}" catchtap="playVoice"><view wx:if="{{playingVoice === item.msg.id}}" class="voice-wave"><view/><view/><view/></view>{{playingVoice === item.msg.id ? "停止" : "播放"}} · {{item.msg.voiceSec}}″</view>
+            <view wx:if="{{item.msg.voicePath}}" class="voice-chip {{playingVoice === item.msg.id ? 'playing' : ''}}" style="{{'min-width:' + (72 + item.msg.voiceSec * 6 > 320 ? 320 : 72 + item.msg.voiceSec * 6) + 'rpx'}}" data-id="{{item.msg.id}}" catchtap="playVoice"><view wx:if="{{playingVoice === item.msg.id}}" class="voice-wave"><view/><view/><view/></view>{{playingVoice === item.msg.id ? "停止" : "播放"}} · {{item.msg.voiceSec}}″</view>
             <view wx:if="{{item.msg.translated}}" class="translated">{{item.msg.translated}}</view>
             <view wx:if="{{item.msg.variants && item.msg.variants.length > 1}}" class="variant-bar">
               <text class="variant-arrow {{item.msg.variantIndex === 0 ? 'off' : ''}}" data-id="{{item.msg.id}}" data-dir="-1" catchtap="onVariantSwipe">‹</text>
