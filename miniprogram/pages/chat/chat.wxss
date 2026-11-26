@@ -225,7 +225,6 @@
   font-size: 24rpx;
   white-space: nowrap;
 }
-}
 
 /* 引用回复（v1.186.0，微信长按→引用同款）：输入栏上方挂摘录条，气泡内带引用块 */
 .quote-bar {

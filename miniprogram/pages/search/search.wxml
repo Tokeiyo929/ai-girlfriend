@@ -10,22 +10,47 @@
     />
   </view>
 
-  <!-- 结果列表：日期+谁 + 命中上下文摘要，点按跳回那条消息 -->
-  <view class="list">
-    <view
-      wx:for="{{results}}"
-      wx:key="index"
-      class="cell"
-      data-index="{{item.index}}"
-      bindtap="onResultTap"
-    >
-      <view class="head-row">
-        <text class="who">{{item.who}}</text>
-        <text class="when">{{item.when}}</text>
-      </view>
-      <view class="snippet">{{item.snippet}}</view>
-    </view>
-    <view wx:if="{{searched && !results.length}}" class="empty">无搜索结果</view>
-    <view wx:if="{{!searched}}" class="empty">可搜索文字消息</view>
+  <!-- 分类 tab（v1.197.0，微信搜索页「全部/图片」同构）：选中项加粗+绿短线 -->
+  <view class="tabs">
+    <view class="tab {{tab === 'all' ? 'on' : ''}}" data-tab="all" bindtap="onTabTap">全部</view>
+    <view class="tab {{tab === 'img' ? 'on' : ''}}" data-tab="img" bindtap="onTabTap">图片</view>
   </view>
+
+  <!-- 全部 tab：文字搜索结果列表 -->
+  <block wx:if="{{tab === 'all'}}">
+    <view class="list">
+      <view
+        wx:for="{{results}}"
+        wx:key="index"
+        class="cell"
+        data-index="{{item.index}}"
+        bindtap="onResultTap"
+      >
+        <view class="head-row">
+          <text class="who">{{item.who}}</text>
+          <text class="when">{{item.when}}</text>
+        </view>
+        <view class="snippet">{{item.snippet}}</view>
+      </view>
+      <view wx:if="{{searched && !results.length}}" class="empty">无搜索结果</view>
+      <view wx:if="{{!searched}}" class="empty">可搜索文字消息</view>
+    </view>
+  </block>
+
+  <!-- 图片 tab：三列照片墙，点图跳回那条消息 -->
+  <block wx:else>
+    <view class="photo-grid">
+      <view
+        wx:for="{{photos}}"
+        wx:key="index"
+        class="photo-cell"
+        data-index="{{item.index}}"
+        bindtap="onPhotoTap"
+      >
+        <image class="photo-img" src="{{item.imgPath}}" mode="aspectFill" />
+        <view class="photo-meta">{{item.who}} · {{item.when}}</view>
+      </view>
+    </view>
+    <view wx:if="{{!photos.length}}" class="empty">还没有照片</view>
+  </block>
 </view>

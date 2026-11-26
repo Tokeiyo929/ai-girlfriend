@@ -1,4 +1,5 @@
-/* 查找聊天内容（v1.188.0）：微信搜索页同构——灰底、顶部圆角搜索条、白卡片结果行。 */
+/* 查找聊天内容（v1.188.0）：微信搜索页同构——灰底、顶部圆角搜索条、白卡片结果行。
+   v1.197.0 加分类 tab（全部/图片，微信搜索分类同款：选中加粗+底部绿短线）与照片墙。 */
 .page {
   min-height: 100vh;
   background: var(--wx-bg);
@@ -16,6 +17,39 @@
   padding: 14rpx 24rpx;
   font-size: 30rpx;
   color: var(--wx-fg);
+}
+
+/* 分类 tab 行：微信搜索结果上方同款，选中项深色加粗+绿短线 */
+.tabs {
+  display: flex;
+  gap: 48rpx;
+  padding: 16rpx 32rpx;
+  background: var(--wx-panel);
+  border-bottom: 1rpx solid var(--wx-line);
+}
+
+.tab {
+  font-size: 28rpx;
+  color: var(--wx-fg-sub);
+  padding-bottom: 10rpx;
+  position: relative;
+}
+
+.tab.on {
+  color: var(--wx-fg);
+  font-weight: 600;
+}
+
+.tab.on::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: 40rpx;
+  height: 6rpx;
+  border-radius: 3rpx;
+  background: var(--wx-brand);
 }
 
 .list {
@@ -51,6 +85,35 @@
   line-height: 1.5;
   color: var(--wx-fg-sub);
   word-break: break-all;
+}
+
+/* 照片墙：微信图片分类同款三列方图网格，紧贴排布，格下弱灰小字标注 */
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8rpx;
+  padding: 8rpx;
+}
+
+.photo-cell {
+  display: flex;
+  flex-direction: column;
+}
+
+.photo-img {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 8rpx;
+  background: var(--wx-card);
+}
+
+.photo-meta {
+  margin: 6rpx 4rpx 12rpx;
+  font-size: 20rpx;
+  color: var(--wx-fg-weak);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .empty {

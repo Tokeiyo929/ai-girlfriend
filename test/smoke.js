@@ -3594,6 +3594,15 @@ asyncTests.push(async function testSearchHistory() {
   ok("sh.jump-glue", src.indexOf("consumeSearchJump()") >= 0 && src.indexOf('wx.getStorageSync("searchJump")') >= 0 && src.indexOf('wx.removeStorageSync("searchJump")') >= 0 && src.indexOf("{ follow: false, scrollInto: m.id }") >= 0);
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   ok("sh.wxml-id", wxml.indexOf('id="{{item.msg.id}}"') >= 0, "消息气泡挂元素 id，scroll-into-view 可定位");
+  // 查找聊天记录「图片」分类（v1.197.0，微信搜索页「全部/图片」tab 同构）：
+  // tab 切换免关键词出照片墙（倒序最新在前，表情包不算图片），点图与文字结果走同一跳转通道
+  ok("si.tab", page.indexOf('tab: "all"') >= 0 && page.indexOf("onTabTap") >= 0 && page.indexOf('if (tab === "img") this.collectPhotos()') >= 0, "tab 态+图片 tab 立即收集");
+  ok("si.collect", page.indexOf(".filter((p) => p.imgPath && !p.sticker)") >= 0 && page.indexOf(".reverse()") >= 0 && page.indexOf('who: m.role === "user" ? "我" : "小雅"') >= 0, "照片墙收账本带图消息（表情包不算图片），倒序最新在前");
+  ok("si.jump", page.split("jumpBack(").length - 1 >= 3 && page.indexOf('wx.setStorageSync("searchJump", { index })') >= 0, "onResultTap/onPhotoTap 共用 jumpBack，一个 storage 交接通道");
+  const searchWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/search/search.wxml", "utf-8");
+  ok("si.wxml", searchWxml.indexOf('data-tab="all"') >= 0 && searchWxml.indexOf('data-tab="img"') >= 0 && searchWxml.indexOf("wx:if=\"{{tab === 'all'}}\"") >= 0 && searchWxml.indexOf("photo-grid") >= 0 && searchWxml.indexOf('bindtap="onPhotoTap"') >= 0, "tab 行+互斥两栏+照片墙网格");
+  const searchWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/search/search.wxss", "utf-8");
+  ok("si.wxss", searchWxss.indexOf(".tab.on") >= 0 && searchWxss.indexOf("var(--wx-brand)") >= 0 && searchWxss.indexOf("repeat(3, 1fr)") >= 0 && searchWxss.indexOf("aspect-ratio: 1") >= 0, "选中绿短线+三列方图网格");
 });
 
 asyncTests.push(async function testFavorite() {

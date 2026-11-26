@@ -1,21 +1,54 @@
 // 查找聊天内容（v1.188.0，微信聊天信息→查找聊天记录同构）：搜自己的账本原文。
 // 引擎直接复用 historySearch.searchHistory（她翻聊天记录的同一套抽词/AND→OR 放宽），
 // 用户侧传大 limit 全量出结果；点结果原路跳回聊天页滚到那条消息（storage 单条交接）。
+// v1.197.0 起加分类 tab（微信搜索页「全部/图片」同构）：点「图片」免关键词直接出照片墙。
 const store = require("../../utils/store");
 const hs = require("../../utils/historySearch");
 const exporter = require("../../utils/exporter");
 
 Page({
   data: {
+    tab: "all", // all=全部（文字搜索） img=图片（照片墙）
     keyword: "",
     results: [],
-    searched: false
+    searched: false,
+    photos: []
   },
 
   onInput(e) {
     const q = e.detail.value;
     this.setData({ keyword: q });
     this.runSearch(q);
+  },
+
+  // 微信搜索分类同构：tab 切换，点「图片」立即收集账本照片（无需关键词）
+  onTabTap(e) {
+    const tab = e.currentTarget.dataset.tab;
+    if (tab === this.data.tab) return;
+    this.setData({ tab });
+    if (tab === "img") this.collectPhotos();
+  },
+
+  // 照片墙：账本里所有带图消息倒序（最新在前）。表情包不算图片（sticker 标志排除），
+  // 撤回消息 imgPath 已清空，天然不出现；照片收藏的副本在 /aigf_fav，不进聊天账本。
+  collectPhotos() {
+    const history = store.loadHistory();
+    const photos = history
+      .map((m, index) => ({
+        index,
+        imgPath: m.imgPath || "",
+        who: m.role === "user" ? "我" : "小雅",
+        when: exporter.fmtTime(m.ts)
+      }))
+      .filter((p) => p.imgPath && !p.sticker)
+      .reverse();
+    this.setData({ photos });
+  },
+
+  // 点结果/点图共用的跳转通道：把目标消息的历史下标交给聊天页（onShow 消费），原路返回
+  jumpBack(index) {
+    wx.setStorageSync("searchJump", { index });
+    wx.navigateBack({ delta: 2, fail: () => wx.navigateBack({ fail: () => wx.redirectTo({ url: "/pages/chat/chat" }) }) });
   },
 
   // 账本原文搜索：只收 user/ai 文字（纯图/失败/撤回灰字没字可搜，引擎已滤），
@@ -38,10 +71,13 @@ Page({
     this.setData({ results, searched: true });
   },
 
-  // 点结果：把目标消息的历史下标交给聊天页（onShow 消费），原路返回聊天页
+  // 点文字结果跳回那条消息
   onResultTap(e) {
-    const index = e.currentTarget.dataset.index;
-    wx.setStorageSync("searchJump", { index });
-    wx.navigateBack({ delta: 2, fail: () => wx.navigateBack({ fail: () => wx.redirectTo({ url: "/pages/chat/chat" }) }) });
+    this.jumpBack(e.currentTarget.dataset.index);
+  },
+
+  // 点照片墙的图跳回那条消息
+  onPhotoTap(e) {
+    this.jumpBack(e.currentTarget.dataset.index);
   }
 });
