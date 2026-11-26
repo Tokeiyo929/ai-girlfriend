@@ -57,6 +57,10 @@ Page({
     // 经典表情面板（v1.205.0，微信输入栏笑脸同构）：emoji 网格 + 最近使用，与 ⊕/表情包面板互斥
     smileOpen: false,
     recentEmojis: [],
+    // 编辑她的回复（v1.211.0，SillyTavern Edit message 同构）：半屏改稿面板，editId 指向改哪条
+    editOpen: false,
+    editId: "",
+    editDraft: "",
     emojis: EMOJIS,
     // 语音消息（v1.206.0，微信按住说话同构）：voiceMode 按住说话/文字两态，recording 按住中，playingVoice 回放中的消息 id
     voiceMode: false,
@@ -908,6 +912,8 @@ Page({
       // 中文消息（含 CJK 即视为已懂）不出项，微信对中文也不出
       if (m.translated) items.push("不翻译");
       else if (!/[\u4e00-\u9fff]/.test(m.content)) items.push("翻译");
+      // 编辑（v1.211.0，SillyTavern Edit message 同构）：改她的回复文字，保存落库
+      items.push("编辑");
     }
     wx.showActionSheet({
       itemList: items,
@@ -917,6 +923,7 @@ Page({
         else if (pick === "引用") this.setQuote(m);
         else if (pick === "翻译") this.translateMsg(m);
         else if (pick === "不翻译") this.untranslateMsg(m);
+        else if (pick === "编辑") this.onEditMsg(m);
         else if (pick === "收藏") this.favoriteMsg(m);
         else wx.setClipboardData({ data: m.content });
       }
@@ -972,6 +979,54 @@ Page({
     m.translated = "";
     const path = "renderList[" + this._renderIndex[m.id] + "].msg";
     this.setData({ [path + ".translated"]: "" });
+  },
+
+  // 编辑她的回复（v1.211.0，SillyTavern Edit message 同构）：长按→编辑，半屏改稿面板。
+  // 保存后改动进账本（模型上下文与导出 Markdown 看到的都是新文案）；语音 chip 与译文随旧文字
+  // 失效一并清（语音是旧文字的朗读），变体条当前选中版同步改、其他版不动；空文案/没改/
+  // 中途退出/流式中保存一律静默取消不落库
+  onEditMsg(m) {
+    this.setData({ editOpen: true, editId: m.id, editDraft: m.content });
+  },
+
+  onEditInput(e) {
+    this.setData({ editDraft: e.detail.value });
+  },
+
+  cancelEdit() {
+    this.setData({ editOpen: false, editId: "", editDraft: "" });
+  },
+
+  saveEdit() {
+    const id = this.data.editId;
+    const draft = (this.data.editDraft || "").trim();
+    if (!id || !draft || this.unloaded || this.data.streaming) {
+      this.cancelEdit();
+      return;
+    }
+    const m = this.messages.find((x) => x.id === id);
+    if (!m || m.content === draft) {
+      this.cancelEdit();
+      return;
+    }
+    m.content = draft;
+    m.voicePath = "";
+    m.translated = "";
+    const path = "renderList[" + this._renderIndex[id] + "].msg";
+    const patch = {
+      editOpen: false,
+      editId: "",
+      editDraft: "",
+      [path + ".content"]: draft,
+      [path + ".voicePath"]: "",
+      [path + ".translated"]: ""
+    };
+    if (m.variants && m.variantIndex != null && m.variants[m.variantIndex] != null) {
+      m.variants[m.variantIndex] = draft;
+      patch[path + ".variants"] = m.variants;
+    }
+    store.saveHistory(this.messages);
+    this.setData(patch);
   },
 
   // 收藏（v1.189.0，微信长按→收藏同构）：消息副本进收藏夹，独立于账本——

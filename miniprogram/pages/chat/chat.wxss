@@ -645,6 +645,54 @@
   box-sizing: border-box;
 }
 
+/* 编辑她的回复（v1.211.0，SillyTavern Edit message 同构）：复用 plus-panel 半屏骨架，
+   标题+改稿 textarea+底部取消/保存，保存落库（上下文与导出同步新文案） */
+.edit-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.edit-title {
+  font-size: 26rpx;
+  color: var(--wx-fg-sub);
+  margin-bottom: 16rpx;
+}
+
+.edit-input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 160rpx;
+  background: var(--wx-card);
+  border-radius: 10rpx;
+  padding: 16rpx 20rpx;
+  font-size: 28rpx;
+  color: var(--wx-fg);
+  line-height: 1.5;
+}
+
+.edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 24rpx;
+  margin-top: 20rpx;
+}
+
+.edit-cancel {
+  padding: 12rpx 28rpx;
+  border-radius: 10rpx;
+  background: var(--wx-card);
+  color: var(--wx-fg-sub);
+  font-size: 28rpx;
+}
+
+.edit-save {
+  padding: 12rpx 28rpx;
+  border-radius: 10rpx;
+  background: var(--wx-brand);
+  color: #ffffff;
+  font-size: 28rpx;
+}
+
 /* 语音条 chip（微信语音气泡同款）：转写字在气泡正文，chip 点按回放/停止 */
 .voice-chip {
   display: inline-flex;

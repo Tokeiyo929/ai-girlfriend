@@ -183,4 +183,15 @@
       <view wx:for="{{emojis}}" wx:key="*this" class="emoji-cell" data-emoji="{{item}}" bindtap="onEmojiTap">{{item}}</view>
     </view>
   </view>
+
+  <!-- 编辑她的回复（v1.211.0，SillyTavern Edit message 同构）：半屏改稿面板，保存落库（上下文/导出同步新文案），语音与译文随旧文字失效 -->
+  <view wx:if="{{editOpen}}" class="plus-mask" bindtap="cancelEdit"></view>
+  <view class="plus-panel edit-panel {{editOpen ? 'open' : ''}}">
+    <view class="edit-title">编辑她的回复</view>
+    <textarea class="edit-input" value="{{editDraft}}" bindinput="onEditInput" maxlength="2000" auto-height />
+    <view class="edit-actions">
+      <view class="edit-cancel" bindtap="cancelEdit">取消</view>
+      <view class="edit-save" bindtap="saveEdit">保存</view>
+    </view>
+  </view>
 </view>

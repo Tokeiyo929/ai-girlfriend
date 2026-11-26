@@ -3788,6 +3788,20 @@ asyncTests.push(async function testPagedRender() {
   ok("pg.wxml", wxml.indexOf('bindscrolltoupper="loadEarlier"') >= 0 && wxml.indexOf("item.kind === 'more'") >= 0 && wxml.indexOf("上滑加载更早的消息") >= 0 && wxss.indexOf(".load-earlier") >= 0, "scroll-view 挂上滑装载 + more 条灰字渲染与样式");
 });
 
+asyncTests.push(async function testEditReply() {
+  // v1.211.0 编辑她的回复（SillyTavern Edit message 同构）：长按→编辑，半屏改稿保存落库
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+
+  ok("ed.menu", src.indexOf('items.push("编辑")') >= 0 && src.indexOf('pick === "编辑"') >= 0 && src.indexOf("onEditMsg(m)") >= 0, "长按菜单非流式出「编辑」，长按菜单→改稿面板");
+  ok("ed.open", src.indexOf("onEditMsg(m) {") >= 0 && src.indexOf("editOpen: true, editId: m.id, editDraft: m.content") >= 0 && src.indexOf("onEditInput(e)") >= 0, "面板带原文案打开，textarea 输入进 editDraft");
+  ok("ed.save", src.indexOf("saveEdit() {") >= 0 && src.indexOf("m.content = draft;") >= 0 && src.indexOf("store.saveHistory(this.messages)") >= 0 && src.indexOf('[path + ".content"]: draft') >= 0, "保存改账本落库，气泡路径同步新文案");
+  ok("ed.cascade", src.indexOf('m.voicePath = "";') >= 0 && src.indexOf('m.translated = "";') >= 0 && src.indexOf("m.variants[m.variantIndex] = draft;") >= 0, "语音 chip 与译文随旧文字失效一并清，变体当前选中版同步改");
+  ok("ed.guard", src.indexOf("if (!id || !draft || this.unloaded || this.data.streaming)") >= 0 && src.indexOf("if (!m || m.content === draft)") >= 0, "空文案/没改/退出/流式中保存静默取消");
+  ok("ed.wxml", wxml.indexOf('class="edit-input"') >= 0 && wxml.indexOf('bindtap="saveEdit"') >= 0 && wxml.indexOf('bindtap="cancelEdit"') >= 0 && wxss.indexOf(".edit-save") >= 0 && wxss.indexOf(".edit-panel") >= 0, "半屏改稿面板（textarea+取消/保存）与样式");
+});
+
 asyncTests.push(async function testFavorite() {
   // v1.189.0 收藏（微信长按→收藏同构）：消息副本独立留存，清空聊天记录不动它
   const store = require("../miniprogram/utils/store");
