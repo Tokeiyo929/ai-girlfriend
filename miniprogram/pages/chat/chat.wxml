@@ -101,6 +101,12 @@
             bindlongpress="onAiMsgLongPress"
           >
             <block wx:if="{{item.msg.content !== ''}}">
+              <!-- 思考过程折叠块（v1.246.0，SillyTavern reasoning 同构）：流式思考中实时展开可看，
+                   落定收成折叠条（字数自计），点条翻转展开收起；think 全文挂 msg.think 纯文本显示 -->
+              <view wx:if="{{item.msg.think || item.thinking}}" class="md-think" catchtap="onThinkTap" data-idx="{{index}}">
+                <view class="md-think-bar">{{item.thinking ? "思考中…" : "已深度思考 · " + (item.msg.think.length || 0) + " 字"}}</view>
+                <text wx:if="{{item.thinkOpen}}" class="md-think-body">{{item.msg.think}}</text>
+              </view>
               <!-- markdown 渲染（v1.236.0，SillyTavern/ChatGPT-Web 同构）：AI 气泡吃富文本块，无 md 退回纯文本 -->
               <block wx:if="{{item.md}}">
                 <block wx:for="{{item.md.blocks}}" wx:for-item="b" wx:key="k">

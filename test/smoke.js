@@ -4180,6 +4180,16 @@ asyncTests.push(async function testMarkdown() {
   ok("cur.js", src.indexOf("this._typingId = aiMsg.id;") >= 0 && src.indexOf("this._typingId = null; // 光标随流式结束收掉") >= 0 && src.indexOf("it.typing = it.msg.id === this._typingId;") >= 0 && src.indexOf('[tpath]: false') >= 0, "_typingId 页面实例态驱动装配层 item.typing（不进 msg 防落库垃圾，同 md 铁律）；finish 落定即清，cont 分支重装自然归位");
   ok("cur.wxml", wxml.indexOf('wx:if="{{item.typing}}"') >= 0 && wxml.indexOf('class="stream-cursor"') >= 0 && wxml.indexOf("▍") >= 0, "content 区末尾（md 与纯文本分支之后）尾随光标，两种渲染模式都带");
   ok("cur.style", wxss.indexOf(".stream-cursor") >= 0 && wxss.indexOf("cursor-blink") >= 0 && wxss.indexOf("var(--wx-brand)") >= 0, "品牌色竖条 0.9s steps(1) 闪烁，--wx-brand token 收口亮暗同构");
+
+  // ---- 深度思考（v1.246.0，SillyTavern reasoning 同构）：think 开关切 deepseek-reasoner，思考流经 onThink 折叠透出 ----
+  const aiSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/ai.js", "utf-8");
+  const cfgSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/config.js", "utf-8");
+  const setWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxml", "utf-8");
+  const setSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
+  ok("think.ai", aiSrc.indexOf('const model = settings.think ? "deepseek-reasoner" : settings.model;') >= 0 && aiSrc.indexOf("data: {\n        model,") >= 0 && aiSrc.indexOf("data: {\n        model,") !== aiSrc.lastIndexOf("data: {\n        model,") && aiSrc.indexOf("delta.reasoning_content") >= 0 && aiSrc.indexOf("onThink(thinkPiece, fullThink)") >= 0 && aiSrc.indexOf("msg0.reasoning_content") >= 0, "ai 层按 settings.think 切 deepseek-reasoner（流式/整段兜底两处请求体共用 model 变量），reasoning_content 先于 content 收集经 onThink 透出，整段兜底一次性透出，非 reasoner 模型无该字段零影响");
+  ok("think.chat", src.indexOf("onThink: (piece, full) =>") >= 0 && src.indexOf("aiMsg.think = thinkPending") >= 0 && src.indexOf('["renderList[" + ti + "].thinking"]: false, ["renderList[" + ti + "].thinkOpen"]: false') >= 0 && src.indexOf("onThinkTap(e)") >= 0, "chat 层思考流 120ms 节流挂 msg.think（随消息落库，重装/变体/重进都在，同 SillyTavern reasoning 语义），thinking/thinkOpen 瞬态挂 item 层；finish 落定思考中态与展开态一并收（重试轮不算，新 onThink 重新点亮）");
+  ok("think.ui", wxml.indexOf('wx:if="{{item.msg.think || item.thinking}}"') >= 0 && wxml.indexOf("md-think-bar") >= 0 && wxml.indexOf("catchtap=\"onThinkTap\"") >= 0 && wxss.indexOf(".md-think") >= 0 && wxss.indexOf(".md-think-body") >= 0, "思考折叠块落 content 区首（md 渲染之前）：思考中默认展开实时流（DeepSeek 官网同构）落定收成「已深度思考 · N 字」折叠条，点条翻转展开收起；弱色左竖线淡底块亮暗双色收口");
+  ok("think.cfg", cfgSrc.indexOf("think: false") >= 0 && setWxml.indexOf("深度思考") >= 0 && setSrc.indexOf("onThinkMode()") >= 0 && setSrc.indexOf("think: next") >= 0, "config 默认关；设置页「深度思考」开关行点击翻转写回 settings 本体（聊天页 onShow 刷新快照即生效，无需独立 storage 键）");
 });
 
 asyncTests.push(async function testMultiSelect() {

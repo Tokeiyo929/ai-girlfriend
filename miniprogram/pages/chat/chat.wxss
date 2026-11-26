@@ -1164,6 +1164,40 @@
     opacity: 0;
   }
 }
+/* 思考过程折叠块（v1.246.0，SillyTavern reasoning 同构）：弱色左竖线淡底块，
+   折叠条弱字（思考中亮品牌色弱光），展开正文弱色小字 pre-wrap；半透明覆盖亮暗双色收口 */
+.md-think {
+  margin: 6rpx 0;
+  padding: 8rpx 14rpx;
+  border-left: 4rpx solid rgba(0, 0, 0, 0.18);
+  background: rgba(0, 0, 0, 0.04);
+  border-radius: 8rpx;
+}
+.md-think-bar {
+  font-size: 24rpx;
+  color: rgba(0, 0, 0, 0.45);
+}
+.md-think-body {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 24rpx;
+  line-height: 1.6;
+  color: rgba(0, 0, 0, 0.55);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+@media (prefers-color-scheme: dark) {
+  .md-think {
+    border-left-color: rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .md-think-bar {
+    color: rgba(255, 255, 255, 0.48);
+  }
+  .md-think-body {
+    color: rgba(255, 255, 255, 0.55);
+  }
+}
 .md-quote {
   margin: 6rpx 0;
   padding: 4rpx 0 4rpx 16rpx;

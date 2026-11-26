@@ -81,6 +81,7 @@ Page({
       effortIndex: effortIdx,
       effortLabel: EFFORT_LABELS[EFFORTS[effortIdx]],
       patSuffix: store.loadPatSuffix(),
+      thinkOn: !!form.think, // 深度思考（v1.246.0）：走 settings 本体（ai 层按 think 切 reasoner）
       aiVoiceOn: store.loadAiVoice(),
       earpieceOn: store.loadEarpiece(),
       myStatus: store.loadMyStatus(),
@@ -419,6 +420,16 @@ Page({
     const on = store.saveAiVoice(!store.loadAiVoice());
     this.setData({ aiVoiceOn: on });
     wx.showToast({ title: on ? "她会用语音回话" : "她只打字了", icon: "none" });
+  },
+
+  // 深度思考（v1.246.0，SillyTavern reasoning 同构）：点击翻转写回 settings（think 字段），
+  // ai 层 chatStream 按 settings.think 切 deepseek-reasoner，聊天页 onShow 刷新快照即生效
+  onThinkMode() {
+    const cur = !!(config.loadSettings().think);
+    const next = !cur;
+    config.saveSettings(Object.assign({}, config.loadSettings(), { think: next }));
+    this.setData({ thinkOn: next });
+    wx.showToast({ title: next ? "她会先想清楚再回" : "她直接回复了", icon: "none" });
   },
 
   // 听筒播放语音（v1.227.0，微信 设置→聊天→使用听筒播放语音 同构）：点击翻转即存，

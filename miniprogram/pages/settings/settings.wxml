@@ -199,6 +199,13 @@
     <view class="value">{{aiVoiceOn ? "已开启 · 她会用语音回话" : "未开启 · 她只打字"}}</view>
   </view>
 
+  <!-- 深度思考（v1.246.0，SillyTavern reasoning 同构）：点击翻转即存，开着时主聊天切 deepseek-reasoner，
+       思考过程折叠块随回复透出（响应更慢，想清楚再说） -->
+  <view class="field" bindtap="onThinkMode">
+    <view class="label">深度思考</view>
+    <view class="value">{{thinkOn ? "已开启 · 她会先想清楚再回" : "未开启 · 直接回复更快"}}</view>
+  </view>
+
   <!-- 听筒播放语音（v1.227.0，微信 设置→聊天→使用听筒播放语音 同构）：点击翻转即存，语音回放前即时生效 -->
   <view class="field" bindtap="onEarpiece">
     <view class="label">听筒播放语音</view>

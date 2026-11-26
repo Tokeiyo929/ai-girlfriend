@@ -4,14 +4,19 @@
 const { createUtf8Decoder } = require("./utf8");
 
 function chatStream(opts) {
-  const { settings, messages, onDelta, onFinish, onError } = opts;
+  const { settings, messages, onDelta, onFinish, onError, onThink } = opts;
 
   let finished = false;      // 已走完成功/失败收尾
   let gotAny = false;        // 是否已收到过流式增量（决定能否回退）
   let usingFallback = false;
   let fullText = "";
+  let fullThink = "";        // 深度思考流（v1.246.0）：reasoner 的 reasoning_content 增量，独立于 content
   let task = null;
   let fallbackTask = null;
+
+  // 深度思考开关（v1.246.0）：settings.think 为真切 deepseek-reasoner——reasoning_content
+  // 先于 content 到达，思考文本经 onThink 透出与回复流并行；非 reasoner 模型无该字段零影响
+  const model = settings.think ? "deepseek-reasoner" : settings.model;
 
   function done() {
     if (finished) return;
@@ -50,7 +55,7 @@ function chatStream(opts) {
         Authorization: "Bearer " + settings.apiKey
       },
       data: {
-        model: settings.model,
+        model,
         messages,
         stream: false,
         temperature: settings.temperature,
@@ -59,12 +64,13 @@ function chatStream(opts) {
       success(res) {
         if (finished) return;
         const body = res && res.data;
-        const text =
-          body &&
-          body.choices &&
-          body.choices[0] &&
-          body.choices[0].message &&
-          body.choices[0].message.content;
+        const msg0 = body && body.choices && body.choices[0] && body.choices[0].message;
+        const text = msg0 && msg0.content;
+        // 整段兜底也透出思考（v1.246.0）：reasoner 整段响应 reasoning_content 一次性给
+        if (onThink && msg0 && typeof msg0.reasoning_content === "string" && msg0.reasoning_content) {
+          fullThink = msg0.reasoning_content;
+          onThink(fullThink, fullThink);
+        }
         if (typeof text === "string" && text) {
           fullText = text;
           onDelta(text, fullText);
@@ -103,6 +109,11 @@ function chatStream(opts) {
         const choice = json.choices && json.choices[0];
         const delta = choice && (choice.delta || choice.message);
         const piece = delta && delta.content;
+        const thinkPiece = delta && delta.reasoning_content;
+        if (typeof thinkPiece === "string" && thinkPiece && onThink) {
+          fullThink += thinkPiece;
+          onThink(thinkPiece, fullThink);
+        }
         if (typeof piece === "string" && piece) {
           gotAny = true;
           fullText += piece;
@@ -125,7 +136,7 @@ function chatStream(opts) {
         Authorization: "Bearer " + settings.apiKey
       },
       data: {
-        model: settings.model,
+        model,
         messages,
         stream: true,
         temperature: settings.temperature,

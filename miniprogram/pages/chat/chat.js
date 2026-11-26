@@ -161,6 +161,14 @@ Page({
     wx.setClipboardData({ data: code });
   },
 
+  // 思考折叠块（v1.246.0，SillyTavern reasoning 同构）：点条翻转展开/收起（thinking 中
+  // 也可手动收起实时流）；catchtap 阻断气泡 tap 防双击误触回应浮条
+  onThinkTap(e) {
+    const idx = e.currentTarget.dataset.idx;
+    if (idx == null) return;
+    this.setData({ ["renderList[" + idx + "].thinkOpen"]: !this.data.renderList[idx].thinkOpen });
+  },
+
   setMessages(messages, pageData) {
     this.messages = messages;
     if (this._visibleFrom > messages.length) this._visibleFrom = 0; // 清空/重载防越界
@@ -1105,6 +1113,11 @@ Page({
       this.updateBubble(aiMsg, content, failed && !cont);
       this._continuePending = null; // 走到这里=本轮落定（重试分支已提前 return）
       this._typingId = null; // 光标随流式结束收掉
+      // 思考落定（v1.246.0）：thinking 瞬态收掉（think 全文已在 msg.think 落库）；
+      // 重试轮不算（800ms 后重发时新 onThink 重新点亮）
+      if (this.thinkTimer) { clearTimeout(this.thinkTimer); this.thinkTimer = null; }
+      const ti = this._renderIndex[aiMsg.id];
+      if (ti != null) this.setData({ ["renderList[" + ti + "].thinking"]: false, ["renderList[" + ti + "].thinkOpen"]: false });
       if (cont) {
         // 临时「继续」user 消息不入账本（渲染窗口一并滤除重装），账本=原文气泡合并续写全文
         const clean = this.messages.filter((x) => x.id !== "__cont");
@@ -1132,9 +1145,25 @@ Page({
       const payload = await chatFlow.buildPayload(this.settings, hist, (p) => this.readPhotoBase64(p), extra);
       if (!active()) return;
       let pending = "";
+      let thinkPending = "";
+      const thinkPath = () => "renderList[" + this._renderIndex[aiMsg.id] + "].msg.think";
       const handle = ai.chatStream({
         settings: this.settings,
         messages: payload,
+        // 深度思考（v1.246.0，SillyTavern reasoning 同构）：reasoner 的思考流经 onThink
+        // 透出，全文挂 msg.think 随消息落库（重装/变体/重进都在），thinking 瞬态挂 item 层
+        // 驱动「思考中…」与折叠条；120ms 节流同主 content 流式同构
+        onThink: (piece, full) => {
+          if (!active()) return;
+          aiMsg.think = thinkPending = full || piece;
+          if (this.thinkTimer) return;
+          this.thinkTimer = setTimeout(() => {
+            this.thinkTimer = null;
+            if (!active()) return;
+            // 思考中默认展开实时流（DeepSeek 官网同构），落定在 finish 里一并收起
+            this.setData({ [thinkPath()]: thinkPending, ["renderList[" + this._renderIndex[aiMsg.id] + "].thinking"]: true, ["renderList[" + this._renderIndex[aiMsg.id] + "].thinkOpen"]: true });
+          }, 120);
+        },
         onDelta: (piece, full) => {
           if (!active()) return;
           pending = full || piece;
