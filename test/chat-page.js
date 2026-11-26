@@ -155,20 +155,43 @@ async function run() {
   assert.ok(!page.writes.includes("scrollInto"), "用户在看上文时不应跳到底部");
   page.onToBottom();
   assert.equal(page.data.follow, true);
+  // v1.184.0 非停止失败先静默自动重试：不落失败气泡，800ms 后重发同一轮
   first.onError("断网", "正在");
-  const failed = rows().at(-1).msg;
-  assert.equal(failed.failed, true);
-  assert.equal(page.data.streaming, false);
-  assert.equal(store.loadHistory().at(-1).content, "你好");
-  page.onAiBubbleTap({ currentTarget: { dataset: { id: failed.id } } });
+  assert.equal(rows().at(-1).msg.failed, undefined, "自动重试不落失败气泡");
+  assert.equal(page.data.streaming, true);
+  assert.equal(timers.size, 1, "重试排了一次延时");
+  for (const tick of [...timers]) {
+    timers.delete(tick);
+    tick();
+  }
   await settle();
   const retry = streams.at(-1);
   assert.notEqual(retry, first);
   assert.deepEqual(retry.messages, first.messages);
+  assert.equal(store.loadHistory().at(-1).content, "你好");
   retry.onFinish("回来啦");
   await settle();
   assert.equal(rows().at(-1).msg.content, "回来啦");
   assert.equal(store.loadHistory().at(-1).content, "回来啦");
+
+  sendText(page, "再问一次");
+  await settle();
+  const second = streams.at(-1);
+  // 用户主动停止（ai 层 reason=已取消）仍立即落失败气泡，不排重试
+  second.onError("已取消", "");
+  const failed = rows().at(-1).msg;
+  assert.equal(failed.failed, true, "主动停止立即落失败气泡");
+  assert.equal(page.data.streaming, false);
+  assert.equal(timers.size, 0, "已取消不排重试");
+  page.onAiBubbleTap({ currentTarget: { dataset: { id: failed.id } } });
+  await settle();
+  const retry2 = streams.at(-1);
+  assert.notEqual(retry2, second);
+  assert.deepEqual(retry2.messages, second.messages);
+  retry2.onFinish("好啦");
+  await settle();
+  assert.equal(rows().at(-1).msg.content, "好啦");
+  assert.equal(store.loadHistory().at(-1).content, "好啦");
 
   page.onPlusPhoto({ currentTarget: { dataset: { src: "album" } } });
   await settle();

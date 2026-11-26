@@ -3530,6 +3530,19 @@ asyncTests.push(async function testHisSyncDelta() {
   ok("his.keep-apply", hisSrc.indexOf("function applyProfile(") >= 0);
 });
 
+asyncTests.push(async function testAutoRetry() {
+  // v1.184.0 失败自动重试一次（chatgpt-web 模式）：页面 wx 胶水层，源码锚点审计
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("rt.attempt-param", src.indexOf("async requestAi(history, sysExtra, attempt)") >= 0 && src.indexOf("attempt0 = attempt || 0") >= 0);
+  ok("rt.reason-guard", src.indexOf('reason !== "已取消"') >= 0 && src.indexOf("attempt0 < 1") >= 0); // 主动停止不重试、最多一次
+  ok("rt.delay-retry", src.indexOf("setTimeout") >= 0 && src.indexOf("attempt0 + 1") >= 0 && src.indexOf("this.requestAi(msgs, sysExtra, attempt0 + 1)") >= 0);
+  ok("rt.version-guard", src.indexOf("if (version !== this.historyVersion) return;") >= 0); // 退出/清空/新轮不复活重试
+  ok("rt.onerror-passes-reason", src.indexOf("onError: (reason, partial) => finish(partial, true, reason)") >= 0);
+  // ai 层取消语义是判据来源：用户停止 reason=已取消
+  const aiSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/ai.js", "utf-8");
+  ok("rt.ai-cancel-reason", aiSrc.indexOf('finishError("已取消")') >= 0);
+});
+
 asyncTests.push(async function testMemBudget() {
   // v1.183.0 记忆块条目级预算：新记忆优先入，超限丢旧条目而非整块失忆
   const memory = require("../miniprogram/utils/memory");

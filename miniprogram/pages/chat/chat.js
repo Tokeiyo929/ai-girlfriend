@@ -259,7 +259,8 @@ Page({
     this.requestAi(messages);
   },
 
-  async requestAi(history, sysExtra) {
+  async requestAi(history, sysExtra, attempt) {
+    const attempt0 = attempt || 0; // 自动重试已用掉的次数（v1.184.0，最多 1 次）
     const aiMsg = { id: "m" + this.msgSeq++, role: "ai", content: "", ts: Date.now() };
     this.setMessages(history.concat(aiMsg), { streaming: true });
     this.scrollBottom(true);
@@ -271,12 +272,25 @@ Page({
     let finished = false;
     const version = this.historyVersion;
     const active = () => !finished && version === this.historyVersion;
-    const finish = (finalText, failed) => {
+    const finish = (finalText, failed, reason) => {
       if (!active()) return;
       finished = true;
       clearTimeout(this.flushTimer);
       this.flushTimer = null;
       this.streamHandle = null;
+      // 自动重试一次（v1.184.0，chatgpt-web 模式）：非用户主动停止的失败，800ms
+      // 后静默重发同一轮（去掉未落库的失败气泡），重试仍失败才落「网络开小差」
+      // 气泡——网络抖动多数一次就好，省去他手点重试。重试期间 streaming 保持
+      // true（UI 还在转）；主动停止（ai 层 reason=已取消）与退出页面不重试。
+      if (failed && reason !== "已取消" && attempt0 < 1) {
+        const msgs = this.messages.slice(0, -1);
+        setTimeout(() => {
+          if (version !== this.historyVersion) return;
+          store.saveHistory(msgs);
+          this.requestAi(msgs, sysExtra, attempt0 + 1);
+        }, 800);
+        return;
+      }
       const content = failed
         ? (finalText || "呜……网络好像开小差了，点我重试")
         : finalText;
@@ -290,8 +304,9 @@ Page({
       }
     };
 
-    // 读照片和检索期间也可以按停止；退出页面后不再启动聊天请求。
-    this.streamHandle = { abort: () => finish("", true) };
+    // 读照片和检索期间也可以按停止（reason=已取消，同 ai 层主动停止语义，不自动重试）；
+    // 退出页面后不再启动聊天请求。
+    this.streamHandle = { abort: () => finish("", true, "已取消") };
     try {
       const payload = await chatFlow.buildPayload(this.settings, history, (p) => this.readPhotoBase64(p), extra);
       if (!active()) return;
@@ -311,7 +326,7 @@ Page({
           }, 120);
         },
         onFinish: (full) => finish(full, !full),
-        onError: (reason, partial) => finish(partial, true)
+        onError: (reason, partial) => finish(partial, true, reason)
       });
       if (active()) this.streamHandle = handle;
     } catch (e) {
