@@ -317,28 +317,38 @@ Page({
     this.scrollBottom(true);
   },
 
-  // 发照片给她看：chooseMedia → 压缩(1280)持久化 → 带图消息 → 请求
+  // 发照片给她看：chooseMedia → 压缩(1280)持久化 → 带图消息 → 请求。
+  // 相册多选连发（v1.213.0，微信 ⊕→相册 count 9 同构）：一次可勾多张，逐条落库成
+  // 多条消息她一轮全看到（只对这组触发一轮回复，不逐张连环打请求）；拍摄仍单张。
+  // 中途退出/流式开始时把已存下的图清掉，一张不留
   sendPhoto(sourceType) {
     if (this.data.streaming || !this.checkApiKey()) return;
     const version = this.historyVersion;
     wx.chooseMedia({
-      count: 1,
+      count: sourceType === "camera" ? 1 : 9,
       mediaType: ["image"],
       sourceType: [sourceType || "album"],
       success: async (res) => {
         if (version !== this.historyVersion || this.data.streaming) return;
-        const src = res.tempFiles[0].tempFilePath;
-        const saved = await this.persistChatPhoto(src);
-        if (version !== this.historyVersion || this.data.streaming) {
-          if (saved) fsm.unlink({ filePath: saved, fail() {} });
-          return;
+        const files = res.tempFiles || [];
+        if (!files.length) return;
+        const savedList = [];
+        for (const f of files) {
+          const saved = await this.persistChatPhoto(f.tempFilePath);
+          if (saved) savedList.push(saved);
+          if (version !== this.historyVersion || this.data.streaming) {
+            savedList.forEach((p) => fsm.unlink({ filePath: p, fail() {} }));
+            return;
+          }
         }
-        if (!saved) {
+        if (!savedList.length) {
           wx.showToast({ title: "照片没存下来", icon: "none" });
           return;
         }
-        const userMsg = { id: "m" + this.msgSeq++, role: "user", imgPath: saved, content: "", ts: Date.now() };
-        const messages = this.messages.concat(userMsg);
+        let messages = this.messages;
+        for (const saved of savedList) {
+          messages = messages.concat({ id: "m" + this.msgSeq++, role: "user", imgPath: saved, content: "", ts: Date.now() });
+        }
         store.saveHistory(messages);
         this.mood = chatFlow.photoShare().mood; // 给她看照片=分享，正向互动
         this.requestAi(messages);

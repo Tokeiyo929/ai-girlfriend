@@ -3813,6 +3813,16 @@ asyncTests.push(async function testDeleteReply() {
   ok("dm.guard", src.indexOf("if (this.unloaded || this.data.streaming) return;") >= 0 && src.indexOf("if (!res.confirm || this.unloaded || this.data.streaming) return;") >= 0, "退出/流式在弹窗前后双守卫静默放弃");
 });
 
+asyncTests.push(async function testMultiPhoto() {
+  // v1.213.0 相册多选连发（微信 ⊕→相册 count 9 同构）：一次勾多张逐条落库，只触发一轮回复
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+
+  ok("mc.count", src.indexOf('count: sourceType === "camera" ? 1 : 9') >= 0, "相册一次可选 9 张，拍摄仍单张");
+  ok("mc.loop", src.indexOf("const savedList = [];") >= 0 && src.indexOf("for (const f of files)") >= 0 && src.indexOf("await this.persistChatPhoto(f.tempFilePath)") >= 0, "逐张压缩持久化进 savedList");
+  ok("mc.bail", src.indexOf("savedList.forEach((p) => fsm.unlink") >= 0, "中途退出/流式开始清掉已存的图一张不留");
+  ok("mc.ledger", src.indexOf('role: "user", imgPath: saved, content: "", ts: Date.now()') >= 0 && src.indexOf("this.requestAi(messages)") >= 0, "逐条落库成多条消息，整组只触发一轮请求");
+});
+
 asyncTests.push(async function testFavorite() {
   // v1.189.0 收藏（微信长按→收藏同构）：消息副本独立留存，清空聊天记录不动它
   const store = require("../miniprogram/utils/store");
