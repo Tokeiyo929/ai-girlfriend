@@ -763,6 +763,19 @@
   .send-btn.stop {
     background: #3a3a3a;
   }
+  /* 深色补全（v1.230.0，微信 设置→深色模式 同构）：散点硬编码色随主题收口 */
+  .user-bubble {
+    color: rgba(255, 255, 255, 0.9);
+  }
+  .quote-chip {
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .voice-chip {
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .react-tag {
+    background: var(--wx-card);
+  }
 }
 
 /* 图片消息：微信同款无气泡底、纯圆角图（放最后以盖过气泡底色，两种模式都生效） */
@@ -807,7 +820,7 @@
 }
 
 .loc-name {
-  color: #576b95;
+  color: var(--wx-link);
   font-weight: 500;
 }
 

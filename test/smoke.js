@@ -3834,6 +3834,18 @@ asyncTests.push(async function testDraft() {
   ok("dg.wipe", setJs.indexOf("store.clearHistory();\n          store.clearDraft();") >= 0, "清空聊天记录连草稿一起清（微信同款）");
 });
 
+asyncTests.push(async function testDarkMode() {
+  // v1.230.0 深色补全（微信 设置→深色模式 同构）：聊天页散点硬编码色随主题收口
+  const read = (p) => require("fs").readFileSync(__dirname + "/../miniprogram/" + p, "utf-8");
+  const wxss = read("pages/chat/chat.wxss");
+  const appWxss = read("app.wxss");
+  const appJson = read("app.json");
+
+  ok("dk.base", appJson.indexOf('"darkmode": true') >= 0 && appWxss.indexOf("--wx-bg: #111111;") >= 0 && appWxss.indexOf("--wx-bubble-me: #3eb575;") >= 0 && appWxss.indexOf("prefers-color-scheme: dark") >= 0, "骨架同构：darkmode 声明+token 双色（暗底 #111/深绿气泡 #3eb575）");
+  ok("dk.dark", wxss.indexOf(".user-bubble {\n    color: rgba(255, 255, 255, 0.9);") >= 0 && wxss.indexOf(".quote-chip {\n    background: rgba(255, 255, 255, 0.08);") >= 0 && wxss.indexOf(".voice-chip {\n    background: rgba(255, 255, 255, 0.1);") >= 0 && wxss.indexOf(".react-tag {\n    background: var(--wx-card);") >= 0, "dark 块补齐四处：自己气泡白字/引用块/语音条反白底/贴纸深卡底");
+  ok("dk.token", wxss.indexOf(".loc-name {\n  color: var(--wx-link);") >= 0 && wxss.indexOf("#576b95") < 0, "位置卡蓝字换链接 token（暗色 #7d90a9 自适），聊天页不再硬编码 #576b95");
+});
+
 asyncTests.push(async function testQuoteJump() {
   // v1.208.0 点引用块跳原文（微信同构）：quoteId 随引用落库，点击滚回原文外圈闪一下
   const read = (p) => require("fs").readFileSync(__dirname + "/../miniprogram/" + p, "utf-8");
@@ -3962,7 +3974,7 @@ asyncTests.push(async function testLocationMsg() {
   ok("lc.handler", src.indexOf("onPlusLocation() {") >= 0 && src.indexOf("wx.chooseLocation(") >= 0 && src.indexOf('content: "[位置] " + name') >= 0, "选点落库：location 对象 + [位置] 文字 content 双承载（载荷/搜索零改）");
   ok("lc.guard", src.indexOf('const name = (loc && loc.name) || (loc && loc.address) || "";') >= 0 && src.indexOf("fail() {}") >= 0, "空点名兜底地址，取消选点/拒授权静默关面板");
   ok("lc.wxml", wxml.indexOf("item.msg.location && !item.msg.recalled") >= 0 && wxml.indexOf("loc-name") >= 0 && wxml.indexOf("!item.msg.location}}\">{{item.msg.content}}") >= 0, "位置卡渲染（撤回灰字不渲染），文字分支排除 location 防 [位置] 占位重复出");
-  ok("lc.wxss", wxss.indexOf(".loc-name") >= 0 && wxss.indexOf("#576b95") >= 0 && wxss.indexOf(".loc-addr") >= 0, "蓝字地名卡微信同款配色（名称蓝+地址弱灰）");
+  ok("lc.wxss", wxss.indexOf(".loc-name") >= 0 && wxss.indexOf(".loc-name {\n  color: var(--wx-link);") >= 0 && wxss.indexOf(".loc-addr") >= 0, "蓝字地名卡微信同款配色（名称蓝走链接 token 亮暗自适+地址弱灰）");
 });
 
 asyncTests.push(async function testReaction() {
