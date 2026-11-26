@@ -206,4 +206,40 @@ function describePhoto(settings, base64) {
   });
 }
 
-module.exports = { chatStream, describePhoto };
+// 长按翻译（v1.199.0，微信长按→翻译同构）：把一段话译成简体中文的一次性调用，
+// 失败返回 null 零打扰（与 describePhoto 同款容错）
+function translateText(settings, text) {
+  return new Promise((resolve) => {
+    wx.request({
+      url: settings.apiBase,
+      method: "POST",
+      timeout: 60000,
+      header: {
+        "content-type": "application/json",
+        Authorization: "Bearer " + settings.apiKey
+      },
+      data: {
+        model: settings.model,
+        stream: false,
+        temperature: 0.2,
+        messages: [
+          { role: "system", content: "你是翻译。把用户发来的内容翻译成简体中文，只输出译文本身，不要解释、不要引号、不要任何前缀。" },
+          { role: "user", content: text }
+        ]
+      },
+      success(res) {
+        try {
+          const out = (res.data.choices[0].message.content || "").trim();
+          resolve(out || null);
+        } catch (e) {
+          resolve(null);
+        }
+      },
+      fail() {
+        resolve(null);
+      }
+    });
+  });
+}
+
+module.exports = { chatStream, describePhoto, translateText };

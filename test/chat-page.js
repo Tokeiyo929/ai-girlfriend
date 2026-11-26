@@ -247,6 +247,33 @@ async function run() {
   page.onQuoteCancel();
   assert.equal(page.data.quote, "");
 
+  // v1.199.0 长按她的回复 → 翻译（微信长按→翻译同构）：外文消息出「翻译」项，译文灰字挂气泡内
+  let translatedInput = "";
+  const realTranslate = ai.translateText;
+  ai.translateText = async (settings, text) => { translatedInput = text; return "Mock 译文"; };
+  sendText(page, "How was your day");
+  await settle();
+  streams.at(-1).onFinish("Feeling good tonight!");
+  await settle();
+  const enId = rows().at(-1).msg.id;
+  // 她的最后一条外文回复：菜单 [复制,收藏,引用,重新生成,翻译]，翻译 choice 4
+  actionSheetChoice = 4;
+  page.onAiMsgLongPress({ currentTarget: { dataset: { id: enId } } });
+  await settle();
+  assert.equal(translatedInput, "Feeling good tonight!", "原文进翻译请求");
+  assert.equal(rows().at(-1).msg.translated, "Mock 译文", "译文挂进气泡渲染");
+  // 译过了同位置出「不翻译」→ 点击清译文回原文
+  actionSheetChoice = 4;
+  page.onAiMsgLongPress({ currentTarget: { dataset: { id: enId } } });
+  await settle();
+  assert.equal(rows().at(-1).msg.translated, "", "不翻译清译文");
+  // 中文消息菜单不出翻译项：choice 4 越界落回复制
+  const zhId = page.messages.find((m) => m.content === "谢谢你说").id;
+  actionSheetChoice = 4;
+  page.onAiMsgLongPress({ currentTarget: { dataset: { id: zhId } } });
+  assert.equal(clip, "谢谢你说", "中文消息无翻译项");
+  ai.translateText = realTranslate;
+
   // v1.187.0 长按自己的消息 → 撤回（微信原生 2 分钟撤回同构）：灰字留账本，不挖洞
   sendText(page, "打错字了");
   await settle();

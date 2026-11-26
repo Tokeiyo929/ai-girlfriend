@@ -274,6 +274,18 @@
   max-width: 100%;
 }
 
+/* 长按翻译（v1.199.0，微信长按→翻译同构）：气泡内原文下方的灰字译文块，细线分隔 */
+.translated {
+  margin-top: 10rpx;
+  padding-top: 10rpx;
+  border-top: 1rpx solid var(--wx-line);
+  font-size: 24rpx;
+  line-height: 1.5;
+  color: var(--wx-fg-sub);
+  word-break: break-all;
+  white-space: pre-wrap;
+}
+
 /* 回复变体条（v1.195.0，SillyTavern swipe 同构）：气泡内底部 ‹ n/m › 前后翻版 */
 .variant-bar {
   display: flex;

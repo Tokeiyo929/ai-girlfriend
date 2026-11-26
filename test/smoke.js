@@ -3574,6 +3574,20 @@ asyncTests.push(async function testRecall() {
   ok("re.wxss", chatWxss.indexOf(".re-edit") >= 0 && chatWxss.indexOf("var(--wx-link)") >= 0, "微信同款链接蓝");
 });
 
+asyncTests.push(async function testTranslate() {
+  // v1.199.0 长按翻译（微信长按→翻译同构）：外文消息出「翻译」，译过出「不翻译」，
+  // 译文一次性调用拿回挂气泡内灰字块（只存内存不落库，重进即消失）
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("tr.menu", src.indexOf('items.push("翻译")') >= 0 && src.indexOf('if (m.translated) items.push("不翻译");') >= 0 && src.indexOf("/[\\u4e00-\\u9fff]/.test(m.content)") >= 0, "外文出翻译项，含 CJK 不出，译过换不翻译");
+  ok("tr.glue", src.indexOf("translateMsg(m)") >= 0 && src.indexOf("ai.translateText(this.settings, m.content)") >= 0 && src.indexOf("untranslateMsg(m)") >= 0 && src.indexOf('[path + ".translated"]: text') >= 0, "一次性调用+路径补丁渲染，失败 toast");
+  const aiSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/ai.js", "utf-8");
+  ok("tr.ai", aiSrc.indexOf("function translateText(settings, text)") >= 0 && aiSrc.indexOf("你是翻译") >= 0 && aiSrc.indexOf("module.exports = { chatStream, describePhoto, translateText };") >= 0, "ai 层非流式翻译，失败 resolve(null) 零打扰");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  ok("tr.wxml", wxml.indexOf('wx:if="{{item.msg.translated}}"') >= 0 && wxml.indexOf('class="translated"') >= 0, "气泡内译文块，原文下方");
+  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  ok("tr.wxss", wxss.indexOf(".translated") >= 0 && wxss.indexOf("var(--wx-fg-sub)") >= 0 && wxss.indexOf("border-top: 1rpx solid var(--wx-line)") >= 0, "细线分隔灰字译文");
+});
+
 asyncTests.push(async function testSearchHistory() {
   // v1.188.0 查找聊天内容（微信聊天信息→查找聊天记录同构）：同一引擎双消费
   const hs = require("../miniprogram/utils/historySearch");

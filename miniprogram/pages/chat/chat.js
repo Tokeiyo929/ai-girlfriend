@@ -599,6 +599,10 @@ Page({
     if (!this.data.streaming) {
       items.push("引用");
       if (last && last.id === m.id) items.push("重新生成");
+      // 翻译（v1.199.0，微信长按→翻译同构）：外文消息出「翻译」，译过了出「不翻译」；
+      // 中文消息（含 CJK 即视为已懂）不出项，微信对中文也不出
+      if (m.translated) items.push("不翻译");
+      else if (!/[\u4e00-\u9fff]/.test(m.content)) items.push("翻译");
     }
     wx.showActionSheet({
       itemList: items,
@@ -606,6 +610,8 @@ Page({
         const pick = items[res.tapIndex];
         if (pick === "重新生成") this.regenerateReply(m);
         else if (pick === "引用") this.setQuote(m);
+        else if (pick === "翻译") this.translateMsg(m);
+        else if (pick === "不翻译") this.untranslateMsg(m);
         else if (pick === "收藏") this.favoriteMsg(m);
         else wx.setClipboardData({ data: m.content });
       }
@@ -630,6 +636,27 @@ Page({
         else wx.setClipboardData({ data: m.content || "" });
       }
     });
+  },
+
+  // 翻译（v1.199.0，微信长按→翻译同构）：一次性调用 translateText，译文挂气泡内
+  // 灰字块。译文只存内存不落库（微信译文也不持久），重进页面即消失；失败 toast 零打扰。
+  translateMsg(m) {
+    const path = "renderList[" + this._renderIndex[m.id] + "].msg";
+    ai.translateText(this.settings, m.content).then((text) => {
+      if (!text) {
+        wx.showToast({ title: "翻译失败", icon: "none" });
+        return;
+      }
+      m.translated = text;
+      this.setData({ [path + ".translated"]: text });
+    });
+  },
+
+  // 不翻译：清译文，回原文气泡
+  untranslateMsg(m) {
+    m.translated = "";
+    const path = "renderList[" + this._renderIndex[m.id] + "].msg";
+    this.setData({ [path + ".translated"]: "" });
   },
 
   // 收藏（v1.189.0，微信长按→收藏同构）：消息副本进收藏夹，独立于账本——
