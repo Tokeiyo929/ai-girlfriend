@@ -4626,6 +4626,38 @@ function registerTopicTests(asyncTests, { eq, ok }) {
     eq("cpush.note-0", cardpush.note([mk("今天天气不错", now - 60000)], now), "");
   });
 
+  // ---- 28ar. artref.js：她接他找素材/参考图之苦（v1.166.0，水印裸收/素材苦态桥/图库参考图/找搜画素材/高清免费桥/全是水印广告桥；聊别人/报喜/已解决排除；busy 开会防开会员误伤回归）----
+  asyncTests.push(async () => {
+    const artref = require("../miniprogram/utils/topics/artref.js");
+    const busy = require("../miniprogram/utils/topics/busy.js");
+    const now = Date.now();
+    const mk = (t, ts) => ({ role: "user", content: t, ts });
+    // 命中：水印/素材/图库苦组合面
+    ok("aref.hit-1", artref.arefHit("找参考图全是带水印的"));
+    ok("aref.hit-2", artref.arefHit("素材网站全要会员"));
+    ok("aref.hit-3", artref.arefHit("找了一下午素材没一张能用的"));
+    ok("aref.hit-4", artref.arefHit("这图有水印没法用"));
+    ok("aref.hit-5", artref.arefHit("图库都收费了"));
+    ok("aref.hit-6", artref.arefHit("素材不够用了"));
+    // 不命中：无词面/聊别人/报喜/已解决/让路面
+    ok("aref.no-1", !artref.arefHit("今天天气不错"));
+    ok("aref.no-2", !artref.arefHit("她找了张参考图"));
+    ok("aref.no-3", !artref.arefHit("素材找到了,真不错"));
+    ok("aref.no-4", !artref.arefHit("存好了,这批素材够用了"));
+    ok("aref.no-5", !artref.arefHit("下载好了水印相机"));
+    ok("aref.no-6", !artref.arefHit("打印店打这批素材"));
+    // busy 回归：开(?!会员)会——正常开会仍命中，开会员不再误伤
+    ok("aref.busy-r1", busy.busyHit("下午开会啦"));
+    ok("aref.busy-r2", !busy.busyHit("高清图下载要开会员") && artref.arefHit("高清图下载要开会员"));
+    // 窗口计数：12h
+    eq("aref.count-2", artref.arefCount([mk("找参考图全是水印", now), mk("素材网站又全要会员", now - 1000)], now), 2);
+    eq("aref.count-0", artref.arefCount([mk("今天天气不错", now - 60000)], now), 0);
+    // note 分级：1 次=三件套；≥2 次=共用素材库规矩；0 次=空串
+    ok("aref.note-1", artref.note([mk("找参考图全是水印", now)], now).indexOf("无水印") > 0);
+    ok("aref.note-2", artref.note([mk("找参考图全是水印", now), mk("素材网站又全要会员", now - 1000)], now).indexOf("素材库分他一份") > 0);
+    eq("aref.note-0", artref.note([mk("今天天气不错", now - 60000)], now), "");
+  });
+
   asyncTests.push(async function testTopicWindowsAndOrder() {
     const now = new Date(2026, 9, 1, 12).getTime();
     const user = (content) => ({ role: "user", content, ts: now });
