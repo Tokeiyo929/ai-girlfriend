@@ -3484,6 +3484,32 @@ asyncTests.push(async function testHisProfileWiring() {
   ok("his.mem-prompt", prompts.length === 1 && prompts[0].indexOf("日常细节") >= 0 && prompts[0].indexOf("麻辣香锅") >= 0);
 });
 
+asyncTests.push(async function testNeonCronWatcher() {
+  // v1.179.0 自动新鲜度：计划任务包装器（PIN 不进任务 XML/代理自动重试/幂等补推）
+  const fsCn = require("fs");
+  const cpCn = require("child_process");
+  const rootCn = __dirname + "/..";
+  const cronMod = await import("file:///" + rootCn.replace(/\\/g, "/") + "/bridge/watchers/push-neon-cron.mjs");
+  // extractPin：标准行/带空格/缺失
+  eq("cron.pin", cronMod.extractPin("AIGF_PIN=abc123\nX=1"), "abc123");
+  eq("cron.pin-spaces", cronMod.extractPin("# comment\nAIGF_PIN=  pin-with-space  \n"), "pin-with-space");
+  eq("cron.pin-missing", cronMod.extractPin("X=1"), "");
+  // main 守卫：被 import 时不触发真推送
+  eq("cron.main-guard", cronMod.isMain(), false);
+  // 源码锚点：读 .dev.vars / 代理重试 / pin 只进子进程环境不进参数
+  const cronSrc = fsCn.readFileSync(rootCn + "/bridge/watchers/push-neon-cron.mjs", "utf-8");
+  ok("cron.src", cronSrc.indexOf(".dev.vars") >= 0 && cronSrc.indexOf("127.0.0.1:7897") >= 0 && cronSrc.indexOf('spawnSync(process.execPath, [join(here, "push-neon.mjs")') >= 0 && cronSrc.indexOf("AIGF_PIN: cronPin") >= 0);
+  // mjs 语法过检（.cmd/.ps1 不适用 --check）
+  const chk = cpCn.spawnSync(process.execPath, ["--check", rootCn + "/bridge/watchers/push-neon-cron.mjs"], { encoding: "utf-8" });
+  eq("cron.syntax", chk.status, 0);
+  // 计划任务入口：cmd 只含 node + cron 脚本（PIN 不落命令行）
+  const cmdSrc = fsCn.readFileSync(rootCn + "/bridge/watchers/push-neon-task.cmd", "utf-8");
+  ok("cron.cmd", cmdSrc.indexOf("push-neon-cron.mjs") >= 0 && cmdSrc.indexOf("AIGF_PIN=") < 0);
+  // 安装器：两条每日任务 + 指向 cmd
+  const ps1 = fsCn.readFileSync(rootCn + "/bridge/watchers/install-schedule.ps1", "utf-8");
+  ok("cron.ps1", ps1.indexOf("push-neon-task.cmd") >= 0 && ps1.indexOf("/SC DAILY") >= 0 && ps1.indexOf("AIGF push-neon am") >= 0 && ps1.indexOf("AIGF push-neon pm") >= 0);
+});
+
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，

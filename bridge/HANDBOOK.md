@@ -158,4 +158,4 @@ wx.request({
 ## 已接入（参考成品）
 
 - **blog**（2026-11-26）：`bridge/watchers/push-blog.mjs` 已按上节模板落地（加项目篇数聚合 + BOM 剥离），首推 29 条（26 篇文章 + 3 个项目聚合）；`create_post.py` 在发布成功和全量同步后自动调（subprocess 模板，失败静默）。
-- Neon 库四表已由 `bridge/watchers/push-neon.mjs` 接入（MyFood foods/quotes、contacts 族记、friends 好友、outfits 穿搭，全量幂等 1319 条）。它复用 contacts-app 的 `@neondatabase/serverless` 与 MyFood `.env` 的 `DATABASE_URL`，手动跑即可；要自动就在库有写入后跑一遍。
+- Neon 库四表已由 `bridge/watchers/push-neon.mjs` 接入（MyFood foods/quotes、contacts 族记、friends 好友、outfits 穿搭，全量幂等 1319 条）。它复用 contacts-app 的 `@neondatabase/serverless` 与 MyFood `.env` 的 `DATABASE_URL`，并已挂 Windows 计划任务每日两次自动推（`bridge/watchers/install-schedule.ps1`，PIN 走 `.dev.vars`、直连失败自动带代理重试，详见 `bridge/README.md` 自动新鲜度节）——照抄接入的项目若也是「库写入无钩子」，挂同样的计划任务即可。

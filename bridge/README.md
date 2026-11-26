@@ -51,5 +51,18 @@ await aigf.flush(); // 返回 false = 没送出去；失败退避重试，重试
 
 ## 各项目接入
 
-- **已接入**：Neon 库四表（MyFood foods/quotes、contacts 族记、friends 好友、outfits 穿搭）由 `bridge/watchers/push-neon.mjs` 全量幂等推送，默认推公网：`AIGF_PIN=xxx node bridge/watchers/push-neon.mjs`（`--local` 切推本地 server；`--foods|--quotes|--contacts|--friends|--outfits` 只推指定表）。
-- **未接入**（blog / travel-articles / health-log）：接入手册见 `bridge/HANDBOOK.md`，含可照抄的推送模板与挂钩点。
+- **已接入**：Neon 库四表（MyFood foods/quotes、contacts 族记、friends 好友、outfits 穿搭）由 `bridge/watchers/push-neon.mjs` 全量幂等推送，默认推公网：`AIGF_PIN=xxx node bridge/watchers/push-neon.mjs`（`--local` 切推本地 server；`--foods|--quotes|--contacts|--friends|--outfits` 只推指定表）。blog（`create_post.py` 发布时挂钩）与 travel-articles（`create_trip.py` 建程时挂钩）是事件驱动自动推。
+- **未接入**（health-log）：接入手册见 `bridge/HANDBOOK.md`，含可照抄的推送模板与挂钩点。
+
+## 自动新鲜度（Neon 四表定时推）
+
+Neon 四表没有事件钩子（App 直接写库），靠定时全量幂等推保鲜（ActivityWatch watcher 模式：定期采集推送，重复推无害）。本机已注册 Windows 计划任务 `AIGF push-neon am/pm`（每日 10:00 / 21:30，各闪一次控制台窗口）：
+
+```sh
+powershell -ExecutionPolicy Bypass -File bridge/watchers/install-schedule.ps1   # 注册（可改 -Time1/-Time2）
+schtasks /Run /TN "AIGF push-neon am"   # 手动触发一次
+schtasks /Query /TN "AIGF push-neon am" # 看状态（Last Result 0 = 成功）
+schtasks /Delete /TN "AIGF push-neon am" /F   # 删除（pm 同理）
+```
+
+链路：计划任务 → `push-neon-task.cmd`（只含 node + 脚本路径，PIN 不进任务 XML——`/query /xml` 会显示全部命令行）→ `push-neon-cron.mjs`（从 `.dev.vars` 读 AIGF_PIN 注入子进程环境；直连失败自动带本机代理 127.0.0.1:7897 重试一次）→ `push-neon.mjs`（全量幂等，失败退出非零，下次班次自动补上）。换机重装后重跑 install-schedule.ps1 即可。
