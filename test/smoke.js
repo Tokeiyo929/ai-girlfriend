@@ -3954,7 +3954,7 @@ asyncTests.push(async function testRedPacket() {
   ok("rd.send", src.indexOf('if (!(amt > 0) || amt > 888)') >= 0 && src.indexOf('red: { amount: Math.round(amt * 100) / 100, note: note, state: "sent" }') >= 0 && src.indexOf('content: "[红包]"') >= 0, "发送校验 0-888 + red 结构落库 + content 文字承载（载荷/搜索零改）");
   ok("rd.got", src.indexOf('msg.red.state !== "sent") return;') >= 0 && src.indexOf('msg.red.state = "got";') >= 0 && src.indexOf("receiveRed(mid)") >= 0 && src.indexOf("if (this.unloaded) return;") >= 0, "延时 2-5s 领取翻转 state（unloaded 守卫），只改卡零打扰");
   ok("rd.payload", payload.indexOf('if (m.red && m.red.state === "got")') >= 0 && payload.indexOf("〔她已领取了这个红包〕") >= 0, "领取态拼进上下文——下一轮她知道红包收了");
-  ok("rd.card", wxml.indexOf('class="red-card"') >= 0 && wxml.indexOf("小雅已领取") >= 0 && wxml.indexOf("!item.msg.red}}") >= 0, "橙卡渲染状态字 + 文字分支排除红包防重复出");
+  ok("rd.card", wxml.indexOf('class="red-card"') >= 0 && wxml.indexOf("小雅已领取") >= 0 && wxml.indexOf("!item.msg.red && !item.msg.type}}") >= 0, "橙卡渲染状态字 + 文字分支排除红包/骰拳 type 防重复出");
   ok("rd.wxss", read("pages/chat/chat.wxss").indexOf(".red-card {") >= 0 && read("pages/chat/chat.wxss").indexOf("background: #f0a23c;") >= 0, "红包橙 #f0a23c 卡与主按钮样式");
 });
 
@@ -4118,7 +4118,7 @@ asyncTests.push(async function testLocationMsg() {
   ok("lc.cell", wxml.indexOf('bindtap="onPlusLocation"') >= 0 && wxml.indexOf("📍") >= 0 && wxml.indexOf("位置") >= 0, "⊕ 面板第四格位置入口（微信菜单同款四格）");
   ok("lc.handler", src.indexOf("onPlusLocation() {") >= 0 && src.indexOf("wx.chooseLocation(") >= 0 && src.indexOf('content: "[位置] " + name') >= 0, "选点落库：location 对象 + [位置] 文字 content 双承载（载荷/搜索零改）");
   ok("lc.guard", src.indexOf('const name = (loc && loc.name) || (loc && loc.address) || "";') >= 0 && src.indexOf("fail() {}") >= 0, "空点名兜底地址，取消选点/拒授权静默关面板");
-  ok("lc.wxml", wxml.indexOf("item.msg.location && !item.msg.recalled") >= 0 && wxml.indexOf("loc-name") >= 0 && wxml.indexOf("!item.msg.location && !item.msg.red}}\">{{item.msg.content}}") >= 0, "位置卡渲染（撤回灰字不渲染），文字分支排除 location/red 防 [位置][红包] 占位重复出");
+  ok("lc.wxml", wxml.indexOf("item.msg.location && !item.msg.recalled") >= 0 && wxml.indexOf("loc-name") >= 0 && wxml.indexOf("!item.msg.location && !item.msg.red && !item.msg.type}}\">{{item.msg.content}}") >= 0, "位置卡渲染（撤回灰字不渲染），文字分支排除 location/red/骰拳 type 防 [位置][红包][骰子] 占位重复出");
   ok("lc.wxss", wxss.indexOf(".loc-name") >= 0 && wxss.indexOf(".loc-name {\n  color: var(--wx-link);") >= 0 && wxss.indexOf(".loc-addr") >= 0, "蓝字地名卡微信同款配色（名称蓝走链接 token 亮暗自适+地址弱灰）");
 });
 
@@ -4407,6 +4407,44 @@ asyncTests.push(async function testHerpat() {
   const hpCfSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
   ok("hp.wire", hpCfSrc.indexOf('require("./herpat")') >= 0 && hpCfSrc.indexOf("maybeHerpat,") >= 0 && usStoreSrc.indexOf("aigf_chat_herpat") >= 0 && usStoreSrc.indexOf("loadHerpatAt, saveHerpatAt") >= 0 && rpChatSrc.indexOf("chatFlow.maybeHerpat({ rand: Math.random(), pick: Math.random(), lastAt: store.loadHerpatAt(), rounds: hist.length })") >= 0 && rpChatSrc.indexOf('content: p.text') >= 0 && rpChatSrc.indexOf("store.saveHerpatAt(p.at)") >= 0 && rpChatSrc.indexOf("patSys +") >= 0, "接线：chatFlow.maybeHerpat 档位取她当前心情；chat 回复前落 role:\"pat\" 灰字行（pat 家族直出不改 wxml）+NOTE 并进本轮 sysExtra；6h 冷却账 aigf_chat_herpat 独立键");
   ok("hp.guard", rpChatSrc.split("!cont && attempt0 === 0 && !this._variantsPending").length - 1 >= 3, "同 unsay/红包守卫：重答轮/续写轮/自动重试不重演");
+});
+
+asyncTests.push(async function testDice() {
+  // v1.266.0 骰子/猜拳（微信表情面板彩蛋同构）：他点面板甩一个，回复前她也甩一个回来
+  //（role:"ai" 带 type 进 LLM 历史，同红包先例），note 带胜负并进 sysExtra 轻锚；游戏轮
+  // 命中排他：撤回/红包/拍一拍三家自发戏码不重演。无冷却账（玩就玩，零 store 改动）。
+  const d = require("../miniprogram/utils/dice.js");
+  ok("dp.roll", d.rollValue("dice", 0) === 1 && d.rollValue("dice", 0.5) === 4 && d.rollValue("dice", 0.99) === 6 && d.rollValue("rps", 0) === 1 && d.rollValue("rps", 0.5) === 2 && d.rollValue("rps", 0.9) === 3, "rollValue 定值可复现：骰子 1-6 / 猜拳 1-3");
+  let inRange = true;
+  for (let i = 0; i < 100; i++) { const v = d.rollValue("dice", i / 100); if (v < 1 || v > 6) inRange = false; const r = d.rollValue("rps", i / 100); if (r < 1 || r > 3) inRange = false; }
+  ok("dp.range", inRange, "100 档 rand 全程不越界");
+  ok("dp.rps", d.RPS.length === 3 && d.RPS[0] === "石头" && d.RPS[1] === "剪刀" && d.RPS[2] === "布", "猜拳三态词表（微信同款）");
+
+  const a = d.decide({ tier: "flat", rand: 0.1, vrand: 0.5, kind: "dice", his: 2, rounds: 20 });
+  ok("dp.hit", a && a.value === 4 && a.text === "[骰子] 4" && a.note.indexOf("骰子") >= 0 && a.note.indexOf("2点") >= 0 && a.note.indexOf("4点") >= 0 && a.note.indexOf("别当真赌注") >= 0 && a.note.indexOf("调侃") >= 0, "hit 带双方点数+胜负+「别当真赌注/别把钱挂嘴边」分寸锚");
+  const b = d.decide({ tier: "flat", rand: 0.1, vrand: 0.5, kind: "rps", his: 1, rounds: 20 });
+  ok("dp.rps-lose", b && b.text === "[猜拳] 剪刀" && b.note.indexOf("你出了剪刀") >= 0 && b.note.indexOf("这把你输了") >= 0, "他石头她剪刀=他赢（(his-value+3)%3===2 微信猜拳规则）");
+  const c = d.decide({ tier: "flat", rand: 0.1, vrand: 0.5, kind: "rps", his: 3, rounds: 20 });
+  ok("dp.rps-win", c && c.note.indexOf("这把你赢了") >= 0, "他布她剪刀=她赢");
+  ok("dp.draw", d.decide({ tier: "flat", rand: 0.1, vrand: 0.5, kind: "rps", his: 2, rounds: 20 }).note.indexOf("平") >= 0, "同拳平局也有话接");
+  ok("dp.upset", d.decide({ tier: "upset", rand: 0.01, vrand: 0.5, kind: "dice", his: 1, rounds: 20 }) === null, "upset 恒不接——气头上没心思玩");
+  ok("dp.rounds", d.decide({ tier: "flat", rand: 0.1, vrand: 0.5, kind: "dice", his: 1, rounds: 2 }) === null, "轮数不够不接（MIN_ROUNDS 3）");
+  ok("dp.out", d.decide({ tier: "flat", rand: 0.99, vrand: 0.5, kind: "dice", his: 1, rounds: 20 }) === null && d.decide({ tier: "happy", rand: 0.95, vrand: 0.5, kind: "dice", his: 1, rounds: 20 }) === null, "概率外不接（flat 0.7 / happy 0.9 卡点）");
+});
+
+asyncTests.push(async function testDiceWire() {
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const cf = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  const cp = require("fs").readFileSync(__dirname + "/chat-page.js", "utf-8");
+  ok("dp.tail", src.indexOf('tailMsg.type === "dice"') >= 0 && src.indexOf('tailMsg.type === "rps"') >= 0 && src.indexOf("chatFlow.maybeDice({ rand: Math.random(), vrand: Math.random(), kind: tailMsg.type, his: tailMsg.value, rounds: hist.length })") >= 0 && src.indexOf("她上一把已经在账") >= 0, "tail 守卫：账本尾条是他的骰子/猜拳才接，自动重试不重甩");
+  ok("dp.wire", src.indexOf('role: "ai", type: d.kind, value: d.value') >= 0 && src.indexOf("content: d.text") >= 0 && src.indexOf("store.saveHistory(hist);") >= 0 && cf.indexOf('require("./dice")') >= 0 && cf.indexOf("dice.decide") >= 0 && cf.indexOf("maybeDice,") >= 0, "接线：她甩的 role:\"ai\" 带 type 进 LLM 历史+落账立即 saveHistory；chatFlow.maybeDice 包装器+exports");
+  ok("dp.excl", src.split("&& !diceSys").length - 1 === 3 && src.indexOf("patSys + diceSys") >= 0, "游戏轮排他：diceSys 命中则撤回/红包/拍一拍三家守卫全跳过，note 并进 extra 拼接链");
+  ok("dp.entry", src.indexOf('onDiceTap() { this.sendGame("dice")') >= 0 && src.indexOf('onRpsTap() { this.sendGame("rps")') >= 0 && src.indexOf("game.rollValue(kind, Math.random())") >= 0 && src.indexOf("smileOpen: false") >= 0, "入口：点即甩出（随机值当场定死）+面板收起，content 文字层给模型看");
+  ok("dp.wxml", wxml.indexOf("emoji-extras") >= 0 && wxml.indexOf('bindtap="onDiceTap"') >= 0 && wxml.indexOf('bindtap="onRpsTap"') >= 0 && (wxml.match(/dice-grid pips-/g) || []).length === 2 && (wxml.match(/!item\.msg\.type/g) || []).length === 2 && wxml.indexOf("wx:elif=\"{{item.msg.content === ''}}\" class=\"dots\"") >= 0, "两侧气泡骰面/拳面+文字层避让 type；pending dots 改 elif 不误显");
+  ok("dp.wxss", wxss.indexOf(".emoji-extras") >= 0 && wxss.indexOf(".dice-face") >= 0 && wxss.indexOf(".pips-1 .d5") >= 0 && wxss.indexOf(".pips-6 .d9") >= 0 && wxss.indexOf(".rps-face") >= 0, "CSS 九宫点骰面（pips-N 点位亮子）+面板快捷行样式");
+  ok("dp.chatpage", cp.indexOf("maybeDice: () => null") >= 0, "chat-page 概率门家族 stub 铁律：maybeDice 同 unsay/redpacket/herpat 钉死防随机命中顶断言");
 });
 
 asyncTests.push(async function testCall() {

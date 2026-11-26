@@ -6,6 +6,7 @@ const mdParse = require("../../utils/markdown");
 const { cleanDir } = require("../../utils/cleanup");
 const chatFlow = require("../../utils/chatFlow");
 const rp = require("../../utils/redpacket");
+const game = require("../../utils/dice");
 const lorebook = require("../../utils/lorebook");
 const hisData = require("../../utils/hisData");
 const tts = require("../../utils/tts");
@@ -1035,6 +1036,26 @@ Page({
     this.requestAi(messages);
   },
 
+  // 甩骰子/猜拳（v1.266.0，微信表情面板彩蛋同构）：点即甩出（随机值当场定死），面板收起，
+  // 走正常回复流——她接不接由 dice 引擎定（气头上不玩）。消息带 type+value 落账，渲染层
+  // 按 type 出骰面/拳面，模型看 content "[骰子] 4" 文字层。
+  onDiceTap() { this.sendGame("dice"); },
+  onRpsTap() { this.sendGame("rps"); },
+
+  sendGame(kind) {
+    if (this.data.streaming || !this.checkApiKey()) return;
+    const value = game.rollValue(kind, Math.random());
+    const userMsg = {
+      id: "m" + this.msgSeq++, role: "user", type: kind, value,
+      content: kind === "rps" ? "[猜拳] " + game.RPS[value - 1] : "[骰子] " + value,
+      ts: Date.now()
+    };
+    this.setData({ smileOpen: false });
+    const messages = this.messages.concat(userMsg);
+    store.saveHistory(messages);
+    this.requestAi(messages);
+  },
+
   removeSticker(e) {
     wx.vibrateShort({ type: "light", fail() {} }); // 触感反馈（v1.231.0，微信长按菜单同款）
     const path = e.currentTarget.dataset.path;
@@ -1123,12 +1144,28 @@ Page({
     const cont = this._continuePending || null;
     let hist = cont ? history.concat({ id: "__cont", role: "user", content: "继续", ts: Date.now() }) : history;
     const aiMsg = cont ? cont.msg : { id: "m" + this.msgSeq++, role: "ai", content: "", ts: Date.now() };
+    // 她陪你玩骰子/猜拳（v1.266.0，微信表情面板骰子/猜拳彩蛋同构）：他刚甩了一个（账本尾
+    // 条是他的骰子/猜拳），回复前她也甩一个回来——role:"ai" 带 type 进 LLM 历史（她真实
+    // 玩了要被记住，同红包先例），落账立即 saveHistory（她真甩了，后面说什么都不影响这
+    // 一把存在），note 带双方点数/胜负并进本轮 sysExtra 轻锚，她顺着调侃一句。游戏轮专注
+    // 游戏：她接了就不演下面撤回/红包/拍一拍那些自发戏码。守卫同家族：重答轮/续写轮不接；
+    // 自动重试（attempt0>0）不重甩——她上一把已经在账。无冷却账（玩就玩，零 store 改动）。
+    let diceSys = "";
+    const tailMsg = (!cont && attempt0 === 0 && !this._variantsPending) ? hist[hist.length - 1] : null;
+    if (tailMsg && tailMsg.role === "user" && (tailMsg.type === "dice" || tailMsg.type === "rps")) {
+      const d = chatFlow.maybeDice({ rand: Math.random(), vrand: Math.random(), kind: tailMsg.type, his: tailMsg.value, rounds: hist.length });
+      if (d) {
+        hist = hist.concat({ id: "m" + this.msgSeq++, role: "ai", type: d.kind, value: d.value, content: d.text, ts: Date.now() });
+        store.saveHistory(hist);
+        diceSys = d.note;
+      }
+    }
     // 她撤回了一条消息（v1.261.0，微信「打了又删」同构）：小概率在这轮回复前先落一条灰字
     // （pat 家族，不进 LLM 历史），sysExtra 只告诉模型「她打了又删」——删掉的原文连模型都
     // 不知道（戏票不入账，复述不出=穿不了帮）。重答轮（变体挂账认 [-2] 位是他，灰字插队
     // 会顶掉）/续写轮/自动重试（同一轮不双票）都不演；4h 冷却账在 store，跨开关页仍有效。
     let unsayNote = "";
-    if (!cont && attempt0 === 0 && !this._variantsPending) {
+    if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys) {
       const u = chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length });
       if (u) {
         hist = hist.concat({ id: "m" + this.msgSeq++, role: "pat", content: "她撤回了一条消息", ts: Date.now() });
@@ -1141,7 +1178,7 @@ Page({
     // 状态字各说各话）。落卡立即 saveHistory（流式失败红包也在账），72h 冷却账在 store；
     // 同 unsay 守卫：重答轮/续写轮/自动重试不重演。
     let redSys = "";
-    if (!cont && attempt0 === 0 && !this._variantsPending) {
+    if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys) {
       const r = chatFlow.maybeRedpacket({ rand: Math.random(), pick: Math.random(), lastAt: store.loadRedpacketAt(), rounds: hist.length });
       if (r) {
         hist = hist.concat({
@@ -1161,7 +1198,7 @@ Page({
     //（v1.8.1 语义+v1.204 后缀），这里补双向的另一侧。同 unsay 守卫：重答轮/续写轮/
     // 自动重试不重演；6h 冷却账在 store，跨开关页仍有效。
     let patSys = "";
-    if (!cont && attempt0 === 0 && !this._variantsPending) {
+    if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys) {
       const p = chatFlow.maybeHerpat({ rand: Math.random(), pick: Math.random(), lastAt: store.loadHerpatAt(), rounds: hist.length });
       if (p) {
         hist = hist.concat({ id: "m" + this.msgSeq++, role: "pat", content: p.text, ts: Date.now() });
@@ -1213,7 +1250,7 @@ Page({
     // 滚动摘要（v1.257.0，SillyTavern Summarize 同构）：窗口外旧对话的脉络每轮常驻注入，
     // 账本有摘要才拼（pickDigest 空串零影响），补上「今天聊了一天的整体线索」
     const digestBlock = chatFlow.pickDigest(store.loadDigestState());
-    const extra = (sysExtra || "") + (this._patPending || "") + unsayNote + redSys + patSys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + lore + digestBlock;
+    const extra = (sysExtra || "") + (this._patPending || "") + unsayNote + redSys + patSys + diceSys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + lore + digestBlock;
     this._patPending = "";
     let finished = false;
     const version = this.historyVersion;

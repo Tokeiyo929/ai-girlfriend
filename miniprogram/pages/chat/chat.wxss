@@ -1350,3 +1350,48 @@
   color: rgba(255, 255, 255, 0.6);
   font-size: 26rpx;
 }
+
+/* 骰子/猜拳（v1.266.0，微信表情面板彩蛋同构）：面板尾部快捷行 + 两侧气泡骰面/拳面。
+   骰面走 CSS 九宫点点亮（无图标库依赖，同线稿笑脸思路），pips-N 按 value 点位亮子；
+   猜拳直接系统 emoji 三态（✊✌️✋）。白底骰配黑点，绿/白两种气泡底上都成立 */
+.emoji-extras {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 14rpx 20rpx 18rpx;
+  border-top: 1rpx solid var(--wx-line);
+}
+
+.emoji-extra {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  font-size: 26rpx;
+  color: var(--wx-fg);
+  padding: 10rpx 22rpx;
+  border-radius: 16rpx;
+  background: var(--wx-panel);
+}
+
+.ee-ico { font-size: 30rpx; }
+.ee-hint { margin-left: auto; font-size: 22rpx; color: var(--wx-fg-weak); }
+
+.dice-face { display: inline-flex; padding: 6rpx 0; }
+.dice-grid {
+  width: 88rpx;
+  height: 88rpx;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  padding: 12rpx;
+  border-radius: 18rpx;
+  background: #ffffff;
+  border: 1rpx solid var(--wx-line);
+  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.08);
+}
+.dice-grid .d { width: 14rpx; height: 14rpx; border-radius: 50%; background: #333333; align-self: center; justify-self: center; opacity: 0; }
+.pips-1 .d5, .pips-2 .d3, .pips-2 .d7, .pips-3 .d3, .pips-3 .d5, .pips-3 .d7,
+.pips-4 .d1, .pips-4 .d3, .pips-4 .d7, .pips-4 .d9,
+.pips-5 .d1, .pips-5 .d3, .pips-5 .d5, .pips-5 .d7, .pips-5 .d9,
+.pips-6 .d1, .pips-6 .d3, .pips-6 .d4, .pips-6 .d6, .pips-6 .d7, .pips-6 .d9 { opacity: 1; }
+.rps-face { font-size: 56rpx; line-height: 1.1; }

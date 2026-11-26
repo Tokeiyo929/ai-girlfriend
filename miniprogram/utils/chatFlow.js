@@ -38,6 +38,7 @@ const digest = require("./digest");
 const unsay = require("./unsay");
 const redpacket = require("./redpacket");
 const herpat = require("./herpat");
+const dice = require("./dice");
 const { buildApiMessages } = require("./chatPayload");
 const { nowBlock, shouldGreet } = require("./timeGroup");
 
@@ -247,6 +248,23 @@ function maybeHerpat(opts) {
   });
 }
 
+// 她陪你玩骰子/猜拳（v1.266.0，微信表情面板骰子/猜拳彩蛋同构）：他刚甩了一个，回复前她
+// 也甩一个回来（role:"ai" 带 type 进 LLM 历史，她真实玩了要被记住），note 带胜负并进
+// 本轮 sysExtra 轻锚。门控与概率在 dice.decide（档位/轮数，无冷却——玩就玩），档位取
+// 她当前心情（moodTier 同 pat 取法）。
+function maybeDice(opts) {
+  const o = opts || {};
+  const m = mood.loadMood(o.now || Date.now());
+  return dice.decide({
+    tier: mood.moodTier(m).key,
+    rand: o.rand,
+    vrand: o.vrand,
+    kind: o.kind,
+    his: o.his,
+    rounds: o.rounds
+  });
+}
+
 // 组装请求 payload：系统提示词（人设+情绪+热点+地理+天气+时间+记忆+sysExtra）+ 最近 N 条（带图转 vision）
 async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
   const now0 = now || Date.now();
@@ -442,7 +460,7 @@ function nextUndescribedPhoto(messages) {
 }
 
 module.exports = {
-  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay, maybeRedpacket, maybeHerpat,
+  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay, maybeRedpacket, maybeHerpat, maybeDice,
   buildPayload, consolidateRound, nextUndescribedPhoto, digestRound,
   pickDigest: digest.pickDigest
 };

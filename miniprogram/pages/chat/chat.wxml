@@ -62,6 +62,12 @@
                 binderror="onImgErr"
               />
             </block>
+            <!-- 骰子/猜拳（v1.266.0，微信表情面板彩蛋同构）：骰面走 CSS 九宫点点亮（无图标库依赖，
+                 同线稿笑脸思路），猜拳直接系统 emoji 三态；撤回灰字时不渲染 -->
+            <view wx:if="{{item.msg.type === 'dice' && !item.msg.recalled}}" class="dice-face">
+              <view class="dice-grid pips-{{item.msg.value}}"><view class="d d1"/><view class="d d2"/><view class="d d3"/><view class="d d4"/><view class="d d5"/><view class="d d6"/><view class="d d7"/><view class="d d8"/><view class="d d9"/></view>
+            </view>
+            <view wx:elif="{{item.msg.type === 'rps' && !item.msg.recalled}}" class="rps-face">{{item.msg.value === 1 ? '✊' : item.msg.value === 2 ? '✌️' : '✋'}}</view>
             <!-- 位置消息（v1.224.0，微信 ⊕→位置 同构）：蓝字地名卡（名称+灰字地址），撤回灰字时不渲染 -->
             <view wx:if="{{item.msg.location && !item.msg.recalled}}" class="loc-card">
               <view class="loc-name">{{item.msg.location.name}}</view>
@@ -80,7 +86,7 @@
                  v1.221.0 起条宽随时长线性变宽（微信语音气泡同构）：72+秒数*6，320rpx 封顶 -->
             <view wx:if="{{item.msg.voicePath && !item.msg.recalled}}" class="voice-chip {{playingVoice === item.msg.id ? 'playing' : ''}}" style="{{'min-width:' + (72 + item.msg.voiceSec * 6 > 320 ? 320 : 72 + item.msg.voiceSec * 6) + 'rpx' + (playingVoice === item.msg.id ? '; --vp:' + voiceProg + '%' : '')}}" data-id="{{item.msg.id}}" catchtap="playVoice" catchlongpress="onVoiceRate"><view wx:if="{{playingVoice === item.msg.id}}" class="voice-wave"><view/><view/><view/></view>{{playingVoice === item.msg.id ? "停止" : "播放"}} · {{item.msg.voiceSec}}″</view>
             <block wx:if="{{item.msg.recalled}}">你撤回了一条消息 <text wx:if="{{item.msg.editBack}}" class="re-edit" data-id="{{item.msg.id}}" catchtap="onRecallEdit">重新编辑</text></block>
-            <block wx:elif="{{item.msg.content && !item.msg.videoPath && !item.msg.location && !item.msg.red}}">{{item.msg.content}}</block>
+            <block wx:elif="{{item.msg.content && !item.msg.videoPath && !item.msg.location && !item.msg.red && !item.msg.type}}">{{item.msg.content}}</block>
           </view>
           <!-- 贴表情（v1.225.0，微信贴表情同构）：气泡右下角挂回执贴纸，点击撤销 -->
           <view wx:if="{{item.msg.reaction}}" class="react-tag" data-id="{{item.msg.id}}" catchtap="onReactRemove">{{item.msg.reaction}}</view>
@@ -100,6 +106,11 @@
             bindtap="onBubbleTap"
             bindlongpress="onAiMsgLongPress"
           >
+            <!-- 骰子/猜拳（v1.266.0，微信表情面板彩蛋同构）：她甩的骰面/拳面，镜像用户侧同款 -->
+            <view wx:if="{{item.msg.type === 'dice' && !item.msg.recalled}}" class="dice-face">
+              <view class="dice-grid pips-{{item.msg.value}}"><view class="d d1"/><view class="d d2"/><view class="d d3"/><view class="d d4"/><view class="d d5"/><view class="d d6"/><view class="d d7"/><view class="d d8"/><view class="d d9"/></view>
+            </view>
+            <view wx:elif="{{item.msg.type === 'rps' && !item.msg.recalled}}" class="rps-face">{{item.msg.value === 1 ? '✊' : item.msg.value === 2 ? '✌️' : '✋'}}</view>
             <!-- 她发的红包（v1.264.0，微信 对方发红包 同构）：同款橙卡镜像（共用用户侧 v1.232 卡样式），
                  点卡进拆红包浮层（onRedTap 按 role 分流）；content "[红包] 「留言」" 是给模型/搜索看的
                  文字层，卡在就不渲染防双份 -->
@@ -110,7 +121,7 @@
                 <view class="red-state">{{item.msg.red.state === 'got' ? "我已领取" : "待领取"}}</view>
               </view>
             </view>
-            <block wx:if="{{item.msg.content !== '' && !item.msg.red}}">
+            <block wx:if="{{item.msg.content !== '' && !item.msg.red && !item.msg.type}}">
               <!-- 思考过程折叠块（v1.246.0，SillyTavern reasoning 同构）：流式思考中实时展开可看，
                    落定收成折叠条（字数自计），点条翻转展开收起；think 全文挂 msg.think 纯文本显示 -->
               <view wx:if="{{item.msg.think || item.thinking}}" class="md-think" catchtap="onThinkTap" data-idx="{{index}}">
@@ -134,7 +145,7 @@
               <!-- 流式打字机光标（v1.241.0，ChatGPT-Web 同构）：正在流式的那条气泡尾随闪烁竖条 -->
               <text wx:if="{{item.typing}}" class="stream-cursor">▍</text>
             </block>
-            <view wx:else class="dots">
+            <view wx:elif="{{item.msg.content === ''}}" class="dots">
               <view class="dot d1"></view>
               <view class="dot d2"></view>
               <view class="dot d3"></view>
@@ -267,6 +278,12 @@
     <!-- 分类 tab 条（v1.233.0，微信表情面板同构）：组首 emoji 作图标，激活走品牌淡底 -->
     <view class="emoji-tabs">
       <view wx:for="{{emojiGroups}}" wx:key="key" wx:for-index="gi" wx:for-item="g" class="emoji-tab {{emojiTab === gi ? 'on' : ''}}" data-tab="{{gi}}" bindtap="onEmojiTab">{{g.label}}</view>
+    </view>
+    <!-- 骰子/猜拳（v1.266.0，微信表情面板彩蛋同构）：点一下就甩出去，面板收起，她也甩一个回来 -->
+    <view class="emoji-extras">
+      <view class="emoji-extra" bindtap="onDiceTap"><text class="ee-ico">🎲</text>骰子</view>
+      <view class="emoji-extra" bindtap="onRpsTap"><text class="ee-ico">✊</text>猜拳</view>
+      <view class="ee-hint">点一下就甩出去</view>
     </view>
   </view>
 
