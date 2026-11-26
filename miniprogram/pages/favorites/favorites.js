@@ -1,5 +1,5 @@
 // 我的收藏（v1.189.0，微信收藏同构）：长按消息存下来的独立副本清单。
-// 清空聊天记录不清收藏；长按条目可删（只删收藏副本，账本不动）。
+// 清空聊天记录不清收藏；长按条目弹菜单（v1.194.0）：再发一次转发回聊天 / 删除（只删收藏副本，账本不动）。
 const store = require("../../utils/store");
 const exporter = require("../../utils/exporter");
 const { cleanDir } = require("../../utils/cleanup");
@@ -31,12 +31,29 @@ Page({
     this.setData({ items });
   },
 
-  // 长按删除：确认弹窗后只从收藏清单移除，不动聊天账本
+  // 长按菜单（v1.194.0，微信长按菜单形态）：再发一次（转发回聊天）/ 删除
   onItemLongPress(e) {
     const index = e.currentTarget.dataset.index;
-    const items = this.data.items;
-    const target = items[index];
+    const target = this.data.items[index];
     if (!target) return;
+    wx.showActionSheet({
+      itemList: ["再发一次", "删除"],
+      success: (res) => {
+        if (res.tapIndex === 0) this.resend(target);
+        if (res.tapIndex === 1) this.removeItem(index);
+      }
+    });
+  },
+
+  // 再发一次（微信收藏→转发到聊天同构）：内容存进一次性交接键返回聊天页，
+  // 由聊天页 onShow 消费发出；这里只交接不落库
+  resend(target) {
+    wx.setStorageSync("favResend", { content: target.content, imgPath: target.imgPath });
+    wx.navigateBack();
+  },
+
+  // 删除：确认弹窗后只从收藏清单移除，不动聊天账本
+  removeItem(index) {
     wx.showModal({
       title: "删除收藏",
       content: "把这条从收藏里删掉？",

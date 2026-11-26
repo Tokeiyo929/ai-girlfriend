@@ -378,6 +378,43 @@ async function run() {
   await clearActiveChat(other);
   assert.ok(savedFiles.has(favImgPath), "清空聊天记录不动收藏目录（副本独立留存）");
 
+  // v1.194.0 收藏转发回聊天（微信收藏→转发到聊天同构）：收藏页交接 favResend，
+  // 聊天页 onShow 消费——原样再发一遍（转发人=我），照片收藏把图拷回 /aigf_chat
+  const orows = () => other.data.renderList;
+  sendText(other, "再发测试");
+  await settle();
+  streams.at(-1).onFinish("好的");
+  await settle();
+  // 纯文字收藏：交接后原样发出
+  storage.set("favResend", { content: "这条值得留", imgPath: "" });
+  other.consumeFavResend();
+  await settle();
+  assert.equal(orows().at(-2).msg.content, "这条值得留");
+  assert.equal(orows().at(-2).msg.imgPath, "", "文字收藏不带图");
+  assert.ok(!storage.has("favResend"), "一次性交接，消费即清");
+  streams.at(-1).onFinish("嗯");
+  await settle();
+  // 照片收藏：图从 /aigf_fav 拷回 /aigf_chat（账本引用的图必须在聊天图目录）
+  storage.set("favResend", { content: "", imgPath: favImgPath });
+  other.consumeFavResend();
+  await settle();
+  await settle();
+  const resent = orows().at(-2).msg;
+  assert.ok(resent.imgPath.indexOf("/aigf_chat/r") >= 0, "收藏图拷回聊天图目录再发");
+  assert.ok(savedFiles.has(resent.imgPath), "重发图实存");
+  assert.equal(resent.content, "");
+  streams.at(-1).onFinish("收到");
+  await settle();
+  // 流式中不消费：一次性交接静默放弃
+  const beforeGuard = orows().length;
+  other.setData({ streaming: true });
+  storage.set("favResend", { content: "不该出现", imgPath: "" });
+  other.consumeFavResend();
+  await settle();
+  assert.equal(orows().length, beforeGuard, "流式中交接静默放弃，不落新消息");
+  assert.ok(!storage.has("favResend"));
+  other.setData({ streaming: false });
+
   // v1.190.0 聊天背景（微信 设置→聊天背景 同构）：设置页选图拷 /aigf_chatbg/bg.jpg，
   // 路径进 storage，聊天页 onShow 刷新生效；恢复默认即清路径
   const st = openPage(settingsPage);

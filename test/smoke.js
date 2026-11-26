@@ -3629,6 +3629,19 @@ asyncTests.push(async function testFavorite() {
   ok("fv.wxml", wxml.indexOf('bindlongpress="onItemLongPress"') >= 0 && wxml.indexOf('wx:if="{{item.imgPath}}"') >= 0 && wxml.indexOf("还没有收藏") >= 0);
 });
 
+asyncTests.push(async function testFavResend() {
+  // v1.194.0 收藏转发回聊天（微信收藏→转发到聊天同构）：长按菜单升级为 [再发一次, 删除]
+  const favSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.js", "utf-8");
+  ok("fr.sheet", favSrc.indexOf('itemList: ["再发一次", "删除"]') >= 0 && favSrc.indexOf("res.tapIndex === 0") >= 0 && favSrc.indexOf("res.tapIndex === 1") >= 0, "长按菜单 [再发一次, 删除]");
+  ok("fr.handoff", favSrc.indexOf('setStorageSync("favResend"') >= 0 && favSrc.indexOf("wx.navigateBack()") >= 0 && favSrc.indexOf("{ content: target.content, imgPath: target.imgPath }") >= 0, "只交接不落库，回聊天页消费");
+  ok("fr.del", favSrc.indexOf("this.removeItem(index)") >= 0 && favSrc.indexOf("favs.splice(index, 1)") >= 0, "删除仍只删收藏副本");
+  const chat = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("fr.consume", chat.indexOf("this.consumeFavResend();") >= 0 && chat.indexOf('removeStorageSync("favResend")') >= 0, "onShow 消费一次性交接");
+  ok("fr.guard", chat.indexOf("streaming || this.unloaded || !this.checkApiKey()") >= 0, "流式/无密钥静默放弃不重投");
+  ok("fr.img-copyback", chat.indexOf('"/r" + Date.now()') >= 0 && chat.indexOf("srcPath: fav.imgPath") >= 0 && chat.indexOf('fail: () => send("")') >= 0, "图拷回 /aigf_chat，拷不成也发文字");
+  ok("fr.mood", chat.indexOf("chatFlow.photoShare().mood") >= 0 && chat.indexOf("chatFlow.onUserText(userMsg.content).mood") >= 0, "重发照片走分享管线，纯文字走话题引擎");
+});
+
 asyncTests.push(async function testChatBg() {
   // v1.190.0 聊天背景（微信 设置→聊天背景 同构）：选图拷独立目录，聊天页铺底
   const store = require("../miniprogram/utils/store");

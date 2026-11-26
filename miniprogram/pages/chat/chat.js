@@ -84,6 +84,7 @@ Page({
     hisData.autoSync(); // 静默增量同步他的档案（限流 6h，失败零打扰，v1.181.0）
     this.maybeGreet();
     this.consumeSearchJump();
+    this.consumeFavResend();
   },
 
   // 查找聊天内容跳转（v1.188.0，微信搜索结果点按回跳同构）：搜索页点结果把历史下标
@@ -95,6 +96,42 @@ Page({
     const m = this.messages[jump.index];
     if (!m || this.unloaded) return;
     this.setData({ follow: false, scrollInto: m.id });
+  },
+
+  // 收藏转发回聊天（v1.194.0，微信收藏→转发到聊天同构）：收藏页长按「再发一次」一次性交接，
+  // 回到聊天页把内容原样再发一遍（转发人=我，role 固定 user）。照片收藏把图从 /aigf_fav
+  // 拷回 /aigf_chat——账本引用的图必须在聊天图目录，cleanDir 的 keepSet 才罩得住；
+  // 图没拷成也把文字部分发出去。流式/无密钥时一次性交接静默放弃，不重投。
+  consumeFavResend() {
+    const fav = wx.getStorageSync("favResend");
+    if (!fav) return;
+    wx.removeStorageSync("favResend");
+    if (this.data.streaming || this.unloaded || !this.checkApiKey()) return;
+    const send = (imgPath) => {
+      const userMsg = { id: "m" + this.msgSeq++, role: "user", content: fav.content || "", imgPath: imgPath || "", ts: Date.now() };
+      const messages = this.messages.concat(userMsg);
+      store.saveHistory(messages);
+      const settled = chatFlow.absenceSettle(this.mood, this.messages, this._absenceSettledAt);
+      if (settled) {
+        this.mood = settled.mood;
+        this._absenceSettledAt = settled.settledAt;
+      }
+      // 重发照片=分享照片走照片描述管线（同发照片/表情包），纯文字走话题引擎
+      this.mood = imgPath ? chatFlow.photoShare().mood : chatFlow.onUserText(userMsg.content).mood;
+      this.requestAi(messages);
+    };
+    if (!fav.imgPath) { send(""); return; }
+    const dest = CHAT_PHOTO_DIR + "/r" + Date.now() + ".jpg";
+    fsm.mkdir({
+      dirPath: CHAT_PHOTO_DIR,
+      recursive: true,
+      complete: () => fsm.copyFile({
+        srcPath: fav.imgPath,
+        destPath: dest,
+        success: () => send(dest),
+        fail: () => send("")
+      })
+    });
   },
 
   // 隔了几小时回来，她先开口（判定+缺席结算+语气素材全在编排层；一次生命周期最多一次，流式中不打断）
