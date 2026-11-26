@@ -3802,6 +3802,17 @@ asyncTests.push(async function testEditReply() {
   ok("ed.wxml", wxml.indexOf('class="edit-input"') >= 0 && wxml.indexOf('bindtap="saveEdit"') >= 0 && wxml.indexOf('bindtap="cancelEdit"') >= 0 && wxss.indexOf(".edit-save") >= 0 && wxss.indexOf(".edit-panel") >= 0, "半屏改稿面板（textarea+取消/保存）与样式");
 });
 
+asyncTests.push(async function testDeleteReply() {
+  // v1.212.0 删除她的回复（SillyTavern Delete message 同构）：长按→删除，二次确认整条移出账本
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+
+  ok("dm.menu", src.indexOf('items.push("删除")') >= 0 && src.indexOf('pick === "删除"') >= 0 && src.indexOf("delReply(m)") >= 0, "长按菜单非流式出「删除」");
+  ok("dm.confirm", src.indexOf('title: "删除这条回复"') >= 0 && src.indexOf('confirmText: "删除"') >= 0 && src.indexOf('confirmColor: "#fa5151"') >= 0, "modal 二次确认红字删除键");
+  ok("dm.splice", src.indexOf("this.messages.splice(idx, 1)") >= 0 && src.indexOf("delReply(m) {") >= 0 && src.indexOf("this.setMessages(this.messages); // 分页渲染下重装窗口") >= 0, "确认后整条移出账本落库并重装渲染窗口");
+  ok("dm.voice", src.indexOf("if (this.data.playingVoice === m.id && this.audio)") >= 0 && src.indexOf("delReply(m) {") >= 0, "正在回放的语音先停再删，播放态复位");
+  ok("dm.guard", src.indexOf("if (this.unloaded || this.data.streaming) return;") >= 0 && src.indexOf("if (!res.confirm || this.unloaded || this.data.streaming) return;") >= 0, "退出/流式在弹窗前后双守卫静默放弃");
+});
+
 asyncTests.push(async function testFavorite() {
   // v1.189.0 收藏（微信长按→收藏同构）：消息副本独立留存，清空聊天记录不动它
   const store = require("../miniprogram/utils/store");

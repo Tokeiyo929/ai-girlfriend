@@ -914,6 +914,8 @@ Page({
       else if (!/[\u4e00-\u9fff]/.test(m.content)) items.push("翻译");
       // 编辑（v1.211.0，SillyTavern Edit message 同构）：改她的回复文字，保存落库
       items.push("编辑");
+      // 删除（v1.212.0，SillyTavern Delete message 同构）：二次确认后整条移出账本
+      items.push("删除");
     }
     wx.showActionSheet({
       itemList: items,
@@ -924,6 +926,7 @@ Page({
         else if (pick === "翻译") this.translateMsg(m);
         else if (pick === "不翻译") this.untranslateMsg(m);
         else if (pick === "编辑") this.onEditMsg(m);
+        else if (pick === "删除") this.delReply(m);
         else if (pick === "收藏") this.favoriteMsg(m);
         else wx.setClipboardData({ data: m.content });
       }
@@ -1027,6 +1030,31 @@ Page({
     }
     store.saveHistory(this.messages);
     this.setData(patch);
+  },
+
+  // 删除她的回复（v1.212.0，SillyTavern Delete message 同构）：长按→删除，modal 二次确认
+  // 后整条移出账本——上下文与导出 Markdown 都不再有这条；正在回放的语音先停再删，
+  // 被引用的原话被删后引用块点击走「原话已不在账本」守卫不跳。退出/流式中静默放弃。
+  delReply(m) {
+    if (this.unloaded || this.data.streaming) return;
+    wx.showModal({
+      title: "删除这条回复",
+      content: "删除后不再出现在聊天记录里，她的下一轮也看不到",
+      confirmText: "删除",
+      confirmColor: "#fa5151",
+      success: (res) => {
+        if (!res.confirm || this.unloaded || this.data.streaming) return;
+        if (this.data.playingVoice === m.id && this.audio) {
+          this.audio.stop();
+          this.setData({ playingVoice: "" });
+        }
+        const idx = this.messages.findIndex((x) => x.id === m.id);
+        if (idx < 0) return;
+        this.messages.splice(idx, 1);
+        store.saveHistory(this.messages);
+        this.setMessages(this.messages); // 分页渲染下重装窗口（v1.210.0），时间条重算
+      }
+    });
   },
 
   // 收藏（v1.189.0，微信长按→收藏同构）：消息副本进收藏夹，独立于账本——

@@ -13,6 +13,7 @@ const savedFiles = new Set();
 let photoDir;
 let actionSheetChoice = 0;
 let sheetCalls = 0;
+let lastSheetItems = null;
 let clip = "";
 const files = {
   readdir: ({ dirPath, success }) => success({ files: [...savedFiles].filter((p) => p.indexOf(dirPath + "/") === 0).map((path) => path.split("/").pop()) }),
@@ -35,7 +36,7 @@ global.wx = {
   showModal: ({ success }) => success({ confirm: true }),
   showToast() {},
   navigateBack() {},
-  showActionSheet: ({ success }) => { sheetCalls++; success({ tapIndex: actionSheetChoice }); },
+  showActionSheet: ({ itemList, success }) => { sheetCalls++; lastSheetItems = itemList; success({ tapIndex: actionSheetChoice }); },
   setClipboardData: ({ data }) => { clip = data; },
   chooseMedia: ({ success }) => success({ tempFiles: [{ tempFilePath: "/tmp/photo.jpg" }] }),
   compressImage: ({ src, success }) => success({ tempFilePath: src }),
@@ -260,7 +261,7 @@ async function run() {
   streams.at(-1).onFinish("Feeling good tonight!");
   await settle();
   const enId = rows().at(-1).msg.id;
-  // 她的最后一条外文回复：菜单 [复制,收藏,引用,重新生成,翻译]，翻译 choice 4
+  // 她的最后一条外文回复：菜单 [复制,收藏,引用,重新生成,翻译,编辑,删除]，翻译 choice 4
   actionSheetChoice = 4;
   page.onAiMsgLongPress({ currentTarget: { dataset: { id: enId } } });
   await settle();
@@ -271,11 +272,13 @@ async function run() {
   page.onAiMsgLongPress({ currentTarget: { dataset: { id: enId } } });
   await settle();
   assert.equal(rows().at(-1).msg.translated, "", "不翻译清译文");
-  // 中文消息菜单不出翻译项：choice 4 越界落回复制
+  // 中文消息菜单不出翻译项（微信对中文也不出）：直接断言弹出清单——
+  // v1.212.0 起中文非末条菜单是 [复制,收藏,引用,编辑,删除]，choice 0 复制顺手保住剪贴板断言
   const zhId = page.messages.find((m) => m.content === "谢谢你说").id;
-  actionSheetChoice = 4;
+  actionSheetChoice = 0;
   page.onAiMsgLongPress({ currentTarget: { dataset: { id: zhId } } });
-  assert.equal(clip, "谢谢你说", "中文消息无翻译项");
+  assert.equal(clip, "谢谢你说", "中文消息长按落回复制");
+  assert.ok(lastSheetItems.indexOf("翻译") < 0 && lastSheetItems.indexOf("编辑") >= 0 && lastSheetItems.indexOf("删除") >= 0, "中文消息菜单无翻译项，含编辑与删除");
   ai.translateText = realTranslate;
 
   // v1.187.0 长按自己的消息 → 撤回（微信原生 2 分钟撤回同构）：灰字留账本，不挖洞
