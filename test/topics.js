@@ -4290,6 +4290,49 @@ function registerTopicTests(asyncTests, { eq, ok }) {
     eq("cramp.note-0", cramp.note([mk("今天天气不错", now - 60000)], now), "");
   });
 
+  // ---- 22sc. scam.js：她接他被坑钱之苦（v1.156.0，被骗/骗局名裸收+钱务桥+游戏交易桥；玩笑态/聊别人/坑队友排除；蓝屏死机归 wasted）----
+  asyncTests.push(async () => {
+    const scam = require("../miniprogram/utils/topics/scam.js");
+    const busy = require("../miniprogram/utils/topics/busy.js");
+    const wasted = require("../miniprogram/utils/topics/wasted.js");
+    const now = Date.now();
+    const mk = (t, ts) => ({ role: "user", content: t, ts });
+    // 命中：裸收 + 钱务桥 + 游戏交易桥
+    ok("scam.hit-1", scam.scamHit("我被骗了")); // 被骗裸收
+    ok("scam.hit-2", scam.scamHit("差点被诈骗电话骗了")); // 诈骗裸收
+    ok("scam.hit-3", scam.scamHit("那个客服就是骗子")); // 骗子裸收
+    ok("scam.hit-4", scam.scamHit("网上认识的那人像杀猪盘")); // 骗局名裸收
+    ok("scam.hit-5", scam.scamHit("刷单返佣全是假的")); // 刷单裸收
+    ok("scam.hit-6", scam.scamHit("约稿又被白嫖了")); // 白嫖裸收（她的亲历账）
+    ok("scam.hit-7", scam.scamHit("被坑了两百")); // 被坑裸收
+    ok("scam.hit-8", scam.scamHit("上当了，那个链接是假的")); // 上当裸收
+    ok("scam.hit-9", scam.scamHit("房东押金要不回来了")); // 押金桥（她被房东坑过押金）
+    ok("scam.hit-10", scam.scamHit("退款客服一直拖")); // 退款桥拖（钱务的拖）
+    ok("scam.hit-11", scam.scamHit("中奖短信让我先交手续费")); // 中奖桥
+    ok("scam.hit-12", scam.scamHit("卖游戏账号被骗了五百")); // 账号交易桥
+    // 不命中：玩笑态/聊别人/坑队友/自欺/外域
+    ok("scam.no-1", !scam.scamHit("你别骗我啊")); // 玩笑态（情侣口癖）
+    ok("scam.no-2", !scam.scamHit("骗你的，逗你玩")); // 玩笑态
+    ok("scam.no-3", !scam.scamHit("跟你开玩笑呢")); // 玩笑态
+    ok("scam.no-4", !scam.scamHit("我朋友被骗了三万")); // 聊别人（宁漏勿滥）
+    ok("scam.no-5", !scam.scamHit("同事被骗报了警")); // 聊别人
+    ok("scam.no-6", !scam.scamHit("今天游戏坑了队友")); // 他坑人非被坑
+    ok("scam.no-7", !scam.scamHit("收藏=学会是我骗自己的地方")); // 自欺
+    ok("scam.no-8", !scam.scamHit("今晚又要加班") && busy.busyHit("今晚又要加班")); // 忙域让路
+    ok("scam.no-9", !scam.scamHit("电脑蓝屏了") && wasted.wastedHit("电脑蓝屏了")); // 蓝屏归 wasted
+    ok("scam.no-10", !scam.scamHit("今天天气不错")); // 空文
+    // 分工：受挫域不抢坑钱苦；wasted 让路反向成立
+    ok("scam.x-solo", scam.scamHit("我被骗了")); // 本域独占
+    ok("scam.x-wasted", !scam.scamHit("电脑死机了") && wasted.wastedHit("电脑死机了")); // 死机归 wasted
+    // 窗口计数：12h
+    eq("scam.count-2", scam.scamCount([mk("我被骗了", now), mk("刷单的钱要不回来", now - 1000)], now), 2);
+    eq("scam.count-0", scam.scamCount([mk("今天天气不错", now - 60000)], now), 0);
+    // note 分级：1 次=双层痛+防坑哲学+按状态实用招；≥2 次=还在拉扯+递终点；0 次=空串
+    ok("scam.note-1", (await checkTopicPrompt("scam", scam, [mk("我被骗了两百", now)], now)).indexOf("笨感") > 0);
+    ok("scam.note-2", scam.note([mk("我被骗了", now), mk("退款客服一直拖", now - 1000)], now).indexOf("翻篇") > 0);
+    eq("scam.note-0", scam.note([mk("今天天气不错", now - 60000)], now), "");
+  });
+
   asyncTests.push(async function testTopicWindowsAndOrder() {
     const now = new Date(2026, 9, 1, 12).getTime();
     const user = (content) => ({ role: "user", content, ts: now });
