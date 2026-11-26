@@ -1,4 +1,4 @@
-// lorepack1：她的来历扩展卷（v1.272.0 分包词条第一包，v1.273.0 扩至 10 域 40 条，v1.274.0 扩至 12 域 48 条，v1.275.0 扩至 15 域 60 条，v1.277.0 扩至 19 域 76 条）
+// lorepack1：她的来历扩展卷（v1.272.0 分包词条第一包，v1.273.0 扩至 10 域 40 条，v1.274.0 扩至 12 域 48 条，v1.275.0 扩至 15 域 60 条，v1.277.0 扩至 19 域 76 条，v1.278.0 扩至 21 域 84 条）
 // 分包不占主包体积；词条由 chatFlow.loadLorePacks 预载挂进 persona 检索池。
 // id 一律 lp1- 前缀，与主包 69 卷绝不撞车（addLore 按 id 去重）。
 const entries = [].concat(
@@ -20,6 +20,8 @@ const entries = [].concat(
   require("./trainlog.js").entries,   // 高铁座位/车窗心情/车上众生/窗外剧场（v1.276）
   require("./teachlog.js").entries,   // 代课缘起/小屁孩学员/教画三句话/求教边界（v1.276）
   require("./netage.js").entries,     // 非主流时期/贴吧考古/网名变迁/第一台电脑（v1.277）
-  require("./airlog.js").entries      // 第一次坐飞机/值机安检/机场众生/舷窗与云（v1.277）
+  require("./airlog.js").entries,     // 第一次坐飞机/值机安检/机场众生/舷窗与云（v1.277）
+  require("./anime.js").entries,      // 入坑国漫/追番现场/剧场版/手办账（v1.278）
+  require("./dgame.js").entries       // 小霸王/卡带收集/街机厅/现在的游戏观（v1.278）
 );
 module.exports = { entries: entries };

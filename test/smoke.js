@@ -4618,7 +4618,7 @@ asyncTests.push(async function testHerpay() {
   ok("tp.chatpage", chatpage.indexOf("maybeHerpay: () => null") >= 0, "chat-page 概率门家族第九员钉死（stub 保确定性，接线锚点归 smoke）");
 });
 
-// v1.272.0 她的世界扩容第一期（lorepack1/2 分包词条）+ v1.273.0 第二期：42 条 2.9 万字 + 31 条 1.65 万字增量挂进 persona 检索池。
+// v1.272.0 她的世界扩容第一期（lorepack1/2 分包词条）+ 历期连扩：165 条 8.5 万字增量挂进 persona 检索池（v1.278.0 第七期 16 条收口）。
 // 总量 70 万（10 倍主包基线）走分期路线，本期钉架构+机制+增量下限。
 asyncTests.push(async function testLorepacks() {
   const fsL = require("fs");
@@ -4631,15 +4631,16 @@ asyncTests.push(async function testLorepacks() {
     "miniprogram/lorepack2/index.js", "miniprogram/lorepack2/daily.js", "miniprogram/lorepack2/food.js", "miniprogram/lorepack2/moneybody.js", "miniprogram/lorepack2/weather.js", "miniprogram/lorepack2/viewslife.js", "miniprogram/lorepack2/hearts.js",
     "miniprogram/lorepack2/worknow.js", "miniprogram/lorepack2/citymap.js", "miniprogram/lorepack2/habits.js", "miniprogram/lorepack2/cameraroll.js", "miniprogram/lorepack2/poordays.js",
     "miniprogram/lorepack2/sidejob.js", "miniprogram/lorepack2/tongue.js",
-    "miniprogram/lorepack2/clinic.js", "miniprogram/lorepack2/haul.js", "miniprogram/lorepack2/dreamlog.js", "miniprogram/lorepack2/fixit.js", "miniprogram/lorepack2/washday.js"
+    "miniprogram/lorepack2/clinic.js", "miniprogram/lorepack2/haul.js", "miniprogram/lorepack2/dreamlog.js", "miniprogram/lorepack2/fixit.js", "miniprogram/lorepack2/washday.js",
+    "miniprogram/lorepack1/anime.js", "miniprogram/lorepack1/dgame.js", "miniprogram/lorepack2/gallery.js", "miniprogram/lorepack2/picnic.js"
   ];
   const missingF = lpFiles.filter((p) => { try { fsL.accessSync(p); return false; } catch (e) { return true; } });
   eq("lp.files", missingF.join(","), "");
   const p1 = require("../miniprogram/lorepack1/index.js");
   const p2 = require("../miniprogram/lorepack2/index.js");
-  eq("lp.count1", p1.entries.length, 76);
-  eq("lp.count2", p2.entries.length, 69);
-  eq("lp.count", p1.entries.length + p2.entries.length, 145);
+  eq("lp.count1", p1.entries.length, 84);
+  eq("lp.count2", p2.entries.length, 77);
+  eq("lp.count", p1.entries.length + p2.entries.length, 161);
   const badPrefix = p1.entries.concat(p2.entries).filter((e) => String(e.id).indexOf("lp1-") !== 0 && String(e.id).indexOf("lp2-") !== 0);
   eq("lp.id-prefix", badPrefix.length, 0);
   const seenIds = new Set();
@@ -4653,12 +4654,12 @@ asyncTests.push(async function testLorepacks() {
   eq("lp.shape", badShape.length, 0);
   const n1 = personaL.addLore(p1.entries);
   const n2 = personaL.addLore(p2.entries);
-  eq("lp.mount1", n1, 76);
-  eq("lp.mount2", n2, 69);
+  eq("lp.mount1", n1, 84);
+  eq("lp.mount2", n2, 77);
   eq("lp.mount-idem", personaL.addLore(p1.entries) + personaL.addLore(p2.entries), 0);
-  eq("lp.lore-size", personaL.LORE.length, 215);
+  eq("lp.lore-size", personaL.LORE.length, 231);
   const lenAfter = personaL.totalLen();
-  ok("lp.totalLen", lenAfter >= 145000, "挂载后总量 ≥ 14.5 万字符（主包 7.1 万 + 分包六期 7.9 万增量，实际 15.0 万）；70 万 10 倍目标走分期路线，每期增一口");
+  ok("lp.totalLen", lenAfter >= 155000, "挂载后总量 ≥ 15.5 万字符（主包 7.1 万 + 分包七期 8.5 万增量，实际 15.6 万）；70 万 10 倍目标走分期路线，每期增一口");
   eq("lp.hit1", personaL.hits("外婆的针线盒里有什么").indexOf("lp1-grandma-needle") >= 0, true);
   eq("lp.hit2", personaL.hits("你们公司主美什么样").indexOf("lp1-co-boss") >= 0, true);
   eq("lp.hit3", personaL.hits("握手楼住的什么样的房子").indexOf("lp1-sz-village") >= 0, true);
@@ -4744,6 +4745,23 @@ asyncTests.push(async function testLorepacks() {
   eq("lp.hit83", personaL.hits("阳台晾衣服谁的地盘").indexOf("lp2-wd-dry") >= 0, true);
   eq("lp.hit84", personaL.hits("被子多久晒一次").indexOf("lp2-wd-sun") >= 0, true);
   eq("lp.hit85", personaL.hits("大衣送干洗店吗").indexOf("lp2-wd-dryclean") >= 0, true);
+  // v1.278.0 第七期 16 条：anime 追番志/dgame 单机游戏志（lp1）+ gallery 美术馆志/picnic 野餐志（lp2）
+  eq("lp.hit86", personaL.hits("你在租书店借过漫画书吗").indexOf("lp1-an-comic") >= 0, true);
+  eq("lp.hit87", personaL.hits("你平时追番吗下饭番是哪部").indexOf("lp1-an-binge") >= 0, true);
+  eq("lp.hit88", personaL.hits("剧场版上大银幕你去过首映吗").indexOf("lp1-an-theater") >= 0, true);
+  eq("lp.hit89", personaL.hits("你买过手办和盲盒吗").indexOf("lp1-an-figure") >= 0, true);
+  eq("lp.hit90", personaL.hits("小时候玩什么游戏小霸王吗").indexOf("lp1-dg-xbw") >= 0, true);
+  eq("lp.hit91", personaL.hits("超级玛丽坦克大战那种卡带你收吗").indexOf("lp1-dg-carts") >= 0, true);
+  eq("lp.hit92", personaL.hits("你去过游戏厅打街机吗").indexOf("lp1-dg-arcade") >= 0, true);
+  eq("lp.hit93", personaL.hits("你会玩游戏吗讲讲你的游戏史").indexOf("lp1-dg-now") >= 0, true);
+  eq("lp.hit94", personaL.hits("你第一次看展是美术馆吗").indexOf("lp2-gl-first") >= 0, true);
+  eq("lp.hit95", personaL.hits("看展规矩你讲究吗倒着看展").indexOf("lp2-gl-rules") >= 0, true);
+  eq("lp.hit96", personaL.hits("逛过创意园那种艺术区吗").indexOf("lp2-gl-district") >= 0, true);
+  eq("lp.hit97", personaL.hits("特展门票你买早鸟票吗").indexOf("lp2-gl-ticket") >= 0, true);
+  eq("lp.hit98", personaL.hits("你第一次野餐是什么时候").indexOf("lp2-pc-first") >= 0, true);
+  eq("lp.hit99", personaL.hits("野餐带什么野餐垫买多大").indexOf("lp2-pc-goods") >= 0, true);
+  eq("lp.hit100", personaL.hits("你露营过吗帐篷会搭吗").indexOf("lp2-pc-camp") >= 0, true);
+  eq("lp.hit101", personaL.hits("春天去踏青吗春游").indexOf("lp2-pc-trip") >= 0, true);
   const cfL = fsL.readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
   ok("lp.wire", cfL.indexOf('require.async("../../lorepack1/index.js")') >= 0 && cfL.indexOf('require.async("../../lorepack2/index.js")') >= 0 && cfL.indexOf("persona.addLore(m.entries)") >= 0 && cfL.indexOf(".catch(function () {})") >= 0 && cfL.indexOf("loadLorePacks,") >= 0, "chatFlow.loadLorePacks：require.async 字面量路径两包（变量路径会被静态分析摇掉整包）+ persona.addLore 挂载 + catch 静默降级（主包 70 卷照常服务）+ exports");
   const chatL = fsL.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8");
