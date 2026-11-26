@@ -4465,6 +4465,34 @@ function registerTopicTests(asyncTests, { eq, ok }) {
     eq("bloated.note-0", bloated.note([mk("今天天气不错", now - 60000)], now), "");
   });
 
+  // ---- 27bg. bargain.js：她接他砍一刀助力之苦（v1.161.0，砍一刀/砍价/助力/拼团/拼单/集赞/拉新/差一刀裸收；助力车/骗局排除；抢票归 ticket）----
+  asyncTests.push(async () => {
+    const bargain = require("../miniprogram/utils/topics/bargain.js");
+    const ticket = require("../miniprogram/utils/topics/ticket.js");
+    const scam = require("../miniprogram/utils/topics/scam.js");
+    const now = Date.now();
+    const mk = (t, ts) => ({ role: "user", content: t, ts });
+    // 命中：裸收
+    ok("bargain.hit-1", bargain.bargainHit("又被人拉去砍一刀"));
+    ok("bargain.hit-2", bargain.bargainHit("砍价砍了三天还差一刀"));
+    ok("bargain.hit-3", bargain.bargainHit("各种助力链接烦死了"));
+    ok("bargain.hit-4", bargain.bargainHit("群里天天发拼团链接"));
+    ok("bargain.hit-5", bargain.bargainHit("集赞集到第20个了"));
+    ok("bargain.hit-6", bargain.bargainHit("就差一刀,谁能帮我点一下"));
+    // 不命中：助力车/抢票/骗局/外域
+    ok("bargain.no-1", !bargain.bargainHit("电动车助力踩着省劲"));
+    ok("bargain.no-2", !bargain.bargainHit("票秒没了") && ticket.ticketHit("票秒没了"));
+    ok("bargain.no-3", !bargain.bargainHit("砍价群被骗了五百") && scam.scamHit("砍价群被骗了五百"));
+    ok("bargain.no-4", !bargain.bargainHit("今天天气不错"));
+    // 窗口计数：12h
+    eq("bargain.count-2", bargain.bargainCount([mk("又被拉砍一刀", now), mk("还差一刀", now - 1000)], now), 2);
+    eq("bargain.count-0", bargain.bargainCount([mk("今天天气不错", now - 60000)], now), 0);
+    // note 分级：1 次=接刀+实用招；≥2 次=分类+已读不回；0 次=空串
+    ok("bargain.note-1", (await checkTopicPrompt("bargain", bargain, [mk("又被人拉去砍一刀", now)], now)).indexOf("点了") > 0);
+    ok("bargain.note-2", bargain.note([mk("又被拉砍一刀", now), mk("还差一刀", now - 1000)], now).indexOf("已读不回") > 0);
+    eq("bargain.note-0", bargain.note([mk("今天天气不错", now - 60000)], now), "");
+  });
+
   asyncTests.push(async function testTopicWindowsAndOrder() {
     const now = new Date(2026, 9, 1, 12).getTime();
     const user = (content) => ({ role: "user", content, ts: now });

@@ -126,7 +126,8 @@ const topicRules = [
   require("./thunder"),
   require("./draft"),
   require("./movie"),
-  require("./bloated")
+  require("./bloated"),
+  require("./bargain")
 ];
 
 // 默认使用最近三条有效用户消息；按整段历史计时的规则自行声明 usesFullHistory。
