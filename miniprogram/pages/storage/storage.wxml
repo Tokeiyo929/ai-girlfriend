@@ -1,0 +1,20 @@
+<view class="page">
+  <!-- 顶部总卡：微信存储空间同款「已用空间」+ 清理语义说明 -->
+  <view class="head">
+    <view class="head-total">已用空间 {{totalText}}</view>
+    <view class="head-note">聊天图片清理后，聊天里的图片将无法查看，文字仍会保留。</view>
+  </view>
+
+  <view class="list">
+    <view wx:for="{{items}}" wx:key="key" class="cell">
+      <view class="cell-left">
+        <view class="cell-name">{{item.name}}</view>
+        <view class="cell-count">{{item.count}} 个文件</view>
+      </view>
+      <view class="cell-right">
+        <text class="cell-size">{{item.sizeText}}</text>
+        <view wx:if="{{item.clearable}}" class="cell-clear" data-key="{{item.key}}" bindtap="onClearTap">清理</view>
+      </view>
+    </view>
+  </view>
+</view>

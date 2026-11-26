@@ -3637,6 +3637,29 @@ asyncTests.push(async function testSearchHistory() {
   ok("dt.wxss", searchWxss.indexOf(".date-cell") >= 0 && searchWxss.indexOf(".date-label") >= 0 && searchWxss.indexOf("margin-right: auto") >= 0, "日期行左标签右弱灰条数");
 });
 
+// 存储空间（v1.201.0，微信 设置→通用→存储空间 同构）：算各图片资产占用，只给聊天图片清理口
+// （清图留字，账本不动，keepSet 空=全删）；气泡图失效灰块占位配套（onImgErr 内存态不落库）
+asyncTests.push(async function testStorage() {
+  const fmt = require("../miniprogram/utils/cleanup.js");
+  ok("st.fmt", fmt.fmtSize(0) === "0 B" && fmt.fmtSize(1023) === "1023 B" && fmt.fmtSize(1024) === "1.0 KB" && fmt.fmtSize(15360) === "15.0 KB" && fmt.fmtSize(2621440) === "2.5 MB", "fmtSize 三档：B / KB 一位小数 / MB 一位小数，零记 0 B");
+  const cleanupSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/cleanup.js", "utf-8");
+  ok("st.walk", cleanupSrc.indexOf("function walkDir") >= 0 && cleanupSrc.indexOf("recursive: false") >= 0 && cleanupSrc.indexOf("fail: () => resolve({ size: 0, files: 0 })") >= 0, "walkDir 递归 readdir+stat 求占用，目录没建/读不了记零不惊扰");
+  const page = require("fs").readFileSync(__dirname + "/../miniprogram/pages/storage/storage.js", "utf-8");
+  ok("st.page", page.indexOf("aigf_chat") >= 0 && page.indexOf("aigf_fav") >= 0 && page.indexOf("aigf_sticker") >= 0 && page.indexOf("aigf_chatbg") >= 0 && page.split("clearable: true").length - 1 === 1 && page.indexOf("wx.showModal") >= 0 && page.indexOf("cleanDir(item.dir, new Set())") >= 0 && page.indexOf("onShow()") >= 0, "四目录清单只聊天图片 clearable，二次确认后 keepSet 空=全删，清完重算");
+  const storageWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/storage/storage.wxml", "utf-8");
+  const storageWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/storage/storage.wxss", "utf-8");
+  ok("st.wxml", storageWxml.indexOf("head-total") >= 0 && storageWxml.indexOf("{{item.count}} 个文件") >= 0 && storageWxml.indexOf('wx:if="{{item.clearable}}"') >= 0 && storageWxml.indexOf('bindtap="onClearTap"') >= 0, "总占用卡+行条数+清理入口仅可清行出现");
+  ok("st.wxss", storageWxss.indexOf(".head-total") >= 0 && storageWxss.indexOf(".cell-clear") >= 0 && storageWxss.indexOf("var(--wx-brand)") >= 0, "微信同款灰底总卡+绿色清理按钮");
+  const appJson = JSON.parse(require("fs").readFileSync(__dirname + "/../miniprogram/app.json", "utf-8"));
+  const settingsJs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
+  const settingsWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxml", "utf-8");
+  ok("st.entry", appJson.pages.indexOf("pages/storage/storage") >= 0 && settingsJs.indexOf('"/pages/storage/storage"') >= 0 && settingsWxml.indexOf('bindtap="goStorage"') >= 0 && settingsWxml.indexOf("清理空间") >= 0, "app.json 注册+设置页「清理空间」入口");
+  const chatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const chatWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const chatWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  ok("st.img-fail", chatSrc.indexOf("onImgErr") >= 0 && chatSrc.indexOf('.msg.imgFail"]: true') >= 0 && chatWxml.indexOf('binderror="onImgErr"') >= 0 && chatWxml.indexOf('wx:if="{{item.msg.imgFail}}"') >= 0 && chatWxml.indexOf("图片已清理") >= 0 && chatWxss.indexOf(".img-fail") >= 0, "图挂了 onImgErr 内存态灰块占位（不落库，重进再报错再占位），wxml 灰块/正常图互斥");
+});
+
 asyncTests.push(async function testFavorite() {
   // v1.189.0 收藏（微信长按→收藏同构）：消息副本独立留存，清空聊天记录不动它
   const store = require("../miniprogram/utils/store");

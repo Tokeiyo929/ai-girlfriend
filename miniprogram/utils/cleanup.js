@@ -21,4 +21,63 @@ function cleanDir(dir, keepSet) {
   });
 }
 
-module.exports = { cleanDir };
+// 存储空间（v1.201.0，微信 设置→通用→存储空间 同构）：fmtSize 纯函数给页面显示，
+// walkDir 递归求目录占用（目录还没建/读不了一律记 0，不惊扰）。
+function fmtSize(bytes) {
+  if (!bytes || bytes <= 0) return "0 B";
+  if (bytes < 1024) return bytes + " B";
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+  return (bytes / 1024 / 1024).toFixed(1) + " MB";
+}
+
+function walkDir(dir) {
+  return new Promise((resolve) => {
+    if (!dir) {
+      resolve({ size: 0, files: 0 });
+      return;
+    }
+    const fsm = wx.getFileSystemManager();
+    fsm.readdir({
+      dirPath: dir,
+      success: (r) => {
+        const names = r.files || [];
+        let pending = names.length;
+        let size = 0;
+        let files = 0;
+        if (!pending) {
+          resolve({ size: 0, files: 0 });
+          return;
+        }
+        const done = () => {
+          if (--pending === 0) resolve({ size, files });
+        };
+        for (const name of names) {
+          const full = dir + "/" + name;
+          fsm.stat({
+            path: full,
+            recursive: false,
+            success: (s) => {
+              if (s.file) {
+                size += s.size || 0;
+                files += 1;
+                done();
+              } else if (s.directory) {
+                walkDir(full).then((sub) => {
+                  size += sub.size;
+                  files += sub.files;
+                  done();
+                });
+              } else {
+                done();
+              }
+            },
+            fail: () => done()
+          });
+        }
+      },
+      fail: () => resolve({ size: 0, files: 0 }) // 目录还没建=零占用
+    });
+  });
+}
+
+module.exports = { cleanDir, fmtSize, walkDir };

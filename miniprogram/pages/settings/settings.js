@@ -374,5 +374,10 @@ Page({
   // 拖动即存，返回聊天页 onShow 生效
   goFontsize() {
     wx.navigateTo({ url: "/pages/fontsize/fontsize" });
+  },
+
+  // 存储空间（v1.201.0，微信 设置→通用→存储空间 同构）：算各图片资产占用，可清聊天图片
+  goStorage() {
+    wx.navigateTo({ url: "/pages/storage/storage" });
   }
 });

@@ -1,0 +1,66 @@
+/* 存储空间（v1.201.0，微信 设置→通用→存储空间 同构）：灰底、顶部总卡、白卡片行。 */
+.page {
+  min-height: 100vh;
+  background: var(--wx-bg);
+}
+
+.head {
+  padding: 40rpx 32rpx;
+}
+
+.head-total {
+  font-size: 34rpx;
+  font-weight: 600;
+  color: var(--wx-fg);
+}
+
+.head-note {
+  margin-top: 12rpx;
+  font-size: 24rpx;
+  line-height: 1.5;
+  color: var(--wx-fg-weak);
+}
+
+.cell {
+  display: flex;
+  align-items: center;
+  padding: 26rpx 32rpx;
+  border-bottom: 1rpx solid var(--wx-line);
+  background: var(--wx-card);
+}
+
+.cell-left {
+  flex: 1;
+  min-width: 0;
+}
+
+.cell-name {
+  font-size: 30rpx;
+  color: var(--wx-fg);
+}
+
+.cell-count {
+  margin-top: 6rpx;
+  font-size: 24rpx;
+  color: var(--wx-fg-weak);
+}
+
+.cell-right {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.cell-size {
+  font-size: 26rpx;
+  color: var(--wx-fg-sub);
+}
+
+/* 微信同款绿色清理入口，仅可清的资产行出现 */
+.cell-clear {
+  margin-left: 24rpx;
+  padding: 8rpx 24rpx;
+  border-radius: 10rpx;
+  font-size: 26rpx;
+  color: var(--wx-brand);
+}

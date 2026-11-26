@@ -517,3 +517,13 @@
   border-radius: 12rpx;
   display: block;
 }
+
+/* 图片已清理/文件丢失的灰块占位（v1.201.0 清理空间配套，微信清理后同款灰块） */
+.img-fail {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--wx-card);
+  color: var(--wx-fg-weak);
+  font-size: 24rpx;
+}

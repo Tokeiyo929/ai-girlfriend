@@ -772,4 +772,12 @@ Page({
     const path = "renderList[" + this._renderIndex[m.id] + "].msg";
     this.setData({ [path + ".content"]: m.content, [path + ".variantIndex"]: idx });
   },
+
+  // 图片加载失败（v1.201.0 清理空间配套）：账本图被清理/文件丢失时气泡灰块占位（微信清理后同款）。
+  // imgFail 只存内存不落库（translated 同模式），重进页面加载失败会重新报错再次占位
+  onImgErr(e) {
+    const id = e.currentTarget.dataset.id;
+    if (id === undefined || this._renderIndex[id] === undefined) return;
+    this.setData({ ["renderList[" + this._renderIndex[id] + "].msg.imgFail"]: true });
+  },
 });

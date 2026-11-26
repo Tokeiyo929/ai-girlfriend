@@ -7,7 +7,8 @@
     "pages/moments/moments",
     "pages/search/search",
     "pages/favorites/favorites",
-    "pages/fontsize/fontsize"
+    "pages/fontsize/fontsize",
+    "pages/storage/storage"
   ],
   "window": {
     "navigationBarTitleText": "小雅",

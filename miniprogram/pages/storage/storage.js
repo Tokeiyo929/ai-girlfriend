@@ -1,0 +1,60 @@
+// 存储空间（v1.201.0，微信 我→设置→通用→存储空间 同构）：算小程序用户目录各图片资产占用。
+// 可清的只有聊天图片（微信同款语义：清图留字，账本不动，气泡图变灰块占位）；
+// 收藏图片/表情包/聊天背景是主动资产，只显示不给清。
+const { cleanDir, fmtSize, walkDir } = require("../../utils/cleanup");
+
+const ROOT = wx.env.USER_DATA_PATH;
+// 目录清单单点维护：key 同时是清理入口的 dataset
+const DIRS = [
+  { key: "chat", name: "聊天图片", dir: ROOT + "/aigf_chat", clearable: true },
+  { key: "fav", name: "收藏图片", dir: ROOT + "/aigf_fav", clearable: false },
+  { key: "sticker", name: "表情包", dir: ROOT + "/aigf_sticker", clearable: false },
+  { key: "bg", name: "聊天背景", dir: ROOT + "/aigf_chatbg", clearable: false }
+];
+
+Page({
+  data: {
+    items: [],
+    totalText: ""
+  },
+
+  onShow() {
+    this.collect();
+  },
+
+  // 逐目录递归求占用：sizeText 走 fmtSize，条数即文件数；total 汇总进顶部卡
+  collect() {
+    Promise.all(DIRS.map((d) => walkDir(d.dir))).then((stats) => {
+      let total = 0;
+      const items = DIRS.map((d, i) => {
+        total += stats[i].size;
+        return {
+          key: d.key,
+          name: d.name,
+          clearable: d.clearable,
+          count: stats[i].files,
+          sizeText: fmtSize(stats[i].size)
+        };
+      });
+      this.setData({ items, totalText: fmtSize(total) });
+    });
+  },
+
+  // 微信同款二次确认：清的是图，文字保留；keepSet 空=全删，清完重算占用
+  onClearTap(e) {
+    const item = DIRS.find((d) => d.key === e.currentTarget.dataset.key);
+    if (!item || !item.clearable) return;
+    wx.showModal({
+      title: "清理聊天图片",
+      content: "清理后聊天里的图片将无法查看，文字仍会保留。",
+      confirmText: "清理",
+      success: (r) => {
+        if (!r.confirm) return;
+        cleanDir(item.dir, new Set()).then(() => {
+          wx.showToast({ title: "已清理", icon: "none" });
+          this.collect();
+        });
+      }
+    });
+  }
+});
