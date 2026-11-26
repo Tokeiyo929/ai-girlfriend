@@ -4693,6 +4693,40 @@ function registerTopicTests(asyncTests, { eq, ok }) {
     eq("man.note-0", manners.note([mk("今天天气不错", now - 60000)], now), "");
   });
 
+  // ---- 28as. snide.js：她接他被阴阳怪气之苦（v1.168.0，阴阳我裸收/被阴阳被动/成语族裸收/领主语桥；阴阳师施刺已解决自我苛责排除；vent 气死双注）----
+  asyncTests.push(async () => {
+    const snide = require("../miniprogram/utils/topics/snide.js");
+    const selfmock = require("../miniprogram/utils/topics/selfmock.js");
+    const vent = require("../miniprogram/utils/topics/vent.js");
+    const now = Date.now();
+    const mk = (t, ts) => ({ role: "user", content: t, ts });
+    // 命中：指向形态/成语族/领主语桥
+    ok("sn.hit-1", snide.snideHit("同事说话阴阳怪气的"));
+    ok("sn.hit-2", snide.snideHit("领导阴阳我，什么意思啊"));
+    ok("sn.hit-3", snide.snideHit("被阴阳了一下午，难受"));
+    ok("sn.hit-4", snide.snideHit("有人一直冷嘲热讽"));
+    ok("sn.hit-5", snide.snideHit("老板指桑骂槐含沙射影"));
+    ok("sn.hit-6", snide.snideHit("他们说话夹枪带棒的"));
+    // 不命中：无词/阴阳师/施刺/已解决/别指向/自我苛责
+    ok("sn.no-1", !snide.snideHit("今天天气不错"));
+    ok("sn.no-2", !snide.snideHit("我最近在玩阴阳师"));
+    ok("sn.no-3", !snide.snideHit("我阴阳他两句怎么了"));
+    ok("sn.no-4", !snide.snideHit("我怼回去了，他没话说了"));
+    ok("sn.no-5", !snide.snideHit("别阴阳我，我不接招"));
+    ok("sn.no-6", !snide.snideHit("我对自己太刻薄了"));
+    // 域分工互证：自我苛责（自贬）归 selfmock，被刺归 snide——「对自己刻薄」snide 不收
+    ok("sn.yield-selfmock", !snide.snideHit("我太没用了") && selfmock.mockHit("我太没用了"));
+    // 双注并存：气死裸词 vent 泛吐槽兜底与具体域互补（同 v1.167 白名单先例）
+    ok("sn.dual", snide.snideHit("领导阴阳我，气死我了") && vent.ventHit("领导阴阳我，气死我了"));
+    // 计数
+    eq("sn.count-2", snide.snideCount([mk("同事阴阳我", now), mk("又被冷嘲热讽", now - 1000)], now), 2);
+    eq("sn.count-0", snide.snideCount([mk("今天天气不错", now - 60000)], now), 0);
+    // note 分级
+    ok("sn.note-1", snide.note([mk("同事阴阳怪气我", now)], now).indexOf("回十句") > 0);
+    ok("sn.note-2", snide.note([mk("同事阴阳怪气我", now), mk("又被冷嘲热讽", now - 1000)], now).indexOf("练一遍") > 0);
+    eq("sn.note-0", snide.note([mk("今天天气不错", now - 60000)], now), "");
+  });
+
   asyncTests.push(async function testTopicWindowsAndOrder() {
     const now = new Date(2026, 9, 1, 12).getTime();
     const user = (content) => ({ role: "user", content, ts: now });

@@ -133,7 +133,8 @@ const topicRules = [
   require("./forcedreg"),
   require("./cardpush"),
   require("./artref"),
-  require("./manners")
+  require("./manners"),
+  require("./snide")
 ];
 
 // 默认使用最近三条有效用户消息；按整段历史计时的规则自行声明 usesFullHistory。
