@@ -274,6 +274,19 @@ async function run() {
   assert.equal(oldMsg.recalled, undefined, "超两分钟不出现撤回项");
   assert.equal(clip, "再问一次", "旧消息长按走复制");
 
+  // v1.198.0 重新编辑（微信撤回灰字→重新编辑同构）：点蓝字原文回输入栏，5 分钟窗口
+  const recalledM = page.messages.find((x) => x.id === typoId);
+  assert.equal(recalledM.editBack, "打错字了", "撤回时文字原文另存 editBack");
+  assert.equal(recalledM.recalledAt > 0, true, "撤回时刻入账供编辑窗口判");
+  page.onRecallEdit({ currentTarget: { dataset: { id: typoId } } });
+  assert.equal(page.data.inputText, "打错字了", "点重新编辑原文填回输入栏");
+  recalledM.recalledAt = Date.now() - 6 * 60 * 1000;
+  page.setData({ inputText: "" });
+  page.onRecallEdit({ currentTarget: { dataset: { id: typoId } } });
+  assert.equal(page.data.inputText, "", "超 5 分钟窗口点了不填");
+  page.onRecallEdit({ currentTarget: { dataset: { id: oldMsg.id } } });
+  assert.equal(page.data.inputText, "", "未撤回消息点了不填");
+
   // v1.193.0 长按自己的消息 → 引用（微信长按任意消息→引用同构）：摘录挂起，sysExtra 区分「自己说的」
   sendText(page, "我之前说过的那句话");
   await settle();

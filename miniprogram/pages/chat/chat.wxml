@@ -38,7 +38,8 @@
               bindtap="onPreviewImg"
             />
             <view wx:if="{{item.msg.quote}}" class="quote-chip">回应 {{item.msg.quote}}</view>
-            <block wx:if="{{item.msg.content}}">{{item.msg.content}}</block>
+            <block wx:if="{{item.msg.recalled}}">你撤回了一条消息 <text wx:if="{{item.msg.editBack}}" class="re-edit" data-id="{{item.msg.id}}" catchtap="onRecallEdit">重新编辑</text></block>
+            <block wx:elif="{{item.msg.content}}">{{item.msg.content}}</block>
           </view>
           <view class="avatar user-avatar">我</view>
         </view>

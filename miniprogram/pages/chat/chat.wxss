@@ -162,11 +162,16 @@
   border-top-right-radius: 6rpx;
 }
 
-/* 撤回态（v1.187.0，微信同款）：气泡退成灰字提示，不再像一条消息 */
+/* 撤回态（v1.187.0，微信同款）：气泡退成灰字提示，不再像一条消息；
+   v1.198.0 起有原文时缀微信同款蓝字「重新编辑」，点原文填回输入栏 */
 .user-bubble.recalled {
   background: transparent;
   color: var(--wx-fg-sub);
   font-size: 26rpx;
+}
+
+.re-edit {
+  color: var(--wx-link);
 }
 
 .dots {

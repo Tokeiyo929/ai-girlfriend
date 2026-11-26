@@ -3565,6 +3565,13 @@ asyncTests.push(async function testRecall() {
   ok("rc.persist", src.indexOf("store.saveHistory(this.messages);") >= 0 && src.indexOf('title: "已撤回"') >= 0);
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   ok("rc.wxml", wxml.indexOf('bindlongpress="onUserMsgLongPress"') >= 0 && wxml.indexOf("item.msg.recalled") >= 0 && wxml.indexOf("item.msg.imgPath && !item.msg.recalled") >= 0);
+  // 重新编辑（v1.198.0，微信撤回灰字→重新编辑同构）：文字非空时原文另存 editBack+
+  // 撤回时刻 recalledAt（仅本地恢复用，模型/导出看到的仍是灰字 content），5 分钟窗口内点蓝字填回输入栏
+  ok("re.store", src.indexOf("const editBack = m.content || \"\";") >= 0 && src.indexOf("if (editBack) m.editBack = editBack;") >= 0 && src.indexOf("m.recalledAt = Date.now();") >= 0, "原文另存+时刻入账");
+  ok("re.guard", src.indexOf("if (!m || !m.recalled || !m.editBack) return;") >= 0 && src.indexOf("Date.now() - (m.recalledAt || 0) > 5 * 60 * 1000") >= 0 && src.indexOf("this.setData({ inputText: m.editBack });") >= 0, "撤回+有原文+窗口三重守卫，命中即填输入栏");
+  ok("re.wxml", wxml.indexOf('catchtap="onRecallEdit"') >= 0 && wxml.indexOf("item.msg.editBack") >= 0 && wxml.indexOf("重新编辑") >= 0, "蓝字挂撤回气泡，editBack 存在才显示，catchtap 防冒泡长按");
+  const chatWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  ok("re.wxss", chatWxss.indexOf(".re-edit") >= 0 && chatWxss.indexOf("var(--wx-link)") >= 0, "微信同款链接蓝");
 });
 
 asyncTests.push(async function testSearchHistory() {

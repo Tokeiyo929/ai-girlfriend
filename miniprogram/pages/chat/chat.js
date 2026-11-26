@@ -666,10 +666,15 @@ Page({
 
   // 撤回（微信同款）：气泡原地变成灰字「你撤回了一条消息」留在账本里——模型照常
   // 看到撤回记录（微信里对方也看得见灰字），不挖洞不重排，后续轮次语义连续。
+  // v1.198.0 起文字非空时原文另存 editBack（仅供点灰字重新编辑，模型/导出看到的仍是灰字），
+  // 撤回时刻记 recalledAt 供 5 分钟编辑窗口判。
   recallMsg(m) {
     if (m.recalled || Date.now() - m.ts >= 2 * 60 * 1000) return;
+    const editBack = m.content || "";
     m.content = "你撤回了一条消息";
     m.recalled = true;
+    m.recalledAt = Date.now();
+    if (editBack) m.editBack = editBack;
     m.imgPath = "";
     m.quote = "";
     const path = "renderList[" + this._renderIndex[m.id] + "].msg";
@@ -677,10 +682,22 @@ Page({
       [path + ".content"]: m.content,
       [path + ".recalled"]: true,
       [path + ".imgPath"]: "",
-      [path + ".quote"]: ""
+      [path + ".quote"]: "",
+      ...(editBack ? { [path + ".editBack"]: editBack } : {})
     });
     store.saveHistory(this.messages);
     wx.showToast({ title: "已撤回", icon: "none" });
+  },
+
+  // 重新编辑（v1.198.0，微信撤回灰字→重新编辑同构）：点撤回气泡的蓝字（或灰字本身），
+  // 原文填回输入栏。撤回后 5 分钟内有效（微信同款窗口），过期点了静默不填；
+  // 纯图撤回无文字可恢复，没有 editBack 也就没有蓝字。可反复点（幂等覆盖输入栏）。
+  onRecallEdit(e) {
+    const id = e.currentTarget.dataset.id;
+    const m = this.messages.find((x) => x.id === id);
+    if (!m || !m.recalled || !m.editBack) return;
+    if (Date.now() - (m.recalledAt || 0) > 5 * 60 * 1000) return;
+    this.setData({ inputText: m.editBack });
   },
 
   // 引用回复（微信长按→引用，v1.186.0）：摘录挂起在输入栏上方，他下一条文字消息带上
