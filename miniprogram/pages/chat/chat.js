@@ -69,6 +69,18 @@ Page({
     this.setData({ personaName: this.settings.personaName || "小雅" });
     hisData.autoSync(); // 静默增量同步他的档案（限流 6h，失败零打扰，v1.181.0）
     this.maybeGreet();
+    this.consumeSearchJump();
+  },
+
+  // 查找聊天内容跳转（v1.188.0，微信搜索结果点按回跳同构）：搜索页点结果把历史下标
+  // 存进 searchJump，这里消费——定位到那条消息、把 follow 关掉（在看旧消息，不再贴底）。
+  consumeSearchJump() {
+    const jump = wx.getStorageSync("searchJump");
+    if (!jump || jump.index == null) return;
+    wx.removeStorageSync("searchJump");
+    const m = this.messages[jump.index];
+    if (!m || this.unloaded) return;
+    this.setData({ follow: false, scrollInto: m.id });
   },
 
   // 隔了几小时回来，她先开口（判定+缺席结算+语气素材全在编排层；一次生命周期最多一次，流式中不打断）

@@ -34,6 +34,7 @@ global.wx = {
   removeStorageSync: (key) => storage.delete(key),
   showModal: ({ success }) => success({ confirm: true }),
   showToast() {},
+  navigateBack() {},
   showActionSheet: ({ success }) => { sheetCalls++; success({ tapIndex: actionSheetChoice }); },
   setClipboardData: ({ data }) => { clip = data; },
   chooseMedia: ({ success }) => success({ tempFiles: [{ tempFilePath: "/tmp/photo.jpg" }] }),
@@ -65,6 +66,8 @@ require("../miniprogram/pages/chat/chat");
 const chatPage = definition;
 require("../miniprogram/pages/settings/settings");
 const settingsPage = definition;
+require("../miniprogram/pages/search/search");
+const searchPage = definition;
 function openPage(spec = chatPage) {
   const page = {
     ...spec, data: structuredClone(spec.data), writes: [],
@@ -80,7 +83,7 @@ function openPage(spec = chatPage) {
     }
   };
   if (page.onLoad) page.onLoad();
-  page.onShow();
+  if (page.onShow) page.onShow();
   return page;
 }
 
@@ -264,6 +267,30 @@ async function run() {
   page.onUserMsgLongPress({ currentTarget: { dataset: { id: oldMsg.id } } });
   assert.equal(oldMsg.recalled, undefined, "超两分钟不出现撤回项");
   assert.equal(clip, "再问一次", "旧消息长按走复制");
+
+  // v1.188.0 查找聊天内容（微信搜索结果点按回跳同构）：搜索页→storage 交接→聊天页定位
+  const sp = openPage(searchPage);
+  sp.onInput({ detail: { value: "打错字" } });
+  assert.equal(sp.data.searched, true);
+  assert.equal(sp.data.results.length, 0, "刚撤回的灰字搜不到（引擎正确排除撤回记录）");
+  sp.onInput({ detail: { value: "再问" } });
+  assert.ok(sp.data.results.length >= 1, "账本里能搜到那条消息");
+  assert.ok(sp.data.results[0].snippet.indexOf("再问一次") >= 0);
+  const askIndex = sp.data.results.find((r) => r.who === "我").index;
+  sp.onResultTap({ currentTarget: { dataset: { index: askIndex } } });
+  assert.ok(storage.has("searchJump"), "点结果先把下标交给聊天页");
+  sp.onInput({ detail: { value: "  " } });
+  assert.equal(sp.data.searched, false, "纯空格回初始态");
+  // 聊天页 onShow 消费：定位到那条消息，follow 关掉（在看旧消息不再贴底）
+  const askId = page.messages[askIndex].id;
+  page.consumeSearchJump();
+  assert.equal(page.data.scrollInto, askId, "scroll-into-view 定位到目标气泡");
+  assert.equal(page.data.follow, false);
+  assert.ok(!storage.has("searchJump"), "一次性交接，消费即清");
+  // 越界下标静默忽略，不炸页面
+  storage.set("searchJump", { index: 9999 });
+  page.consumeSearchJump();
+  assert.equal(page.data.scrollInto, askId, "越界不动当前定位");
 
   page.onPlusPhoto({ currentTarget: { dataset: { src: "album" } } });
   await settle();

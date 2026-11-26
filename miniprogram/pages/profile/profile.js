@@ -52,6 +52,11 @@ Page({
     wx.navigateTo({ url: "/pages/gallery/gallery" });
   },
 
+  // 查找聊天内容（v1.188.0，微信聊天信息→查找聊天记录同构）
+  goSearch() {
+    wx.navigateTo({ url: "/pages/search/search" });
+  },
+
   goSettings() {
     wx.navigateTo({ url: "/pages/settings/settings" });
   }

@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "查找聊天内容",
+  "navigationBarBackgroundColor": "@navBgColor",
+  "navigationBarTextStyle": "@navTxtStyle",
+  "backgroundColor": "@bgColor"
+}

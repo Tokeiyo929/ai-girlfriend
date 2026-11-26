@@ -90,11 +90,13 @@ function searchHistory(history, query, opts) {
     const m = history[i];
     if (!m || m.failed) continue;
     if (m.role !== "user" && m.role !== "ai") continue;
+    if (m.recalled) continue; // 撤回灰字没有信息量（v1.187.0），注入与查找都不收
     if (m.imgPath && !m.content) continue; // 纯图消息没字可搜
     if (typeof m.content !== "string" || !m.content) continue;
     usable.push({ i, m });
   }
   const pool = usable.slice(0, Math.max(0, usable.length - exclude)); // 排除近段
+  const maxHits = o.limit || MAX_HITS; // UI 查找传大 limit；注入走默认 MAX_HITS
 
   const scored = [];
   for (let k = 0; k < pool.length; k += 1) {
@@ -121,11 +123,11 @@ function searchHistory(history, query, opts) {
 
   // 排序：命中强度降序，同级取最新；超上限截强命中+最新一批，再回时间正序输出
   kept.sort((a, b) => b.hitCount - a.hitCount || b.i - a.i);
-  if (kept.length > MAX_HITS) {
-    kept = kept.slice(0, MAX_HITS);
+  if (kept.length > maxHits) {
+    kept = kept.slice(0, maxHits);
   }
   kept.sort((a, b) => a.i - b.i);
-  if (kept.length > MAX_HITS) kept = kept.slice(kept.length - MAX_HITS);
+  if (kept.length > maxHits) kept = kept.slice(kept.length - maxHits);
 
   const hits = kept.map((s) => ({
     index: s.i,
@@ -160,11 +162,32 @@ function historyBlock(hits) {
   );
 }
 
+// UI 查找用：围绕首个命中词切一段上下文摘要（纯函数，不参与注入）
+function makeSnippet(text, query) {
+  const segs = tokenize(query);
+  const low = String(text || "").toLowerCase();
+  let at = -1;
+  for (let i = 0; i < segs.length; i += 1) {
+    at = low.indexOf(segs[i].text);
+    if (at >= 0) break;
+    for (let b = 0; b < segs[i].bigrams.length; b += 1) {
+      at = low.indexOf(segs[i].bigrams[b]);
+      if (at >= 0) break;
+    }
+    if (at >= 0) break;
+  }
+  if (at < 0) at = 0;
+  const start = Math.max(0, at - 20);
+  const end = Math.min(text.length, at + 60);
+  return (start > 0 ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : "");
+}
+
 module.exports = {
   searchHistory,
   historyBlock,
   isHistoryQuery,
   tokenize,
+  makeSnippet,
   MAX_HITS,
   MAX_TEXT
 };

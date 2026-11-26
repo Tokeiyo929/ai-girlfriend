@@ -3567,6 +3567,35 @@ asyncTests.push(async function testRecall() {
   ok("rc.wxml", wxml.indexOf('bindlongpress="onUserMsgLongPress"') >= 0 && wxml.indexOf("item.msg.recalled") >= 0 && wxml.indexOf("item.msg.imgPath && !item.msg.recalled") >= 0);
 });
 
+asyncTests.push(async function testSearchHistory() {
+  // v1.188.0 查找聊天内容（微信聊天信息→查找聊天记录同构）：同一引擎双消费
+  const hs = require("../miniprogram/utils/historySearch");
+  const list = [];
+  for (let i = 0; i < 20; i += 1) {
+    list.push({ role: i % 2 ? "ai" : "user", content: "桂林第" + i + "天真美", ts: i });
+  }
+  list.push({ role: "user", content: "桂林那次聊到撤回", ts: 99, recalled: true });
+  const all = hs.searchHistory(list, "桂林");
+  const capped = hs.searchHistory(list, "桂林", { limit: 3 });
+  ok("sh.limit", all.hits.length === 8 && capped.hits.length === 3, "注入默认 8 上限不变，UI 传 limit 放开");
+  ok("sh.recalled", !all.hits.some((h) => h.text.indexOf("撤回") >= 0), "撤回灰字注入与查找都不收");
+  const snip = hs.makeSnippet(list[7].content, "桂林");
+  ok("sh.snippet", snip.indexOf("桂林") >= 0 && snip.indexOf("第7天") >= 0);
+  // 页面 wx 胶水层：搜索页读账本出结果、点结果 storage 交接跳回
+  const page = require("fs").readFileSync(__dirname + "/../miniprogram/pages/search/search.js", "utf-8");
+  ok("sh.page-glue", page.indexOf("hs.searchHistory(history, q, { limit: 50 })") >= 0 && page.indexOf('wx.setStorageSync("searchJump"') >= 0 && page.indexOf("wx.navigateBack") >= 0 && page.indexOf("hs.makeSnippet(h.text, q)") >= 0);
+  const appJson = JSON.parse(require("fs").readFileSync(__dirname + "/../miniprogram/app.json", "utf-8"));
+  ok("sh.register", appJson.pages.indexOf("pages/search/search") >= 0);
+  const profileJs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/profile/profile.js", "utf-8");
+  const profileWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/profile/profile.wxml", "utf-8");
+  ok("sh.entry", profileJs.indexOf("goSearch") >= 0 && profileWxml.indexOf('bindtap="goSearch"') >= 0 && profileWxml.indexOf("查找聊天内容") >= 0);
+  // 聊天页：onShow 消费 searchJump 定位消息，气泡挂 id 供 scroll-into-view
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("sh.jump-glue", src.indexOf("consumeSearchJump()") >= 0 && src.indexOf('wx.getStorageSync("searchJump")') >= 0 && src.indexOf('wx.removeStorageSync("searchJump")') >= 0 && src.indexOf("{ follow: false, scrollInto: m.id }") >= 0);
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  ok("sh.wxml-id", wxml.indexOf('id="{{item.msg.id}}"') >= 0, "消息气泡挂元素 id，scroll-into-view 可定位");
+});
+
 asyncTests.push(async function testQuoteReply() {
   // v1.186.0 引用回复（微信长按→引用同构）：页面 wx 胶水层，源码锚点审计
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");

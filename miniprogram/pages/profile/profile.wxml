@@ -39,6 +39,13 @@
     </view>
   </view>
 
+  <view class="cell link" bindtap="goSearch">
+    <view class="row">
+      <text class="label">查找聊天内容</text>
+      <text class="chevron">›</text>
+    </view>
+  </view>
+
   <view class="cell link" bindtap="goSettings">
     <view class="row">
       <text class="label">她的设置</text>

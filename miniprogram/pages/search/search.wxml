@@ -1,0 +1,31 @@
+<view class="page">
+  <!-- 微信搜索条同款：灰圆角输入框置顶 -->
+  <view class="bar">
+    <input
+      class="input"
+      value="{{keyword}}"
+      bindinput="onInput"
+      confirm-type="search"
+      placeholder="搜索聊天记录"
+    />
+  </view>
+
+  <!-- 结果列表：日期+谁 + 命中上下文摘要，点按跳回那条消息 -->
+  <view class="list">
+    <view
+      wx:for="{{results}}"
+      wx:key="index"
+      class="cell"
+      data-index="{{item.index}}"
+      bindtap="onResultTap"
+    >
+      <view class="head-row">
+        <text class="who">{{item.who}}</text>
+        <text class="when">{{item.when}}</text>
+      </view>
+      <view class="snippet">{{item.snippet}}</view>
+    </view>
+    <view wx:if="{{searched && !results.length}}" class="empty">无搜索结果</view>
+    <view wx:if="{{!searched}}" class="empty">可搜索文字消息</view>
+  </view>
+</view>

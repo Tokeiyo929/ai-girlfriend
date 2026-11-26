@@ -23,6 +23,7 @@
         <view wx:elif="{{item.msg.role === 'user'}}" class="row user-row">
           <view
             class="bubble user-bubble {{item.msg.imgPath ? 'img-bubble' : ''}} {{item.msg.recalled ? 'recalled' : ''}}"
+            id="{{item.msg.id}}"
             data-id="{{item.msg.id}}"
             bindlongpress="onUserMsgLongPress"
           >
@@ -46,6 +47,7 @@
           </view>
           <view
             class="bubble ai-bubble {{item.msg.failed ? 'failed' : ''}} {{item.msg.content === '' ? 'pending' : ''}}"
+            id="{{item.msg.id}}"
             data-id="{{item.msg.id}}"
             bindtap="onAiBubbleTap"
             bindlongpress="onAiMsgLongPress"

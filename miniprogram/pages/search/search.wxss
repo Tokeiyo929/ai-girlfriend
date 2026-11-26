@@ -1,0 +1,61 @@
+/* 查找聊天内容（v1.188.0）：微信搜索页同构——灰底、顶部圆角搜索条、白卡片结果行。 */
+.page {
+  min-height: 100vh;
+  background: var(--wx-bg);
+}
+
+.bar {
+  padding: 16rpx 24rpx;
+  background: var(--wx-panel);
+  border-bottom: 1rpx solid var(--wx-line);
+}
+
+.input {
+  background: var(--wx-card);
+  border-radius: 12rpx;
+  padding: 14rpx 24rpx;
+  font-size: 30rpx;
+  color: var(--wx-fg);
+}
+
+.list {
+  padding: 8rpx 0;
+}
+
+.cell {
+  padding: 20rpx 32rpx;
+  border-bottom: 1rpx solid var(--wx-line);
+  background: var(--wx-card);
+}
+
+.head-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: 8rpx;
+}
+
+.who {
+  font-size: 28rpx;
+  font-weight: 500;
+  color: var(--wx-fg);
+  margin-right: auto;
+}
+
+.when {
+  font-size: 24rpx;
+  color: var(--wx-fg-weak);
+}
+
+.snippet {
+  font-size: 28rpx;
+  line-height: 1.5;
+  color: var(--wx-fg-sub);
+  word-break: break-all;
+}
+
+.empty {
+  text-align: center;
+  padding: 80rpx 0;
+  font-size: 26rpx;
+  color: var(--wx-fg-weak);
+}
