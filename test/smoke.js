@@ -2682,7 +2682,7 @@ asyncTests.push(async function testRetrieval() {
   // 注入管线在位：chatFlow 静默检索 + 排除近段 + 围栏落 sys
   const cf = read("miniprogram/utils/chatFlow.js");
   ok("audit.chatflow-history-search", cf.indexOf("historySearch.searchHistory(history, triggerText") >= 0 && cf.indexOf("excludeCount: limit") >= 0);
-  ok("audit.chatflow-history-block", cf.indexOf("historySearch.historyBlock(found.hits)") >= 0 && cf.indexOf("histBlock +") >= 0);
+  ok("audit.chatflow-history-block", cf.indexOf("historySearch.historyBlock(found.hits)") >= 0 && cf.indexOf("histBlock,") >= 0);
 })();
 
 // ── v1.11.0 她的承诺账本：promises（Mirrai openLoops 反向）+ chatFlow.onAiReply 接线 ──
@@ -3528,6 +3528,40 @@ asyncTests.push(async function testHisSyncDelta() {
   ok("his.settings-delta", setSrc.indexOf("?since=") >= 0 && setSrc.indexOf("loadSyncTs()") >= 0 && setSrc.indexOf("mergeProfile(res.data)") >= 0 && setSrc.indexOf("saveSyncTs(m.maxTs || sinceTs)") >= 0);
   const hisSrc = fsSd.readFileSync(rootSd + "/miniprogram/utils/hisData.js", "utf-8");
   ok("his.keep-apply", hisSrc.indexOf("function applyProfile(") >= 0);
+});
+
+asyncTests.push(async function testSysBudget() {
+  // v1.182.0 系统提示词 token 预算（ST world info budget 同构）
+  const budget = require("../miniprogram/utils/budget");
+  // 估算：中文偏高估、英文按 3.3 字符/token、空串零
+  eq("bud.estimate-empty", budget.estimateTokens(""), 0);
+  ok("bud.estimate-cjk", budget.estimateTokens("他中午吃了牛肉面") > 0 && budget.estimateTokens("他中午吃了牛肉面") <= 7);
+  ok("bud.estimate-en", budget.estimateTokens("hello world") >= 3 && budget.estimateTokens("hello world") <= 7);
+  ok("bud.estimate-cjk-gt-en", budget.estimateTokens("你好") > budget.estimateTokens("hi"));
+  // 装配：小预算下低优先级块整块放弃、core 永在、块不截半
+  const core = "你是小雅。";
+  const a = "\n【记忆】" + "很".repeat(200); // ~140 token
+  const b = "\n【话题】今晚吃了火锅"; // ~9 token
+  const r1 = budget.assemble(core, [a, b], 100);
+  ok("bud.small-keeps-core", r1.sys.indexOf("你是小雅。") === 0);
+  ok("bud.small-drops-big", r1.sys.indexOf("【记忆】") < 0);
+  ok("bud.small-keeps-small", r1.sys.indexOf("【话题】") > 0);
+  eq("bud.small-dropped", r1.dropped, 1);
+  eq("bud.small-kept", r1.kept, 1);
+  // 预算充裕：全保留
+  const r2 = budget.assemble(core, [a, b], 16000);
+  eq("bud.all-kept", r2.kept, 2);
+  eq("bud.none-dropped", r2.dropped, 0);
+  // 大小与拼接一致：assemble 输出 = core + kept 原文（无截半）
+  ok("bud.roundtrip", r2.sys === core + a + b);
+  // 块为零/空块跳过
+  eq("bud.empty-softs", budget.assemble(core, ["", null, undefined], 16000).kept, 0);
+  // 无效预算回默认 16000：core 约 4 token，a 140 token 装得下
+  eq("bud.bad-budget", budget.assemble(core, [a], 0).kept, 1);
+  // chatFlow 接线锚点：assemble + sysBudget
+  const cf = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
+  ok("bud.chatflow-wiring", cf.indexOf('require("./budget")') >= 0 && cf.indexOf("budget.assemble(sysCore, sysSofts, settings.sysBudget)") >= 0);
+  ok("bud.default-const", budget.DEFAULT_SYS_BUDGET === 16000);
 });
 
 asyncTests.push(async function testHisAutoSync() {

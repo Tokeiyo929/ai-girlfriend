@@ -33,6 +33,7 @@ const historySearch = require("./historySearch");
 const promises = require("./promises");
 const { buildTopicNotes } = require("./topics/index");
 const { recentUserMessages } = require("./topics/recentMessages");
+const budget = require("./budget");
 const { buildApiMessages } = require("./chatPayload");
 const { nowBlock, shouldGreet } = require("./timeGroup");
 
@@ -234,9 +235,11 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
   const pmBlock = fuBlock ? "" : photoMemory.block(now0);
   const jkBlock = (fuBlock || pmBlock || down || cold || rp) ? "" : jokes.block(now0);
   const location = geo.loadGeo(now0);
-  const sys =
+  // 系统块分两层装配（v1.182.0，SillyTavern world info budget 同构）：core 是她的
+  // 存在基础（人设/情绪/日程/时刻）绝不裁；其余块按现有拼接顺序（既定优先级）装进
+  // token 预算，装不下的整块放弃、绝不截半块。默认 16K，settings.sysBudget 可调。
+  const sysCore =
     settings.personaPrompt +
-    loreBlock +
     mood.moodBlock(cur, now0) +
     mood.vibeBlock(cur, new Date(now0)) +
     mood.echoBlock(cur, now0) +
@@ -245,34 +248,39 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     geo.cityBlock(location, lastUserMsg && lastUserMsg.content, now0) +
     geo.weatherBlock(now0) +
     nowBlock(new Date(now0)) +
-    schedule.block(now0) +
-    memory.memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast()) +
-    hisData.hisLoreBlock(recentUsers.map((m) => m.content).filter(Boolean), hisData.loadFacts()) +
-    histBlock +
-    style.block(history) +
-    petname.block(history, now0, mood.moodTier(cur).key) +
-    tact.note(recentUsers, now0) +
-    will.note(history, now0) +
-    repair.note(recentUsers, now0) +
-    rhythm.note(history, now0) +
-    buildTopicNotes(history, recentUsers, now0) +
-    fuBlock +
-    pmBlock +
-    jkBlock +
-    promises.block(now0) +
-    pledge.block(now0) +
-    correct.block(now0) +
-    feed.block(now0) +
-    residue.block(now0) +
-    diary.block(now0) +
-    friends.block(now0) +
-    friends.selectBlock(triggerText) +
-    photoMemory.selectPhoto(triggerText, now0) +
-    (down || cold || rp ? "" : jokes.selectJoke(triggerText, now0)) +
-    milestone.block(history, now0) +
-    festivals.block(now0) +
-    (sysExtra || "");
-  return [{ role: "system", content: sys }].concat(apiRecent);
+    schedule.block(now0);
+  const sysSofts = [
+    loreBlock,
+    memory.memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast()),
+    hisData.hisLoreBlock(recentUsers.map((m) => m.content).filter(Boolean), hisData.loadFacts()),
+    histBlock,
+    style.block(history),
+    petname.block(history, now0, mood.moodTier(cur).key),
+    tact.note(recentUsers, now0),
+    will.note(history, now0),
+    repair.note(recentUsers, now0),
+    rhythm.note(history, now0),
+    buildTopicNotes(history, recentUsers, now0),
+    fuBlock,
+    pmBlock,
+    jkBlock,
+    promises.block(now0),
+    pledge.block(now0),
+    correct.block(now0),
+    feed.block(now0),
+    residue.block(now0),
+    diary.block(now0),
+    friends.block(now0),
+    friends.selectBlock(triggerText),
+    photoMemory.selectPhoto(triggerText, now0),
+    (down || cold || rp ? "" : jokes.selectJoke(triggerText, now0)),
+    milestone.block(history, now0),
+    festivals.block(now0),
+    (sysExtra || "")
+  ];
+  const budgeted = budget.assemble(sysCore, sysSofts, settings.sysBudget);
+  if (budgeted.dropped) console.log("[budget] 系统块超预算，已放弃", budgeted.dropped, "块");
+  return [{ role: "system", content: budgeted.sys }].concat(apiRecent);
 }
 
 // 每轮成功回复后的后台结算：LLM 精评（每 6 轮）+ 记忆提炼 + 画像刷新（每 8 轮）。全部失败静默。
