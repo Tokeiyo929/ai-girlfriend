@@ -3530,6 +3530,59 @@ asyncTests.push(async function testHisSyncDelta() {
   ok("his.keep-apply", hisSrc.indexOf("function applyProfile(") >= 0);
 });
 
+asyncTests.push(async function testHisAutoSync() {
+  // v1.181.0 静默自动同步：限流 6h/失败零打扰/首次同步仍手动
+  const hisData = require("../miniprogram/utils/hisData");
+  const fsAs = require("fs");
+  const rootAs = __dirname + "/..";
+  const savedReq = wx.request;
+  const calls = [];
+  // 未曾手动同步过（本地零档案）→ 跳过，一个请求都不发
+  let done = false;
+  await hisData.autoSync().then((v) => { done = v; });
+  eq("auto.no-facts", done, false);
+  eq("auto.no-req-empty", calls.length, 0);
+  // 有档案但限流窗口内 → 跳过
+  wx.setStorageSync(hisData.SYNC_KEY, [{ id: "x", source: "myfood", category: "food", key: "f", fact: "他中午吃了面", ts: 100 }]);
+  wx.setStorageSync(hisData.SYNC_TS_KEY, 500); // 有水位 → 请求应带 ?since= 只拉新数据
+  wx.setStorageSync("aigf_his_autosync_ts", Date.now() - 3600 * 1000); // 1h 前自动同步过
+  await hisData.autoSync().then((v) => { done = v; });
+  eq("auto.rate-limit", done, false);
+  eq("auto.rate-limit-req", calls.length, 0);
+  // 超窗 → 发请求：带 since 水位与 X-Pin；成功落库并更新水位
+  wx.setStorageSync("aigf_his_autosync_ts", Date.now() - 7 * 3600 * 1000);
+  wx.setStorageSync(hisData.BRIDGE_KEY, "https://aigf.example");
+  wx.setStorageSync(hisData.PIN_KEY, "p9"); // saveBridgePin 已 trim，这里存净值
+  wx.request = (opts) => {
+    calls.push(opts);
+    opts.success({ statusCode: 200, data: { facts: [{ id: "y", source: "blog", category: "blog", key: "p", fact: "他发了新文章", ts: 900 }] } });
+  };
+  await hisData.autoSync().then((v) => { done = v; });
+  eq("auto.fired", done, true);
+  eq("auto.url", calls[0].url, "https://aigf.example/profile?since=500");
+  ok("auto.pin-header", calls[0].header && calls[0].header["X-Pin"] === "p9");
+  eq("auto.merged", hisData.loadFacts().find((f) => f.id === "y") ? 1 : 0, 1);
+  eq("auto.ts-saved", hisData.loadSyncTs(), 900);
+  // 401 与网络失败静默 false，不炸不提示
+  wx.setStorageSync("aigf_his_autosync_ts", Date.now() - 7 * 3600 * 1000);
+  wx.request = (opts) => opts.success({ statusCode: 401, data: {} });
+  await hisData.autoSync().then((v) => { done = v; });
+  eq("auto.401-silent", done, false);
+  wx.setStorageSync("aigf_his_autosync_ts", Date.now() - 7 * 3600 * 1000);
+  wx.request = (opts) => opts.fail({});
+  await hisData.autoSync().then((v) => { done = v; });
+  eq("auto.fail-silent", done, false);
+  // clearFacts 连节拍一起清
+  hisData.clearFacts();
+  eq("auto.clear-beat", hisData.loadSyncTs(), 0);
+  eq("auto.clear-autobeat", wx.getStorageSync("aigf_his_autosync_ts") === "" ? 1 : 0, 1);
+  delete wx.request;
+  wx.request = savedReq;
+  // 接线锚点：chat onShow 调 autoSync（fire-and-forget 不 await）
+  const chatSrc = fsAs.readFileSync(rootAs + "/miniprogram/pages/chat/chat.js", "utf-8");
+  ok("auto.chat-wiring", chatSrc.indexOf('require("../../utils/hisData")') >= 0 && chatSrc.indexOf("hisData.autoSync();") >= 0);
+});
+
 asyncTests.push(async function testNeonCronWatcher() {
   // v1.179.0 自动新鲜度：计划任务包装器（PIN 不进任务 XML/代理自动重试/幂等补推）
   const fsCn = require("fs");

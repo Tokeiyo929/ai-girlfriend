@@ -4,6 +4,7 @@ const ai = require("../../utils/ai");
 const { buildChatView } = require("../../utils/timeGroup");
 const { cleanDir } = require("../../utils/cleanup");
 const chatFlow = require("../../utils/chatFlow");
+const hisData = require("../../utils/hisData");
 
 // 聊天照片持久化目录：压缩后拷进来（temp 路径会失效），气泡显示与发给模型同一份
 const fsm = wx.getFileSystemManager();
@@ -63,6 +64,7 @@ Page({
     if (this.settings) this.mood = chatFlow.reenter().mood;
     this.settings = config.loadSettings();
     this.setData({ personaName: this.settings.personaName || "小雅" });
+    hisData.autoSync(); // 静默增量同步他的档案（限流 6h，失败零打扰，v1.181.0）
     this.maybeGreet();
   },
 

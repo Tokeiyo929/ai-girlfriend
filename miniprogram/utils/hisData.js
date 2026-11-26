@@ -61,6 +61,8 @@ function saveSyncTs(ts) {
   }
 }
 const STORAGE_CAP = 2000; // storage 保险丝：同步总量上限（超了保留最新）
+const AUTO_KEY = "aigf_his_autosync_ts"; // 自动同步节拍（v1.181.0）
+const AUTO_MIN_MS = 6 * 3600 * 1000; // 限流：距上次自动同步 ≥6h 才发请求（ActivityWatch 式数据自动流动）
 const VOLUME_LINES = 12; // 注入时每卷行数上限（取最新）
 const VOLUME_BLOCKS = 4; // 一次注入的卷数上限
 const LINE_LEN = 80; // 每行字数截断（防个别长事实撑爆 prompt）
@@ -112,6 +114,7 @@ function clearFacts() {
   wx.removeStorageSync(SYNC_KEY);
   // 水位必须一起清：本地空了还带着旧水位，增量同步永远拉不回全量
   wx.removeStorageSync(SYNC_TS_KEY);
+  wx.removeStorageSync(AUTO_KEY);
 }
 
 // 增量合并（v1.180.0）：全量/增量统一入口——本地空时等价全量替换，有数据时按
@@ -156,6 +159,55 @@ function mergeProfile(json) {
     return { ok: true, added, total: merged.length, maxTs };
   } catch (e) {
     return { ok: false, added: 0, total: 0, maxTs: 0 };
+  }
+}
+
+// 静默自动同步（v1.181.0）：聊天页 onShow 调用，限流 6h 一次，任何失败都不打扰。
+// 铁律：
+//   - 首次同步仍手动——自动不做服务发现，本地 server 手机多半连不上、地址/PIN 得先
+//     在设置页配对一次；本地零档案直接跳过，不白打超时请求。
+//   - 请求发出即记节拍（成败都等下一窗口）——连不上的地址不反复重试打扰网络。
+//   - 401/PIN 错也静默——手动同步改对后自然恢复；全程零 toast。
+// 返回 true 表示本次拉到了新数据（smoke/调用方可用，不弹任何提示）。
+function autoSync() {
+  if (!loadFacts().length) return Promise.resolve(false);
+  const now = Date.now();
+  if (now - (loadAutoTs() || 0) < AUTO_MIN_MS) return Promise.resolve(false);
+  saveAutoTs(now);
+  const base = loadBridgeBase();
+  const pin = loadBridgePin();
+  const sinceTs = loadSyncTs();
+  return new Promise((resolve) => {
+    wx.request({
+      url: base + "/profile" + (sinceTs ? "?since=" + sinceTs : ""),
+      method: "GET",
+      header: pin ? { "X-Pin": pin } : {},
+      timeout: 6000,
+      success: (res) => {
+        if (res.statusCode !== 200 || !res.data) return resolve(false);
+        const m = mergeProfile(res.data);
+        if (m.ok) {
+          saveSyncTs(m.maxTs || sinceTs);
+          resolve(true);
+        } else {
+          resolve(false);
+        }
+      },
+      fail: () => resolve(false)
+    });
+  });
+}
+
+function loadAutoTs() {
+  const v = wx.getStorageSync(AUTO_KEY);
+  return Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+}
+
+function saveAutoTs(ts) {
+  try {
+    wx.setStorageSync(AUTO_KEY, Math.floor(ts) || 0);
+  } catch (e) {
+    // storage 异常静默
   }
 }
 
@@ -227,6 +279,8 @@ function hisLoreBlock(recentTexts, facts) {
 module.exports = {
   SYNC_KEY,
   SYNC_TS_KEY,
+  BRIDGE_KEY,
+  PIN_KEY,
   CATALOG,
   STORAGE_CAP,
   VOLUME_LINES,
@@ -238,6 +292,8 @@ module.exports = {
   saveBridgePin,
   loadSyncTs,
   saveSyncTs,
+  autoSync,
+  AUTO_MIN_MS,
   loadFacts,
   applyProfile,
   mergeProfile,

@@ -27,7 +27,7 @@ module.exports = {
 - `miniprogram/utils/chatFlow.js` 组织开屏、收发消息、请求组装和回合结算。历史检索、记忆和情绪各自管理所需的历史范围。
 - `miniprogram/utils/schedule.js` 是她一天的时刻账：当前活动纯查表，注入块按段中，刚换段，睡着三态带完成时刻，活动文字不带数字，时刻只以 H:MM 形态出现。
 - 新增话题时可参考 `miniprogram/utils/topics/busy.js`，编写匹配条件和分级提示，在同目录的 `index.js` 注册，再在 `test/topics.js` 加入命中、排除和实际请求用例。注册顺序就是多条提示同时命中时的排列顺序。
-- 他的档案（v1.180.0 双轨+自动新鲜度+增量同步）：其他个人项目的真实数据通过 `bridge/` 接入——各项目脚本层 require `bridge/sdk/aigf-sdk.js` 推事实，公网 Worker（`https://aigf.tuqingyu.xyz`，D1 存储 + X-Pin 鉴权）为主、本机 `bridge/server.js` 为备，Neon 四表由 Windows 计划任务每日两次幂等自动推，设置页填地址 + 访问密码同步进手机（本地有档案时 `?since=` 增量只拉新数据，factId 幂等合并），`miniprogram/utils/hisData.js` 按话题检索组卷注入聊天。只增不改、零虚构，详见 `bridge/README.md`。长期记忆上限随之放宽到 240 条，提炼时也收录日常稳定细节。
+- 他的档案（v1.181.0 双轨+自动新鲜度+增量同步+静默自动拉取）：其他个人项目的真实数据通过 `bridge/` 接入——各项目脚本层 require `bridge/sdk/aigf-sdk.js` 推事实，公网 Worker（`https://aigf.tuqingyu.xyz`，D1 存储 + X-Pin 鉴权）为主、本机 `bridge/server.js` 为备，Neon 四表由 Windows 计划任务每日两次幂等自动推，设置页填地址 + 访问密码同步进手机（本地有档案时 `?since=` 增量只拉新数据，factId 幂等合并），聊天页 onShow 由 `hisData.autoSync()` 限流 6h 静默增量拉新（请求发出即记节拍，401/断连零提示，本地零档案跳过——首次配对仍手动），`miniprogram/utils/hisData.js` 按话题检索组卷注入聊天。只增不改、零虚构，详见 `bridge/README.md`。长期记忆上限随之放宽到 240 条，提炼时也收录日常稳定细节。
 - 常规话题共享最近三条有效用户文字，再按十二小时窗口计数。需要更长历史的规则在模块上声明 `usesFullHistory` 并自行限定范围，现有例子是随礼和宠物寄养。
 
 ## 验证
@@ -52,4 +52,4 @@ node ci/upload-miniprogram.js --version 1.167.0 --desc "本次改动说明" --ro
 
 第一条命令生成 `ci/output/preview-qr.png`，供体验成员或管理员扫码。第二条命令上传开发版本，执行时填写本次的实际版本号和说明。本项目使用机器人 3，与山河手帖等项目共用 AppID。上传会更新后台开发版本，切换体验版会影响其他项目的体验成员。在公众平台「版本管理」选择本次开发版本时，清除上一个项目的体验路径，填写本项目首页 `pages/chat/chat`。
 
-最近的功能版本为 v1.180.0（他的档案·增量同步——设置页同步带 `?since=<水位>` 只拉新数据，水位存上次返回的最大 ts 而非客户端时钟（防时钟漂移与请求窗口漏拉），落库统一 `mergeProfile` 按 factId 幂等合并、更新也计入增量提示，清空档案连水位一起清保证下次回全量），逐版改动可在仓库根目录用 `git log --oneline` 查看。
+最近的功能版本为 v1.181.0（他的档案·静默自动同步——聊天页 onShow 触发 `hisData.autoSync()`，距上次自动拉取 ≥6h 且本地已有档案才发增量请求（带 `?since=` 水位 + X-Pin），请求发出即记节拍，成功静默落库、401/断连/非 200 全部零提示不打扰，本地零档案直接跳过——首次配对仍需在设置页手动同步一次），逐版改动可在仓库根目录用 `git log --oneline` 查看。
