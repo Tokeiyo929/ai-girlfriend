@@ -66,12 +66,17 @@ async function main() {
     await page.waitFor(1500);
     console.log("PAGE", page.path);
     const input = await page.$(".input");
-    const sendBtn = await page.$(".send-btn");
-    console.log("UI", !!input, !!sendBtn);
+    console.log("UI", !!input);
     await miniProgram.screenshot({ path: path.join(SHOT_DIR, "01-home.png") });
 
-    // 2. 发消息 → 等流式回复
+    // 2. 发消息 → 等流式回复（发送按钮 wx:elif={{inputText}} 条件渲染，先输入再查）
     await input.input("跟你说个事，我下个月要去杭州出差三天，到时候记得提醒我带伞");
+    let sendBtn = null;
+    for (let i = 0; i < 10 && !sendBtn; i += 1) {
+      await page.waitFor(500);
+      sendBtn = await page.$(".send-btn");
+    }
+    if (!sendBtn) throw new Error("send-btn 未渲染");
     await sendBtn.tap();
     const replySel = ".ai-bubble";
     let replied = "";
