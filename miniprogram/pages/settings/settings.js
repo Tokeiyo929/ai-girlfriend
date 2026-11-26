@@ -287,8 +287,15 @@ Page({
   },
 
   // 备份她的记忆：画像+记忆+可调设置 → JSON 文件转发（失败兜底剪贴板）
+  // v1.251.0 备份扩容：世界书/作者注释/拍一拍后缀/他的档案/她的位置一并进备份
   backupMemory() {
-    const json = buildBackup(memory.loadProfile(), memory.loadMemory(), config.loadSettings());
+    const json = buildBackup(memory.loadProfile(), memory.loadMemory(), config.loadSettings(), {
+      lore: store.loadLorebook(),
+      authorNote: store.loadAuthorNote(),
+      patSuffix: store.loadPatSuffix(),
+      hisFacts: hisData.loadFacts(),
+      geo: geo.loadGeo()
+    });
     const d = new Date();
     const two = (n) => (n < 10 ? "0" : "") + n;
     const name = "小雅记忆备份-" + d.getFullYear() + two(d.getMonth() + 1) + two(d.getDate()) + ".json";
@@ -338,6 +345,14 @@ Page({
               temperature: typeof s.temperature === "number" ? s.temperature : cur.temperature,
               contextLimit: typeof s.contextLimit === "number" ? s.contextLimit : cur.contextLimit
             });
+            // v1.251.0 备份扩容恢复：文本资产非空才写回（v1 老备份没有这些字段，空值不动现有配置）；
+            // 他的档案走 mergeProfile 幂等合并（自带清洗+2000 上限），位置走 saveGeo（自带 normalize 清洗）
+            const x = parsed.extras || {};
+            if (x.lore) store.saveLorebook(x.lore);
+            if (x.authorNote) store.saveAuthorNote(x.authorNote);
+            if (x.patSuffix) store.savePatSuffix(x.patSuffix);
+            if (Array.isArray(x.hisFacts) && x.hisFacts.length) hisData.mergeProfile({ facts: x.hisFacts });
+            if (x.geo) geo.saveGeo(x.geo);
             this.onShow(); // 刷新本页展示
             wx.showToast({ title: `已恢复 ${parsed.memory.length} 条记忆`, icon: "success" });
           },

@@ -464,6 +464,37 @@ asyncTests.push(async function testPayload() {
   const partial = parseBackup('{"app":"ai-girlfriend","version":1,"memory":["a",{"text":"b"}]}');
   eq("bk.str-memory", partial.memory.map((m) => m.text), ["a", "b"]);
   eq("bk.empty-profile", partial.profile, "");
+  // v1.251.0 备份扩容：世界书/作者注释/拍一拍后缀/他的档案/她的位置进备份（version 2）
+  const json2 = buildBackup(
+    "画像",
+    [{ text: "m", ts: 1 }],
+    { personaName: "小雅", personaPrompt: "p", temperature: 0.7, contextLimit: 30 },
+    {
+      lore: "母校=川大\n团子=橘猫",
+      authorNote: "别老问我累不累",
+      patSuffix: "的小脸蛋",
+      hisFacts: [{ source: "blog", category: "栈", fact: "Node 24", ts: 9, id: "f1" }],
+      geo: { herCity: "成都", sameCity: false }
+    }
+  );
+  const p2 = parseBackup(json2);
+  ok("bk2.roundtrip", !!p2);
+  eq("bk2.lore", p2.extras.lore, "母校=川大\n团子=橘猫");
+  eq("bk2.note", p2.extras.authorNote, "别老问我累不累");
+  eq("bk2.pat", p2.extras.patSuffix, "的小脸蛋");
+  eq("bk2.his", p2.extras.hisFacts.length, 1);
+  eq("bk2.geo", p2.extras.geo.herCity, "成都");
+  eq("bk2.version", JSON.parse(json2).version, 2);
+  ok("bk2.no-secret", json2.indexOf("apiKey") < 0); // 扩容不能把密钥带进来
+  // v1 老备份兼容：没有 v2 字段 → extras 全空缺省，恢复时空值不动现有配置
+  const v1 = parseBackup('{"app":"ai-girlfriend","version":1,"memory":["a"]}');
+  eq("bk2.v1-lore", v1.extras.lore, "");
+  eq("bk2.v1-his", v1.extras.hisFacts, null);
+  eq("bk2.v1-geo", v1.extras.geo, null);
+  // v2 字段类型乱塞不炸：数组当字符串来 → 缺省空
+  const weird = parseBackup('{"app":"ai-girlfriend","version":2,"memory":[],"lore":["x"],"geo":[1,2]}');
+  eq("bk2.weird-lore", weird.extras.lore, "");
+  eq("bk2.weird-geo", weird.extras.geo, null);
 })();
 
 // ---- 9. cleanup.js：孤儿文件对账 ----
