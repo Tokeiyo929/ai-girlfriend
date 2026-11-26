@@ -276,6 +276,30 @@ Page({
     this.sendPhoto(e.currentTarget.dataset.src === "camera" ? "camera" : "album");
   },
 
+  // 位置消息（v1.224.0，微信 ⊕→位置 同构）：wx.chooseLocation 选点落库，气泡渲染
+  // 蓝字地名卡（名称+灰字地址）；模型看到的是 "[位置] 名称（地址）" 文字——content 直接
+  // 承载，载荷/搜索/复制/引用/收藏零改。取消选点/拒授权定位静默关面板（微信同款零打扰）
+  onPlusLocation() {
+    this.setData({ plusOpen: false });
+    if (this.data.streaming || !this.checkApiKey()) return;
+    wx.chooseLocation({
+      success: (loc) => {
+        const name = (loc && loc.name) || (loc && loc.address) || "";
+        if (!name) return;
+        const messages = this.messages.concat({
+          id: "m" + this.msgSeq++,
+          role: "user",
+          location: { name, address: (loc && loc.address) || "" },
+          content: "[位置] " + name + (loc.address && loc.address !== name ? "（" + loc.address + "）" : ""),
+          ts: Date.now()
+        });
+        store.saveHistory(messages);
+        this.requestAi(messages);
+      },
+      fail() {}
+    });
+  },
+
   goProfile() {
     wx.navigateTo({ url: "/pages/profile/profile" });
   },

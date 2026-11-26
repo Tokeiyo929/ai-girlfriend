@@ -3911,6 +3911,19 @@ asyncTests.push(async function testTalkCountdown() {
   ok("tc.wxss", wxss.indexOf(".hold-talk.counting") >= 0 && wxss.indexOf("#fa5151") >= 0, "倒计时红字同取消区红（微信同款警示色）");
 });
 
+asyncTests.push(async function testLocationMsg() {
+  // v1.224.0 位置消息（微信 ⊕→位置 同构）：选点落库蓝字地名卡，模型看 [位置] 文字
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+
+  ok("lc.cell", wxml.indexOf('bindtap="onPlusLocation"') >= 0 && wxml.indexOf("📍") >= 0 && wxml.indexOf("位置") >= 0, "⊕ 面板第四格位置入口（微信菜单同款四格）");
+  ok("lc.handler", src.indexOf("onPlusLocation() {") >= 0 && src.indexOf("wx.chooseLocation(") >= 0 && src.indexOf('content: "[位置] " + name') >= 0, "选点落库：location 对象 + [位置] 文字 content 双承载（载荷/搜索零改）");
+  ok("lc.guard", src.indexOf('const name = (loc && loc.name) || (loc && loc.address) || "";') >= 0 && src.indexOf("fail() {}") >= 0, "空点名兜底地址，取消选点/拒授权静默关面板");
+  ok("lc.wxml", wxml.indexOf("item.msg.location && !item.msg.recalled") >= 0 && wxml.indexOf("loc-name") >= 0 && wxml.indexOf("!item.msg.location}}\">{{item.msg.content}}") >= 0, "位置卡渲染（撤回灰字不渲染），文字分支排除 location 防 [位置] 占位重复出");
+  ok("lc.wxss", wxss.indexOf(".loc-name") >= 0 && wxss.indexOf("#576b95") >= 0 && wxss.indexOf(".loc-addr") >= 0, "蓝字地名卡微信同款配色（名称蓝+地址弱灰）");
+});
+
 asyncTests.push(async function testFavorite() {
   // v1.189.0 收藏（微信长按→收藏同构）：消息副本独立留存，清空聊天记录不动它
   const store = require("../miniprogram/utils/store");

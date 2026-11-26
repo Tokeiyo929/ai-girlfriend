@@ -800,3 +800,19 @@
   color: var(--wx-fg-weak);
   font-size: 24rpx;
 }
+
+/* 位置消息（v1.224.0，微信位置卡片同构）：蓝字地名 + 弱灰地址两行，宽气泡微信同款 */
+.loc-card {
+  min-width: 320rpx;
+}
+
+.loc-name {
+  color: #576b95;
+  font-weight: 500;
+}
+
+.loc-addr {
+  color: var(--wx-fg-weak);
+  font-size: 24rpx;
+  margin-top: 4rpx;
+}
