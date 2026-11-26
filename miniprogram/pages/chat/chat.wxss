@@ -1118,6 +1118,15 @@
 .md-li-t {
   flex: 1;
 }
+/* 嵌套列表（v1.243.0，GFM 同构）：子级缩进列，弱色空心圆/弱序号降层次 */
+.md-sub {
+  width: 100%;
+  margin-left: 26rpx;
+}
+.md-dot-sub,
+.md-ol-n-sub {
+  opacity: 0.72;
+}
 .md-task {
   flex-shrink: 0;
   margin-right: 10rpx;

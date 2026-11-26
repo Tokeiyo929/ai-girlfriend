@@ -4139,6 +4139,19 @@ asyncTests.push(async function testMarkdown() {
   ok("md.auto-nodbl", md.parse("显式 [文字](https://a.io) 与裸 https://b.io 并存").blocks[0].nodes.filter((n) => n.name === "a").length === 2, "显式 [文字](url) 先被 INLINE_RE 吃走，autolink 只扫 plain 段不双吃；样式复用 md-a 零新增");
   ok("md.auto-js", require("fs").readFileSync(__dirname + "/../miniprogram/utils/markdown.js", "utf-8").indexOf("const linked = linkNodes(plain);") >= 0, "autolink 挂在 inlineNodes 的 flush 上——所有 plain 落点（含转义还原段）统一过链接化");
 
+  // ---- 嵌套列表（v1.243.0，GFM 同构）：缩进子项挂父项 children，聊天气泡固定一层子级 ----
+  ok("md.nest", (() => {
+    const b = md.parse("- 顶层\n  - 子项甲\n  - 子项乙\n- 新顶层").blocks[0];
+    const o = md.parse("1. 备料\n   1. 面粉\n2. 蒸制").blocks[0];
+    const d = md.parse("  - 悬空缩进首行").blocks[0];
+    const t = md.parse("- [x] 任务\n  - [ ] 子待办").blocks[0];
+    return b.items[0].children.length === 2 && b.items[0].children[1].k === 1 && b.items[1].children.length === 0
+      && o.items[0].children.length === 1 && o.items[0].children[0].k === 0
+      && d.items.length === 1 && d.items[0].nodes[0].text === "悬空缩进首行"
+      && t.items[0].children[0].done === false;
+  })(), "缩进列表行挂父项 children（k 取子级序），ul/ol 同构，任务列表子项 done 透传；无父项悬空缩进降级顶层；顶格行 \\s* 前缀判定不炸");
+  ok("md.nest-ui", wxml.indexOf('wx:if="{{li.children.length}}"') >= 0 && wxml.indexOf("md-dot-sub") >= 0 && wxml.indexOf("md-ol-n-sub") >= 0 && wxss.indexOf(".md-sub") >= 0 && wxss.indexOf(".md-dot-sub") >= 0, "子级渲染：md-sub 缩进列 + 弱色空心圆 ◦ / 弱序号（wxml ul 任务框透传、ol 子序号 sub.k+1；wxss opacity 降层次）");
+
   // ---- 继续生成（v1.239.0，SillyTavern/ChatGPT-Web Continue 同构）：她最后一条回复像被截断时长按「继续」，原文做前缀流式续写 ----
   ok("ct.menu", src.indexOf('if (last && last.id === m.id) items.push("重新生成");') >= 0 && src.indexOf('if (last && last.id === m.id) items.push("继续");') >= 0 && src.indexOf("this.continueReply(m);") >= 0, "长按菜单「继续」紧邻「重新生成」（last 守卫同款），pick 接线 continueReply");
   ok("ct.call", src.indexOf("this._continuePending = { msg: m, base: m.content };") >= 0 && src.indexOf('content: "继续"') >= 0 && src.indexOf('id: "__cont"') >= 0, "continueReply 记原文前缀挂账 + requestAi 内部补临时「继续」user 消息（重试自动重带）+ sysExtra 续写指令");

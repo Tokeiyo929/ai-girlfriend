@@ -167,7 +167,15 @@ function parse(src) {
         // 任务列表（v1.240.0，GFM 同构）：- [ ] 待办 / - [x] 已办 剥前缀挂 done，
         // 普通项 done=null（wxml 据此选圆点还是任务框）；流式半截 "- [ " 不命中按普通项
         const tm = raw.match(/^\[( |x|X)\]\s+(.*)$/);
-        items.push({ done: tm ? tm[1] !== " " : null, nodes: inlineNodes(tm ? tm[2] : raw), k: items.length });
+        const it = { done: tm ? tm[1] !== " " : null, nodes: inlineNodes(tm ? tm[2] : raw), k: items.length, children: [] };
+        // 嵌套列表（v1.243.0，GFM 同构）：缩进的列表行挂到上一个父项 children——
+        // 聊天气泡固定一层子级（更深的行归并进同一 children，视觉平级仍强于层级丢失）；
+        // 缩进宽度 2/4 空格都识别，\s* 前缀长度 >0 即子级（\s+ 顶格行 match 为 null 会炸）
+        if (lines[i].match(/^\s*/)[0].length > 0 && items.length) {
+          const p = items[items.length - 1];
+          it.k = p.children.length;
+          p.children.push(it);
+        } else items.push(it);
         i += 1;
       }
       push({ type: "ul", items });
@@ -176,7 +184,13 @@ function parse(src) {
     if (/^\s*\d+[.、)]\s+/.test(line)) {
       const items = [];
       while (i < lines.length && /^\s*\d+[.、)]\s+/.test(lines[i])) {
-        items.push({ nodes: inlineNodes(lines[i].replace(/^\s*\d+[.、)]\s+/, "")), k: items.length });
+        const it = { nodes: inlineNodes(lines[i].replace(/^\s*\d+[.、)]\s+/, "")), k: items.length, children: [] };
+        // 嵌套列表（v1.243.0）：有序列表与无序同构，缩进子项挂父项 children（k 取子级序）
+        if (lines[i].match(/^\s*/)[0].length > 0 && items.length) {
+          const p = items[items.length - 1];
+          it.k = p.children.length;
+          p.children.push(it);
+        } else items.push(it);
         i += 1;
       }
       push({ type: "ol", items });
