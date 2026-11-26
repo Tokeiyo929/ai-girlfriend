@@ -1822,22 +1822,22 @@ asyncTests.push(async function testSchedule() {
 
   // 查表定位：分钟累加，零 LLM；边界取后一段；1440 整点兜底到最后一段
   const lines = schedule.templateLines(THU);
-  eq("sc.act-2100", schedule.currentAct(lines, THU), "追剧打游戏");
+  eq("sc.act-2100", schedule.currentAct(lines, THU), "下班路上");
   eq("sc.act-boundary", schedule.currentAct(lines, new Date("2026-11-26T08:00:00").getTime()), "醒来赖一会床");
   eq("sc.act-midnight", schedule.currentAct(lines, new Date("2026-11-27T00:00:00").getTime()), "睡着");
 
   // block：只说此刻在做什么；无活动空串；全文无数字（prompt 卫生）
   const b = schedule.block(THU);
-  ok("sc.block-act", b.indexOf("追剧打游戏") >= 0 && b.indexOf("【你此刻的生活】") >= 0);
-  ok("sc.block-no-digit", !/\d/.test(b));
+  ok("sc.block-act", b.indexOf("下班路上") >= 0 && b.indexOf("【你此刻的生活】") >= 0);
+  ok("sc.block-no-digit", !/\d/.test(b.replace(/\d{1,2}:\d{2}/g, ""))); // 活动文字无数字;时刻只以 H:MM 形态(v1.153.0)
   ok("sc.block-always", schedule.block(0).length > 0); // 任何时刻模板顶上，块不为空
 
   // v1.5.1 进度感：段内走过几成 → 快弄完了/刚开始弄；接下来一段；睡觉段不算进度
-  eq("sc.progress-pct", Math.round(schedule.progress(lines, new Date("2026-11-26T21:20:00").getTime()).pct * 100), 91);
-  ok("sc.progress-done", schedule.block(new Date("2026-11-26T21:20:00").getTime()).indexOf("快弄完了") >= 0);
-  ok("sc.progress-mid", schedule.block(new Date("2026-11-26T20:00:00").getTime()).indexOf("洗漱护肤") >= 0 &&
+  eq("sc.progress-pct", Math.round(schedule.progress(lines, new Date("2026-11-26T21:20:00").getTime()).pct * 100), 44);
+  ok("sc.progress-done", schedule.block(new Date("2026-11-26T21:40:00").getTime()).indexOf("快弄完了") >= 0);
+  ok("sc.progress-mid", schedule.block(new Date("2026-11-26T20:00:00").getTime()).indexOf("继续赶活儿") >= 0 &&
     schedule.block(new Date("2026-11-26T20:00:00").getTime()).indexOf("快弄完了") < 0);
-  ok("sc.progress-just", schedule.block(new Date("2026-11-26T21:30:00").getTime()).indexOf("刚开始弄没多久") >= 0);
+  ok("sc.progress-just", schedule.block(new Date("2026-11-26T21:10:00").getTime()).indexOf("刚忙完") >= 0);
   const bn = schedule.block(new Date("2026-11-26T21:00:00").getTime());
   ok("sc.tomorrow-weekday", bn.indexOf("明天工作日") >= 0);
   ok("sc.tomorrow-off", schedule.block(new Date("2026-11-26T15:00:00").getTime()).indexOf("明天") < 0);
@@ -1851,9 +1851,23 @@ asyncTests.push(async function testSchedule() {
   ok("sc.busy-chill", schedule.block(THU).indexOf("话说得短") < 0 && schedule.block(THU).indexOf("迷迷糊糊") < 0);
   ok("sc.busy-sleep", bs.indexOf("迷迷糊糊") >= 0);
 
+  // v1.153.0 时态账:三态注入——段中带「几点就开始了」、刚换段带上一段完成账、睡着只说睡着
+  eq("sc.clock", schedule.clockText(585), "9:45");
+  eq("sc.clock-zero", schedule.clockText(0), "0:00");
+  const T950 = new Date("2026-11-26T09:50:00").getTime(); // 泡茶开电脑刚收尾 5 分钟
+  const bj = schedule.block(T950);
+  ok("sc.tense-just", bj.indexOf("刚忙完：泡茶开电脑") >= 0 && bj.indexOf("9:45") >= 0 && bj.indexOf("现在刚开始：上午的活儿") >= 0);
+  const T1023 = new Date("2026-11-26T10:23:00").getTime(); // 报 bug 时刻:十点问她
+  const b10 = schedule.block(T1023);
+  ok("sc.tense-1023", b10.indexOf("上午的活儿") >= 0 && b10.indexOf("9:45") >= 0 && b10.indexOf("接下来是：午饭") >= 0);
+  ok("sc.tense-future-blocked", b10.indexOf("以这里的时刻为准") >= 0 && b10.indexOf("刚忙完") < 0 && b10.indexOf("刚开始") < 0 && b10.indexOf("刚醒") < 0); // 段中不带换段时态
+  const T1100 = new Date("2026-11-26T11:00:00").getTime();
+  ok("sc.tense-mid", schedule.block(T1100).indexOf("9:45") >= 0 && schedule.block(T1100).indexOf("上午的活儿") >= 0);
+  ok("sc.tense-wake", schedule.block(new Date("2026-11-26T08:05:00").getTime()).indexOf("刚醒不久") >= 0);
+
   // v1.12.0 时点感知 actMoment：刚换段 ≤20 分钟取信息量大的那侧（刚做完 prev）；
   // 睡醒（prev=睡）降级为刚开始当前段；段中/睡段不提
-  eq("sc.actm-finished", schedule.actMoment(lines, new Date("2026-11-26T11:50:00").getTime()), { phase: "just-finished", act: "上午的活儿" });
+  eq("sc.actm-finished", schedule.actMoment(lines, new Date("2026-11-26T12:05:00").getTime()), { phase: "just-finished", act: "上午的活儿" });
   eq("sc.actm-started", schedule.actMoment(lines, new Date("2026-11-26T08:05:00").getTime()), { phase: "just-started", act: "醒来赖一会床" });
   eq("sc.actm-mid", schedule.actMoment(lines, new Date("2026-11-26T10:20:00").getTime()), null);
   eq("sc.actm-sleep", schedule.actMoment(lines, new Date("2026-11-26T03:00:00").getTime()), null);

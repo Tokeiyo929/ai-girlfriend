@@ -5,6 +5,13 @@
 // 失败回退内置模板（ai-town 的规则表思路）。生成失败永远有得用。
 // 存储形状：{ date: "YYYY-MM-DD", lines: [{ a: 活动, f: 起始分钟, t: 结束分钟 }], src: "tpl"|"llm" }
 // 铁律：活动文本不带数字（prompt 卫生，防口播时刻表），时间只活在 f/t 里。
+//
+// 时态账（v1.153.0，GA act_check_finished 精神）：注入块不止「正在做 X」——按此刻在段内的
+// 位置生成三态：段中=「正在 X（这件事 H:MM 前后就开始了）」；刚换段=「刚忙完 X（H:MM 前后
+// 收的尾），现在刚开始 Y」；睡着=睡着。活动文本永远不带数字，时刻数字只以 H:MM 形态出现
+// （是时刻账不是时刻表，配上「别背全天安排」约束）。治两个穿帮：十点还说「九点半之前要到
+// 公司」（缺了「上午的活儿九点四十五就开始了」的完成账）；问「到公司了吗」随机答到没到
+// （缺了钟点与活动的连线，LLM 拿 persona 静态钟点自由发挥）。
 
 const KEY = "aigf_schedule";
 const MINDAY = 0;
@@ -24,24 +31,27 @@ function isWeekend(now) {
 }
 
 // ---- 内置模板（兜底即骨架）----
-
+// 工作日锚点对齐 persona 生活线（home 篇为正本）：七点五十闹钟、八点四十出门、
+// 地铁四十分钟两站换乘、九点二十五进公司泡茶开电脑、九点半开工、十二点食堂、
+// 六点加班餐、不赶七点半撤、到家洗漱完十点、刷手机到夜里睡着。
 const TPL_WEEKDAY = [
-  [0, 480, "睡着"],
-  [480, 510, "醒来赖一会床"],
-  [510, 560, "洗漱换衣服"],
-  [560, 585, "走路去上班"],
-  [585, 700, "上午的活儿"],
-  [700, 750, "午饭"],
-  [750, 790, "趴着刷会儿手机"],
-  [790, 960, "下午的活儿"],
-  [960, 990, "摸鱼收尾"],
-  [990, 1050, "下班路上"],
-  [1050, 1110, "做晚饭"],
-  [1110, 1180, "吃完瘫着看剧"],
-  [1180, 1290, "追剧打游戏"],
-  [1290, 1350, "洗漱护肤"],
-  [1350, 1385, "玩会儿手机"],
-  [1385, 1440, "睡着"]
+  [0, 470, "睡着"],
+  [470, 500, "醒来赖一会床"],
+  [500, 520, "洗漱换衣服"],
+  [520, 560, "走路上班"],
+  [560, 585, "泡茶开电脑"],
+  [585, 720, "上午的活儿"],
+  [720, 765, "午饭"],
+  [765, 810, "趴着刷会儿手机"],
+  [810, 960, "下午的活儿"],
+  [960, 1020, "摸鱼收尾"],
+  [1020, 1080, "加班赶活儿"],
+  [1080, 1140, "加班餐"],
+  [1140, 1260, "继续赶活儿"],
+  [1260, 1305, "下班路上"],
+  [1305, 1360, "到家洗漱"],
+  [1360, 1410, "刷手机追剧"],
+  [1410, 1440, "睡着"]
 ];
 
 const TPL_WEEKEND = [
@@ -236,6 +246,29 @@ function currentAct(lines, now) {
   return lines[lines.length - 1].a; // 24:00 整点等边界兜底
 }
 
+// 时态账定位（v1.153.0）：当前段 + 上一段 + 当前分钟，一次循环拿齐 block 三态所需的账。
+function locate(lines, now) {
+  const ls = Array.isArray(lines) ? lines : [];
+  if (!ls.length) return null;
+  const d = new Date(now || Date.now());
+  const x = d.getHours() * 60 + d.getMinutes();
+  for (let i = 0; i < ls.length; i++) {
+    const l = ls[i];
+    if (x >= l.f && x < l.t) {
+      return { i: i, x: x, act: l, prev: i > 0 ? ls[i - 1] : null };
+    }
+  }
+  // 24:00 整点等边界兜底到最后一段
+  return { i: ls.length - 1, x: x, act: ls[ls.length - 1], prev: ls.length > 1 ? ls[ls.length - 2] : null };
+}
+
+// 分钟数 → "9:45" 形态（时刻账唯一出口；24:00 记作 0:00 属次日睡着段的事，正常走不到这）。
+function clockText(min) {
+  const h = Math.floor(min / 60) % 24;
+  const m = Math.floor(min % 60);
+  return h + ":" + (m < 10 ? "0" + m : m);
+}
+
 // 进度感（v1.5.1）：当前段走过几成 + 接下来是什么。睡觉段（睡着）不算进度。
 function progress(lines, now) {
   const d = new Date(now || Date.now());
@@ -324,21 +357,39 @@ function tuneDelta(delta, lv) {
   return d;
 }
 
-// 注入块（v1.5.1 进度版 + v1.5.2 忙碌节奏）：此刻在做什么 + 做到哪了 + 接下来 + 回消息的节奏。
+// 注入块（v1.5.1 进度版 + v1.5.2 忙碌节奏 + v1.153.0 时态账）：三态账——
+// 睡着=睡着了；刚换段（≤20 分钟）=刚忙完 X（几点收的尾）+现在刚开始 Y；
+// 段中=正在 X（几点就开始了）+快弄完时提一嘴+接下来。时刻只以 H:MM 出现，
+// 是这段生活的锚不是时刻表；「此刻几点」由 timeGroup.nowBlock 相邻注入，这里不重复。
 function block(now) {
   const now0 = now || Date.now();
   const lines = linesForNow(now0);
-  const p = progress(lines, now0);
-  const act = p ? p.act : currentAct(lines, now0);
-  if (!act) return "";
-  let s = "\n\n【你此刻的生活】你正在：" + act + "。";
-  if (p && act !== "睡着") {
-    if (p.pct >= 0.75) s += "这事快弄完了。";
-    else if (p.pct < 0.15) s += "刚开始弄没多久。";
-    if (p.next) s += "弄完接下来是：" + p.next + "。";
+  const loc = locate(lines, now0);
+  if (!loc || !loc.act || !loc.act.a) return "";
+  const act = loc.act.a;
+  let s = "\n\n【你此刻的生活】";
+  if (/睡/.test(act)) {
+    s += "你现在是睡着的状态。";
+  } else {
+    if (loc.x - loc.act.f <= ACT_JUST_MIN) {
+      if (loc.prev && !/睡/.test(loc.prev.a)) {
+        s += "你刚忙完：" + loc.prev.a + "（大约 " + clockText(loc.act.f) + " 收的尾），现在刚开始：" + act + "。";
+      } else {
+        s += "你刚醒不久，现在刚开始：" + act + "。";
+      }
+    } else {
+      s += "你正在：" + act + "（这件事大约 " + clockText(loc.act.f) + " 就开始了，已经弄了一阵）。";
+      const p = progress(lines, now0);
+      if (p) {
+        if (p.pct >= 0.75) s += "这事快弄完了。";
+        if (p.next) s += "弄完接下来是：" + p.next + "。";
+      }
+    }
   }
   s += busyNote(act);
-  s += "这是你自己的日子，聊天时可以自然带一嘴在做什么（在忙、刚弄完、等会还要去），" +
+  s += "这些事的时刻是唯一事实：做完的就是做完了的，没做的就是还没到点，" +
+    "和别的描述对不上时以这里的时刻为准。" +
+    "这是你自己的日子，聊天时可以自然带一嘴在做什么（在忙、刚弄完、等会还要去），" +
     "但别一开口就汇报，也别把全天安排背出来。";
   const tm = tomorrowNote(now0);
   if (tm) s += " " + tm;
@@ -358,6 +409,8 @@ module.exports = {
   refresh: refresh,
   linesForNow: linesForNow,
   currentAct: currentAct,
+  locate: locate,
+  clockText: clockText,
   progress: progress,
   actMoment: actMoment,
   tomorrowNote: tomorrowNote,
