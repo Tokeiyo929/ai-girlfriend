@@ -3753,6 +3753,20 @@ asyncTests.push(async function testAiVoice() {
   ok("ts.set", settingsSrc.indexOf("onAiVoice()") >= 0 && settingsSrc.indexOf("store.saveAiVoice(!store.loadAiVoice())") >= 0 && setWxml.indexOf("她发语音") >= 0 && setWxml.indexOf('bindtap="onAiVoice"') >= 0, "设置页开关行点击翻转即存");
 });
 
+asyncTests.push(async function testQuoteJump() {
+  // v1.208.0 点引用块跳原文（微信同构）：quoteId 随引用落库，点击滚回原文外圈闪一下
+  const read = (p) => require("fs").readFileSync(__dirname + "/../miniprogram/" + p, "utf-8");
+  const src = read("pages/chat/chat.js");
+  const wxml = read("pages/chat/chat.wxml");
+  const wxss = read("pages/chat/chat.wxss");
+
+  ok("qj.link", src.indexOf("this._quotePendingId = m.id;") >= 0 && src.indexOf("userMsg.quoteId = this._quotePendingId") >= 0 && src.indexOf('this._quotePendingId = "";') >= 0, "setQuote 记原消息 id，发送落库 quoteId，取消/清空/发送后同步清");
+  ok("qj.jump", src.indexOf("onQuoteJump(e)") >= 0 && src.indexOf("if (!id || this.data.streaming || this.unloaded) return;") >= 0 && src.indexOf("if (!this.messages.some((x) => x.id === id)) return;") >= 0 && src.indexOf("this.setData({ follow: false, scrollInto: id });") >= 0, "点击滚回原文（关跟随同搜索跳转语义），流式/退出/找不到守卫");
+  ok("qj.flash", src.indexOf("flashMessage(id)") >= 0 && src.indexOf("_flashTimer") >= 0 && src.indexOf("1200") >= 0, "外圈闪光 1.2s 自退，连点重置计时器");
+  ok("qj.wxml", wxml.indexOf('data-id="{{item.msg.quoteId}}" bindtap="onQuoteJump"') >= 0 && (wxml.match(/flashId === item.msg.id \? 'flash' : ''/g) || []).length === 2, "quote-chip 挂跳转，user/ai 两气泡都接 flash 态");
+  ok("qj.wxss", wxss.indexOf(".bubble.flash") >= 0 && wxss.indexOf("@keyframes bubble-flash") >= 0 && wxss.indexOf("rgba(255, 126, 157") >= 0, "品牌浅光 keyframes（不动背景色两种气泡通用）");
+});
+
 asyncTests.push(async function testFavorite() {
   // v1.189.0 收藏（微信长按→收藏同构）：消息副本独立留存，清空聊天记录不动它
   const store = require("../miniprogram/utils/store");
@@ -3919,7 +3933,7 @@ asyncTests.push(async function testQuoteReply() {
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   ok("qr.menu", src.indexOf('items.push("引用")') >= 0 && src.indexOf("setQuote(m)") >= 0 && src.indexOf("onQuoteCancel") >= 0);
   ok("qr.truncate", src.indexOf("m.content.length > 40") >= 0 && src.indexOf('m.content.slice(0, 40) + "…"') >= 0);
-  ok("qr.send-consume", src.indexOf("if (this._quotePending) userMsg.quote = this._quotePending;") >= 0 && src.indexOf("他引用了你说的「") >= 0 && src.indexOf("this.requestAi(messages, quoteExtra)") >= 0);
+  ok("qr.send-consume", src.indexOf("userMsg.quote = this._quotePending;") >= 0 && src.indexOf("他引用了你说的「") >= 0 && src.indexOf("this.requestAi(messages, quoteExtra)") >= 0);
   ok("qr.clear-guard", src.indexOf('this.setData({ inputText: "", quote: "" });') >= 0 && src.indexOf('this._quotePending = "";') >= 0);
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   ok("qr.wxml", wxml.indexOf('class="quote-bar"') >= 0 && wxml.indexOf('class="quote-chip"') >= 0 && wxml.indexOf('bindtap="onQuoteCancel"') >= 0);

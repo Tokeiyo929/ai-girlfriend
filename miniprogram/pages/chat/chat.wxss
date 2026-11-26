@@ -170,6 +170,21 @@
   font-size: 26rpx;
 }
 
+/* 引用跳转高亮（v1.208.0，微信同构）：点引用块滚到原文后气泡外圈闪一下品牌浅光，
+   1.2s 自退——滚过去了一眼能看到是哪条，不动背景色，两种气泡通用 */
+.bubble.flash {
+  animation: bubble-flash 1.2s ease-out;
+}
+
+@keyframes bubble-flash {
+  0% {
+    box-shadow: 0 0 0 10rpx rgba(255, 126, 157, 0.35);
+  }
+  100% {
+    box-shadow: 0 0 0 10rpx rgba(255, 126, 157, 0);
+  }
+}
+
 .re-edit {
   color: var(--wx-link);
 }

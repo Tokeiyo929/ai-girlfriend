@@ -84,6 +84,7 @@ Page({
       this._patPending = "";
       this._quotePending = "";
       this._quoteWho = "";
+      this._quotePendingId = "";
       this._variantsPending = null;
       this.setMessages([], { streaming: false, follow: true, scrollInto: "", quote: "", newCount: 0 });
     });
@@ -646,13 +647,17 @@ Page({
     const text = (this.data.inputText || "").trim();
     if (!text || !this.checkApiKey()) return;
     const userMsg = { id: "m" + this.msgSeq++, role: "user", content: text, ts: Date.now() };
-    if (this._quotePending) userMsg.quote = this._quotePending; // 引用块随气泡显示+进账本
+    if (this._quotePending) {
+      userMsg.quote = this._quotePending; // 引用块随气泡显示+进账本
+      userMsg.quoteId = this._quotePendingId || ""; // 原消息 id（v1.208.0）：点引用块跳原文用
+    }
     const quoteExtra = this._quotePending
       ? (this._quoteWho === "self" ? "他引用了自己说的「" : "他引用了你说的「")
         + this._quotePending + "」来回应：" : "";
     const messages = this.messages.concat(userMsg);
     this.setData({ inputText: "", quote: "" });
     this._quotePending = "";
+    this._quotePendingId = "";
     store.saveHistory(messages);
     // 缺席结算 + 情绪/位置/愿望结算（直接发消息也可能隔了大半天）
     const settled = chatFlow.absenceSettle(this.mood, this.messages, this._absenceSettledAt);
@@ -1008,13 +1013,35 @@ Page({
     const q = m.content.length > 40 ? m.content.slice(0, 40) + "…" : m.content;
     this._quotePending = q;
     this._quoteWho = who || "her";
+    this._quotePendingId = m.id; // 原消息 id（v1.208.0）：随引用落库，点引用块跳回原文
     this.setData({ quote: q });
   },
 
   onQuoteCancel() {
     this._quotePending = "";
     this._quoteWho = "";
+    this._quotePendingId = "";
     this.setData({ quote: "" });
+  },
+
+  // 点引用块跳原文（v1.208.0，微信同构）：滚到被引用那条消息并短暂高亮。
+  // quoteId v1.208.0 起才落库，旧消息的引用块无 id 点击不跳；原话撤回成灰字也在账本，照样可跳
+  onQuoteJump(e) {
+    const id = e.currentTarget.dataset.id;
+    if (!id || this.data.streaming || this.unloaded) return;
+    if (!this.messages.some((x) => x.id === id)) return;
+    this.setData({ follow: false, scrollInto: id });
+    this.flashMessage(id);
+  },
+
+  // 定位高亮（v1.208.0）：气泡外圈闪一下品牌浅光 1.2s 自退，滚过去了一眼能看到是哪条
+  flashMessage(id) {
+    if (this._flashTimer) clearTimeout(this._flashTimer);
+    this.setData({ flashId: id });
+    this._flashTimer = setTimeout(() => {
+      this._flashTimer = null;
+      if (!this.unloaded) this.setData({ flashId: "" });
+    }, 1200);
   },
 
   // 重新生成她的最后一条回复（chatgpt-web regenerate 同构，v1.185.0）：去掉这条回复，
