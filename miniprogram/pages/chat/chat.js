@@ -470,6 +470,16 @@ Page({
 
   // 点红包卡：她发的进拆红包浮层（微信拆红包同构：封面「開」钮→点开→金额落袋），
   // 我发的看金额详情（自己发的不用拆）
+  // 点她发的名片卡（v1.268.0，微信推荐名片同构）：名片在微信里点开只是换个更大的展示，
+  // 这里点卡翻转展开她的一句导语（人物志 friends 卷原文级）再点收起；per-item 翻转同
+  // thinkOpen 先例（md 挂 item 层不进 msg，ctOpen 同理不入账本防持久化垃圾）。
+  onContactTap(e) {
+    const idx = e.currentTarget.dataset.idx;
+    const it = this.data.renderList[idx];
+    if (!it || !it.msg || !it.msg.contact) return;
+    this.setData({ ["renderList[" + idx + "].ctOpen"]: !it.ctOpen });
+  },
+
   onRedTap(e) {
     const m = this.messages.find((x) => x.id === e.currentTarget.dataset.id);
     if (!m || !m.red) return;
@@ -1178,13 +1188,34 @@ Page({
         diceSys = d.note;
       }
     }
+  // 她分享朋友的名片（v1.268.0，微信「推荐名片」同构）：他聊到她的朋友时（账本尾条是他
+  // 且提到朋友名），她偶尔顺手把那个朋友的名片发过来——名片卡 role:"ai" 带 contact 进 LLM
+  // 历史（她真实分享过要被记住，同红包先例），落账立即 saveHistory，content 文字层「[名片]
+  // 阿棠」给模型看。守卫同家族：重答轮/续写轮/变体挂账/自动重试不演；骰子局优先（她接了
+  // 就专心玩不发名片）；48h 冷却账 store 独立键。导语全来自人物志 friends 卷（引荐不是推销）。
+  let contactSys = "";
+  if (tailMsg && tailMsg.role === "user" && tailMsg.content && !diceSys) {
+    const ct = chatFlow.maybeContact({ rand: Math.random(), pick: Math.random(), lastAt: store.loadContactAt(), rounds: hist.length, content: tailMsg.content });
+    if (ct) {
+      hist = hist.concat({
+        id: "m" + this.msgSeq++,
+        role: "ai",
+        contact: { name: ct.contact.name, role: ct.contact.role, line: ct.contact.line },
+        content: ct.text,
+        ts: Date.now()
+      });
+      store.saveHistory(hist); // 名片先入账：她真的发了，后面说什么都不影响这张卡存在
+      store.saveContactAt(Date.now());
+      contactSys = ct.note;
+    }
+  }
   // 她主动打来语音电话（v1.267.0，微信「对方邀请你语音通话」同构）：有些时刻她不想打字，
   // 直接打了个电话过来——气头上想当面说清楚，难过时想听听声音。来电是「这轮回复的替代」：
   // 弹来电浮条（接听/挂断），本轮她不再发文字消息（话在电话里说），直接 return。守卫同
   // 家族：重答轮/续写轮/变体挂账/自动重试不演；骰子局（diceSys）优先——她接了就专心玩，
   // 不来电；24h 冷却账 store 独立键。接听→通话页（mode=incoming，她先开口），拒接→落灰字
   // 「未接听」（pat 家族不进 LLM，微信拒接也只留一条通话记录行没人拿它聊天）。
-  if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys) {
+  if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys) {
     const ci = chatFlow.maybeCallin({ rand: Math.random(), pick: Math.random(), lastAt: store.loadCallinAt(), rounds: hist.length });
     if (ci) {
       store.saveCallinAt(Date.now());
@@ -1197,7 +1228,7 @@ Page({
     // 不知道（戏票不入账，复述不出=穿不了帮）。重答轮（变体挂账认 [-2] 位是他，灰字插队
     // 会顶掉）/续写轮/自动重试（同一轮不双票）都不演；4h 冷却账在 store，跨开关页仍有效。
     let unsayNote = "";
-    if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys) {
+    if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys) {
       const u = chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length });
       if (u) {
         hist = hist.concat({ id: "m" + this.msgSeq++, role: "pat", content: "她撤回了一条消息", ts: Date.now() });
@@ -1210,7 +1241,7 @@ Page({
     // 状态字各说各话）。落卡立即 saveHistory（流式失败红包也在账），72h 冷却账在 store；
     // 同 unsay 守卫：重答轮/续写轮/自动重试不重演。
     let redSys = "";
-    if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys) {
+    if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys) {
       const r = chatFlow.maybeRedpacket({ rand: Math.random(), pick: Math.random(), lastAt: store.loadRedpacketAt(), rounds: hist.length });
       if (r) {
         hist = hist.concat({
@@ -1230,7 +1261,7 @@ Page({
     //（v1.8.1 语义+v1.204 后缀），这里补双向的另一侧。同 unsay 守卫：重答轮/续写轮/
     // 自动重试不重演；6h 冷却账在 store，跨开关页仍有效。
     let patSys = "";
-    if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys) {
+    if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys) {
       const p = chatFlow.maybeHerpat({ rand: Math.random(), pick: Math.random(), lastAt: store.loadHerpatAt(), rounds: hist.length });
       if (p) {
         hist = hist.concat({ id: "m" + this.msgSeq++, role: "pat", content: p.text, ts: Date.now() });
@@ -1282,7 +1313,7 @@ Page({
     // 滚动摘要（v1.257.0，SillyTavern Summarize 同构）：窗口外旧对话的脉络每轮常驻注入，
     // 账本有摘要才拼（pickDigest 空串零影响），补上「今天聊了一天的整体线索」
     const digestBlock = chatFlow.pickDigest(store.loadDigestState());
-    const extra = (sysExtra || "") + (this._patPending || "") + unsayNote + redSys + patSys + diceSys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + lore + digestBlock;
+    const extra = (sysExtra || "") + (this._patPending || "") + unsayNote + redSys + patSys + diceSys + contactSys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + lore + digestBlock;
     this._patPending = "";
     let finished = false;
     const version = this.historyVersion;

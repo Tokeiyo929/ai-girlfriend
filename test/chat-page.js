@@ -58,7 +58,7 @@ Object.assign(flow, {
   consolidateRound: async () => ({}),
   // 概率门钉死（v1.261 unsay / v1.264 红包 / v1.265 她拍）：引擎走真实现但测试环境对话轮数
   // 已过语境门，随机命中会把灰字/红包卡顶进断言末位；接线锚点归 smoke 断言管，页面流程测试只要确定性
-  maybeUnsay: () => null, maybeRedpacket: () => null, maybeHerpat: () => null, maybeDice: () => null, maybeCallin: () => null
+  maybeUnsay: () => null, maybeRedpacket: () => null, maybeHerpat: () => null, maybeDice: () => null, maybeCallin: () => null, maybeContact: () => null
 });
 ai.chatStream = (callbacks) => {
   // 与生产 ai.js 同构：abort 除置标志外还要带出 onError("已取消") 走 finish

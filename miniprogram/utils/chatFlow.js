@@ -40,6 +40,7 @@ const redpacket = require("./redpacket");
 const herpat = require("./herpat");
 const dice = require("./dice");
 const callin = require("./callin");
+const contact = require("./contact");
 const { buildApiMessages } = require("./chatPayload");
 const { nowBlock, shouldGreet } = require("./timeGroup");
 
@@ -282,6 +283,23 @@ function maybeCallin(opts) {
   });
 }
 
+// 她分享朋友的名片（v1.268.0，微信「推荐名片」同构）：他聊到她的朋友时，她偶尔顺手把
+// 那个朋友的名片发过来。门控（档位/轮数/48h 冷却）与语境检测（他提到谁就发谁的名片，没提
+// 则随机）在 contact.decide，编排层只管落名片卡（role:"ai" 进 LLM 历史，同红包先例）和轻锚。
+function maybeContact(opts) {
+  const o = opts || {};
+  const m = mood.loadMood(o.now || Date.now());
+  return contact.decide({
+    tier: mood.moodTier(m).key,
+    rand: o.rand,
+    pick: o.pick,
+    lastAt: o.lastAt,
+    now: o.now,
+    rounds: o.rounds,
+    content: o.content
+  });
+}
+
 // 组装请求 payload：系统提示词（人设+情绪+热点+地理+天气+时间+记忆+sysExtra）+ 最近 N 条（带图转 vision）
 async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
   const now0 = now || Date.now();
@@ -477,7 +495,7 @@ function nextUndescribedPhoto(messages) {
 }
 
 module.exports = {
-  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay, maybeRedpacket, maybeHerpat, maybeDice, maybeCallin,
+  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay, maybeRedpacket, maybeHerpat, maybeDice, maybeCallin, maybeContact,
   buildPayload, consolidateRound, nextUndescribedPhoto, digestRound,
   pickDigest: digest.pickDigest
 };

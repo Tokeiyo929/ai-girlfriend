@@ -4440,7 +4440,7 @@ asyncTests.push(async function testDiceWire() {
   const cp = require("fs").readFileSync(__dirname + "/chat-page.js", "utf-8");
   ok("dp.tail", src.indexOf('tailMsg.type === "dice"') >= 0 && src.indexOf('tailMsg.type === "rps"') >= 0 && src.indexOf("chatFlow.maybeDice({ rand: Math.random(), vrand: Math.random(), kind: tailMsg.type, his: tailMsg.value, rounds: hist.length })") >= 0 && src.indexOf("她上一把已经在账") >= 0, "tail 守卫：账本尾条是他的骰子/猜拳才接，自动重试不重甩");
   ok("dp.wire", src.indexOf('role: "ai", type: d.kind, value: d.value') >= 0 && src.indexOf("content: d.text") >= 0 && src.indexOf("store.saveHistory(hist);") >= 0 && cf.indexOf('require("./dice")') >= 0 && cf.indexOf("dice.decide") >= 0 && cf.indexOf("maybeDice,") >= 0, "接线：她甩的 role:\"ai\" 带 type 进 LLM 历史+落账立即 saveHistory；chatFlow.maybeDice 包装器+exports");
-  ok("dp.excl", src.split("&& !diceSys").length - 1 === 4 && src.indexOf("patSys + diceSys") >= 0, "游戏轮排他：diceSys 命中则撤回/红包/拍一拍/她来电四家守卫全跳过，note 并进 extra 拼接链");
+  ok("dp.excl", src.split("&& !diceSys").length - 1 === 5 && src.indexOf("patSys + diceSys") >= 0, "游戏轮排他：diceSys 命中则撤回/红包/拍一拍/她来电/她发名片五家守卫全跳过，note 并进 extra 拼接链");
   ok("dp.entry", src.indexOf('onDiceTap() { this.sendGame("dice")') >= 0 && src.indexOf('onRpsTap() { this.sendGame("rps")') >= 0 && src.indexOf("game.rollValue(kind, Math.random())") >= 0 && src.indexOf("smileOpen: false") >= 0, "入口：点即甩出（随机值当场定死）+面板收起，content 文字层给模型看");
   ok("dp.wxml", wxml.indexOf("emoji-extras") >= 0 && wxml.indexOf('bindtap="onDiceTap"') >= 0 && wxml.indexOf('bindtap="onRpsTap"') >= 0 && (wxml.match(/dice-grid pips-/g) || []).length === 2 && (wxml.match(/!item\.msg\.type/g) || []).length === 2 && wxml.indexOf("wx:elif=\"{{item.msg.content === ''}}\" class=\"dots\"") >= 0, "两侧气泡骰面/拳面+文字层避让 type；pending dots 改 elif 不误显");
   ok("dp.wxss", wxss.indexOf(".emoji-extras") >= 0 && wxss.indexOf(".dice-face") >= 0 && wxss.indexOf(".pips-1 .d5") >= 0 && wxss.indexOf(".pips-6 .d9") >= 0 && wxss.indexOf(".rps-face") >= 0, "CSS 九宫点骰面（pips-N 点位亮子）+面板快捷行样式");
@@ -4462,7 +4462,7 @@ asyncTests.push(async function testCallin() {
   const st = require("fs").readFileSync(__dirname + "/../miniprogram/utils/store.js", "utf-8");
   const cp = require("fs").readFileSync(__dirname + "/../test/chat-page.js", "utf-8");
   ok("ci.wire", src.indexOf("chatFlow.maybeCallin({ rand: Math.random(), pick: Math.random(), lastAt: store.loadCallinAt(), rounds: hist.length })") >= 0 && src.indexOf("store.saveCallinAt(Date.now());") >= 0 && src.indexOf("this.setData({ callin: { open: true, opener: ci.opener, note: ci.note } });") >= 0 && src.indexOf("this.setData({ callin: { open: true, opener: ci.opener, note: ci.note } });\n      return;") >= 0, "接线：来电是这轮回复的替代——弹浮条立即 return 本轮不回话，冷却账落账");
-  ok("ci.excl", src.indexOf("!this._variantsPending && !diceSys) {\n    const ci = chatFlow.maybeCallin") >= 0, "守卫串同家族：重答轮/续写轮/变体挂账/自动重试不演，骰子局优先（diceSys 命中不来电）");
+  ok("ci.excl", src.indexOf("!this._variantsPending && !diceSys && !contactSys) {\n    const ci = chatFlow.maybeCallin") >= 0, "守卫串同家族：重答轮/续写轮/变体挂账/自动重试不演，骰子局/名片优先（命中不来电）");
   ok("ci.answer", src.indexOf('wx.setStorageSync("callIncoming", { opener: c.opener || "喂？", note: c.note || "" });') >= 0 && src.indexOf('wx.navigateTo({ url: "/pages/call/call?mode=incoming" });') >= 0 && src.indexOf('content: "未接听——她给你打了个语音通话"') >= 0 && src.indexOf('role: "pat", content: "未接听') >= 0, "浮条两钮：接听→交接键（opener/note）进通话页她先开口；拒接→灰字「未接听」（pat 家族不进 LLM，微信通话记录行同构）");
   ok("ci.store", st.indexOf('const CALLIN_KEY = "aigf_chat_callin";') >= 0 && st.indexOf("loadCallinAt, saveCallinAt,") >= 0 && cf.indexOf('require("./callin")') >= 0 && cf.indexOf("callin.decide") >= 0 && cf.indexOf("maybeCallin,") >= 0, "24h 冷却账 store 独立键跨开关页有效；chatFlow.maybeCallin 包装器+exports");
   ok("ci.chatpage", cp.indexOf("maybeCallin: () => null") >= 0, "chat-page 概率门家族第五员钉死（maybeCallin stub）");
@@ -4492,6 +4492,35 @@ asyncTests.push(async function testCall() {
   ok("call.consume", chatSrc.indexOf("consumeCallTranscript() {") >= 0 && chatSrc.indexOf('wx.removeStorageSync("callTranscript")') >= 0 && chatSrc.indexOf('(m.role === "user" || m.role === "ai") && m.content') >= 0 && chatSrc.indexOf('role: "pat", content: "通话时长 " + call.duration') >= 0 && chatSrc.indexOf("if (this.data.streaming || this.unloaded) return;") >= 0 && chatSrc.indexOf("this.consumeCallTranscript();") >= 0, "聊天页 onShow 统一入账（唯一写入门）：通话原话逐条进账本（她记得聊过什么），尾落灰字「通话时长 xx:xx」（pat 家族不进 LLM，微信通话记录行同构）；流式中不插交接键留着下轮再消费零丢失");
   ok("call.no-write", callSrc.indexOf("saveHistory") < 0 && callSrc.indexOf("store.loadHistory()") >= 0, "通话页零直写账本：只读 loadHistory 快照，写入只发生在聊天页 setMessages 门（铁律）；写入门断言防后续改挂");
   eq("call.fmt", (callSrc.indexOf('return (m < 10 ? "0" + m : "" + m) + ":" + (s < 10 ? "0" + s : "" + s);') >= 0), true); // 时长两位补零 mm:ss（微信通话计时同款）
+});
+
+asyncTests.push(async function testContactShare() {
+  // v1.268.0 她分享朋友的名片（微信「推荐名片」同构）：他聊到她的朋友时，她偶尔顺手把
+  // 那个朋友的名片发过来——名片是「我给你引荐一下」的动作，内容全来自人物志 friends 卷
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  const cf = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatflow.js", "utf-8");
+  const store = require("fs").readFileSync(__dirname + "/../miniprogram/utils/store.js", "utf-8");
+  const contact = require("../miniprogram/utils/contact.js");
+
+  // 引擎：语境优先（他提到谁就发谁的名片，微信引荐同款）+pick 定值可复现+三卡点全 null
+  eq("ct.decide", JSON.stringify([
+    contact.decide({ rounds: 4, tier: "flat", rand: 0.05, pick: 0, content: "阿棠最近怎么样", lastAt: 0 })?.contact.name,
+    contact.decide({ rounds: 4, tier: "flat", rand: 0.05, pick: 0.9, content: "今天好累", lastAt: 0 })?.contact.name,
+    contact.decide({ rounds: 3, rand: 0.05, lastAt: 0 }),
+    contact.decide({ rounds: 4, rand: 0.05, lastAt: Date.now() }),
+    contact.decide({ rounds: 4, tier: "flat", rand: 0.09, lastAt: 0 }),
+    contact.decide({ rounds: 4, tier: "upset", rand: 0.02, lastAt: 0, content: "老周说了啥" })?.contact.name
+  ]), '["阿棠","小鹿",null,null,null,"老周"]');
+  ok("ct.words", ["阿棠", "老周", "方姐", "圆圆", "小鹿"].every((n) => contact.CONTACTS.some((c) => c.name === n && c.line)), "词表锚：五张名片全来自人物志 friends 卷（阿棠/老周/方姐/圆圆/小鹿），导语是她自己的一句话");
+  ok("ct.note", (() => { const r = contact.decide({ rounds: 4, rand: 0.05, pick: 0, content: "x", lastAt: 0 }); return r.text === "[名片] 阿棠" && r.note.indexOf("发名片是顺手一引荐") >= 0 && r.note.indexOf("别郑重其事") >= 0; })(), "note 轻锚：发名片是引荐不是介绍信——一句话带过关系，别郑重其事（微信里没人发名片配三段说明文）");
+  ok("ct.wire", src.indexOf('chatFlow.maybeContact({ rand: Math.random(), pick: Math.random(), lastAt: store.loadContactAt(), rounds: hist.length, content: tailMsg.content })') >= 0 && src.indexOf('role: "ai",\n        contact: { name: ct.contact.name') >= 0 && src.indexOf("store.saveHistory(hist); // 名片先入账") >= 0 && src.indexOf("store.saveContactAt(Date.now());") >= 0 && cf.indexOf('require("./contact")') >= 0 && cf.indexOf("maybeContact,") >= 0, "接线：名片卡 role:\"ai\" 带 contact 进 LLM 历史（她真实分享过要被记住，同红包先例）+落账立即 saveHistory+48h 冷却账；chatFlow.maybeContact 包装器+exports");
+  ok("ct.guard", src.split("&& !contactSys").length - 1 === 4 && src.indexOf("diceSys + contactSys") >= 0, "守卫：重答轮/续写轮/变体挂账/自动重试不演；骰子局优先（tail 段 !diceSys 才发名片），callin/unsay/red/pat 四段守卫全带 !contactSys 同轮不互顶，note 并进 extra 拼接链");
+  ok("ct.store", store.indexOf('const CONTACT_KEY = "aigf_chat_contact";') >= 0 && store.indexOf("loadContactAt, saveContactAt,") >= 0, "48h 冷却账独立键 aigf_chat_contact，跨开关页仍有效");
+  ok("ct.wxml", wxml.indexOf('class="ct-card" bindtap="onContactTap" data-idx="{{index}}"') >= 0 && wxml.indexOf("{{item.msg.contact.name[0]}}") >= 0 && wxml.indexOf('class="ct-badge">名片') >= 0 && wxml.indexOf('wx:if="{{item.ctOpen && item.msg.contact}}" class="ct-line"') >= 0 && wxml.indexOf("!item.msg.type && !item.msg.contact") >= 0, "名片卡：灰白卡+首字头像块+名字/身份行+「名片」徽标，点卡展开她的导语（ct-line 人物志原文级）；content 文字层避让防 [名片] 占位双份出");
+  ok("ct.wxss", wxss.indexOf(".ct-card {") >= 0 && wxss.indexOf(".ct-ava {") >= 0 && wxss.indexOf(".ct-badge {") >= 0 && wxss.indexOf(".ct-line {") >= 0, "名片卡样式：微信灰白卡同构，头像块/徽标/导语小字齐备");
+  ok("ct.chatpage", require("fs").readFileSync(__dirname + "/chat-page.js", "utf-8").indexOf("maybeContact: () => null") >= 0, "chat-page 概率门家族第六员钉死（对话轮数已过语境门，stub 保确定性，接线锚点归 smoke）");
 });
 
 asyncTests.push(async function testMultiSelect() {

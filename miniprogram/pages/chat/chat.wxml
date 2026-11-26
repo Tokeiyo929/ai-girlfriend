@@ -132,7 +132,19 @@
                 <view class="red-state">{{item.msg.red.state === 'got' ? "我已领取" : "待领取"}}</view>
               </view>
             </view>
-            <block wx:if="{{item.msg.content !== '' && !item.msg.red && !item.msg.type}}">
+            <!-- 她分享的朋友名片（v1.268.0，微信 推荐名片 同构）：灰白卡+首字头像块+名字/身份行，
+                 点卡展开她的一句导语（人物志 friends 卷原文级）；content "[名片] 阿棠" 是给模型/
+                 搜索看的文字层，卡在就不渲染防双份 -->
+            <view wx:if="{{item.msg.contact && !item.msg.recalled}}" class="ct-card" bindtap="onContactTap" data-idx="{{index}}">
+              <view class="ct-ava">{{item.msg.contact.name[0]}}</view>
+              <view class="ct-main">
+                <view class="ct-name">{{item.msg.contact.name}}</view>
+                <view class="ct-role">{{item.msg.contact.role}}</view>
+              </view>
+              <view class="ct-badge">名片</view>
+            </view>
+            <view wx:if="{{item.ctOpen && item.msg.contact}}" class="ct-line">{{item.msg.contact.line}}</view>
+            <block wx:if="{{item.msg.content !== '' && !item.msg.red && !item.msg.type && !item.msg.contact}}">
               <!-- 思考过程折叠块（v1.246.0，SillyTavern reasoning 同构）：流式思考中实时展开可看，
                    落定收成折叠条（字数自计），点条翻转展开收起；think 全文挂 msg.think 纯文本显示 -->
               <view wx:if="{{item.msg.think || item.thinking}}" class="md-think" catchtap="onThinkTap" data-idx="{{index}}">
