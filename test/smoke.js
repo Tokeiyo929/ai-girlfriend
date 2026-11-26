@@ -3830,7 +3830,7 @@ asyncTests.push(async function testDraft() {
 
   ok("dg.store", storeSrc.indexOf('DRAFT_KEY = "aigf_draft"') >= 0 && storeSrc.indexOf("loadDraft, saveDraft, clearDraft") >= 0 && storeSrc.indexOf('typeof v === "string" ? v : ""') >= 0, "草稿存原文（读回字符串防呆），导出成对");
   ok("dg.input", src.indexOf("store.saveDraft(e.detail.value);") >= 0 && src.indexOf("if (!this.data.inputText) {") >= 0 && src.indexOf("const draft = store.loadDraft();") >= 0, "onInput 逐键入账，onShow 输入框空才回填（不覆盖正在打的字）");
-  ok("dg.clear", src.indexOf('this.setData({ inputText: "", quote: "" });\n    store.clearDraft();') >= 0 && src.indexOf("store.saveDraft(m.editBack);") >= 0, "发出即清草稿，撤回编辑填回输入栏同步入账");
+  ok("dg.clear", src.indexOf('this.setData({ inputText: "", quote: "" });\n    this._inputText = "";') >= 0 && src.indexOf("store.clearDraft();") >= 0 && src.indexOf("store.saveDraft(m.editBack);") >= 0, "发出即清草稿（镜像同步），撤回编辑填回输入栏同步入账");
   ok("dg.wipe", setJs.indexOf("store.clearHistory();\n          store.clearDraft();") >= 0, "清空聊天记录连草稿一起清（微信同款）");
 });
 

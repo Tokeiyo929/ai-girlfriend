@@ -6,15 +6,21 @@
 // 公网直连被干扰时走代理：NODE_USE_ENV_PROXY=1 HTTPS_PROXY=http://127.0.0.1:7897 node ...
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
+const here = dirname(fileURLToPath(import.meta.url));
 const reqAigf = createRequire(import.meta.url);
-const aigf = reqAigf("D:/GitHub/ai-girlfriend/bridge/sdk/aigf-sdk.js");
+const aigf = reqAigf(process.env.AIGF_SDK_PATH || resolve(here, "..", "sdk", "aigf-sdk.js"));
 // @neondatabase/serverless 复用 contacts-app 已装的依赖，不另装包
-const reqNeon = createRequire("D:/GitHub/contacts-app/package.json");
+const reqNeon = createRequire(process.env.AIGF_NEON_PACKAGE || resolve(here, "..", "..", "..", "contacts-app", "package.json"));
 const { neon } = reqNeon("@neondatabase/serverless");
 
-const envText = readFileSync("D:/GitHub/MyFood/.env", "utf-8");
-const DATABASE_URL = envText.match(/^DATABASE_URL=(.*)$/m)[1].trim().replace(/^["']|["']$/g, "");
+const envPath = process.env.AIGF_MYFOOD_ENV || resolve(here, "..", "..", "..", "MyFood", ".env");
+const envText = readFileSync(envPath, "utf-8");
+const envMatch = envText.match(/^DATABASE_URL=(.*)$/m);
+if (!envMatch) throw new Error(`DATABASE_URL missing in ${envPath}`);
+const DATABASE_URL = envMatch[1].trim().replace(/^["']|["']$/g, "");
 const sql = neon(DATABASE_URL);
 
 const args = process.argv.slice(2);

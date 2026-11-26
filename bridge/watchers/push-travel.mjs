@@ -1,10 +1,14 @@
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
-const aigf = createRequire(import.meta.url)("D:/GitHub/ai-girlfriend/bridge/sdk/aigf-sdk.js");
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+const here = dirname(fileURLToPath(import.meta.url));
+const aigf = createRequire(import.meta.url)(process.env.AIGF_SDK_PATH || resolve(here, "..", "sdk", "aigf-sdk.js"));
+const sourceDir = process.env.AIGF_TRAVEL_DIR || resolve(here, "..", "..", "..", "travel-articles");
 
 const MODE = { train: "火车", flight: "飞机" };
 const facts = [];
-const j = JSON.parse(readFileSync("D:/GitHub/travel-articles/journeys.json", "utf-8"));
+const j = JSON.parse(readFileSync(resolve(sourceDir, "journeys.json"), "utf-8"));
 j.journeys.forEach((t, i) => {
   facts.push({
     source: "travelarticles", category: "travel",
@@ -13,7 +17,7 @@ j.journeys.forEach((t, i) => {
     ts: new Date(t.date).getTime(),
   });
 });
-const c = JSON.parse(readFileSync("D:/GitHub/travel-articles/trips-config.json", "utf-8"));
+const c = JSON.parse(readFileSync(resolve(sourceDir, "trips-config.json"), "utf-8"));
 for (const t of c.trips) {
   const spots = (t.spots || []).join("、");
   facts.push({

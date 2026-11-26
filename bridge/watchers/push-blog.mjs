@@ -3,10 +3,14 @@
 // 用法：node bridge/watchers/push-blog.mjs   （create_post.py 发布/同步成功后自动调）
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
-const aigf = createRequire(import.meta.url)("D:/GitHub/ai-girlfriend/bridge/sdk/aigf-sdk.js");
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+const here = dirname(fileURLToPath(import.meta.url));
+const aigf = createRequire(import.meta.url)(process.env.AIGF_SDK_PATH || resolve(here, "..", "sdk", "aigf-sdk.js"));
+const sourcePath = process.env.AIGF_BLOG_CONFIG || resolve(here, "..", "..", "..", "blog", "posts-config.json");
 
 // blog 库出过 BOM 事故，剥一下保险
-const conf = JSON.parse(readFileSync("D:/GitHub/blog/posts-config.json", "utf-8").replace(/^\ufeff/, ""));
+const conf = JSON.parse(readFileSync(sourcePath, "utf-8").replace(/^\ufeff/, ""));
 
 const facts = conf.posts.map((p) => {
   const cat = String(p.category || "").replace(/[\[\]]/g, "").trim();

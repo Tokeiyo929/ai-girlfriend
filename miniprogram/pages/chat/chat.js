@@ -90,6 +90,7 @@ Page({
   },
 
   onLoad() {
+    this._inputText = ""; // 输入框真实内容镜像（v1.236.0）：打字路径不再 setData，防换行增高受控回写重建 textarea 收键盘
     const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
     this.setData({ statusBarH: win.statusBarHeight || 20 });
     // 引擎开屏：时间账+旅行落地+geo×mood+热点/天气刷新（编排层一手包办）
@@ -188,7 +189,10 @@ Page({
     // 输入草稿（v1.229.0）：输入框空才回填（不覆盖正在打的字），有草稿恢复微信同款
     if (!this.data.inputText) {
       const draft = store.loadDraft();
-      if (draft) this.setData({ inputText: draft });
+      if (draft) {
+        this.setData({ inputText: draft });
+        this._inputText = draft; // 回填同步镜像（v1.236.0）
+      }
     }
   },
 
@@ -280,7 +284,9 @@ Page({
   },
 
   onInput(e) {
-    this.setData({ inputText: e.detail.value });
+    // 输入框非受控（v1.236.0）：打字路径不 setData——textarea auto-height 换行增高瞬间，
+    // 受控回写会重建原生组件导致键盘收起；真实内容镜像在 _inputText，程序性回填才 setData
+    this._inputText = e.detail.value;
     // 输入草稿（v1.229.0，微信会话草稿同构）：逐键入账，输入一半退出回来字还在
     store.saveDraft(e.detail.value);
   },
@@ -553,6 +559,7 @@ Page({
     const emoji = e.currentTarget.dataset.emoji;
     if (!emoji) return;
     this.setData({ inputText: this.data.inputText + emoji, recentEmojis: store.saveRecentEmoji(emoji) });
+    this._inputText = this.data.inputText; // 程序性插入同步镜像（v1.236.0）
   },
 
   // 分类 tab 切换（v1.233.0，微信表情面板同构）：底部 tab 条点组换网格
@@ -955,7 +962,7 @@ Page({
   },
 
   send() {
-    const text = (this.data.inputText || "").trim();
+    const text = ((this._inputText != null ? this._inputText : this.data.inputText) || "").trim(); // v1.236.0 读真实输入镜像
     if (!text || !this.checkApiKey()) return;
     const userMsg = { id: "m" + this.msgSeq++, role: "user", content: text, ts: Date.now() };
     if (this._quotePending) {
@@ -967,6 +974,7 @@ Page({
         + this._quotePending + "」来回应：" : "";
     const messages = this.messages.concat(userMsg);
     this.setData({ inputText: "", quote: "" });
+    this._inputText = ""; // 清空同步镜像（v1.236.0）
     store.clearDraft(); // 发出即清草稿（v1.229.0，微信同款）
     this._quotePending = "";
     this._quotePendingId = "";
@@ -1485,6 +1493,7 @@ Page({
     if (!m || !m.recalled || !m.editBack) return;
     if (Date.now() - (m.recalledAt || 0) > 5 * 60 * 1000) return;
     this.setData({ inputText: m.editBack });
+    this._inputText = m.editBack; // 回填同步镜像（v1.236.0）
     store.saveDraft(m.editBack); // 撤回编辑填回输入栏同步入草稿账（v1.229.0）
   },
 
