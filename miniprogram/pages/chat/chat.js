@@ -1099,7 +1099,10 @@ Page({
     const lore = lorebook.pickConstant(loreEntries)
       + (stickyVals.length ? "〔她还记得的相关设定：" + stickyVals.join("；") + "〕" : "")
       + lorebook.packHits(freshVals);
-    const extra = (sysExtra || "") + (this._patPending || "") + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + lore;
+    // 滚动摘要（v1.257.0，SillyTavern Summarize 同构）：窗口外旧对话的脉络每轮常驻注入，
+    // 账本有摘要才拼（pickDigest 空串零影响），补上「今天聊了一天的整体线索」
+    const digestBlock = chatFlow.pickDigest(store.loadDigestState());
+    const extra = (sysExtra || "") + (this._patPending || "") + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + lore + digestBlock;
     this._patPending = "";
     let finished = false;
     const version = this.historyVersion;
@@ -1175,6 +1178,9 @@ Page({
         // 承诺账本只吃纯续写文本（续写里她答应的事照常入账）；续写不触发语音（不另起一轮）
         chatFlow.onAiReply(cont ? content.slice(cont.base.length) : finalText, Date.now());
         if (!cont) this.maybeSpeak(aiMsg, finalText); // 她发语音（v1.207.0）：开关开着就转语音挂气泡
+        // 滚动摘要（v1.257.0，SillyTavern Summarize non-blocking 同构）：后台非阻塞跑，
+        // 窗口外旧段攒批由模型增量重摘；失败静默，聊天回复不等它（不 await）
+        chatFlow.digestRound(this.settings, hist);
       }
     };
 

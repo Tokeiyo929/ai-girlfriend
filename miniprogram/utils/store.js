@@ -146,6 +146,27 @@ function saveLoreSticky(map) {
   }
 }
 
+// 滚动摘要账本（v1.257.0，SillyTavern Summarize 同构）：{ upTo: 已摘要覆盖的消息条数,
+// digest: 对话脉络文本 }，窗口外旧对话攒批摘要后常驻注入；非对象一律缺省空账本
+const DIGEST_STATE_KEY = "aigf_chat_digest";
+
+function loadDigestState() {
+  try {
+    const v = wx.getStorageSync(DIGEST_STATE_KEY);
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveDigestState(state) {
+  try {
+    wx.setStorageSync(DIGEST_STATE_KEY, state && typeof state === "object" && !Array.isArray(state) ? state : {});
+  } catch (e) {
+    // storage 异常静默
+  }
+}
+
 // ---- 她的语音（v1.207.0，SillyTavern TTS 同构）：开关存布尔，开着时她每轮回复自动转语音挂气泡 ----
 const AI_VOICE_KEY = "aigf_ai_voice";
 
@@ -318,6 +339,7 @@ module.exports = {
   loadPatSuffix, savePatSuffix,
   loadAuthorNote, saveAuthorNote,
   loadLorebook, saveLorebook, loadLoreSticky, saveLoreSticky,
+  loadDigestState, saveDigestState,
   loadAiVoice, saveAiVoice,
   loadEarpiece, saveEarpiece,
   loadMyStatus, saveMyStatus,

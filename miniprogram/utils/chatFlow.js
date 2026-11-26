@@ -34,6 +34,7 @@ const promises = require("./promises");
 const { buildTopicNotes } = require("./topics/index");
 const { recentUserMessages } = require("./topics/recentMessages");
 const budget = require("./budget");
+const digest = require("./digest");
 const { buildApiMessages } = require("./chatPayload");
 const { nowBlock, shouldGreet } = require("./timeGroup");
 
@@ -328,6 +329,52 @@ async function consolidateRound(settings, messages, llmAppraiseCount, consolidat
   return out;
 }
 
+// 滚动摘要轮（v1.257.0，SillyTavern Summarize 同构）：回复落定后后台跑——上下文窗口裁掉的
+// 旧段攒够 DIGEST_BATCH 条就让模型增量重摘（旧摘要+新消息一起送入，ST Raw 模式），成功落
+// 账本 aigf_chat_digest；失败静默（下次攒批再摘，最坏晚一轮）。非阻塞：页面不等它。
+function digestAsk(settings, messages) {
+  return new Promise((resolve) => {
+    wx.request({
+      url: settings.apiBase,
+      method: "POST",
+      timeout: 60000,
+      header: {
+        "content-type": "application/json",
+        Authorization: "Bearer " + settings.apiKey
+      },
+      data: {
+        model: settings.model,
+        messages: messages,
+        stream: false,
+        temperature: 0.2,
+        max_tokens: 400
+      },
+      success(res) {
+        try {
+          resolve(String(res.data.choices[0].message.content).trim());
+        } catch (e) {
+          resolve("");
+        }
+      },
+      fail() {
+        resolve("");
+      }
+    });
+  });
+}
+
+async function digestRound(settings, history) {
+  const state = store.loadDigestState();
+  const usable = (history || []).filter((m) => !m.failed);
+  const limit = Math.max(2, (settings && settings.contextLimit) || 20);
+  if (!digest.shouldDigest(usable, state, limit)) return false;
+  const texts = digest.pendingSlice(usable, Number(state.upTo) || 0, limit).map(digest.toDigestText);
+  const text = await digestAsk(settings, digest.buildDigestMessages(state, texts));
+  if (!text) return false;
+  store.saveDigestState(digest.settleDigest(state, usable, limit, text));
+  return true;
+}
+
 // 最近一张还没被 vision 描述过的照片（纯函数；页面负责读文件和把描述写进气泡）
 function nextUndescribedPhoto(messages) {
   const msgs = messages || [];
@@ -343,5 +390,6 @@ function nextUndescribedPhoto(messages) {
 
 module.exports = {
   reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat,
-  buildPayload, consolidateRound, nextUndescribedPhoto
+  buildPayload, consolidateRound, nextUndescribedPhoto, digestRound,
+  pickDigest: digest.pickDigest
 };

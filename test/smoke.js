@@ -4293,6 +4293,31 @@ asyncTests.push(async function testLoreSticky() {
   ok("lore.sticky-wire", storeSrc.indexOf("aigf_lore_sticky") >= 0 && storeSrc.indexOf("loadLoreSticky, saveLoreSticky") >= 0 && src.indexOf("const stickyMap = lorebook.decaySticky(store.loadLoreSticky())") >= 0 && src.indexOf("const stickyVals = lorebook.pickSticky(loreEntries, stickyMap)") >= 0 && src.indexOf("const scan = lorebook.scanLore(lastUserText, loreEntries)") >= 0 && src.indexOf("return stickyVals.indexOf(v) < 0;") >= 0 && src.indexOf("if (stickyVals.indexOf(e.v) < 0) stickyMap[e.k] = lorebook.STICKY_ROUNDS + 1;") >= 0 && src.indexOf("store.saveLoreSticky(stickyMap)") >= 0 && src.indexOf("〔她还记得的相关设定：") >= 0, "粘滞接线：账本每轮先 decay（ST 计步），在场条目注入「〔她还记得的相关设定：…〕」不依赖关键词；触发段 fresh 过滤掉已在场的防同轮双份，只对不在场的新触发（含递归激活次级条目）写回 STICKY_ROUNDS+1——在场条目不写回即重复触发不刷新剩余时长，第三条自然退出；粘滞账本存独立键 aigf_lore_sticky");
 });
 
+asyncTests.push(async function testDigest() {
+  // v1.257.0 滚动摘要（SillyTavern Summarize 同构）：窗口裁掉的旧对话攒批让模型增量重摘
+  //（旧摘要+新消息一起送入，Raw 模式），脉络常驻注入，补上「今天聊了一天的整体线索」
+  const dg = require("../miniprogram/utils/digest");
+  const cfSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
+  const storeSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/store.js", "utf-8");
+  const chatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const mk = (n) => Array.from({ length: n }, (_, i) => ({ id: "m" + i, role: i % 2 ? "ai" : "user", content: "c" + i }));
+
+  eq("digest.count", dg.pendingCount(30, 0, 20), 10); // 窗口外未摘段长
+  eq("digest.count-zero", dg.pendingCount(25, 5, 20), 0); // 账本已覆盖到窗口边
+  eq("digest.slice", dg.pendingSlice(mk(30), 0, 20).length, 10);
+  eq("digest.slice-cap", dg.pendingSlice(mk(50), 0, 20).length, 20); // 素材硬顶 20 条（最旧优先）
+  ok("digest.should-first", dg.shouldDigest(mk(30), {}, 20) === true && dg.shouldDigest(mk(26), {}, 20) === false, "首摘门槛：被裁未摘条数攒够 DIGEST_BATCH(8) 才摘，不够不花请求（ST 按消息数定期触发同构）");
+  ok("digest.should-next", dg.shouldDigest(mk(30), { upTo: 9, digest: "旧" }, 20) === false && dg.shouldDigest(mk(38), { upTo: 10, digest: "旧" }, 20) === true, "再摘按实际可取段判：账本已覆盖到 9 时 30 条只余 1 条不摘，38 条攒出 8 条新段才滚");
+  eq("digest.msg-sys", dg.buildDigestMessages({}, ["他：a"]).length, 2);
+  ok("digest.msg-roll", dg.buildDigestMessages({ digest: "旧脉络" }, ["他：a"])[0].content.indexOf("旧脉络") >= 0, "ST Raw 增量滚动：旧摘要+新消息一起送入重摘，脉络越滚越厚");
+  eq("digest.msg-empty", dg.buildDigestMessages({}, [])[1].content, "（本批无新对话）"); // 防御：接线侧有门槛，纯函数兜底不炸
+  ok("digest.settle", (function () { const s = dg.settleDigest({ upTo: 0 }, mk(30), 20, " 新摘 "); return s.upTo === 10 && s.digest === "新摘"; })(), "落定：digest=新摘要，upTo 推进到本批末尾（已覆盖条数），下次从这滚");
+  eq("digest.pick", dg.pickDigest({ digest: "脉络x" }), "〔你们更早的对话脉络：脉络x〕");
+  eq("digest.pick-empty", dg.pickDigest({}), "");
+  eq("digest.to-img", dg.toDigestText({ role: "user", imgPath: "/x.jpg" }), "他：（发了一张图片）");
+  ok("digest.wire", cfSrc.indexOf("require(\"./digest\")") >= 0 && cfSrc.indexOf("digest.shouldDigest(usable, state, limit)") >= 0 && cfSrc.indexOf("store.saveDigestState(digest.settleDigest(state, usable, limit, text))") >= 0 && cfSrc.indexOf("pickDigest: digest.pickDigest") >= 0 && storeSrc.indexOf("aigf_chat_digest") >= 0 && storeSrc.indexOf("loadDigestState, saveDigestState") >= 0 && chatSrc.indexOf("const digestBlock = chatFlow.pickDigest(store.loadDigestState())") >= 0 && chatSrc.indexOf("chatFlow.digestRound(this.settings, hist)") >= 0, "接线：chatFlow.digestRound 编排（非阻塞后台轮，失败静默下次再摘）+账本 aigf_chat_digest 独立键；chat 每轮 pickDigest 注入〔你们更早的对话脉络：…〕，回复成功落定后非阻塞触发 digestRound（ST non-blocking，聊天不等摘要）");
+});
+
 asyncTests.push(async function testMultiSelect() {
   // v1.226.0 多选（微信长按→多选 同构）：选择态勾选+底部工具栏批量删除（个人自用裁剪只留删除）
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
