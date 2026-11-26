@@ -3551,7 +3551,20 @@ asyncTests.push(async function testRegenerate() {
   ok("rg.streaming-guard", src.indexOf("if (!this.data.streaming) {") >= 0 && src.indexOf('if (last && last.id === m.id) items.push("重新生成")') >= 0);
   ok("rg.resend", src.indexOf("const history = this.messages.slice(0, -1);") >= 0 && src.indexOf("store.saveHistory(history);") >= 0 && src.indexOf("this.requestAi(history);") >= 0);
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
-  ok("rg.wxml-hook", wxml.indexOf('bindlongpress="onAiMsgLongPress"') >= 0 && wxml.indexOf('bindlongpress="onCopyMsg"') >= 0); // 她的走菜单，他的仍直接复制
+  ok("rg.wxml-hook", wxml.indexOf('bindlongpress="onAiMsgLongPress"') >= 0 && wxml.indexOf('bindlongpress="onUserMsgLongPress"') >= 0); // 她的走菜单，他的走复制/撤回菜单
+  const exporter = require("../miniprogram/utils/exporter");
+  ok("qr.export", exporter.buildChatMarkdown([{ role: "user", content: "好的", quote: "换个说法", ts: 1 }], 1).indexOf("> 回应 换个说法") >= 0);
+});
+
+asyncTests.push(async function testRecall() {
+  // v1.187.0 撤回（微信原生 2 分钟撤回同构）：页面 wx 胶水层，源码锚点审计
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("rc.menu", src.indexOf("onUserMsgLongPress") >= 0 && src.indexOf('items.push("撤回")') >= 0 && src.indexOf("m.recalled") >= 0);
+  ok("rc.two-min", src.indexOf("Date.now() - m.ts < 2 * 60 * 1000") >= 0);
+  ok("rc.swap", src.indexOf('m.content = "你撤回了一条消息";') >= 0 && src.indexOf("m.recalled = true;") >= 0 && src.indexOf('m.imgPath = "";') >= 0 && src.indexOf('m.quote = "";') >= 0);
+  ok("rc.persist", src.indexOf("store.saveHistory(this.messages);") >= 0 && src.indexOf('title: "已撤回"') >= 0);
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  ok("rc.wxml", wxml.indexOf('bindlongpress="onUserMsgLongPress"') >= 0 && wxml.indexOf("item.msg.recalled") >= 0 && wxml.indexOf("item.msg.imgPath && !item.msg.recalled") >= 0);
 });
 
 asyncTests.push(async function testQuoteReply() {

@@ -16,6 +16,7 @@ function buildChatMarkdown(list, nowTs) {
     const t = m.ts ? " (" + fmtTime(m.ts) + ")" : "";
     lines.push("**" + who + "**" + t);
     lines.push(m.imgPath ? (m.content || "[照片]") + "（附照片）" : m.content);
+    if (m.quote) lines.push("> 回应 " + m.quote); // 引用块（v1.186.0）随导出保留
     lines.push("");
   }
   return lines.join("\n");

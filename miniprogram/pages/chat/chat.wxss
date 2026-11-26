@@ -140,6 +140,13 @@
   border-top-right-radius: 6rpx;
 }
 
+/* 撤回态（v1.187.0，微信同款）：气泡退成灰字提示，不再像一条消息 */
+.user-bubble.recalled {
+  background: transparent;
+  color: var(--wx-fg-sub);
+  font-size: 26rpx;
+}
+
 .dots {
   display: flex;
   gap: 10rpx;

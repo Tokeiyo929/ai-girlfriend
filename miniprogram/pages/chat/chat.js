@@ -455,6 +455,41 @@ Page({
     });
   },
 
+  // 长按自己的消息：action sheet——复制；两分钟内可撤回（微信原生）
+  onUserMsgLongPress(e) {
+    const id = e.currentTarget.dataset.id;
+    const m = this.messages.find((x) => x.id === id);
+    if (!m || m.role !== "user" || m.recalled) return;
+    const items = ["复制"];
+    if (Date.now() - m.ts < 2 * 60 * 1000) items.push("撤回");
+    wx.showActionSheet({
+      itemList: items,
+      success: (res) => {
+        if (items[res.tapIndex] === "撤回") this.recallMsg(m);
+        else wx.setClipboardData({ data: m.content || "" });
+      }
+    });
+  },
+
+  // 撤回（微信同款）：气泡原地变成灰字「你撤回了一条消息」留在账本里——模型照常
+  // 看到撤回记录（微信里对方也看得见灰字），不挖洞不重排，后续轮次语义连续。
+  recallMsg(m) {
+    if (m.recalled || Date.now() - m.ts >= 2 * 60 * 1000) return;
+    m.content = "你撤回了一条消息";
+    m.recalled = true;
+    m.imgPath = "";
+    m.quote = "";
+    const path = "renderList[" + this._renderIndex[m.id] + "].msg";
+    this.setData({
+      [path + ".content"]: m.content,
+      [path + ".recalled"]: true,
+      [path + ".imgPath"]: "",
+      [path + ".quote"]: ""
+    });
+    store.saveHistory(this.messages);
+    wx.showToast({ title: "已撤回", icon: "none" });
+  },
+
   // 引用回复（微信长按→引用，v1.186.0）：摘录挂起在输入栏上方，他下一条文字消息带上
   // 引用块，sysExtra 告诉她在回应哪句——他说「这句说得对」时她有锚可对。
   setQuote(m) {
@@ -477,13 +512,5 @@ Page({
     const history = this.messages.slice(0, -1);
     store.saveHistory(history);
     this.requestAi(history);
-  },
-
-  // 长按复制消息（用户气泡；她的气泡走 onAiMsgLongPress 菜单）
-  onCopyMsg(e) {
-    const id = e.currentTarget.dataset.id;
-    const m = this.messages.find((x) => x.id === id);
-    if (!m || !m.content || m.failed) return;
-    wx.setClipboardData({ data: m.content });
   },
 });

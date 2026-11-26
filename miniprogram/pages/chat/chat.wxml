@@ -22,12 +22,12 @@
         <view wx:elif="{{item.kind === 'pat'}}" class="pat-line">{{item.msg.content}}</view>
         <view wx:elif="{{item.msg.role === 'user'}}" class="row user-row">
           <view
-            class="bubble user-bubble {{item.msg.imgPath ? 'img-bubble' : ''}}"
+            class="bubble user-bubble {{item.msg.imgPath ? 'img-bubble' : ''}} {{item.msg.recalled ? 'recalled' : ''}}"
             data-id="{{item.msg.id}}"
-            bindlongpress="onCopyMsg"
+            bindlongpress="onUserMsgLongPress"
           >
             <image
-              wx:if="{{item.msg.imgPath}}"
+              wx:if="{{item.msg.imgPath && !item.msg.recalled}}"
               class="chat-img"
               src="{{item.msg.imgPath}}"
               mode="aspectFill"

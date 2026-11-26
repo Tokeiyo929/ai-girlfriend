@@ -12,6 +12,7 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 const savedFiles = new Set();
 let photoDir;
 let actionSheetChoice = 0;
+let sheetCalls = 0;
 let clip = "";
 const files = {
   readdir: ({ success }) => success({ files: [...savedFiles].map((path) => path.split("/").pop()) }),
@@ -33,7 +34,7 @@ global.wx = {
   removeStorageSync: (key) => storage.delete(key),
   showModal: ({ success }) => success({ confirm: true }),
   showToast() {},
-  showActionSheet: ({ success }) => success({ tapIndex: actionSheetChoice }),
+  showActionSheet: ({ success }) => { sheetCalls++; success({ tapIndex: actionSheetChoice }); },
   setClipboardData: ({ data }) => { clip = data; },
   chooseMedia: ({ success }) => success({ tempFiles: [{ tempFilePath: "/tmp/photo.jpg" }] }),
   compressImage: ({ src, success }) => success({ tempFilePath: src })
@@ -236,6 +237,33 @@ async function run() {
   assert.equal(page.data.quote, "一".repeat(40) + "…");
   page.onQuoteCancel();
   assert.equal(page.data.quote, "");
+
+  // v1.187.0 长按自己的消息 → 撤回（微信原生 2 分钟撤回同构）：灰字留账本，不挖洞
+  sendText(page, "打错字了");
+  await settle();
+  const typoStream = streams.at(-1);
+  typoStream.onFinish("嗯?");
+  await settle();
+  const typoId = rows().at(-2).msg.id;
+  actionSheetChoice = 1;
+  page.onUserMsgLongPress({ currentTarget: { dataset: { id: typoId } } });
+  const recalledMsg = rows().at(-2).msg;
+  assert.equal(recalledMsg.content, "你撤回了一条消息");
+  assert.equal(recalledMsg.recalled, true);
+  assert.equal(store.loadHistory().at(-2).content, "你撤回了一条消息");
+  assert.equal(store.loadHistory().at(-2).recalled, true);
+  // 已撤回的消息再长按不出菜单
+  const sheetsBefore = sheetCalls;
+  actionSheetChoice = 1;
+  page.onUserMsgLongPress({ currentTarget: { dataset: { id: typoId } } });
+  assert.equal(sheetCalls, sheetsBefore, "已撤回的消息长按不出菜单");
+  // 超两分钟的旧消息只有复制，没有撤回项
+  const oldMsg = page.messages.find((m) => m.content === "再问一次");
+  oldMsg.ts = Date.now() - 3 * 60 * 1000;
+  actionSheetChoice = 1;
+  page.onUserMsgLongPress({ currentTarget: { dataset: { id: oldMsg.id } } });
+  assert.equal(oldMsg.recalled, undefined, "超两分钟不出现撤回项");
+  assert.equal(clip, "再问一次", "旧消息长按走复制");
 
   page.onPlusPhoto({ currentTarget: { dataset: { src: "album" } } });
   await settle();
