@@ -3739,6 +3739,11 @@ asyncTests.push(async function testSearchHistory() {
   ok("st.wxml", searchWxml.indexOf('bindconfirm="onConfirm"') >= 0 && searchWxml.indexOf("tab === 'all' && !keyword && hist.length") >= 0 && searchWxml.indexOf('bindtap="onHistTap"') >= 0 && searchWxml.indexOf('bindtap="onHistClear"') >= 0 && searchWxml.indexOf("wx:key=\"*this\"") >= 0, "全部 tab 空词才回显，点词再搜/清空挂事件");
   ok("st.clear", spage.indexOf("清空搜索历史") >= 0 && spage.indexOf("wx.setStorageSync(\"searchHist\", [])") >= 0, "modal 二次确认后清 storage 清视图");
   ok("st.wxss", searchWxss.indexOf(".hist-grid") >= 0 && searchWxss.indexOf("flex-wrap: wrap") >= 0 && searchWxss.indexOf(".hist-cell") >= 0 && searchWxss.indexOf("var(--wx-link)") >= 0, "灰胶囊流式格子+清空蓝字");
+  // 搜一搜（v1.263.0，微信长按→搜一搜 同构）：纯文字消息长按菜单带「搜一搜」，带词跳搜索页
+  // 自动查一发（q 参数进页即查+按确认同款入历史）；纯图/视频/[语音]占位不出词不演
+  ok("ss.menu", src.split('pick === "搜一搜"').length - 1 === 2 && src.split("this.searchMsg(m)").length - 1 === 2 && src.split('items.push("搜一搜")').length - 1 === 2, "她/他的长按菜单各挂一个搜一搜，统一 items.push 挂菜单末尾（引用/重新生成/撤回位次不动）");
+  ok("ss.glue", src.indexOf('searchMsg(m) {') >= 0 && src.indexOf('"/pages/search/search?q=" + encodeURIComponent(word)') >= 0 && src.indexOf("if (!word) return;") >= 0, "带词跳搜索页，空词不出手");
+  ok("ss.q", spage.indexOf("options && options.q") >= 0 && spage.indexOf("decodeURIComponent(options.q).trim()") >= 0 && spage.indexOf("this.pushHist(word)") >= 0, "搜索页收 q 进页即查，入历史与键盘确认同款");
 });
 
 // 存储空间（v1.201.0，微信 设置→通用→存储空间 同构）：算各图片资产占用，只给聊天图片清理口
@@ -4408,7 +4413,7 @@ asyncTests.push(async function testFavorite() {
   ok("fv.empty", store.loadFavorites().length === 0);
   // 聊天页 wx 胶水层：两个长按菜单都有「收藏」，照片收藏拷图进 /aigf_fav
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
-  ok("fv.menu", src.split('["复制", "收藏"]').length - 1 === 2 && src.split('pick === "收藏"').length - 1 === 2 && src.split("this.favoriteMsg(m)").length - 1 === 2, "她/他的长按菜单各挂一个收藏");
+  ok("fv.menu", src.split('pick === "收藏"').length - 1 === 2 && src.split("this.favoriteMsg(m)").length - 1 === 2, "她/他的长按菜单各挂一个收藏（用户菜单 v1.263 起尾缀搜一搜，菜单整串归 ss.menu 断言）");
   ok("fv.guard", src.indexOf("favoriteMsg(m)") >= 0 && src.indexOf("if (m.recalled) return;") >= 0 && src.indexOf('title: "已收藏"') >= 0);
   ok("fv.img-copy", src.indexOf('"/aigf_fav"') >= 0 && src.indexOf("fsm.copyFile({") >= 0 && src.indexOf("fsm.mkdir({") >= 0 && src.indexOf("fav.imgPath = dest") >= 0, "照片收藏自带原图，不随 /aigf_chat 清场");
   ok("fv.copy-fallback", src.indexOf("fail: done") >= 0, "图没拷成也收藏文字部分");

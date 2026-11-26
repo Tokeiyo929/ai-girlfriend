@@ -19,8 +19,18 @@ Page({
     hist: []
   },
 
-  onLoad() {
+  onLoad(options) {
     this.setData({ hist: wx.getStorageSync("searchHist") || [] });
+    // 带词跳入（v1.263.0，微信长按→搜一搜 同构）：带 q 参数进页直接查一发（微信搜一搜
+    // 同款直出结果），并按确认搜索同款入历史
+    if (options && options.q) {
+      const word = decodeURIComponent(options.q).trim();
+      if (word) {
+        this.setData({ keyword: word });
+        this.runSearch(word);
+        this.pushHist(word);
+      }
+    }
   },
 
   // 键盘搜索键确认才记历史（v1.222.0，微信搜索历史同构）：逐键不记防中间态入账

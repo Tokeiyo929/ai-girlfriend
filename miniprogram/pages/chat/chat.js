@@ -1379,6 +1379,9 @@ Page({
       // 多选（v1.226.0，微信长按→多选 同构）：进选择态批量删除
       items.push("多选");
     }
+    // 搜一搜（v1.263.0，微信长按→搜一搜 同构）：带这句话去聊天记录搜索页；挂菜单末尾
+    // 不挪既有位次（引用在 2 重新生成在 3），流式中也可（微信同款不受「对方正在输入」限制）
+    items.push("搜一搜");
     wx.showActionSheet({
       itemList: items,
       success: (res) => {
@@ -1392,6 +1395,7 @@ Page({
         else if (pick === "多选") this.enterMulti();
         else if (pick === "编辑") this.onEditMsg(m);
         else if (pick === "删除") this.delReply(m);
+        else if (pick === "搜一搜") this.searchMsg(m);
         else if (pick === "收藏") this.favoriteMsg(m);
         else wx.setClipboardData({ data: m.content });
       }
@@ -1421,6 +1425,7 @@ Page({
     if (Date.now() - m.ts < 2 * 60 * 1000) items.push("撤回");
     items.push("贴表情"); // v1.225.0（微信长按消息→贴表情同构）：任何未撤回消息都可贴
     if (!this.data.streaming) items.push("多选"); // v1.226.0（微信长按→多选 同构）：流式中不进选择态
+    items.push("搜一搜"); // v1.263.0（微信长按→搜一搜 同构）：纯文字消息带词去搜索页，挂末尾不挪撤回位次
     if (!items.length) return;
     wx.showActionSheet({
       itemList: items,
@@ -1430,10 +1435,22 @@ Page({
         else if (pick === "引用") this.setQuote(m, "self");
         else if (pick === "贴表情") this.openReact(m.id);
         else if (pick === "多选") this.enterMulti();
+        else if (pick === "搜一搜") this.searchMsg(m);
         else if (pick === "收藏") this.favoriteMsg(m);
         else if (pick === "保存图片") this.saveChatPhoto(m);
         else wx.setClipboardData({ data: m.content || "" });
       }
+    });
+  },
+
+  // 搜一搜（v1.263.0，微信长按→搜一搜 同构）：带词跳搜索页并自动查一发（微信搜一搜同款
+  // 直出结果）；流式中词已被流式清空不查
+  searchMsg(m) {
+    const word = (m.content || "").trim();
+    if (!word) return;
+    wx.navigateTo({
+      url: "/pages/search/search?q=" + encodeURIComponent(word),
+      fail() {}
     });
   },
 
