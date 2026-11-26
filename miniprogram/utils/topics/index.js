@@ -123,7 +123,8 @@ const topicRules = [
   require("./kiddo"),
   require("./cramp"),
   require("./scam"),
-  require("./thunder")
+  require("./thunder"),
+  require("./draft")
 ];
 
 // 默认使用最近三条有效用户消息；按整段历史计时的规则自行声明 usesFullHistory。

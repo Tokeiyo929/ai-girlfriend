@@ -4370,6 +4370,40 @@ function registerTopicTests(asyncTests, { eq, ok }) {
     eq("thunder.note-0", thunder.note([mk("今天天气不错", now - 60000)], now), "");
   });
 
+  // ---- 24dr. draft.js：她接他漏风灌风之苦（v1.158.0，漏风/灌风/窗缝/门缝/透风/风钻裸收；走漏风声/漏风牙谐音排除；泛冷归 heater）----
+  asyncTests.push(async () => {
+    const draft = require("../miniprogram/utils/topics/draft.js");
+    const heater = require("../miniprogram/utils/topics/heater.js");
+    const rain = require("../miniprogram/utils/topics/rain.js");
+    const now = Date.now();
+    const mk = (t, ts) => ({ role: "user", content: t, ts });
+    // 命中：裸收
+    ok("draft.hit-1", draft.draftHit("窗户漏风,冷风直往屋里钻"));
+    ok("draft.hit-2", draft.draftHit("门缝灌风,冻死人了"));
+    ok("draft.hit-3", draft.draftHit("窗缝呼呼响了一晚上"));
+    ok("draft.hit-4", draft.draftHit("门底下透风,脚冰凉"));
+    ok("draft.hit-5", draft.draftHit("老房子到处透风"));
+    ok("draft.hit-6", draft.draftHit("睡觉冷风钻脖子"));
+    // 不命中：谐音陷阱/供暖域/淋雨域/外域
+    ok("draft.no-1", !draft.draftHit("这事别走漏风声"));
+    ok("draft.no-2", !draft.draftHit("他牙掉了说话漏风"));
+    ok("draft.no-3", !draft.draftHit("缺了颗牙有点漏风"));
+    ok("draft.no-4", !draft.draftHit("屋里好冷") && heater.heatHit("屋里好冷"));
+    ok("draft.no-5", !draft.draftHit("暖气不热") && heater.heatHit("暖气不热"));
+    ok("draft.no-6", !draft.draftHit("淋成落汤鸡了") && rain.rainHit("淋成落汤鸡了"));
+    ok("draft.no-7", !draft.draftHit("今天天气不错"));
+    // 分工：漏风+冷双注并存；代码白写归 wasted
+    ok("draft.x-heater", draft.draftHit("窗户漏风屋里冷"));
+    ok("draft.x-wasted", !draft.draftHit("代码白写了"));
+    // 窗口计数：12h
+    eq("draft.count-2", draft.draftCount([mk("窗户漏风", now), mk("门缝也灌风", now - 1000)], now), 2);
+    eq("draft.count-0", draft.draftCount([mk("今天天气不错", now - 60000)], now), 0);
+    // note 分级：1 次=四件套实用招；≥2 次=升级包+验收；0 次=空串
+    ok("draft.note-1", (await checkTopicPrompt("draft", draft, [mk("窗户漏风冻死了", now)], now)).indexOf("密封条") > 0);
+    ok("draft.note-2", draft.note([mk("窗户漏风", now), mk("门缝灌风", now - 1000)], now).indexOf("热水袋") > 0);
+    eq("draft.note-0", draft.note([mk("今天天气不错", now - 60000)], now), "");
+  });
+
   asyncTests.push(async function testTopicWindowsAndOrder() {
     const now = new Date(2026, 9, 1, 12).getTime();
     const user = (content) => ({ role: "user", content, ts: now });
