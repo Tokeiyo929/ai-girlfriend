@@ -155,6 +155,19 @@
       />
       <view class="hint">聊天中每次回复后会自动提炼值得记的事；改名/换城市等变化，改这里或直接聊出来都会更新。</view>
     </view>
+    <!-- 世界书（v1.250.0，SillyTavern Lorebook 同构）：输入即存，他话里命中关键词才注入对应设定 -->
+    <view class="field column">
+      <view class="label">世界书（关键词=她该知道的设定，每行一条，碰到才注入）</view>
+      <textarea
+        class="value textarea"
+        value="{{loreText}}"
+        bindinput="onLoreInput"
+        auto-height
+        maxlength="-1"
+        placeholder="如：母校=我们大学是川大，在图书馆一起自习认识{{'\n'}}团子=她养的橘猫，最爱踩键盘"
+      />
+      <view class="hint">她的话碰到关键词时自动把设定带进上下文；没碰到不占字数，不用全塞进人设。</view>
+    </view>
   </view>
 
   <view class="group-title">聊天接口与偏好</view>

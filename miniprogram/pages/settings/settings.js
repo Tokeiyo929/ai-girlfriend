@@ -82,6 +82,7 @@ Page({
       effortLabel: EFFORT_LABELS[EFFORTS[effortIdx]],
       patSuffix: store.loadPatSuffix(),
       authorNote: store.loadAuthorNote(), // 作者注释（v1.249.0，SillyTavern Author's Note 同构）
+      loreText: store.loadLorebook(), // 世界书（v1.250.0，SillyTavern Lorebook 同构）
       thinkOn: !!form.think, // 深度思考（v1.246.0）：走 settings 本体（ai 层按 think 切 reasoner）
       aiVoiceOn: store.loadAiVoice(),
       earpieceOn: store.loadEarpiece(),
@@ -422,6 +423,13 @@ Page({
     const v = e.detail.value;
     this.setData({ authorNote: v });
     store.saveAuthorNote(v);
+  },
+
+  // 世界书（v1.250.0，SillyTavern Lorebook 同构）：输入即存，聊天页每轮扫他话里的关键词
+  onLoreInput(e) {
+    const v = e.detail.value;
+    this.setData({ loreText: v });
+    store.saveLorebook(v);
   },
 
   // 她发语音（v1.207.0，SillyTavern TTS 同构）：点击翻转即存，开着时她每轮回复自动转语音挂气泡

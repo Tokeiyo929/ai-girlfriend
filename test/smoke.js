@@ -476,6 +476,21 @@ asyncTests.push(async function testCleanup() {
   eq("clp.missing-dir", n2, 0);
 });
 
+// ---- 10b. lorebook.js：世界书解析与触发（v1.250.0，SillyTavern Lorebook 同构） ----
+(function testLorebook() {
+  const lorebook = require("../miniprogram/utils/lorebook");
+  const entries = lorebook.parseLore("母校=我们大学是川大\n团子＝她养的橘猫\n\n没等号行\n=空关键词\n猫= 她养了团子 ");
+  eq("lore.parse", entries.map((e) => e.k + "|" + e.v), ["母校|我们大学是川大", "团子|她养的橘猫", "猫|她养了团子"]);
+  eq("lore.pick", lorebook.pickLore("今天回母校看看", entries), "〔他话里提到的相关设定：我们大学是川大〕");
+  eq("lore.pick-none", lorebook.pickLore("今天天气不错", entries), "");
+  eq("lore.pick-case", lorebook.pickLore("my Cat is cute", entries), "〔他话里提到的相关设定：她养了团子〕");
+  eq("lore.pick-multi", lorebook.pickLore("带团子回母校", entries), "〔他话里提到的相关设定：我们大学是川大；她养了团子〕");
+  eq("lore.pick-empty", lorebook.pickLore("", entries), "");
+  const many = [];
+  for (let i = 0; i < 40; i += 1) many.push("k" + i + "=v" + i);
+  eq("lore.cap", lorebook.parseLore(many.join("\n")).length, 30);
+});
+
 // ---- 10. mood.js：情绪状态地基 ----
 (function testMood() {
   const mood = require("../miniprogram/utils/mood");
@@ -4195,6 +4210,7 @@ asyncTests.push(async function testMarkdown() {
 
   const storeSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/store.js", "utf-8");
   ok("anote", storeSrc.indexOf("aigf_author_note") >= 0 && storeSrc.indexOf("loadAuthorNote, saveAuthorNote") >= 0 && src.indexOf('store.loadAuthorNote()') >= 0 && src.indexOf("〔他常驻的叮嘱：") >= 0 && setWxml.indexOf("onAuthorNote") >= 0 && setSrc.indexOf("onAuthorNote(e)") >= 0 && setSrc.indexOf("store.saveAuthorNote(v)") >= 0 && setSrc.indexOf("authorNote: store.loadAuthorNote()") >= 0, "作者注释（v1.249.0，SillyTavern Author's Note 同构）：设置页 textarea 输入即存（同拍一拍后缀家族，storage 独立键），聊天页每轮请求读最新值拼进 extra「〔他常驻的叮嘱：…〕」，留空不注入零影响，模型侧常驻提示不用每次重复说");
+  ok("lore.wire", storeSrc.indexOf("aigf_lorebook") >= 0 && storeSrc.indexOf("loadLorebook, saveLorebook") >= 0 && src.indexOf('lorebook.pickLore(lastUserText, lorebook.parseLore(store.loadLorebook()))') >= 0 && src.indexOf('if (hist[i].role === "user")') >= 0 && setWxml.indexOf("onLoreInput") >= 0 && setWxml.indexOf("loreText") >= 0 && setSrc.indexOf("onLoreInput(e)") >= 0 && setSrc.indexOf("store.saveLorebook(v)") >= 0 && setSrc.indexOf("loreText: store.loadLorebook()") >= 0, "世界书接线（v1.250.0，SillyTavern Lorebook 同构）：设置页「世界书」textarea 输入即存（storage 独立键），聊天页每轮扫历史最后一条他的消息命中关键词拼「〔他话里提到的相关设定：…〕」进 extra——没碰到不占字数（世界书的「触发」语义），解析与扫描独立在 utils/lorebook.js 纯函数文件（lore.* 直测覆盖）");
 });
 
 asyncTests.push(async function testMultiSelect() {

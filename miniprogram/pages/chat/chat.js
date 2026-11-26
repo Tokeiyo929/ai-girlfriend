@@ -5,6 +5,7 @@ const { buildChatView } = require("../../utils/timeGroup");
 const mdParse = require("../../utils/markdown");
 const { cleanDir } = require("../../utils/cleanup");
 const chatFlow = require("../../utils/chatFlow");
+const lorebook = require("../../utils/lorebook");
 const hisData = require("../../utils/hisData");
 const tts = require("../../utils/tts");
 const { EMOJI_GROUPS, EMOJIS } = require("../../utils/emoji");
@@ -1072,10 +1073,17 @@ Page({
     // 拍一拍 pending（v1.8.1）并入本轮 sysExtra，用后即清；
     // 我的状态（v1.234.0，微信 我→状态 同构）每轮随上下文让她知道你现在什么情况，
     // 24h 过期后自然消失（loadMyStatus 惰性判过期）；
-    // 作者注释（v1.249.0，SillyTavern Author's Note 同构）：常驻叮嘱每轮注入，不用每次重复说
+    // 作者注释（v1.249.0，SillyTavern Author's Note 同构）：常驻叮嘱每轮注入，不用每次重复说；
+    // 世界书（v1.250.0，SillyTavern Lorebook 同构）：他这轮话里命中关键词才注入对应设定，
+    // 没碰到不占字数（世界书的「触发」语义）——取历史里最后一条他的消息扫关键词
     const myStatus = store.loadMyStatus();
     const authorNote = store.loadAuthorNote();
-    const extra = (sysExtra || "") + (this._patPending || "") + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "");
+    let lastUserText = "";
+    for (let i = hist.length - 1; i >= 0; i -= 1) {
+      if (hist[i].role === "user") { lastUserText = hist[i].content || ""; break; }
+    }
+    const lore = lorebook.pickLore(lastUserText, lorebook.parseLore(store.loadLorebook()));
+    const extra = (sysExtra || "") + (this._patPending || "") + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + lore;
     this._patPending = "";
     let finished = false;
     const version = this.historyVersion;

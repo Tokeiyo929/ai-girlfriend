@@ -110,6 +110,21 @@ function saveAuthorNote(text) {
   }
 }
 
+// 世界书（v1.250.0，SillyTavern Lorebook 同构）：「关键词=内容」多行文本，命中才注入
+const LORE_KEY = "aigf_lorebook";
+
+function loadLorebook() {
+  return wx.getStorageSync(LORE_KEY) || "";
+}
+
+function saveLorebook(text) {
+  try {
+    wx.setStorageSync(LORE_KEY, String(text || ""));
+  } catch (e) {
+    // storage 异常静默
+  }
+}
+
 // ---- 她的语音（v1.207.0，SillyTavern TTS 同构）：开关存布尔，开着时她每轮回复自动转语音挂气泡 ----
 const AI_VOICE_KEY = "aigf_ai_voice";
 
@@ -281,6 +296,7 @@ module.exports = {
   loadFontSize, saveFontSize, FONT_SIZES, FONT_LABELS,
   loadPatSuffix, savePatSuffix,
   loadAuthorNote, saveAuthorNote,
+  loadLorebook, saveLorebook,
   loadAiVoice, saveAiVoice,
   loadEarpiece, saveEarpiece,
   loadMyStatus, saveMyStatus,
