@@ -109,6 +109,7 @@
                   <view wx:elif="{{b.type === 'ul'}}" class="md-list"><view wx:for="{{b.items}}" wx:for-item="li" wx:key="k" class="md-li"><text class="md-dot">•</text><rich-text class="md-li-t" nodes="{{li.nodes}}" /></view></view>
                   <view wx:elif="{{b.type === 'ol'}}" class="md-list"><view wx:for="{{b.items}}" wx:for-item="li" wx:key="k" class="md-li"><text class="md-ol-n">{{li.k + 1}}.</text><rich-text class="md-li-t" nodes="{{li.nodes}}" /></view></view>
                   <view wx:elif="{{b.type === 'quote'}}" class="md-quote"><view wx:for="{{b.items}}" wx:for-item="li" wx:key="k" class="md-quote-l"><rich-text nodes="{{li.nodes}}" /></view></view>
+                  <view wx:elif="{{b.type === 'table'}}" class="md-table"><view wx:for="{{b.header}}" wx:for-item="c" wx:key="k" class="md-tr-h md-td" style="{{b.aligns[index] ? 'text-align:' + b.aligns[index] : ''}}"><rich-text nodes="{{c.n}}" /></view><view wx:for="{{b.rows}}" wx:for-item="row" wx:key="k" class="md-tr"><view wx:for="{{row.cells}}" wx:for-item="c" wx:key="k" class="md-td" style="{{b.aligns[index] ? 'text-align:' + b.aligns[index] : ''}}"><rich-text nodes="{{c.n}}" /></view></view></view>
                   <view wx:else class="md-p"><rich-text nodes="{{b.nodes}}" /></view>
                 </block>
               </block>

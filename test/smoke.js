@@ -4101,6 +4101,16 @@ asyncTests.push(async function testMarkdown() {
 
   ok("md.wire", src.indexOf("mdOf(m) {") >= 0 && src.split('["renderList[" + ').length - 1 >= 3 && wxml.indexOf('wx:for="{{item.md.blocks}}"') >= 0 && wxml.indexOf("<block wx:else>{{item.msg.content}}</block>") >= 0, "装配/流式/编辑/变体 content 落点全挂 md，无 md 退回纯文本");
   ok("md.style", wxss.indexOf(".md-code") >= 0 && wxss.indexOf(".md-b") >= 0 && wxss.indexOf("@media (prefers-color-scheme: dark)") >= 0, "md-* 样式族亮暗双色 token 收口");
+
+  const tb = md.parse("| 名字 | 数量 | 备注 |\n|:----|----:|:---:|\n| **猫** | 3 | `好` |\n| 狗 | 5 | 也行 |").blocks[0];
+  ok("md.table", tb.type === "table" && tb.header.length === 3 && tb.rows.length === 2 && tb.aligns.join(",") === "left,right,center", "GFM 管道表格成块：表头/行数/冒号对齐各归位");
+  ok("md.table-inl", JSON.stringify(tb.rows[0]).indexOf('"md-b"') >= 0 && JSON.stringify(tb.rows[0]).indexOf('"md-c"') >= 0, "单元格内联五件套照常解析（粗体/行内码进白名单节点）");
+  ok("md.table-ragged", md.parse("| a | b | c |\n|---|---|---|\n| 1 | 2 |").blocks[0].rows[0].cells.length === 3, "短行补空格对齐表头列数");
+  ok("md.table-no", md.parse("选他|选她\n真的吗").blocks[0].type === "p", "无分隔行的裸 pipe 仍是段落（排撞：普通文本带竖线不误判）");
+  ok("md.table-dash", md.parse("上一句\n---\n下一句").blocks.length === 3, "裸 --- 不是分隔行——AI 常用分隔线不被吞成单列表格");
+  const tb0 = md.parse("| 周 | 事 |\n|---|---|").blocks[0];
+  ok("md.table-stream", tb0.type === "table" && tb0.rows.length === 0, "表头+分隔行即成表——流式半截安全，行到了自然补");
+  ok("md.table-style", wxss.indexOf(".md-table") >= 0 && wxss.indexOf(".md-td") >= 0 && wxss.indexOf(".md-tr-h") >= 0, "表格样式族亮暗双色 token 收口");
 });
 
 asyncTests.push(async function testMultiSelect() {

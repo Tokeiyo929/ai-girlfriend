@@ -55,6 +55,33 @@ function inlineNodes(text) {
   return nodes;
 }
 
+// 表格（v1.237.0，GFM 管道表格子集）：header 行 + 分隔行成表，冒号定列对齐。
+// 分隔行必须含 |——裸 --- 仍按段落（AI 常用 --- 做分隔线，不能吞成单列表格）；
+// 单元格内 \| 转义不认按普通切分，与表格图片不认同一子集哲学
+const DELIM_CELL_RE = /^\s*:?-{1,}:?\s*$/;
+
+function isDelimRow(s) {
+  if (s.indexOf("|") < 0) return false;
+  const t = s.trim();
+  const inner = t.startsWith("|") ? t.slice(1) : t;
+  const body = inner.endsWith("|") ? inner.slice(0, -1) : inner;
+  const parts = body.split("|");
+  return parts.length > 0 && parts.every((c) => DELIM_CELL_RE.test(c));
+}
+
+function alignOf(c) {
+  const l = c.trim().charAt(0) === ":";
+  const r = c.trim().slice(-1) === ":" && c.trim().length > 1;
+  return l && r ? "center" : r ? "right" : l ? "left" : "";
+}
+
+function cellsOf(s) {
+  s = s.trim();
+  if (s.startsWith("|")) s = s.slice(1);
+  if (s.endsWith("|")) s = s.slice(0, -1);
+  return s.split("|");
+}
+
 // 块级解析：逐行扫描，空行只分段不产块；``` 围栏（语言标签取首个词）未闭合吃尾即停——
 // 流式半截渲染安全，闭合后自然修正。每行一个段落块（聊天气泡风格，段内换行自然成块）
 function parse(src) {
@@ -116,6 +143,20 @@ function parse(src) {
         i += 1;
       }
       push({ type: "quote", items });
+      continue;
+    }
+    if (line.indexOf("|") >= 0 && i + 1 < lines.length && isDelimRow(lines[i + 1])) {
+      const aligns = cellsOf(lines[i + 1]).map(alignOf);
+      const header = cellsOf(line).map((c, k) => ({ n: inlineNodes(c.trim()), k }));
+      const rows = [];
+      i += 2; // 跳过 header 与分隔行
+      while (i < lines.length && lines[i].trim() && lines[i].indexOf("|") >= 0) {
+        const cells = cellsOf(lines[i]).map((c, k) => ({ n: inlineNodes(c.trim()), k }));
+        while (cells.length < header.length) cells.push({ n: [], k: cells.length }); // 短行补空格对齐表头
+        rows.push({ cells, k: rows.length });
+        i += 1;
+      }
+      push({ type: "table", aligns, header, rows });
       continue;
     }
     push({ type: "p", nodes: inlineNodes(line) });
