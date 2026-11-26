@@ -145,6 +145,9 @@ Page({
     // 录音管理器：全局单例，onStop 挂一次（松开 stop 后回调 onVoiceRecorded）
     this.recorder = wx.getRecorderManager();
     this.recorder.onStop((res) => this.onVoiceRecorded(res));
+    // 她的世界扩容（v1.272.0）：lorepack1/2 分包词条异步预载挂进 persona 检索池
+    // （不阻塞开屏，失败静默，主包 69 卷照常服务）
+    chatFlow.loadLorePacks();
   },
 
   // 结构变化后重建渲染列表（含时间条）与 msg→render 下标映射。

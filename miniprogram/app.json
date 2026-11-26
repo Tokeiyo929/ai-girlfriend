@@ -22,5 +22,9 @@
   "themeLocation": "theme.json",
   "style": "v2",
   "sitemapLocation": "sitemap.json",
-  "lazyCodeLoading": "requiredComponents"
+  "lazyCodeLoading": "requiredComponents",
+  "subPackages": [
+    { "root": "lorepack1", "pages": [] },
+    { "root": "lorepack2", "pages": [] }
+  ]
 }

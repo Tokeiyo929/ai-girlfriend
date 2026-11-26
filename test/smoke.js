@@ -4618,6 +4618,58 @@ asyncTests.push(async function testHerpay() {
   ok("tp.chatpage", chatpage.indexOf("maybeHerpay: () => null") >= 0, "chat-page 概率门家族第九员钉死（stub 保确定性，接线锚点归 smoke）");
 });
 
+// v1.272.0 她的世界扩容第一期（lorepack1/2 分包词条）：42 条 2.9 万字增量挂进 persona 检索池。
+// 总量 70 万（10 倍主包基线）走分期路线，本期钉架构+机制+增量下限。
+asyncTests.push(async function testLorepacks() {
+  const fsL = require("fs");
+  const personaL = require("../miniprogram/utils/persona.js");
+  const lpFiles = [
+    "miniprogram/lorepack1/index.js", "miniprogram/lorepack1/childhood2.js", "miniprogram/lorepack1/school2.js", "miniprogram/lorepack1/wuhan.js", "miniprogram/lorepack1/shenzhen.js", "miniprogram/lorepack1/workmates.js", "miniprogram/lorepack1/drawlife.js",
+    "miniprogram/lorepack2/index.js", "miniprogram/lorepack2/daily.js", "miniprogram/lorepack2/food.js", "miniprogram/lorepack2/moneybody.js", "miniprogram/lorepack2/weather.js", "miniprogram/lorepack2/viewslife.js", "miniprogram/lorepack2/hearts.js"
+  ];
+  const missingF = lpFiles.filter((p) => { try { fsL.accessSync(p); return false; } catch (e) { return true; } });
+  eq("lp.files", missingF.join(","), "");
+  const p1 = require("../miniprogram/lorepack1/index.js");
+  const p2 = require("../miniprogram/lorepack2/index.js");
+  eq("lp.count1", p1.entries.length, 22);
+  eq("lp.count2", p2.entries.length, 20);
+  eq("lp.count", p1.entries.length + p2.entries.length, 42);
+  const badPrefix = p1.entries.concat(p2.entries).filter((e) => String(e.id).indexOf("lp1-") !== 0 && String(e.id).indexOf("lp2-") !== 0);
+  eq("lp.id-prefix", badPrefix.length, 0);
+  const seenIds = new Set();
+  let dupIn = 0;
+  p1.entries.concat(p2.entries).forEach((e) => { if (seenIds.has(e.id)) dupIn += 1; seenIds.add(e.id); });
+  eq("lp.id-dup", dupIn, 0);
+  const mainIds = new Set(personaL.LORE.map((r) => r.id));
+  const clashMain = p1.entries.concat(p2.entries).filter((e) => mainIds.has(e.id));
+  eq("lp.id-clash-main", clashMain.length, 0);
+  const badShape = p1.entries.concat(p2.entries).filter((e) => !Array.isArray(e.keys) || !e.keys.length || !e.text || e.text.length < 300);
+  eq("lp.shape", badShape.length, 0);
+  const n1 = personaL.addLore(p1.entries);
+  const n2 = personaL.addLore(p2.entries);
+  eq("lp.mount1", n1, 22);
+  eq("lp.mount2", n2, 20);
+  eq("lp.mount-idem", personaL.addLore(p1.entries) + personaL.addLore(p2.entries), 0);
+  eq("lp.lore-size", personaL.LORE.length, 112);
+  const lenAfter = personaL.totalLen();
+  ok("lp.totalLen", lenAfter >= 100000, "挂载后总量 ≥ 10 万字符（主包 7.1 万 + 分包 2.9 万增量）；70 万 10 倍目标走分期路线，每期增一口");
+  eq("lp.hit1", personaL.hits("外婆的针线盒里有什么").indexOf("lp1-grandma-needle") >= 0, true);
+  eq("lp.hit2", personaL.hits("你们公司主美什么样").indexOf("lp1-co-boss") >= 0, true);
+  eq("lp.hit3", personaL.hits("握手楼住的什么样的房子").indexOf("lp1-sz-village") >= 0, true);
+  eq("lp.hit4", personaL.hits("跟燕子合租怎么分工").indexOf("lp2-swallow-life") >= 0, true);
+  eq("lp.hit5", personaL.hits("你多能吃辣").indexOf("lp2-food-jiangxi") >= 0, true);
+  eq("lp.hit6", personaL.hits("想养一只橘猫吗").indexOf("lp2-cat-plant") >= 0, true);
+  const cfL = fsL.readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
+  ok("lp.wire", cfL.indexOf('require.async("../../lorepack1/index.js")') >= 0 && cfL.indexOf('require.async("../../lorepack2/index.js")') >= 0 && cfL.indexOf("persona.addLore(m.entries)") >= 0 && cfL.indexOf(".catch(function () {})") >= 0 && cfL.indexOf("loadLorePacks,") >= 0, "chatFlow.loadLorePacks：require.async 字面量路径两包（变量路径会被静态分析摇掉整包）+ persona.addLore 挂载 + catch 静默降级（主包 70 卷照常服务）+ exports");
+  const chatL = fsL.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8");
+  ok("lp.chat-call", chatL.indexOf("chatFlow.loadLorePacks();") >= 0 && chatL.indexOf("不阻塞开屏，失败静默") >= 0, "chat.onLoad 预载调用：分包词条异步预载不阻塞开屏");
+  const personaSrc = fsL.readFileSync(__dirname + "/../miniprogram/utils/persona.js", "utf8");
+  ok("lp.addLore-impl", /function addLore\(entries\)/.test(personaSrc) && personaSrc.indexOf("lexCache = null; // 新词条进池，bigram 索引重建") >= 0 && personaSrc.indexOf("addLore: addLore") >= 0, "persona.addLore：按 id 幂等追加 + lexCache 置空重建索引（漏了置空检索永远看不到新词条）+ 导出");
+  const appJsonL = JSON.parse(fsL.readFileSync(__dirname + "/../miniprogram/app.json", "utf8"));
+  const roots = (appJsonL.subPackages || []).map((s) => s.root);
+  eq("lp.appjson", roots.indexOf("lorepack1") >= 0 && roots.indexOf("lorepack2") >= 0, true);
+  ok("lp.appjson-pages", (appJsonL.subPackages || []).every((s) => s.root.indexOf("lorepack") === 0 && Array.isArray(s.pages) && s.pages.length === 0), "app.json subPackages：lorepack1/2 纯资源分包声明（pages 空数组不参与路由）");
+});
 
 asyncTests.push(async function testMultiSelect() {
   // v1.226.0 多选（微信长按→多选 同构）：选择态勾选+底部工具栏批量删除（个人自用裁剪只留删除）

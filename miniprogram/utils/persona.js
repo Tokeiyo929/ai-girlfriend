@@ -1269,6 +1269,26 @@ const PROFILE = {
   birth: "十月十七"
 };
 
+// 分包词条挂载（v1.272.0）：lorepack1/2 分包的词条在 chat 页 onLoad 时 require.async
+// 预载进来。lexIndex 有缓存，挂载后必须置空防检索永远看不到新词条；按 id 幂等追加。
+function addLore(entries) {
+  if (!entries || !entries.length) return 0;
+  let added = 0;
+  for (let i = 0; i < entries.length; i += 1) {
+    const e = entries[i];
+    if (!e || !e.id || !e.text) continue;
+    let dup = false;
+    for (let j = 0; j < LORE.length; j += 1) {
+      if (LORE[j].id === e.id) { dup = true; break; }
+    }
+    if (dup) continue;
+    LORE.push({ id: e.id, keys: e.keys || [], text: e.text });
+    added += 1;
+  }
+  lexCache = null; // 新词条进池，bigram 索引重建
+  return added;
+}
+
 // 量级账本：全部正文总字数（smoke 用它钉死 ≥ 100× 旧 personaPrompt 基线）
 function totalLen() {
   let n = CORE.length + FAQ.length;
@@ -1289,6 +1309,7 @@ module.exports = {
   rotate: rotate,
   assemble: assemble,
   block: block,
-  totalLen: totalLen
+  totalLen: totalLen,
+  addLore: addLore
 };
 

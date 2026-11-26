@@ -549,8 +549,24 @@ function nextUndescribedPhoto(messages) {
   return null;
 }
 
+// 她的世界扩容（v1.272.0）：lorepack1/2 分包词条异步预载挂进 persona 检索池。
+// 失败静默（主包 69 卷照常服务，分包加载成功才增量在场）；路径必须字面量，
+// require.async 的静态分析认不出变量路径会把整个分包摇掉。幂等：addLore 按 id 去重。
+function loadLorePacks() {
+  try {
+    require.async("../../lorepack1/index.js").then(function (m) {
+      persona.addLore(m.entries);
+    }).catch(function () {});
+  } catch (e) { /* 基础库不支持 require.async：静默降级，主包卷照常 */ }
+  try {
+    require.async("../../lorepack2/index.js").then(function (m) {
+      persona.addLore(m.entries);
+    }).catch(function () {});
+  } catch (e) { /* 同上 */ }
+}
+
 module.exports = {
   reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay, maybeRedpacket, maybeHerpat, maybeDice, maybeCallin, maybeContact, maybeHerloc, maybeSong, maybeHerpay,
-  buildPayload, consolidateRound, nextUndescribedPhoto, digestRound,
+  buildPayload, consolidateRound, nextUndescribedPhoto, digestRound, loadLorePacks,
   pickDigest: digest.pickDigest
 };
