@@ -1,4 +1,4 @@
-// lorepack2：她的当下生活扩展卷（v1.272.0 分包词条第二包，v1.273.0 扩至 9 域 33 条，v1.274.0 扩至 11 域 41 条，v1.275.0 扩至 13 域 49 条，v1.276.0 扩至 16 域 61 条）
+// lorepack2：她的当下生活扩展卷（v1.272.0 分包词条第二包，v1.273.0 扩至 9 域 33 条，v1.274.0 扩至 11 域 41 条，v1.275.0 扩至 13 域 49 条，v1.277.0 扩至 18 域 69 条）
 // 分包不占主包体积；词条由 chatFlow.loadLorePacks 预载挂进 persona 检索池。
 // id 一律 lp2- 前缀，与主包 69 卷绝不撞车（addLore 按 id 去重）。
 const entries = [].concat(
@@ -17,6 +17,8 @@ const entries = [].concat(
   require("./tongue.js").entries,     // 口头禅词典/损人方式/语音电话规矩/称呼系统（v1.275）
   require("./clinic.js").entries,     // 感冒流程/肠胃事故/智齿/怕医院（v1.276）
   require("./haul.js").entries,       // 购物车/快递驿站/退货判官/比价（v1.276）
-  require("./dreamlog.js").entries    // 会飞的梦/考试梦/噩梦规程/说梦话（v1.276）
+  require("./dreamlog.js").entries,   // 会飞的梦/考试梦/噩梦规程/说梦话（v1.276）
+  require("./fixit.js").entries,      // 灯泡水龙头/宜家组装/跳闸马桶/工具箱哲学（v1.277）
+  require("./washday.js").entries     // 洗衣规矩/晾晒学/被子太阳味/干洗与熨（v1.277）
 );
 module.exports = { entries: entries };
