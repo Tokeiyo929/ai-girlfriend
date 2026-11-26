@@ -35,6 +35,7 @@ global.wx = {
   removeStorageSync: (key) => storage.delete(key),
   showModal: ({ success }) => success({ confirm: true }),
   showToast() {},
+  vibrateShort() {}, // 触感反馈（v1.231.0）：mock 空实现
   navigateBack() {},
   showActionSheet: ({ itemList, success }) => { sheetCalls++; lastSheetItems = itemList; success({ tapIndex: actionSheetChoice }); },
   setClipboardData: ({ data }) => { clip = data; },

@@ -3846,6 +3846,16 @@ asyncTests.push(async function testDarkMode() {
   ok("dk.token", wxss.indexOf(".loc-name {\n  color: var(--wx-link);") >= 0 && wxss.indexOf("#576b95") < 0, "位置卡蓝字换链接 token（暗色 #7d90a9 自适），聊天页不再硬编码 #576b95");
 });
 
+asyncTests.push(async function testHaptic() {
+  // v1.231.0 触感反馈（微信长按菜单弹出同款轻震动）：六个触感口全挂 vibrateShort light
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const count = (src.match(/wx\.vibrateShort\(\{ type: "light", fail\(\) \{\} \}\);/g) || []).length;
+
+  ok("hp.count", count === 6, "六口同款轻震动（两侧长按菜单/语音条/贴纸长按/多选勾选/拍一拍）");
+  ok("hp.menu", src.indexOf('onUserMsgLongPress(e) {\n    wx.vibrateShort({ type: "light", fail() {} });') >= 0 && src.indexOf('onAiMsgLongPress(e) {\n    wx.vibrateShort({ type: "light", fail() {} });') >= 0, "两个长按菜单入口先震后判守卫（弹出必有触感）");
+  ok("hp.tap", src.indexOf("toggleSel(e) {\n    if (!this.data.multiOpen) return;") >= 0 && src.indexOf('wx.vibrateShort({ type: "light", fail() {} }); // 勾选切换触感（v1.231.0，微信多选同款）') >= 0 && src.indexOf('wx.vibrateShort({ type: "light", fail() {} }); // 拍一拍触感（v1.231.0，微信拍一拍同款）') >= 0, "勾选与拍一拍在守卫后触发（无效操作不震动）");
+});
+
 asyncTests.push(async function testQuoteJump() {
   // v1.208.0 点引用块跳原文（微信同构）：quoteId 随引用落库，点击滚回原文外圈闪一下
   const read = (p) => require("fs").readFileSync(__dirname + "/../miniprogram/" + p, "utf-8");

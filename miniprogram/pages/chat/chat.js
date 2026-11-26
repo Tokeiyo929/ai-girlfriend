@@ -340,6 +340,7 @@ Page({
   // 拍一拍：系统灰字行 + 情绪微动（编排层 pat）+ note 挂起等他下一次说话时她顺便反应
   patHer() {
     if (this.data.streaming) return;
+    wx.vibrateShort({ type: "light", fail() {} }); // 拍一拍触感（v1.231.0，微信拍一拍同款）
     const res = chatFlow.pat();
     this.mood = res.mood;
     this._patPending = (this._patPending || "") + res.note;
@@ -697,6 +698,7 @@ Page({
   // 正常速度，全局记忆）+ 听筒切换（用听筒播放/用扬声器播放，与设置页开关同源）；正在回放中切换
   // 立即生效（速率热改 playbackRate，听筒重设 setInnerAudioOption 不重播），点别处取消零打扰
   onVoiceRate() {
+    wx.vibrateShort({ type: "light", fail() {} }); // 触感反馈（v1.231.0，微信长按语音条同款）
     const fast = store.loadVoiceFast();
     const ear = store.loadEarpiece();
     wx.showActionSheet({
@@ -777,6 +779,7 @@ Page({
   },
 
   removeSticker(e) {
+    wx.vibrateShort({ type: "light", fail() {} }); // 触感反馈（v1.231.0，微信长按菜单同款）
     const path = e.currentTarget.dataset.path;
     if (!path) return;
     wx.showModal({
@@ -1042,6 +1045,7 @@ Page({
 
   // 长按她的消息：action sheet（微信原生长按菜单形态）——复制/引用；非流式时的最后一条回复可重新生成
   onAiMsgLongPress(e) {
+    wx.vibrateShort({ type: "light", fail() {} }); // 触感反馈（v1.231.0，微信长按菜单同款轻震动）
     const id = e.currentTarget.dataset.id;
     const m = this.messages.find((x) => x.id === id);
     if (!m || m.role !== "ai" || m.failed || !m.content) return;
@@ -1083,6 +1087,7 @@ Page({
 
   // 长按自己的消息：action sheet——复制/收藏/引用；两分钟内可撤回（微信原生）
   onUserMsgLongPress(e) {
+    wx.vibrateShort({ type: "light", fail() {} }); // 触感反馈（v1.231.0，微信长按菜单同款轻震动）
     const id = e.currentTarget.dataset.id;
     const m = this.messages.find((x) => x.id === id);
     if (!m || m.role !== "user" || m.recalled) return;
@@ -1265,6 +1270,7 @@ Page({
     const id = e.currentTarget.dataset.id;
     const m = this.messages.find((x) => x.id === id);
     if (!m || m.role === "pat") return;
+    wx.vibrateShort({ type: "light", fail() {} }); // 勾选切换触感（v1.231.0，微信多选同款）
     m.selected = !m.selected;
     const path = "renderList[" + this._renderIndex[id] + "].msg";
     this.setData({ [path + ".selected"]: m.selected, selCount: this.data.selCount + (m.selected ? 1 : -1) });
