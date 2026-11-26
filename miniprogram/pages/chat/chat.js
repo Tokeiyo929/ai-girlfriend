@@ -1029,10 +1029,15 @@ Page({
 
   async requestAi(history, sysExtra, attempt) {
     const attempt0 = attempt || 0; // 自动重试已用掉的次数（v1.184.0，最多 1 次）
-    const aiMsg = { id: "m" + this.msgSeq++, role: "ai", content: "", ts: Date.now() };
-    this.setMessages(history.concat(aiMsg), { streaming: true });
-    // 回看历史时她开始回复：浮条按条计数（一轮一条）；自动重试是同一轮，不重复计
-    if (!this.data.follow && attempt0 === 0) {
+    // 继续生成（v1.239.0）：挂账的续写请求复用原气泡（不新建），尾部补临时「继续」user 消息
+    // （渲染窗口可见如他敲了继续，但落库前滤除不入账本；自动重试递归走这里自动重带）
+    const cont = this._continuePending || null;
+    const hist = cont ? history.concat({ id: "__cont", role: "user", content: "继续", ts: Date.now() }) : history;
+    const aiMsg = cont ? cont.msg : { id: "m" + this.msgSeq++, role: "ai", content: "", ts: Date.now() };
+    this.setMessages(cont ? hist : hist.concat(aiMsg), { streaming: true });
+    // 回看历史时她开始回复：浮条按条计数（一轮一条）；自动重试是同一轮，不重复计；
+    // 继续生成是同一轮的延续，也不重复计
+    if (!this.data.follow && attempt0 === 0 && !cont) {
       this.setData({ newCount: this.data.newCount + 1 });
     }
     this.scrollBottom(true);
@@ -1058,7 +1063,9 @@ Page({
       // 气泡——网络抖动多数一次就好，省去他手点重试。重试期间 streaming 保持
       // true（UI 还在转）；主动停止（ai 层 reason=已取消）与退出页面不重试。
       if (failed && reason !== "已取消" && attempt0 < 1) {
-        const msgs = this.messages.slice(0, -1);
+        // 继续生成轮：原气泡还在账本里（复用不新建），只滤临时「继续」消息；
+        // 普通失败气泡未落库才切掉最后一条
+        const msgs = cont ? this.messages.filter((x) => x.id !== "__cont") : this.messages.slice(0, -1);
         setTimeout(() => {
           if (version !== this.historyVersion) return;
           store.saveHistory(msgs);
@@ -1066,12 +1073,21 @@ Page({
         }, 800);
         return;
       }
-      const content = failed
-        ? (finalText || "呜……网络好像开小差了，点我重试")
-        : finalText;
+      // 继续生成（v1.239.0）：ai 层 full 只累积纯续写文本，气泡内容=原文前缀+续写；
+      // 失败/取消落「原文+已出部分」（原文永远在，不落失败气泡），成功落「原文+续写全文」
+      const content = cont
+        ? cont.base + (finalText || "")
+        : failed
+          ? (finalText || "呜……网络好像开小差了，点我重试")
+          : finalText;
       // 变体库落定（v1.195.0）：重新生成轮成功才追加——同一轮（turnId 对得上）就挂，
-      // 他没重答直接发了新消息则整组丢弃（待挂库滞留即清，不污染下一轮）
-      if (!failed && this._variantsPending) {
+      // 他没重答直接发了新消息则整组丢弃（待挂库滞留即清，不污染下一轮）；
+      // 继续生成轮有变体库则把合并后的全文写回当前选中版（swipe 天然跟随）
+      if (cont && !failed && aiMsg.variants && aiMsg.variantIndex != null) {
+        aiMsg.variants[aiMsg.variantIndex] = content;
+        const vpath = "renderList[" + this._renderIndex[aiMsg.id] + "].msg";
+        this.setData({ [vpath + ".variants"]: aiMsg.variants });
+      } else if (!failed && this._variantsPending) {
         const prev = this.messages[this.messages.length - 2];
         if (prev && prev.id === this._variantsPending.turnId) {
           aiMsg.variants = this._variantsPending.variants.concat([content]);
@@ -1081,14 +1097,25 @@ Page({
         }
         this._variantsPending = null;
       }
-      this.updateBubble(aiMsg, content, failed);
-      this.setData({ streaming: false });
-      store.saveHistory(this.messages);
+      // 继续生成失败/取消不挂失败标记（原文完好，重试交给再点一次「继续」）
+      this.updateBubble(aiMsg, content, failed && !cont);
+      this._continuePending = null; // 走到这里=本轮落定（重试分支已提前 return）
+      if (cont) {
+        // 临时「继续」user 消息不入账本（渲染窗口一并滤除重装），账本=原文气泡合并续写全文
+        const clean = this.messages.filter((x) => x.id !== "__cont");
+        this.messages = clean;
+        this.setMessages(clean, { streaming: false });
+        store.saveHistory(clean);
+      } else {
+        this.setData({ streaming: false });
+        store.saveHistory(this.messages);
+      }
       this.scrollBottom(true);
       if (!failed) {
         this.consolidate();
-        chatFlow.onAiReply(finalText, Date.now()); // 她答应的事入承诺账本（v1.11.0）
-        this.maybeSpeak(aiMsg, finalText); // 她发语音（v1.207.0）：开关开着就转语音挂气泡
+        // 承诺账本只吃纯续写文本（续写里她答应的事照常入账）；续写不触发语音（不另起一轮）
+        chatFlow.onAiReply(cont ? content.slice(cont.base.length) : finalText, Date.now());
+        if (!cont) this.maybeSpeak(aiMsg, finalText); // 她发语音（v1.207.0）：开关开着就转语音挂气泡
       }
     };
 
@@ -1096,7 +1123,7 @@ Page({
     // 退出页面后不再启动聊天请求。
     this.streamHandle = { abort: () => finish("", true, "已取消") };
     try {
-      const payload = await chatFlow.buildPayload(this.settings, history, (p) => this.readPhotoBase64(p), extra);
+      const payload = await chatFlow.buildPayload(this.settings, hist, (p) => this.readPhotoBase64(p), extra);
       if (!active()) return;
       let pending = "";
       const handle = ai.chatStream({
@@ -1212,6 +1239,9 @@ Page({
     if (!this.data.streaming) {
       items.push("引用");
       if (last && last.id === m.id) items.push("重新生成");
+      // 继续（v1.239.0，SillyTavern/ChatGPT-Web Continue 同构）：她的最后一条回复像被截断时
+      // 长按出「继续」——保留原文做前缀接着流式续写，与重新生成互为邻居
+      if (last && last.id === m.id) items.push("继续");
       // 翻译（v1.199.0，微信长按→翻译同构）：外文消息出「翻译」，译过了出「不翻译」；
       // 中文消息（含 CJK 即视为已懂）不出项，微信对中文也不出
       if (m.translated) items.push("不翻译");
@@ -1230,6 +1260,7 @@ Page({
       success: (res) => {
         const pick = items[res.tapIndex];
         if (pick === "重新生成") this.regenerateReply(m);
+        else if (pick === "继续") this.continueReply(m);
         else if (pick === "引用") this.setQuote(m);
         else if (pick === "翻译") this.translateMsg(m);
         else if (pick === "不翻译") this.untranslateMsg(m);
@@ -1590,6 +1621,19 @@ Page({
     const history = this.messages.slice(0, -1);
     store.saveHistory(history);
     this.requestAi(history);
+  },
+
+  // 继续生成（v1.239.0，SillyTavern/ChatGPT-Web Continue 同构）：她最后一条回复像被截断时
+  // 长按出「继续」——原文保留做前缀，requestAi 内部补临时「继续」user 消息（不入账本）+
+  // sysExtra 续写指令，流式续写逐帧接到原气泡（base + 续写全文），完成后合并落库。
+  // 失败/取消保留原文+已出部分不落失败气泡（原文永远在）；承诺账本只吃纯续写文本；
+  // 续写不触发语音（不另起一轮）；回看历史时不重复计浮条（同一轮的延续）。
+  continueReply(m) {
+    if (this.data.streaming || !this.checkApiKey()) return;
+    const last = this.messages[this.messages.length - 1];
+    if (!last || last.id !== m.id || !m.content) return;
+    this._continuePending = { msg: m, base: m.content };
+    this.requestAi(this.messages, "〔他按了继续——你上一条回复没说完。接着你上面最后那条消息从中断处直接往下写：不要重复已说过的内容，不要另起话头，语气自然衔接，写完就收〕");
   },
 
   // 切换回复变体（SillyTavern swipe 同构）：气泡下缘 ‹ n/m › 前后翻她同一轮的多个答案，

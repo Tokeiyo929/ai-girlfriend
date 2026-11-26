@@ -12,6 +12,7 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 const savedFiles = new Set();
 let photoDir;
 let actionSheetChoice = 0;
+let actionSheetPick = null; // 按文本选点（优先于索引，防菜单演进踩位——v1.239.0 加「继续」后翻译从 4 挪到 5 的教训）
 let sheetCalls = 0;
 let lastSheetItems = null;
 let clip = "";
@@ -37,7 +38,7 @@ global.wx = {
   showToast() {},
   vibrateShort() {}, // 触感反馈（v1.231.0）：mock 空实现
   navigateBack() {},
-  showActionSheet: ({ itemList, success }) => { sheetCalls++; lastSheetItems = itemList; success({ tapIndex: actionSheetChoice }); },
+  showActionSheet: ({ itemList, success }) => { sheetCalls++; lastSheetItems = itemList; success({ tapIndex: actionSheetPick != null ? itemList.indexOf(actionSheetPick) : actionSheetChoice }); },
   setClipboardData: ({ data }) => { clip = data; },
   chooseMedia: ({ success }) => success({ tempFiles: [{ tempFilePath: "/tmp/photo.jpg" }] }),
   compressImage: ({ src, success }) => success({ tempFilePath: src }),
@@ -262,17 +263,35 @@ async function run() {
   streams.at(-1).onFinish("Feeling good tonight!");
   await settle();
   const enId = rows().at(-1).msg.id;
-  // 她的最后一条外文回复：菜单 [复制,收藏,引用,重新生成,翻译,编辑,删除]，翻译 choice 4
-  actionSheetChoice = 4;
+  // 她的最后一条外文回复：菜单 [复制,收藏,引用,重新生成,继续,翻译,编辑,删除,贴表情,多选]，
+  // 翻译按文本选点（v1.239.0 加「继续」后索引从 4 挪 5，索引型已踩过位——正路是 actionSheetPick）
+  actionSheetPick = "翻译";
   page.onAiMsgLongPress({ currentTarget: { dataset: { id: enId } } });
   await settle();
   assert.equal(translatedInput, "Feeling good tonight!", "原文进翻译请求");
   assert.equal(rows().at(-1).msg.translated, "Mock 译文", "译文挂进气泡渲染");
-  // 译过了同位置出「不翻译」→ 点击清译文回原文
-  actionSheetChoice = 4;
+  // 译过了出「不翻译」→ 点击清译文回原文
+  actionSheetPick = "不翻译";
   page.onAiMsgLongPress({ currentTarget: { dataset: { id: enId } } });
   await settle();
   assert.equal(rows().at(-1).msg.translated, "", "不翻译清译文");
+
+  // v1.239.0 长按她的最后一条回复 → 继续（SillyTavern/ChatGPT-Web Continue 同构）：
+  // 原文做前缀，尾部补临时「继续」user 消息发起续写流，回来后同气泡合并落库
+  actionSheetPick = "继续";
+  page.onAiMsgLongPress({ currentTarget: { dataset: { id: enId } } });
+  await settle();
+  const contStream = streams.at(-1);
+  assert.notEqual(contStream, streams.at(-2), "继续生成发起了新的流");
+  const contTail = contStream.messages.at(-1);
+  assert.equal(contTail.role, "user", "临时消息是 user 角色");
+  assert.equal(contTail.content, "继续", "临时消息内容=继续");
+  assert.ok(!store.loadHistory().some((m) => m.id === "__cont"), "临时消息不入账本");
+  contStream.onFinish(" Pretty good!");
+  await settle();
+  assert.equal(rows().at(-1).msg.content, "Feeling good tonight! Pretty good!", "气泡=原文前缀+续写全文");
+  assert.equal(store.loadHistory().at(-1).content, "Feeling good tonight! Pretty good!", "合并后落库");
+  actionSheetPick = null; // 用完清残留，后续用例回到索引选点
   // 中文消息菜单不出翻译项（微信对中文也不出）：直接断言弹出清单——
   // v1.212.0 起中文非末条菜单是 [复制,收藏,引用,编辑,删除]，choice 0 复制顺手保住剪贴板断言
   const zhId = page.messages.find((m) => m.content === "谢谢你说").id;

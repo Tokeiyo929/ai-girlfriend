@@ -2724,7 +2724,7 @@ asyncTests.push(async function testRetrieval() {
   const cf2 = read("miniprogram/utils/chatFlow.js");
   ok("audit.chatflow-promises", cf2.indexOf("require(\"./promises\")") >= 0 && cf2.indexOf("promises.block(now0)") >= 0 && cf2.indexOf("function onAiReply") >= 0 && cf2.indexOf("promises.fromAiText(text, now0)") >= 0);
   const cj = read("miniprogram/pages/chat/chat.js");
-  ok("audit.chat-onaireply-call", cj.indexOf("chatFlow.onAiReply(finalText, Date.now())") >= 0 && cj.indexOf("!failed") >= 0);
+  ok("audit.chat-onaireply-call", cj.indexOf("chatFlow.onAiReply(cont ? content.slice(cont.base.length) : finalText, Date.now())") >= 0 && cj.indexOf("!failed") >= 0, "chat.js 每轮成功回复都喂承诺账本（继续生成轮喂纯续写文本，v1.239.0）");
   // v1.12.0 时点感知接线 + onAiReply 必须真导出（v1.11.0 曾漏导出，页面调用 undefined 直接 TypeError）
   ok("audit.chatflow-greet-act", cf2.indexOf("schedule.actMoment(schedule.linesForNow(now0), now0)") >= 0 && cf2.indexOf("actLine") >= 0);
   ok("audit.chatflow-onaireply-export", typeof require("../miniprogram/utils/chatFlow").onAiReply === "function");
@@ -4115,6 +4115,13 @@ asyncTests.push(async function testMarkdown() {
   ok("md.copy-wxml", wxml.indexOf('data-code="{{b.text}}"') >= 0 && wxml.indexOf('catchtap="onCopyCode"') >= 0, "代码块右上角复制按钮带整块源码，catchtap 阻断气泡 tap 防双击误触回应浮条");
   ok("md.copy-js", src.indexOf("onCopyCode(e) {") >= 0 && src.indexOf("if (!code) return;") >= 0 && src.indexOf("wx.setClipboardData({ data: code })") >= 0, "空码守卫后 setClipboardData——微信原生自带「内容已复制」toast");
   ok("md.copy-style", wxss.indexOf(".md-copy") >= 0 && wxss.indexOf("right: 14rpx;\n  font-size: 20rpx;") >= 0 && wxss.indexOf(".md-lang") >= 0, "复制钮右上角语言标签挪左上（SillyTavern 代码块 header 同构），同 --wx-text-3 弱色");
+
+  // ---- 继续生成（v1.239.0，SillyTavern/ChatGPT-Web Continue 同构）：她最后一条回复像被截断时长按「继续」，原文做前缀流式续写 ----
+  ok("ct.menu", src.indexOf('if (last && last.id === m.id) items.push("重新生成");') >= 0 && src.indexOf('if (last && last.id === m.id) items.push("继续");') >= 0 && src.indexOf("this.continueReply(m);") >= 0, "长按菜单「继续」紧邻「重新生成」（last 守卫同款），pick 接线 continueReply");
+  ok("ct.call", src.indexOf("this._continuePending = { msg: m, base: m.content };") >= 0 && src.indexOf('content: "继续"') >= 0 && src.indexOf('id: "__cont"') >= 0, "continueReply 记原文前缀挂账 + requestAi 内部补临时「继续」user 消息（重试自动重带）+ sysExtra 续写指令");
+  ok("ct.reuse", src.indexOf("const cont = this._continuePending || null;") >= 0 && src.indexOf("const aiMsg = cont ? cont.msg :") >= 0 && src.indexOf("this.setMessages(cont ? hist : hist.concat(aiMsg)") >= 0 && src.indexOf("attempt0 === 0 && !cont") >= 0, "requestAi 复用原气泡不新建（setMessages 不 concat 新 ai 气泡），浮条不重复计（同一轮延续）");
+  ok("ct.merge", src.indexOf('? cont.base + (finalText || "")') >= 0 && src.indexOf("this.updateBubble(aiMsg, content, failed && !cont);") >= 0 && src.indexOf('this.messages.filter((x) => x.id !== "__cont")') >= 0 && src.indexOf("this._continuePending = null;") >= 0, "气泡内容=原文前缀+续写全文；失败/取消保留 base+已出部分不挂失败标记（原文永远在）；落库滤临时「继续」消息不入账本；落定即清挂账");
+  ok("ct.settle", src.indexOf("chatFlow.onAiReply(cont ? content.slice(cont.base.length) : finalText, Date.now());") >= 0 && src.indexOf("if (!cont) this.maybeSpeak(aiMsg, finalText);") >= 0 && src.indexOf('const msgs = cont ? this.messages.filter((x) => x.id !== "__cont") : this.messages.slice(0, -1);') >= 0, "承诺账本只吃纯续写文本；续写不触发语音；自动重试不切掉原气泡（只滤临时消息，续写指令随 sysExtra 重带）");
 });
 
 asyncTests.push(async function testMultiSelect() {
@@ -4307,7 +4314,7 @@ asyncTests.push(async function testQuoteReply() {
 asyncTests.push(async function testNewMsgBadge() {
   // v1.192.0 「↓ N条新消息」浮条（微信同构）：回看历史时她回复计条，贴底不显，回底清零
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
-  ok("nm.glue", src.indexOf("if (!this.data.follow && attempt0 === 0)") >= 0 && src.indexOf("this.data.newCount + 1") >= 0, "一轮一条，自动重试同一轮不重复计");
+  ok("nm.glue", src.indexOf("attempt0 === 0 && !cont") >= 0 && src.indexOf("this.data.newCount + 1") >= 0, "一轮一条，自动重试同一轮/继续生成延续均不重复计（v1.239.0）");
   ok("nm.reset", src.indexOf("{ follow: true, newCount: 0 }") >= 0 && src.indexOf("follow: true, newCount: 0 });") >= 0, "点浮条/滑回底部都清零");
   ok("nm.clear-guard", src.indexOf('quote: "", newCount: 0') >= 0, "清空聊天连浮条计数一起清");
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
