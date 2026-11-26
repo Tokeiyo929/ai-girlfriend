@@ -39,6 +39,11 @@ async function buildApiMessages(recent, readBase64, photoQuota) {
       // 贴表情（v1.225.0，微信贴表情同构）：气泡角回执表情拼进上下文让她「看得见」——
       // 他贴在自己的消息上=附带情绪，贴在她的回复上=对她那句话的回应，两侧文案区分
       let text = m.imgPath ? (m.content || "[照片]") : m.content;
+      // 心意红包（v1.232.0）：她领取后把领取态拼进上下文——下一轮她「知道」红包收了；
+      // 发出当轮 state 还是 sent 不注入（[红包] 文字本身已触发回应）
+      if (m.red && m.red.state === "got") {
+        text = text + "〔她已领取了这个红包〕";
+      }
       if (m.reaction) {
         text = m.role === "user"
           ? text + "〔他在这条消息上贴了个表情 " + m.reaction + "〕"

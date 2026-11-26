@@ -298,6 +298,67 @@
   max-width: 100%;
 }
 
+/* 心意红包卡（v1.232.0，微信 ⊕→红包 同构）：橙底白字（红包橙亮暗通用），点卡看详情 */
+.red-card {
+  display: flex;
+  align-items: center;
+  margin-bottom: 10rpx;
+  padding: 20rpx 24rpx;
+  min-width: 360rpx;
+  background: #f0a23c;
+  border-radius: 12rpx;
+}
+.red-emoji {
+  font-size: 56rpx;
+  margin-right: 20rpx;
+}
+.red-main {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.red-note {
+  font-size: 30rpx;
+  line-height: 1.3;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.red-state {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+/* 心意红包面板（v1.232.0，微信 ⊕→红包 同构）：金额+留言输入，橙色「塞钱」主按钮 */
+.red-panel .red-title {
+  margin-bottom: 24rpx;
+  text-align: center;
+  font-size: 32rpx;
+  color: var(--wx-fg);
+}
+.red-panel .red-amount,
+.red-panel .red-note {
+  margin-bottom: 20rpx;
+  padding: 0 24rpx;
+  height: 80rpx;
+  background: var(--wx-card);
+  border-radius: 12rpx;
+  font-size: 28rpx;
+  color: var(--wx-fg);
+}
+.red-panel .red-send {
+  margin-top: 12rpx;
+  height: 88rpx;
+  line-height: 88rpx;
+  text-align: center;
+  background: #f0a23c;
+  border-radius: 12rpx;
+  font-size: 32rpx;
+  color: #fff;
+}
+
 /* 长按翻译（v1.199.0，微信长按→翻译同构）：气泡内原文下方的灰字译文块，细线分隔 */
 .translated {
   margin-top: 10rpx;

@@ -51,6 +51,10 @@ Page({
     personaName: "",
     statusBarH: 20,
     plusOpen: false,
+    // 心意红包面板（v1.232.0，微信 ⊕→红包 同构）：金额+留言，与 ⊕/表情/笑脸/贴表情互斥
+    redOpen: false,
+    redAmount: "",
+    redNote: "",
     // 表情包面板（v1.191.0）：贴纸路径清单，面板打开时从 storage 刷新；与加号面板互斥
     stickers: [],
     stickerOpen: false,
@@ -281,7 +285,7 @@ Page({
 
   // ⊕ 面板：微信同款半屏网格，只留消息能力（相册/拍摄）；特有功能都在资料页
   togglePlus() {
-    this.setData({ plusOpen: !this.data.plusOpen, stickerOpen: false, smileOpen: false, reactOpen: false });
+    this.setData({ plusOpen: !this.data.plusOpen, stickerOpen: false, smileOpen: false, reactOpen: false, redOpen: false });
   },
 
   onPlusPhoto(e) {
@@ -310,6 +314,74 @@ Page({
         this.requestAi(messages);
       },
       fail() {}
+    });
+  },
+
+  // 心意红包（v1.232.0，微信 ⊕→红包 同构）：⊕ 第五格开面板，金额+留言落库成橙色
+  // 红包卡（纯本地模拟零支付）；模型看到 "[红包] 「留言」" 文字照常回应，content
+  // 承载与位置消息同策略。发出 2-5 秒后她「领取」state 翻转（unloaded 守卫），
+  // 领取只改卡零打扰不触发请求
+  onPlusRed() {
+    this.setData({ plusOpen: false, redOpen: true, stickerOpen: false, smileOpen: false, reactOpen: false });
+  },
+
+  onRedCancel() {
+    this.setData({ redOpen: false });
+  },
+
+  onRedAmount(e) {
+    this.setData({ redAmount: e.detail.value });
+  },
+
+  onRedNote(e) {
+    this.setData({ redNote: e.detail.value });
+  },
+
+  onRedSend() {
+    const amt = parseFloat(this.data.redAmount);
+    if (!(amt > 0) || amt > 888) {
+      wx.showToast({ title: "金额要 0-888 元", icon: "none" });
+      return;
+    }
+    if (this.data.streaming) {
+      wx.showToast({ title: "她正在回复，稍等", icon: "none" });
+      return;
+    }
+    const note = (this.data.redNote || "").trim();
+    const messages = this.messages.concat({
+      id: "m" + this.msgSeq++,
+      role: "user",
+      red: { amount: Math.round(amt * 100) / 100, note: note, state: "sent" },
+      content: "[红包]" + (note ? " 「" + note + "」" : ""),
+      ts: Date.now()
+    });
+    store.saveHistory(messages);
+    this.setData({ redOpen: false, redAmount: "", redNote: "" });
+    this.requestAi(messages);
+    const mid = messages[messages.length - 1].id;
+    if (!this._redTimers) this._redTimers = [];
+    this._redTimers.push(setTimeout(() => this.receiveRed(mid), 2000 + Math.floor(Math.random() * 3000)));
+  },
+
+  // 她打开红包（延时回调）：state 翻转落库，微更新该气泡卡片状态字
+  receiveRed(mid) {
+    if (this.unloaded) return;
+    const msg = this.messages.find((x) => x.id === mid);
+    if (!msg || !msg.red || msg.red.state !== "sent") return;
+    msg.red.state = "got";
+    store.saveHistory(this.messages);
+    const path = "renderList[" + this._renderIndex[mid] + "].msg.red.state";
+    this.setData({ [path]: "got" });
+  },
+
+  // 点红包卡看金额详情（微信点红包看详情同构）
+  onRedTap(e) {
+    const m = this.messages.find((x) => x.id === e.currentTarget.dataset.id);
+    if (!m || !m.red) return;
+    wx.showModal({
+      title: "🧧 心意红包",
+      content: "金额 ¥" + m.red.amount + " · " + (m.red.state === "got" ? "已领取" : "待领取") + "（个人自用模拟，不动真钱）",
+      showCancel: false
     });
   },
 
@@ -457,7 +529,7 @@ Page({
     const stickers = store.loadStickers();
     // 存储卫生：清单里已不存在的贴纸文件清掉（同收藏页 onShow 模式，拷贝只增不删会吃配额）
     cleanDir(STICKER_DIR, new Set(stickers));
-    this.setData({ plusOpen: false, stickerOpen: true, smileOpen: false, reactOpen: false, stickers });
+    this.setData({ plusOpen: false, stickerOpen: true, smileOpen: false, reactOpen: false, redOpen: false, stickers });
   },
 
   // ---- 经典表情面板（v1.205.0，微信输入栏笑脸同构）：emoji 网格点选插入输入栏，与 ⊕/表情包面板互斥 ----
@@ -468,6 +540,7 @@ Page({
       plusOpen: false,
       stickerOpen: false,
       reactOpen: false,
+      redOpen: false,
       recentEmojis: store.loadRecentEmojis()
     });
   },
@@ -482,7 +555,7 @@ Page({
   // ---- 贴表情（v1.225.0，微信长按消息→贴表情同构）：气泡右下角挂回执表情，替换式（再贴换新），
   // 点贴纸撤销；模型侧由 chatPayload 双侧注入「他贴了个表情 X」，她看得见
   openReact(id) {
-    this.setData({ reactOpen: true, reactTargetId: id, plusOpen: false, stickerOpen: false, smileOpen: false, editOpen: false });
+    this.setData({ reactOpen: true, reactTargetId: id, plusOpen: false, stickerOpen: false, smileOpen: false, editOpen: false, redOpen: false });
   },
 
   onReactClose() {
@@ -517,7 +590,7 @@ Page({
 
   // 输入栏左侧话筒：按住说话/文字两态切换（微信同款），切走时互收全部面板
   toggleVoice() {
-    this.setData({ voiceMode: !this.data.voiceMode, plusOpen: false, stickerOpen: false, smileOpen: false, reactOpen: false });
+    this.setData({ voiceMode: !this.data.voiceMode, plusOpen: false, stickerOpen: false, smileOpen: false, reactOpen: false, redOpen: false });
   },
 
   // 按下开录（60s 上限同微信单条语音），松开走 recorder.onStop → onVoiceRecorded
@@ -1170,7 +1243,7 @@ Page({
   // 失效一并清（语音是旧文字的朗读），变体条当前选中版同步改、其他版不动；空文案/没改/
   // 中途退出/流式中保存一律静默取消不落库
   onEditMsg(m) {
-    this.setData({ editOpen: true, editId: m.id, editDraft: m.content });
+    this.setData({ editOpen: true, editId: m.id, editDraft: m.content, redOpen: false });
   },
 
   onEditInput(e) {
@@ -1250,7 +1323,8 @@ Page({
       stickerOpen: false,
       smileOpen: false,
       reactOpen: false,
-      editOpen: false
+      editOpen: false,
+      redOpen: false
     });
   },
 

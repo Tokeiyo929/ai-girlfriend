@@ -66,12 +66,20 @@
               <view class="loc-name">{{item.msg.location.name}}</view>
               <view wx:if="{{item.msg.location.address}}" class="loc-addr">{{item.msg.location.address}}</view>
             </view>
+            <!-- 心意红包（v1.232.0，微信 ⊕→红包 同构）：橙卡（🧧+留言+状态字），点卡看金额详情 -->
+            <view wx:if="{{item.msg.red && !item.msg.recalled}}" class="red-card" data-id="{{item.msg.id}}" bindtap="onRedTap">
+              <view class="red-emoji">🧧</view>
+              <view class="red-main">
+                <view class="red-note">{{item.msg.red.note || "恭喜发财，大吉大利"}}</view>
+                <view class="red-state">{{item.msg.red.state === 'got' ? "小雅已领取" : "待领取"}}</view>
+              </view>
+            </view>
             <view wx:if="{{item.msg.quote}}" class="quote-chip" data-id="{{item.msg.quoteId}}" bindtap="onQuoteJump">回应 {{item.msg.quote}}</view>
             <!-- 语音消息（v1.206.0）：转写字直出气泡正文，chip 点按回放（微信点语音条同款），播放中变停止；
                  v1.221.0 起条宽随时长线性变宽（微信语音气泡同构）：72+秒数*6，320rpx 封顶 -->
             <view wx:if="{{item.msg.voicePath && !item.msg.recalled}}" class="voice-chip {{playingVoice === item.msg.id ? 'playing' : ''}}" style="{{'min-width:' + (72 + item.msg.voiceSec * 6 > 320 ? 320 : 72 + item.msg.voiceSec * 6) + 'rpx'}}" data-id="{{item.msg.id}}" catchtap="playVoice" catchlongpress="onVoiceRate"><view wx:if="{{playingVoice === item.msg.id}}" class="voice-wave"><view/><view/><view/></view>{{playingVoice === item.msg.id ? "停止" : "播放"}} · {{item.msg.voiceSec}}″</view>
             <block wx:if="{{item.msg.recalled}}">你撤回了一条消息 <text wx:if="{{item.msg.editBack}}" class="re-edit" data-id="{{item.msg.id}}" catchtap="onRecallEdit">重新编辑</text></block>
-            <block wx:elif="{{item.msg.content && !item.msg.videoPath && !item.msg.location}}">{{item.msg.content}}</block>
+            <block wx:elif="{{item.msg.content && !item.msg.videoPath && !item.msg.location && !item.msg.red}}">{{item.msg.content}}</block>
           </view>
           <!-- 贴表情（v1.225.0，微信贴表情同构）：气泡右下角挂回执贴纸，点击撤销 -->
           <view wx:if="{{item.msg.reaction}}" class="react-tag" data-id="{{item.msg.id}}" catchtap="onReactRemove">{{item.msg.reaction}}</view>
@@ -173,7 +181,21 @@
         <view class="plus-icon">📍</view>
         <view class="plus-label">位置</view>
       </view>
+      <view class="plus-cell" bindtap="onPlusRed">
+        <view class="plus-icon">🧧</view>
+        <view class="plus-label">红包</view>
+      </view>
     </view>
+  </view>
+
+  <!-- 红包面板（v1.232.0，微信 ⊕→红包 同构）：金额+留言+塞钱进红包，纯本地模拟零支付 -->
+  <view wx:if="{{redOpen}}" class="plus-mask" bindtap="onRedCancel"></view>
+  <view class="plus-panel red-panel {{redOpen ? 'open' : ''}}">
+    <view class="red-title">🧧 心意红包</view>
+    <input class="red-amount" type="digit" value="{{redAmount}}" bindinput="onRedAmount" placeholder="金额（0-888 元）" maxlength="6" />
+    <input class="red-note" value="{{redNote}}" bindinput="onRedNote" placeholder="恭喜发财，大吉大利" maxlength="20" />
+    <view class="red-send" bindtap="onRedSend">塞钱进红包（模拟）</view>
+    <view class="sticker-hint">个人自用模拟红包 · 不动真钱</view>
   </view>
 
   <!-- 表情包面板：微信表情面板同款半屏网格，贴纸+添加格，与 ⊕ 面板互斥 -->
