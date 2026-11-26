@@ -9,6 +9,7 @@
 // 重要级 w(1-5)，账本满仓淘汰不再走 FIFO——先挤最琐碎（w 最低，同分挤最旧）。重要事实
 //（过敏/家人/生日）不再被后到的琐事挤掉。淘汰=淡忘无痕（真消失）；封存=事实变了
 //（落过去账本留痕），两者语义分开。未打分的旧条目按默认 3 参与比较。
+const budget = require("./budget");
 const MEMORY_KEY = "aigf_memory";
 const PAST_KEY = "aigf_memory_past";
 // v1.178.0 记忆贪婪化：120→240（他的档案接入后，日常稳定细节也值得记，容量跟着
@@ -16,6 +17,12 @@ const PAST_KEY = "aigf_memory_past";
 const MAX_ITEMS = 240;
 const PAST_CAP = 48; // 过去账本保险丝（FIFO 淘汰最旧的旧账）
 const PAST_INJECT = 16; // 注入上限（防 prompt 膨胀）
+// v1.183.0 记忆块条目级预算（mem0 新优先 + SillyTavern 条目粒度同构）：v1.182.0 的
+// 系统块预算超限是按「整块」放弃的，记忆是最大的单块（240 条可达数千 token）——
+// 整块丢掉等于她当场失忆。改成块内条目级装填：记忆按记录时间从新到旧逐条装入
+// 自身 token 上限，装不下停（丢的是最旧记忆，不是全部记忆）；过去账本优先级最低，
+// 剩余预算装不下就让位。条目带日期，乱序不影响模型理解时间线。
+const MEM_TOKEN_CAP = 6000;
 
 function isPast(m) {
   return !!(m && m.until);
@@ -359,7 +366,13 @@ function refreshProfile(settings, profile, memoryList) {
 
 // 注入系统提示词的记忆块：画像 + 带记录时间的记忆 + 过去账本（v1.18.0 她记得变：
 // 过时的旧事实压缩注入，只当旧账不当现状——他问「以前说过什么」她有底可答）
-function memoryBlock(list, profile, pastList) {
+// v1.183.0 条目级预算装填：active 记忆按记录时间从新到旧逐条装入 token 上限，装
+// 不下的条目跳过（贪心装填）——超限时丢的是没挤进预算的旧条目，而不是整个记忆块
+//（v1.182.0 块级放弃的退化路径是她当场失忆，这里堵住）。画像固定保留；过去账本
+// 整组让位（PAST_INJECT 上限已小，剩余预算装不下就不讲旧账）。条目带日期，从新到
+// 旧的顺序不影响模型理解时间线。
+function memoryBlock(list, profile, pastList, tokenCap) {
+  const cap = Number.isFinite(tokenCap) && tokenCap > 0 ? tokenCap : MEM_TOKEN_CAP;
   let s = "";
   if (profile) {
     s += "\n\n你长期相处后了解到的他（画像，自然运用，别复述）：\n" + profile;
@@ -368,16 +381,28 @@ function memoryBlock(list, profile, pastList) {
     const d = new Date(ts);
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
   };
-  if (list && list.length) {
-    s +=
-      "\n\n你们之间积累的长期记忆（括号是记录时间，久远的事当作过去来对待，自然运用、别逐条复述）：\n" +
-      list.filter((m) => !isPast(m)).map((m) => "- (" + fmt(m.ts || Date.now()) + ") " + m.text).join("\n");
+  const memHead = "\n\n你们之间积累的长期记忆（括号是记录时间，久远的事当作过去来对待，自然运用、别逐条复述）：\n";
+  const active = (list || []).filter((m) => !isPast(m)).slice().sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  let used = budget.estimateTokens(s) + budget.estimateTokens(memHead);
+  const memLines = [];
+  active.forEach((m) => {
+    const line = "- (" + fmt(m.ts || Date.now()) + ") " + m.text;
+    const t = budget.estimateTokens(line + "\n");
+    if (used + t > cap) return; // 装不下跳过，继续试更旧的（贪心装填）
+    used += t;
+    memLines.push(line);
+  });
+  if (memLines.length) {
+    s += memHead + memLines.join("\n");
   }
-  if (pastList && pastList.length) {
-    const past = pastList.filter(isPast).slice(-PAST_INJECT);
-    s +=
+  const past = (pastList || []).filter(isPast).slice(-PAST_INJECT);
+  if (past.length) {
+    const pastBlock =
       "\n\n他以前的事（都已经过时了，别当作现状；他聊起以前、或者问你还记不记得时，可以用上这些旧账，自然带出别念条目）：\n" +
       past.map((m) => "- (" + fmt(m.until) + "为止) " + m.text).join("\n");
+    if (budget.estimateTokens(s) + budget.estimateTokens(pastBlock) <= cap) {
+      s += pastBlock;
+    }
   }
   return s;
 }
@@ -398,6 +423,7 @@ module.exports = {
   saveProfile,
   refreshProfile,
   memoryBlock,
+  MEM_TOKEN_CAP,
   MEMORY_KEY,
   MAX_ITEMS,
   PAST_CAP,

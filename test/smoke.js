@@ -3530,6 +3530,51 @@ asyncTests.push(async function testHisSyncDelta() {
   ok("his.keep-apply", hisSrc.indexOf("function applyProfile(") >= 0);
 });
 
+asyncTests.push(async function testMemBudget() {
+  // v1.183.0 记忆块条目级预算：新记忆优先入，超限丢旧条目而非整块失忆
+  const memory = require("../miniprogram/utils/memory");
+  const budget = require("../miniprogram/utils/budget");
+  // 宽预算（不传 cap，默认 6000）：全量注入，行为与旧版一致（画像+记忆+过去账本都在）
+  const wide = memory.memoryBlock(
+    [{ ts: 20230101000000, text: "他生日在十月" }, { ts: 20230201000000, text: "他不吃香菜" }],
+    "他叫小陈，程序员。",
+    [{ until: 20220801000000, text: "他以前住城中村" }]
+  );
+  ok("mem.wide-profile", wide.indexOf("他叫小陈") > 0);
+  ok("mem.wide-new", wide.indexOf("他不吃香菜") > 0);
+  ok("mem.wide-old", wide.indexOf("他生日在十月") > 0);
+  ok("mem.wide-past", wide.indexOf("他以前住城中村") > 0);
+  ok("mem.wide-order", wide.indexOf("他不吃香菜") < wide.indexOf("他生日在十月")); // 从新到旧
+  // 窄预算：部分旧条目被丢，但新条目与画像在——不是整块失忆
+  const narrow = memory.memoryBlock(
+    [
+      { ts: 20230101000000, text: "他生日在十月" },
+      { ts: 20230201000000, text: "他不吃香菜" },
+      { ts: 20230301000000, text: "他最近在学吉他，每天练习半小时，已经会弹三首歌了" }
+    ],
+    "他叫小陈，程序员。",
+    [{ until: 20220801000000, text: "他以前住城中村" }],
+    85
+  );
+  ok("mem.narrow-profile", narrow.indexOf("他叫小陈") > 0);
+  ok("mem.narrow-newest", narrow.indexOf("吉他") > 0);
+  ok("mem.narrow-oldest-dropped", narrow.indexOf("他生日在十月") < 0);
+  // 极窄预算：连记忆头都装不下 → 记忆节整体缺席但画像仍在
+  const tiny = memory.memoryBlock([{ ts: 1, text: "他生日在十月" }], "他叫小陈。", null, 12);
+  ok("mem.tiny-profile", tiny.indexOf("他叫小陈") > 0);
+  ok("mem.tiny-mem-gone", tiny.indexOf("长期记忆") < 0);
+  // 过去账本整组让位：预算紧张时不讲旧账
+  const tight = memory.memoryBlock([{ ts: 1, text: "他生日在十月" }], "他叫小陈。", [{ until: 1, text: "旧账一" }], 30);
+  ok("mem.past-yield", tight.indexOf("旧账一") < 0);
+  // 默认 cap 兜底：240 条满仓注入也不超过 MEM_TOKEN_CAP
+  eq("mem.default-cap", budget.estimateTokens(memory.memoryBlock(
+    Array.from({ length: 240 }, (_, i) => ({ ts: 1700000000000 + i, text: "记忆条目" + i + "，内容若干字" }))
+  )) <= memory.MEM_TOKEN_CAP, true);
+  // chatFlow 调用点保持三参（默认 cap 生效）
+  const cf = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
+  ok("mem.chatflow-anchor", cf.indexOf("memory.memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast())") >= 0);
+});
+
 asyncTests.push(async function testSysBudget() {
   // v1.182.0 系统提示词 token 预算（ST world info budget 同构）
   const budget = require("../miniprogram/utils/budget");

@@ -24,7 +24,7 @@ module.exports = {
 ## 维护聊天功能
 
 - 聊天页的界面和微信 API 调用在 `miniprogram/pages/chat/`。原始消息保存在页面实例上，界面通过 `renderList` 展示气泡和时间条。
-- 系统提示词走 token 预算（v1.182.0，SillyTavern world info budget 同构）：`miniprogram/utils/budget.js` 的 `assemble` 把系统块分两层——core（人设/情绪/日程/时刻）永不裁，其余块按拼接顺序（既定优先级）装进默认 16K token 预算，装不下的整块放弃、绝不截半块；`settings.sysBudget` 可调。预算超限只在 console 静默记一条，不打扰。
+- 系统提示词走 token 预算（v1.182.0，SillyTavern world info budget 同构）：`miniprogram/utils/budget.js` 的 `assemble` 把系统块分两层——core（人设/情绪/日程/时刻）永不裁，其余块按拼接顺序（既定优先级）装进默认 16K token 预算，装不下的整块放弃、绝不截半块；`settings.sysBudget` 可调。预算超限只在 console 静默记一条，不打扰。长期记忆块另有条目级预算（v1.183.0，mem0 新优先同构）：`memoryBlock` 把记忆按记录时间从新到旧逐条装入自身上限（`MEM_TOKEN_CAP` 6000），装不下的旧条目跳过而非整块失忆，过去账本整组让位。
 - `miniprogram/utils/chatFlow.js` 组织开屏、收发消息、请求组装和回合结算。历史检索、记忆和情绪各自管理所需的历史范围。
 - `miniprogram/utils/schedule.js` 是她一天的时刻账：当前活动纯查表，注入块按段中，刚换段，睡着三态带完成时刻，活动文字不带数字，时刻只以 H:MM 形态出现。
 - 新增话题时可参考 `miniprogram/utils/topics/busy.js`，编写匹配条件和分级提示，在同目录的 `index.js` 注册，再在 `test/topics.js` 加入命中、排除和实际请求用例。注册顺序就是多条提示同时命中时的排列顺序。
@@ -53,4 +53,4 @@ node ci/upload-miniprogram.js --version 1.167.0 --desc "本次改动说明" --ro
 
 第一条命令生成 `ci/output/preview-qr.png`，供体验成员或管理员扫码。第二条命令上传开发版本，执行时填写本次的实际版本号和说明。本项目使用机器人 3，与山河手帖等项目共用 AppID。上传会更新后台开发版本，切换体验版会影响其他项目的体验成员。在公众平台「版本管理」选择本次开发版本时，清除上一个项目的体验路径，填写本项目首页 `pages/chat/chat`。
 
-最近的功能版本为 v1.182.0（系统提示词·token 预算——`buildPayload` 的 40+ 系统块改为两层装配：core 层人设/情绪/日程/时刻永不裁，其余块按拼接顺序装进 `utils/budget.js` 的 token 预算（SillyTavern world info budget 同构，默认 16K、`settings.sysBudget` 可调），超限整块放弃不截半、console 静默记录，防长期记忆/他的档案/翻记录围栏叠加时吃满上下文或 400），逐版改动可在仓库根目录用 `git log --oneline` 查看。
+最近的功能版本为 v1.183.0（长期记忆·条目级预算——`memoryBlock` 把 240 条记忆按记录时间从新到旧逐条装入自身 token 上限（`MEM_TOKEN_CAP` 6000，mem0 新优先 + SillyTavern 条目粒度同构），装不下的旧条目跳过、画像固定保留、过去账本整组让位——堵住 v1.182.0 块级预算下「记忆整块被放弃=她当场失忆」的退化路径），逐版改动可在仓库根目录用 `git log --oneline` 查看。
