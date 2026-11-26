@@ -3891,11 +3891,24 @@ asyncTests.push(async function testVoiceSlideCancel() {
   const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
 
   ok("tk.move", src.indexOf("onTalkMove(e)") >= 0 && src.indexOf("deltaY >= 80") >= 0 && src.indexOf("deltaY < 40") >= 0 && src.indexOf("setData({ talkCancel: true })") >= 0 && src.indexOf("setData({ talkCancel: false })") >= 0, "上滑 80px 进取消区、回落 40px 以下出区（滞回防抖动），只在状态翻转时 setData");
-  ok("tk.start", src.indexOf("this._talkZone = false;") >= 0 && src.indexOf("this._talkStartY = e && e.touches && e.touches[0] ? e.touches[0].clientY : 0;") >= 0 && src.indexOf("setData({ recording: true, talkCancel: false })") >= 0, "按下记起点 Y 归零取消态，再按也不带上一轮残留");
+  ok("tk.start", src.indexOf("this._talkZone = false;") >= 0 && src.indexOf("this._talkStartY = e && e.touches && e.touches[0] ? e.touches[0].clientY : 0;") >= 0 && src.indexOf("setData({ recording: true, talkCancel: false, talkLeft: 0 })") >= 0, "按下记起点 Y 归零取消态，再按也不带上一轮残留（倒计时一并归零 v1.223.0）");
   ok("tk.zone", src.indexOf("onTalkEnd() {") >= 0 && src.indexOf("if (this._talkZone) {") >= 0 && src.indexOf("this._voiceCancel = true;") >= 0 && src.indexOf("if (this._voiceCancel) {") >= 0, "取消区松手走 _voiceCancel 丢弃通道（与 touchcancel 同一出口，录音不发送）");
   ok("tk.reset", src.indexOf("this.setData({ recording: false, talkCancel: false })") >= 0 && src.indexOf("if (!this.data.recording || !e || !e.touches || !e.touches[0]) return;") >= 0, "onStop 回调取消态与录音态同帧复位，move 缺 touch 参数静默跳过");
-  ok("tk.wxml", wxml.indexOf('bindtouchmove="onTalkMove"') >= 0 && wxml.indexOf('talkCancel ? "松开 取消" : "松开 发送"') >= 0 && wxml.indexOf("talkCancel ? 'rec cancel' : 'rec'") >= 0, "hold-talk 挂 touchmove，取消区换文案换类名");
+  ok("tk.wxml", wxml.indexOf('bindtouchmove="onTalkMove"') >= 0 && wxml.indexOf('talkCancel ? "松开 取消"') >= 0 && wxml.indexOf("talkCancel ? 'rec cancel' : 'rec'") >= 0, "hold-talk 挂 touchmove，取消区换文案换类名（v1.223.0 起发送文案嵌套倒计时三元）");
   ok("tk.wxss", wxss.indexOf(".hold-talk.cancel") >= 0 && wxss.indexOf("#fa5151") >= 0, "取消区红色警示（同删除确认红）");
+});
+
+asyncTests.push(async function testTalkCountdown() {
+  // v1.223.0 录音最后 10 秒倒计时（微信按住说话同构）：红字「还能说 N″」，松手/自动停/退出统一收
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+
+  ok("tc.data", src.indexOf("talkLeft: 0, // 录音最后 10 秒倒计时（v1.223.0），0=不显示") >= 0, "data 初始 0");
+  ok("tc.tick", src.indexOf("startTalkCountdown()") >= 0 && src.indexOf("60 - Math.floor((Date.now() - t0) / 1000)") >= 0 && src.indexOf("left > 0 && left <= 10") >= 0, "开录即起表，每秒算剩余 ≤10 才亮");
+  ok("tc.clear", src.indexOf("clearTalkCountdown() {") >= 0 && src.split("this.clearTalkCountdown()").length - 1 >= 3, "onStop 复位/onUnload 收尾/下次开录防御三处统一收（interval 清零+状态归 0）");
+  ok("tc.wxml", wxml.indexOf('talkLeft > 0 ? "还能说 " + talkLeft + "″" : "松开 发送"') >= 0 && wxml.indexOf("talkLeft > 0 ? 'counting' : ''") >= 0, "倒计时文案嵌套发送态三元，counting 类挂显隐");
+  ok("tc.wxss", wxss.indexOf(".hold-talk.counting") >= 0 && wxss.indexOf("#fa5151") >= 0, "倒计时红字同取消区红（微信同款警示色）");
 });
 
 asyncTests.push(async function testFavorite() {

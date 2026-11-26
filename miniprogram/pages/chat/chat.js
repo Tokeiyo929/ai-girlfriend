@@ -65,6 +65,7 @@ Page({
     // 语音消息（v1.206.0，微信按住说话同构）：voiceMode 按住说话/文字两态，recording 按住中，playingVoice 回放中的消息 id
     voiceMode: false,
     recording: false,
+    talkLeft: 0, // 录音最后 10 秒倒计时（v1.223.0），0=不显示
     playingVoice: "",
     // 引用回复挂起态（v1.186.0）：她的摘录显示在输入栏上方，发送时进气泡与上下文
     quote: "",
@@ -235,6 +236,7 @@ Page({
 
   onUnload() {
     this.unloaded = true;
+    this.clearTalkCountdown(); // 录音倒计时随页面销毁一并收（v1.223.0）
     if (this.data.recording && this.recorder) this.recorder.stop(); // 录到一半退出：停录，回调被 unloaded 守卫丢弃
     if (this.audio) {
       this.audio.destroy();
@@ -455,9 +457,33 @@ Page({
     if (!this.checkApiKey()) return;
     this._voiceCancel = false;
     this._talkZone = false;
-    this.setData({ recording: true, talkCancel: false });
+    this.setData({ recording: true, talkCancel: false, talkLeft: 0 });
     this._talkStartY = e && e.touches && e.touches[0] ? e.touches[0].clientY : 0;
     this.recorder.start({ duration: 60000, format: "mp3", sampleRate: 16000, numberOfChannels: 1 });
+    // 最后 10 秒倒计时（v1.223.0，微信按住说话同构）：红字「还能说 N″」，0 即不显示
+    this.startTalkCountdown();
+  },
+
+  // 录音 60s 上限的最后 10 秒提示：每秒算剩余，≤10 才亮；0 复位，stop 路径统一收
+  startTalkCountdown() {
+    this.clearTalkCountdown();
+    const t0 = Date.now();
+    this._talkTimer = setInterval(() => {
+      const left = 60 - Math.floor((Date.now() - t0) / 1000);
+      if (left > 0 && left <= 10) {
+        if (this.data.talkLeft !== left) this.setData({ talkLeft: left });
+      } else if (this.data.talkLeft !== 0) {
+        this.setData({ talkLeft: 0 }); // 前段不亮/录音自动停后的余拍都归位
+      }
+    }, 500);
+  },
+
+  clearTalkCountdown() {
+    if (this._talkTimer) {
+      clearInterval(this._talkTimer);
+      this._talkTimer = null;
+    }
+    if (this.data.talkLeft) this.setData({ talkLeft: 0 });
   },
 
   // 按住中上滑进取消区（v1.214.0，微信按住说话 touchmove 同构）：上滑 80px 进区，回落 40px 以下出区（滞回防边界抖动），只在状态翻转时 setData
@@ -494,6 +520,7 @@ Page({
   onVoiceRecorded(res) {
     const wasRecording = this.data.recording;
     this.setData({ recording: false, talkCancel: false });
+    this.clearTalkCountdown(); // 松手/60s 自动停统一收倒计时（v1.223.0）
     if (!wasRecording) return;
     if (this._voiceCancel) {
       this._voiceCancel = false;
