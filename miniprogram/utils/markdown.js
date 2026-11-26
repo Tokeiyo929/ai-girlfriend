@@ -13,6 +13,38 @@
 // 删除线、链接、反斜杠转义（\* \~ \` \\ 还原字面量）随后
 const INLINE_RE = /(`+)([\s\S]*?)\1|\*\*([\s\S]+?)\*\*|~~([\s\S]+?)~~|\*([^*\n]+?)\*|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(\\[*~`\\])/g;
 
+// 裸链接自动链接化（v1.242.0，GFM autolink / 微信聊天同构）：plain 文本段里没被
+// [文字](url) 包裹的 http(s) URL 自动转 a 节点——AI 回复里链接最常见的形态就是裸 URL。
+// 字符白名单按 RFC3986 保留字符（天然不吃中文标点），尾部 ASCII 句读标点剪除
+// （"看 https://x.io. 好" 的尾点属于句子），右括号只在 ( 未配平时剪——"（https://a.io）"）
+const AUTO_URL_RE = /https?:\/\/[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+/g;
+
+function trimUrlTail(url) {
+  let u = url;
+  while (u.length && ".,;:!?'\"".indexOf(u.charAt(u.length - 1)) >= 0) u = u.slice(0, -1);
+  while (u.charAt(u.length - 1) === ")" && (u.match(/\(/g) || []).length < (u.match(/\)/g) || []).length) u = u.slice(0, -1);
+  return u;
+}
+
+function linkNodes(text) {
+  const re = new RegExp(AUTO_URL_RE.source, "g");
+  const nodes = [];
+  let last = 0;
+  let m;
+  while ((m = re.exec(text))) {
+    const url = trimUrlTail(m[0]);
+    if (!url || url.length <= 8) continue; // 协议头剪没了/过短不成链接
+    const start = m.index;
+    const end = start + url.length;
+    if (start > last) nodes.push({ type: "text", text: text.slice(last, start) });
+    nodes.push({ name: "a", attrs: { class: "md-a", href: url }, children: [{ type: "text", text: url }] });
+    re.lastIndex = end;
+    last = end;
+  }
+  if (last < text.length) nodes.push({ type: "text", text: text.slice(last) });
+  return nodes;
+}
+
 // 把一段内联文本解析成 rich-text nodes 数组（供嵌套：粗体内可再含斜体/行内码）。
 // 每次调用 new 局部正则实例——模块级带 g 的正则共享 lastIndex，递归时内层会把
 // 外层正在推进的 lastIndex 踩回去，导致同一个粗体对被无限重扫（实测 4GB 堆炸穿）
@@ -24,7 +56,9 @@ function inlineNodes(text) {
   let m;
   const flush = () => {
     if (plain) {
-      nodes.push({ type: "text", text: plain });
+      // 裸链接自动链接化（v1.242.0）：显式 [文字](url) 已被 INLINE_RE 吃走，plain 段再扫裸 URL
+      const linked = linkNodes(plain);
+      for (const n of linked) nodes.push(n);
       plain = "";
     }
   };

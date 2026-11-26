@@ -4123,6 +4123,22 @@ asyncTests.push(async function testMarkdown() {
   ok("md.copy-js", src.indexOf("onCopyCode(e) {") >= 0 && src.indexOf("if (!code) return;") >= 0 && src.indexOf("wx.setClipboardData({ data: code })") >= 0, "空码守卫后 setClipboardData——微信原生自带「内容已复制」toast");
   ok("md.copy-style", wxss.indexOf(".md-copy") >= 0 && wxss.indexOf("right: 14rpx;\n  font-size: 20rpx;") >= 0 && wxss.indexOf(".md-lang") >= 0, "复制钮右上角语言标签挪左上（SillyTavern 代码块 header 同构），同 --wx-text-3 弱色");
 
+  // ---- 裸链接自动链接化（v1.242.0，GFM autolink / 微信聊天同构）：plain 段没被包裹的 URL 转蓝字 a 节点 ----
+  ok("md.auto", (() => {
+    const n1 = md.parse("看她主页 https://example.com/a?b=1，很美吧").blocks[0].nodes;
+    const a1 = n1.filter((n) => n.name === "a")[0];
+    const n2 = md.parse("看 https://x.io. 结尾").blocks[0].nodes.map((n) => (n.name === "a" ? n.attrs.href : n.text));
+    return a1 && a1.attrs.href === "https://example.com/a?b=1" && a1.children[0].text === "https://example.com/a?b=1" && n2.indexOf("https://x.io") >= 0 && !n2.some((x) => typeof x === "string" && x.indexOf("https://x.io.") >= 0);
+  })(), "plain 段裸 URL 自动链接化（RFC3986 白名单不吃中文标点，尾句读标点剪除），链接文本与 href 同为裸 URL");
+  ok("md.auto-edge", (() => {
+    const bal = md.parse("括号 https://en.wikipedia.org/wiki/A_(b) 全保留").blocks[0].nodes;
+    const cn = md.parse("中文括号（https://a.io）不吞").blocks[0].nodes;
+    const bold = md.parse("**看 https://c.io/好了**").blocks[0].nodes[0].children.some((n) => n.name === "a");
+    return bal.some((n) => n.name === "a" && n.attrs.href.endsWith("(b)")) && cn.some((n) => n.name === "a" && n.attrs.href === "https://a.io") && bold;
+  })(), "配平括号全保留、中文括号边界不吞、粗体嵌套内同样链接化（inlineNodes 递归自动继承）");
+  ok("md.auto-nodbl", md.parse("显式 [文字](https://a.io) 与裸 https://b.io 并存").blocks[0].nodes.filter((n) => n.name === "a").length === 2, "显式 [文字](url) 先被 INLINE_RE 吃走，autolink 只扫 plain 段不双吃；样式复用 md-a 零新增");
+  ok("md.auto-js", require("fs").readFileSync(__dirname + "/../miniprogram/utils/markdown.js", "utf-8").indexOf("const linked = linkNodes(plain);") >= 0, "autolink 挂在 inlineNodes 的 flush 上——所有 plain 落点（含转义还原段）统一过链接化");
+
   // ---- 继续生成（v1.239.0，SillyTavern/ChatGPT-Web Continue 同构）：她最后一条回复像被截断时长按「继续」，原文做前缀流式续写 ----
   ok("ct.menu", src.indexOf('if (last && last.id === m.id) items.push("重新生成");') >= 0 && src.indexOf('if (last && last.id === m.id) items.push("继续");') >= 0 && src.indexOf("this.continueReply(m);") >= 0, "长按菜单「继续」紧邻「重新生成」（last 守卫同款），pick 接线 continueReply");
   ok("ct.call", src.indexOf("this._continuePending = { msg: m, base: m.content };") >= 0 && src.indexOf('content: "继续"') >= 0 && src.indexOf('id: "__cont"') >= 0, "continueReply 记原文前缀挂账 + requestAi 内部补临时「继续」user 消息（重试自动重带）+ sysExtra 续写指令");
