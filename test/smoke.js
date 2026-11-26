@@ -4628,6 +4628,22 @@ asyncTests.push(async function testNeonCronWatcher() {
   ok("cron.ps1", ps1.indexOf("push-neon-task.cmd") >= 0 && ps1.indexOf("/SC DAILY") >= 0 && ps1.indexOf("AIGF push-neon am") >= 0 && ps1.indexOf("AIGF push-neon pm") >= 0);
 });
 
+// v1.255.0 九页巡访（test/pages-tour.js）：每页 .json 配置齐全——巡访 tour-08 抓出 storage.json
+// 整个缺失（页面标题/主题全丢）真 bug，钉死防再犯。路由清单从巡访脚本源码提取，
+// 巡访增页时 smoke 自动跟随不漂移。
+asyncTests.push(async function testTourPages() {
+  const fsT = require("fs");
+  const tourSrc = fsT.readFileSync("test/pages-tour.js", "utf8");
+  const routes = tourSrc.match(/"\/pages\/[a-z]+\/[a-z]+"/g) || [];
+  eq("tour.routes", routes.length, 9); // 巡访清单九页（有意增页时同步改这里）
+  const missing = routes
+    .map((r) => "miniprogram" + r.replace(/"/g, "") + ".json")
+    .filter((p) => { try { JSON.parse(fsT.readFileSync(p, "utf8")); return false; } catch (e) { return true; } });
+  eq("tour.json-ok", missing.join(","), ""); // 每页 .json 存在且可 parse，缺失页列在期望串位置
+  const storageCfg = JSON.parse(fsT.readFileSync("miniprogram/pages/storage/storage.json", "utf8"));
+  ok("tour.storage-title", !!storageCfg.navigationBarTitleText); // 这次抓的真 bug 单独点名钉死
+});
+
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，

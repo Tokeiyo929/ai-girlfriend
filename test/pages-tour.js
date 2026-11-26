@@ -1,0 +1,97 @@
+// 全页面视觉回归巡访（v1.255.0）：九页逐页截图 + console/异常收集。
+// 前置同 automator.run.js：IDE 已开、服务端口已开（连接配方照抄，绕 checkVersion）。
+// 聊天页塞三条成型 renderList（时间条+他/她/引用）让气泡可目检，不依赖后端。
+// 运行：node test/pages-tour.js
+"use strict";
+
+const path = require("path");
+const fs = require("fs");
+const Connection = require("miniprogram-automator/out/Connection").default;
+const MiniProgram = require("miniprogram-automator/out/MiniProgram").default;
+
+const SHOT_DIR = path.resolve(__dirname, "..", "ci", "output", "uitest");
+const PAGES = [
+  ["chat", "/pages/chat/chat"],
+  ["gallery", "/pages/gallery/gallery"],
+  ["settings", "/pages/settings/settings"],
+  ["profile", "/pages/profile/profile"],
+  ["moments", "/pages/moments/moments"],
+  ["search", "/pages/search/search"],
+  ["favorites", "/pages/favorites/favorites"],
+  ["fontsize", "/pages/fontsize/fontsize"],
+  ["storage", "/pages/storage/storage"]
+];
+
+const consoleLines = [];
+function hookConsole(miniProgram) {
+  const push = (tag) => (msg) => {
+    const text = Array.isArray(msg && msg.args) ? msg.args.map((a) => typeof a === "object" ? JSON.stringify(a) : String(a)).join(" ") : String(msg);
+    consoleLines.push("[" + tag + "] " + text.slice(0, 300));
+  };
+  try {
+    miniProgram.on("console", (msg) => {
+      if (msg && (msg.type === "error" || msg.type === "warn")) push(msg.type)(msg);
+    });
+    miniProgram.on("exception", (msg) => push("exception")(msg));
+  } catch (e) { /* 老版本无事件钩子则只截图 */ }
+}
+
+// 成型 renderList：时间条 + 他/她气泡 + 他带引用块（目检气泡/时间条/引用渲染，不碰后端）。
+// 引用块只在 user 气泡渲染（chat.wxml user 分支专属，AI 消息从不带 quote——chat.js 只给 userMsg 赋 quote）
+function fakeChatView() {
+  const now = Date.now();
+  const mk = (id, role, content, ago, extra) => ({
+    kind: "msg", key: id, md: null, typing: false,
+    msg: Object.assign({ id, role, content, ts: now - ago }, extra || {})
+  });
+  return [
+    { kind: "time", label: "今天 09:30", key: "t0" },
+    mk("t1", "user", "早呀，昨晚睡得好吗", 8 * 3600e3),
+    mk("t2", "ai", "早呀！睡得还不错，就是梦到你半夜抢我被子。你今天是不是又要赶工？", 8 * 3600e3 - 60e3),
+    mk("t3", "user", "对了，我下个月要去杭州出差，记得帮我留意那边的天气。", 7 * 3600e3, { quote: "你今天是不是又要赶工？", quoteId: "t2" })
+  ];
+}
+
+async function main() {
+  const conn = await Connection.create("ws://127.0.0.1:9420");
+  const miniProgram = new MiniProgram(conn);
+  hookConsole(miniProgram);
+  try {
+    for (let i = 0; i < PAGES.length; i += 1) {
+      const [name, route] = PAGES[i];
+      const page = await miniProgram.reLaunch(route);
+      await page.waitFor(1500);
+      if (name === "chat") {
+        await miniProgram.evaluate(() => {
+          const app = getApp();
+          const pages = getCurrentPages();
+          const pg = pages[pages.length - 1];
+          pg.setData({ renderList: null }); // 先清再塞，防旧态串染
+        }).catch(() => {});
+        const built = fakeChatView();
+        await miniProgram.evaluate(function (view) {
+          const pages = getCurrentPages();
+          const pg = pages[pages.length - 1];
+          pg.setData({ renderList: view });
+        }, built).catch(async () => {
+          // evaluate 传参老版本不支持时退化：不塞，只截空页
+          console.log("CHAT_SEED_SKIPPED");
+        });
+        await page.waitFor(800);
+      }
+      await miniProgram.screenshot({ path: path.join(SHOT_DIR, "tour-" + String(i + 1).padStart(2, "0") + "-" + name + ".png") });
+      console.log("TOUR", name, "ok");
+    }
+    const errs = consoleLines.filter((l) => l.indexOf("[exception]") >= 0 || l.indexOf("[error]") >= 0);
+    console.log("CONSOLE_ERRORS", errs.length);
+    errs.slice(0, 10).forEach((l) => console.log("CERR", l));
+    console.log("PAGES_TOUR_SUCCESS");
+  } finally {
+    if (miniProgram && miniProgram.disconnect) await miniProgram.disconnect();
+  }
+}
+
+main().catch((e) => {
+  console.error("PAGES_TOUR_FAIL", e && e.message);
+  process.exit(1);
+});

@@ -67,7 +67,7 @@
 }
 
 .label {
-  width: 160rpx;
+  min-width: 160rpx; /* min-width 而非 width：短标签对齐不变，长标签（查找聊天内容 6 字）不折行 */
   font-size: 28rpx;
   color: var(--wx-fg-sub);
   flex-shrink: 0;
