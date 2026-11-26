@@ -1118,6 +1118,27 @@
 .md-li-t {
   flex: 1;
 }
+.md-task {
+  flex-shrink: 0;
+  margin-right: 10rpx;
+  width: 28rpx;
+  height: 28rpx;
+  line-height: 28rpx;
+  font-size: 22rpx;
+  text-align: center;
+  border: 2rpx solid rgba(0, 0, 0, 0.25);
+  border-radius: 6rpx;
+  color: transparent; /* 待办空框不显字 */
+}
+.md-task-done {
+  background: rgba(0, 0, 0, 0.55); /* 已办品牌淡底反白勾（气泡底上黑遮罩通用亮暗） */
+  border-color: transparent;
+  color: #fff;
+}
+.md-hr {
+  margin: 10rpx 0;
+  border-top: 2rpx solid rgba(0, 0, 0, 0.14);
+}
 .md-quote {
   margin: 6rpx 0;
   padding: 4rpx 0 4rpx 16rpx;
@@ -1167,5 +1188,11 @@
   }
   .md-tr-h {
     background: rgba(255, 255, 255, 0.07);
+  }
+  .md-task {
+    border-color: rgba(255, 255, 255, 0.35);
+  }
+  .md-hr {
+    border-top-color: rgba(255, 255, 255, 0.2);
   }
 }

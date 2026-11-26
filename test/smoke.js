@@ -4112,6 +4112,13 @@ asyncTests.push(async function testMarkdown() {
   ok("md.table-stream", tb0.type === "table" && tb0.rows.length === 0, "表头+分隔行即成表——流式半截安全，行到了自然补");
   ok("md.table-style", wxss.indexOf(".md-table") >= 0 && wxss.indexOf(".md-td") >= 0 && wxss.indexOf(".md-tr-h") >= 0, "表格样式族亮暗双色 token 收口");
 
+  // ---- 任务列表 + 分隔线（v1.240.0，GFM/SillyTavern 同构补全）----
+  const tk = md.parse("- [ ] 买菜\n- [x] 回消息\n- 普通项").blocks[0];
+  ok("md.task", tk.type === "ul" && tk.items[0].done === false && tk.items[1].done === true && tk.items[2].done === null && JSON.stringify(tk).indexOf("[ ]") < 0 && JSON.stringify(tk).indexOf("[x]") < 0, "GFM 任务列表：- [ ] 待办/- [x] 已办剥前缀挂 done，前缀不残留，普通项 done=null");
+  ok("md.task-style", wxml.indexOf("md-task-done") >= 0 && wxss.indexOf(".md-task") >= 0 && wxss.indexOf(".md-hr") >= 0, "任务框圆点分叉渲染（wxml done 三态）+ 任务框/分隔线样式族亮暗 token 收口");
+  ok("md.hr", md.parse("---").blocks[0].type === "hr" && md.parse("***").blocks[0].type === "hr" && md.parse("- - -").blocks[0].type === "hr" && md.parse("上一句\n---\n下一句").blocks.map((b) => b.type).join(",") === "p,hr,p" && md.parse("***bold***").blocks[0].type === "p", "独立 3+ 分隔符成细线块（- - - 优先于列表），整行闭合正则——***bold*** 仍走内联粗体，裸 --- 不被吞成单列表格");
+  ok("md.hr-wxml", wxml.indexOf("b.type === 'hr'") >= 0 && wxss.indexOf("border-top: 2rpx solid") >= 0, "hr 细线块渲染 + 上下留白");
+
   ok("md.copy-wxml", wxml.indexOf('data-code="{{b.text}}"') >= 0 && wxml.indexOf('catchtap="onCopyCode"') >= 0, "代码块右上角复制按钮带整块源码，catchtap 阻断气泡 tap 防双击误触回应浮条");
   ok("md.copy-js", src.indexOf("onCopyCode(e) {") >= 0 && src.indexOf("if (!code) return;") >= 0 && src.indexOf("wx.setClipboardData({ data: code })") >= 0, "空码守卫后 setClipboardData——微信原生自带「内容已复制」toast");
   ok("md.copy-style", wxss.indexOf(".md-copy") >= 0 && wxss.indexOf("right: 14rpx;\n  font-size: 20rpx;") >= 0 && wxss.indexOf(".md-lang") >= 0, "复制钮右上角语言标签挪左上（SillyTavern 代码块 header 同构），同 --wx-text-3 弱色");

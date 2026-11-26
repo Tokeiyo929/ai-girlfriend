@@ -118,10 +118,22 @@ function parse(src) {
       i += 1;
       continue;
     }
+    // 分隔线（v1.240.0，GFM 同构）：独立一行 3+ 个 -/*/_（允许单空格分隔如 - - -）渲染成
+    // 细线块——AI 常用它分段，之前按段落显示字面量。整行闭合正则：***bold*** 仍走内联粗体；
+    // 必须排在 ul 判断前（- - - 否则被列表吃掉）；表格分隔行带竖线先被 table 分支吃，围栏内更早被吃
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
+      push({ type: "hr" });
+      i += 1;
+      continue;
+    }
     if (/^\s*[-*+]\s+/.test(line)) {
       const items = [];
       while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
-        items.push({ nodes: inlineNodes(lines[i].replace(/^\s*[-*+]\s+/, "")), k: items.length });
+        const raw = lines[i].replace(/^\s*[-*+]\s+/, "");
+        // 任务列表（v1.240.0，GFM 同构）：- [ ] 待办 / - [x] 已办 剥前缀挂 done，
+        // 普通项 done=null（wxml 据此选圆点还是任务框）；流式半截 "- [ " 不命中按普通项
+        const tm = raw.match(/^\[( |x|X)\]\s+(.*)$/);
+        items.push({ done: tm ? tm[1] !== " " : null, nodes: inlineNodes(tm ? tm[2] : raw), k: items.length });
         i += 1;
       }
       push({ type: "ul", items });
