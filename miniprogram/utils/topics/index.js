@@ -141,7 +141,8 @@ const topicRules = [
   require("./emb"),
   require("./apolog"),
   require("./bossy"),
-  require("./squir")
+  require("./squir"),
+  require("./hate")
 ];
 
 // 默认使用最近三条有效用户消息；按整段历史计时的规则自行声明 usesFullHistory。

@@ -4929,6 +4929,28 @@ function registerTopicTests(asyncTests, { eq, ok }) {
     eq("squ.note-0", squir.note([mk("今天天气不错", now - 60000)], now), "");
   });
 
+  // ---- 28ba. hate.js：她接他被网暴之苦（v1.176.0，被网暴/被人肉/被挂裸收/围攻桥/评论区沦陷/发帖被冲桥/冲人肉+陌生人审判原话锚；看客聊别人/已解决/正常批评排除）----
+  asyncTests.push(async () => {
+    const hate = require("../miniprogram/utils/topics/hate.js");
+    const now = Date.now();
+    const mk = (t, ts) => ({ role: "user", content: t, ts });
+    ok("hat.hit-1", hate.hateHit("发了个帖被一群人骂"));
+    ok("hat.hit-2", hate.hateHit("被网暴了，评论区全在喷我"));
+    ok("hat.hit-3", hate.hateHit("一堆人围攻我，上来就骂"));
+    ok("hat.hit-4", hate.hateHit("我的评论被怼了，一群人跟着喷"));
+    ok("hat.hit-5", hate.hateHit("被杠精围攻，删不过来"));
+    ok("hat.hit-6", hate.hateHit("被人肉了，好可怕"));
+    ok("hat.no-1", !hate.hateHit("大家在网暴那个明星"));
+    ok("hat.no-2", !hate.hateHit("我删帖了，消停了"));
+    ok("hat.no-3", !hate.hateHit("评论区有人说得对，批评得有道理"));
+    ok("hat.no-4", !hate.hateHit("网暴他的人真过分"));
+    eq("hat.count-2", hate.hateCount([mk("发帖被喷了", now), mk("评论区还在骂", now - 1000)], now), 2);
+    eq("hat.count-0", hate.hateCount([mk("今天天气不错", now - 60000)], now), 0);
+    ok("hat.note-1", hate.note([mk("发帖被喷了", now)], now).indexOf("陌生人审判") > 0);
+    ok("hat.note-2", hate.note([mk("发帖被喷了", now), mk("评论区还在骂", now - 1000)], now).indexOf("围猎") > 0);
+    eq("hat.note-0", hate.note([mk("今天天气不错", now - 60000)], now), "");
+  });
+
   asyncTests.push(async function testTopicWindowsAndOrder() {
     const now = new Date(2026, 9, 1, 12).getTime();
     const user = (content) => ({ role: "user", content, ts: now });
