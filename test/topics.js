@@ -4797,6 +4797,38 @@ function registerTopicTests(asyncTests, { eq, ok }) {
     eq("dis.note-0", dismis.note([mk("今天天气不错", now - 60000)], now), "");
   });
 
+  // ---- 28av. gossip.js：她接他被背后说坏话之苦（v1.171.0，背后说我裸收/说坏话/嚼舌根/领主语桥/听见亲历桥/背后能写论文原话锚；当面直说/评理语境/施话方自省/已解决排除；vent 无语双注）----
+  asyncTests.push(async () => {
+    const gossip = require("../miniprogram/utils/topics/gossip.js");
+    const vent = require("../miniprogram/utils/topics/vent.js");
+    const now = Date.now();
+    const mk = (t, ts) => ({ role: "user", content: t, ts });
+    // 命中：背后说我/说坏话/嚼舌根/亲历桥/原话锚
+    ok("gos.hit-1", gossip.gossipHit("有人在背后说我坏话"));
+    ok("gos.hit-2", gossip.gossipHit("同事背后议论我"));
+    ok("gos.hit-3", gossip.gossipHit("他们背后嚼舌根"));
+    ok("gos.hit-4", gossip.gossipHit("当面不说，背后能写论文"));
+    ok("gos.hit-5", gossip.gossipHit("听见他们背后说我"));
+    ok("gos.hit-6", gossip.gossipHit("领导在背后编排我"));
+    // 不命中：已解决/施话方自省/转述/中性议论/当面直说/评理语境
+    ok("gos.no-1", !gossip.gossipHit("今天天气不错"));
+    ok("gos.no-2", !gossip.gossipHit("说开了就好了"));
+    ok("gos.no-3", !gossip.gossipHit("我不该在背后说他"));
+    ok("gos.no-4", !gossip.gossipHit("他朋友背后说他，跟我没关系"));
+    ok("gos.no-5", !gossip.gossipHit("大家都在议论这件事"));
+    ok("gos.no-6", !gossip.gossipHit("他们当面说我坏话"));
+    ok("gos.no-7", !gossip.gossipHit("背后议论别人真不好"));
+    // 双注并存：无语裸词 vent 泛吐槽兜底
+    ok("gos.dual", gossip.gossipHit("同事背后说我坏话，无语死了") && vent.ventHit("同事背后说我坏话，无语死了"));
+    // 计数
+    eq("gos.count-2", gossip.gossipCount([mk("有人背后说我坏话", now), mk("又听见他们议论我", now - 1000)], now), 2);
+    eq("gos.count-0", gossip.gossipCount([mk("今天天气不错", now - 60000)], now), 0);
+    // note 分级
+    ok("gos.note-1", gossip.note([mk("同事背后说我坏话", now)], now).indexOf("背后能写论文") > 0);
+    ok("gos.note-2", gossip.note([mk("同事背后说我坏话", now), mk("又听见他们议论我", now - 1000)], now).indexOf("有话当面说") > 0);
+    eq("gos.note-0", gossip.note([mk("今天天气不错", now - 60000)], now), "");
+  });
+
   asyncTests.push(async function testTopicWindowsAndOrder() {
     const now = new Date(2026, 9, 1, 12).getTime();
     const user = (content) => ({ role: "user", content, ts: now });
