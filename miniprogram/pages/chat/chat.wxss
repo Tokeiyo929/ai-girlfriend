@@ -713,6 +713,35 @@
   color: var(--wx-fg-sub);
 }
 
+/* 播放中波纹（v1.217.0，微信播放语音同构）：chip 转品牌淡底，三根错相跳动条 */
+.voice-chip.playing {
+  background: rgba(255, 126, 157, 0.16);
+}
+
+.voice-wave {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 3rpx;
+  height: 22rpx;
+}
+
+.voice-wave view {
+  width: 4rpx;
+  border-radius: 2rpx;
+  background: var(--wx-brand);
+  transform-origin: bottom;
+  animation: voice-bar 0.8s ease-in-out infinite;
+}
+
+.voice-wave view:nth-child(1) { height: 8rpx; animation-delay: 0s; }
+.voice-wave view:nth-child(2) { height: 18rpx; animation-delay: 0.2s; }
+.voice-wave view:nth-child(3) { height: 12rpx; animation-delay: 0.4s; }
+
+@keyframes voice-bar {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(0.35); }
+}
+
 @media (prefers-color-scheme: dark) {
   .ai-avatar {
     background: #3a3042;

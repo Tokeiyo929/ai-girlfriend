@@ -3749,8 +3749,19 @@ asyncTests.push(async function testAiVoice() {
   ok("ts.store", storeSrc.indexOf('AI_VOICE_KEY = "aigf_ai_voice"') >= 0 && storeSrc.indexOf("loadAiVoice, saveAiVoice") >= 0 && storeSrc.indexOf("on === true") >= 0, "开关存布尔（读回 === true 防呆），导出成对");
   ok("ts.glue", src.indexOf("this.maybeSpeak(aiMsg, finalText)") >= 0 && src.indexOf("tts.synthesize(text") >= 0 && src.indexOf("if (!text || !store.loadAiVoice() || this.unloaded) return;") >= 0 && src.indexOf('VOICE_DIR + "/v" + Date.now() + ".mp3"') >= 0 && src.indexOf('[p + ".voicePath"]: path') >= 0 && src.indexOf("store.saveHistory(this.messages)") >= 0, "finish 成功分支接 maybeSpeak，落 VOICE_DIR（与他共目录）挂气泡回存账本");
   ok("ts.silent", src.indexOf("if (!buf || this.unloaded || this._renderIndex[m.id] === undefined) return;") >= 0 && src.indexOf("text.length / 4") >= 0, "TTS 失败/退出/清空守卫静默不 toast（纯文字照常在），时长按字数粗估");
-  ok("ts.wxml", wxml.indexOf('wx:if="{{item.msg.voicePath}}" class="voice-chip"') >= 0, "她方气泡语音条 chip（与他侧共用样式与 playVoice 回放）");
+  ok("ts.wxml", wxml.indexOf('wx:if="{{item.msg.voicePath}}" class="voice-chip {{playingVoice === item.msg.id ? \'playing\' : \'\'}}"') >= 0, "她方气泡语音条 chip（与他侧共用样式与 playVoice 回放，v1.217.0 起挂播放波纹态）");
   ok("ts.set", settingsSrc.indexOf("onAiVoice()") >= 0 && settingsSrc.indexOf("store.saveAiVoice(!store.loadAiVoice())") >= 0 && setWxml.indexOf("她发语音") >= 0 && setWxml.indexOf('bindtap="onAiVoice"') >= 0, "设置页开关行点击翻转即存");
+});
+
+asyncTests.push(async function testVoiceWave() {
+  // v1.217.0 语音播放波纹（微信播放语音同构）：播放中 chip 转品牌淡底+三根错相跳动条
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+
+  ok("vw.chip", (wxml.match(/voice-chip \{\{playingVoice === item\.msg\.id \? 'playing' : ''\}\}/g) || []).length === 2, "他/她两侧 chip 都挂播放态类名");
+  ok("vw.wave", (wxml.match(/class="voice-wave"><view\/><view\/><view\/><\/view>/g) || []).length === 2, "播放中才渲染三根波纹条（wx:if 挂 playingVoice）");
+  ok("vw.wxss", wxss.indexOf(".voice-chip.playing") >= 0 && wxss.indexOf(".voice-wave") >= 0 && wxss.indexOf("@keyframes voice-bar") >= 0 && wxss.indexOf("scaleY(0.35)") >= 0, "品牌淡底+错相 delay 三条+底部缩放 keyframes");
+  ok("vw.text", wxml.indexOf('playingVoice === item.msg.id ? "停止" : "播放"') >= 0, "播放中波纹替符号位，文字简化 停止/播放");
 });
 
 asyncTests.push(async function testQuoteJump() {
