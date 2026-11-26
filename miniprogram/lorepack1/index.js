@@ -60,6 +60,8 @@ const entries = [].concat(
   require("./lantern.js").entries,    // 煤油灯/灯芯灯花/洋火划火柴/来电灯退场（v1.296）
   require("./photo.js").entries,      // 照相馆老罗师傅/布景背景布/洗照片/毕业照合影（v1.296）
   require("./mill.js").entries,       // 石磨推磨/磨盘磨眼/磨豆浆豆花/豆浆机石磨现在（v1.297）
-  require("./tile.js").entries        // 捡瓦/漏雨屋漏/瓦当滴水线/老屋青瓦现在（v1.297）
+  require("./tile.js").entries,       // 捡瓦/漏雨屋漏/瓦当滴水线/老屋青瓦现在（v1.297）
+  require("./raingear.js").entries,   // 蓑衣棕衣/斗笠草帽/雨衣雨披换代/雨具晾干规矩（v1.298）
+  require("./pound.js").entries       // 碓舂米/石臼杵/打糍粑/石磨石臼双匠（v1.298）
 );
 module.exports = { entries: entries };
