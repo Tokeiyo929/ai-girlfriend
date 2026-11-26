@@ -515,9 +515,16 @@ asyncTests.push(async function testCleanup() {
   eq("lore.pick", lorebook.pickLore("今天回母校看看", entries), "〔他话里提到的相关设定：我们大学是川大〕");
   eq("lore.pick-none", lorebook.pickLore("今天天气不错", entries), "");
   // 大小写不敏感：拉丁关键词 cAt vs 文本 Cat（v1.252.0 修活假绿后回归真语义，原输入无任何关键词）
-  eq("lore.pick-case", lorebook.pickLore("my Cat is cute", entries), "〔他话里提到的相关设定：她养了团子〕");
-  eq("lore.pick-multi", lorebook.pickLore("带团子回母校", entries), "〔他话里提到的相关设定：我们大学是川大；她养的橘猫〕");
+  // v1.254.0 递归扫描后此处成真链式：cAt→她养了团子→内容含「团子」→递归拉入她养的橘猫
+  eq("lore.pick-case", lorebook.pickLore("my Cat is cute", entries), "〔他话里提到的相关设定：她养了团子；她养的橘猫〕");
+  eq("lore.pick-multi", lorebook.pickLore("带团子回母校", entries), "〔他话里提到的相关设定：我们大学是川大；她养的橘猫；她养了团子〕"); // 团子→橘猫→内容里的「猫」递归再拉入
   eq("lore.pick-empty", lorebook.pickLore("", entries), "");
+  // v1.254.0 递归扫描（SillyTavern Recursive Scan 同构，depth 1=两轮硬顶）：命中条目的内容再扫一轮
+  eq("lore.rec-chain", lorebook.pickLore("他家猫咪真可爱", entries), "〔他话里提到的相关设定：她养了团子；她养的橘猫〕"); // 猫→她养了团子→团子→她养的橘猫
+  // 两轮硬顶（depth 1）：round0 命中的内容可触发 round1，round1 命中的内容不再扫——第三层止步
+  const chain3 = lorebook.parseLore("甲=她提到了乙的事\n乙=其中关系到丙\n丙=第三个设定条目");
+  eq("lore.rec-cap", lorebook.pickLore("说说甲吧", chain3), "〔他话里提到的相关设定：她提到了乙的事；其中关系到丙〕"); // 甲→乙（内容含丙词但 round1 命中即止）
+  eq("lore.rec-plain", lorebook.pickLore("今天回母校看看", entries), "〔他话里提到的相关设定：我们大学是川大〕"); // 命中内容无次级关键词零串扰
   // v1.252.0 常驻条目（SillyTavern constant 蓝灯同构）：行首 * = 每轮无条件注入，pickLore 跳过防同轮双份
   const mixed = lorebook.parseLore("*团子=她养的橘猫\n母校=我们大学是川大\n*老梗=周五烧烤夜");
   eq("lore.const-parse", mixed.map((e) => (e.constant ? "*" : "") + e.k + "|" + e.v), ["*团子|她养的橘猫", "母校|我们大学是川大", "*老梗|周五烧烤夜"]);
