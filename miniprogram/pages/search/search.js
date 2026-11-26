@@ -92,12 +92,16 @@ Page({
     const history = store.loadHistory();
     const found = hs.searchHistory(history, q, { limit: 50 });
     const results = found
-      ? found.hits.map((h) => ({
+      ? found.hits.map((h) => {
+        const snip = hs.makeSnippet(h.text, q);
+        return {
           index: h.index,
           who: h.role === "user" ? "我" : "小雅",
           when: exporter.fmtTime(h.ts),
-          snippet: hs.makeSnippet(h.text, q)
-        }))
+          snippet: snip,
+          parts: hs.highlight(snip, q) // v1.202.0 命中词高亮段（微信绿色高亮同构）
+        };
+      })
       : [];
     this.setData({ results, searched: true });
   },

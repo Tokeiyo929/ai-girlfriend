@@ -31,7 +31,9 @@
           <text class="who">{{item.who}}</text>
           <text class="when">{{item.when}}</text>
         </view>
-        <view class="snippet">{{item.snippet}}</view>
+        <view class="snippet">
+          <text wx:for="{{item.parts}}" wx:for-item="seg" wx:key="i" class="{{seg.hit ? 'hl' : ''}}">{{seg.t}}</text>
+        </view>
       </view>
       <view wx:if="{{searched && !results.length}}" class="empty">无搜索结果</view>
       <view wx:if="{{!searched}}" class="empty">可搜索文字消息</view>

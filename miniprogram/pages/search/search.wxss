@@ -88,6 +88,11 @@
   word-break: break-all;
 }
 
+/* 命中词高亮（v1.202.0，微信搜索结果同款绿色，只亮整词） */
+.hl {
+  color: var(--wx-brand);
+}
+
 /* 照片墙：微信图片分类同款三列方图网格，紧贴排布，格下弱灰小字标注 */
 .photo-grid {
   display: grid;

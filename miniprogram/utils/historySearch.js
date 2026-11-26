@@ -182,12 +182,49 @@ function makeSnippet(text, query) {
   return (start > 0 ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : "");
 }
 
+// 命中词高亮（v1.202.0，微信搜索结果绿色高亮同构）：拿 tokenize 出的整词（bigram 碎片不亮，
+// 与 segHit 整词优先一致）在片段里做大小写不敏感的全量标记，重叠区间合并后拆成 {t, hit, i}
+// 段给 wxml 逐段渲染。找不到/空词整段不亮，安全降级。
+function highlight(text, query) {
+  const src = String(text || "");
+  const low = src.toLowerCase();
+  const marks = [];
+  for (const seg of tokenize(query)) {
+    let at = low.indexOf(seg.text);
+    while (at >= 0) {
+      marks.push([at, at + seg.text.length]);
+      at = low.indexOf(seg.text, at + seg.text.length);
+    }
+  }
+  if (!marks.length) return [{ t: src, hit: false, i: 0 }];
+  marks.sort((a, b) => a[0] - b[0]);
+  const parts = [];
+  let cur = 0;
+  let i = 0;
+  while (i < marks.length) {
+    let s = marks[i][0];
+    let e = marks[i][1];
+    let j = i + 1;
+    while (j < marks.length && marks[j][0] <= e) {
+      e = Math.max(e, marks[j][1]);
+      j += 1;
+    }
+    if (s > cur) parts.push({ t: src.slice(cur, s), hit: false, i: parts.length });
+    parts.push({ t: src.slice(s, e), hit: true, i: parts.length });
+    cur = e;
+    i = j;
+  }
+  if (cur < src.length) parts.push({ t: src.slice(cur), hit: false, i: parts.length });
+  return parts;
+}
+
 module.exports = {
   searchHistory,
   historyBlock,
   isHistoryQuery,
   tokenize,
   makeSnippet,
+  highlight,
   MAX_HITS,
   MAX_TEXT
 };

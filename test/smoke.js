@@ -3604,7 +3604,7 @@ asyncTests.push(async function testSearchHistory() {
   ok("sh.snippet", snip.indexOf("桂林") >= 0 && snip.indexOf("第7天") >= 0);
   // 页面 wx 胶水层：搜索页读账本出结果、点结果 storage 交接跳回
   const page = require("fs").readFileSync(__dirname + "/../miniprogram/pages/search/search.js", "utf-8");
-  ok("sh.page-glue", page.indexOf("hs.searchHistory(history, q, { limit: 50 })") >= 0 && page.indexOf('wx.setStorageSync("searchJump"') >= 0 && page.indexOf("wx.navigateBack") >= 0 && page.indexOf("hs.makeSnippet(h.text, q)") >= 0);
+  ok("sh.page-glue", page.indexOf("hs.searchHistory(history, q, { limit: 50 })") >= 0 && page.indexOf('wx.setStorageSync("searchJump"') >= 0 && page.indexOf("wx.navigateBack") >= 0 && page.indexOf("const snip = hs.makeSnippet(h.text, q)") >= 0 && page.indexOf("parts: hs.highlight(snip, q)") >= 0);
   const appJson = JSON.parse(require("fs").readFileSync(__dirname + "/../miniprogram/app.json", "utf-8"));
   ok("sh.register", appJson.pages.indexOf("pages/search/search") >= 0);
   const profileJs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/profile/profile.js", "utf-8");
@@ -3635,6 +3635,15 @@ asyncTests.push(async function testSearchHistory() {
   ok("dt.jump", page.indexOf("onDateTap") >= 0 && page.indexOf("this.jumpBack(e.currentTarget.dataset.index)") >= 0, "点日子与结果/照片共用同一跳转通道");
   ok("dt.wxml", searchWxml.indexOf('data-tab="date"') >= 0 && searchWxml.indexOf('wx:elif="{{tab === \'img\'}}"') >= 0 && searchWxml.indexOf("date-cell") >= 0 && searchWxml.indexOf('bindtap="onDateTap"') >= 0, "三 tab 互斥栏+日期列表行");
   ok("dt.wxss", searchWxss.indexOf(".date-cell") >= 0 && searchWxss.indexOf(".date-label") >= 0 && searchWxss.indexOf("margin-right: auto") >= 0, "日期行左标签右弱灰条数");
+  // 搜索命中词高亮（v1.202.0，微信搜索结果绿色高亮同构）：只亮整词（bigram 碎片不亮），
+  // 大小写不敏感，重叠区间合并，找不到/空词整段不亮安全降级
+  const hsr = require("../miniprogram/utils/historySearch.js");
+  ok("hl.fn-case", JSON.stringify(hsr.highlight("这是AI时代", "ai")) === JSON.stringify([{ t: "这是", hit: false, i: 0 }, { t: "AI", hit: true, i: 1 }, { t: "时代", hit: false, i: 2 }]), "英文大小写不敏感亮中段，首尾段 hit:false 带 i 序号");
+  ok("hl.fn-multi", JSON.stringify(hsr.highlight("桂林的桂花", "桂花 桂林")) === JSON.stringify([{ t: "桂林", hit: true, i: 0 }, { t: "的", hit: false, i: 1 }, { t: "桂花", hit: true, i: 2 }]), "多词多处各亮各的");
+  ok("hl.fn-merge", hsr.highlight("abc", "ab bc").length === 1 && hsr.highlight("abc", "ab bc")[0].hit === true && hsr.highlight("abc", "ab bc")[0].t === "abc", "重叠命中区间合并成一段（ab+bc 包住 abc）");
+  ok("hl.fn-miss", hsr.highlight("没有命中", "桂林").length === 1 && hsr.highlight("没有命中", "桂林")[0].hit === false && hsr.highlight("", "x").length === 1 && hsr.highlight(null, "").length === 1, "找不到/空词/空文整段不亮不炸");
+  ok("hl.wxml", searchWxml.indexOf('wx:for-item="seg"') >= 0 && searchWxml.indexOf("{{seg.hit ? 'hl' : ''}}") >= 0 && searchWxml.indexOf("wx:key=\"i\"") >= 0, "snippet 行逐段渲染，命中段挂 hl 类");
+  ok("hl.wxss", searchWxss.indexOf(".hl") >= 0 && searchWxss.indexOf("var(--wx-brand)") >= 0, "微信同款绿色高亮");
 });
 
 // 存储空间（v1.201.0，微信 设置→通用→存储空间 同构）：算各图片资产占用，只给聊天图片清理口
