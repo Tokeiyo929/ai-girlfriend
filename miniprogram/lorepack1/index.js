@@ -62,6 +62,8 @@ const entries = [].concat(
   require("./mill.js").entries,       // 石磨推磨/磨盘磨眼/磨豆浆豆花/豆浆机石磨现在（v1.297）
   require("./tile.js").entries,       // 捡瓦/漏雨屋漏/瓦当滴水线/老屋青瓦现在（v1.297）
   require("./raingear.js").entries,   // 蓑衣棕衣/斗笠草帽/雨衣雨披换代/雨具晾干规矩（v1.298）
-  require("./pound.js").entries       // 碓舂米/石臼杵/打糍粑/石磨石臼双匠（v1.298）
+  require("./pound.js").entries,      // 碓舂米/石臼杵/打糍粑/石磨石臼双匠（v1.298）
+  require("./pig.js").entries,        // 猪圈猪栏/猪食喂猪/年猪杀猪/腊肉腊味（v1.299）
+  require("./plow.js").entries        // 耕牛犁田/牛背放牛/牛栏草料/耕牛退场（v1.299）
 );
 module.exports = { entries: entries };

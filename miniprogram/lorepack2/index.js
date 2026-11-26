@@ -43,6 +43,7 @@ const entries = [].concat(
   require("./presents.js").entries,   // 空手规矩/手作手信/带回去的东西/回礼账（v1.295）
   require("./comb.js").entries,       // 外婆梳头/扎辫子手艺/头绳橡皮筋/护发现在（v1.296）
   require("./slipper.js").entries,    // 塑料拖鞋/浴室拖鞋趿拉/棉拖鞋/换鞋一次一双（v1.297）
-  require("./soap.js").entries        // 洗衣皂/香皂洗澡/皂盒剩皂/洗手液现在（v1.298）
+  require("./soap.js").entries,       // 洗衣皂/香皂洗澡/皂盒剩皂/洗手液现在（v1.298）
+  require("./lamp.js").entries        // 白炽灯泡/台灯护眼/床头灯睡前/小夜灯感应灯（v1.299）
 );
 module.exports = { entries: entries };
