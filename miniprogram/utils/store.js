@@ -216,6 +216,26 @@ function saveHerlocAt(ts) {
   }
 }
 
+// 她分享歌曲冷却账（v1.270.0）：独立键跨开关页仍有效，36h 内最多一次
+const SONG_KEY = "aigf_chat_song";
+
+function loadSongAt() {
+  try {
+    const v = wx.getStorageSync(SONG_KEY);
+    return typeof v === "number" && v > 0 ? v : 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
+function saveSongAt(ts) {
+  try {
+    wx.setStorageSync(SONG_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
+  } catch (e) {
+    // storage 异常静默
+  }
+}
+
 // 作者注释（v1.249.0，SillyTavern Author's Note 同构）：常驻叮嘱每轮注入上下文
 const NOTE_KEY = "aigf_author_note";
 
@@ -464,6 +484,7 @@ module.exports = {
   loadCallinAt, saveCallinAt,
   loadContactAt, saveContactAt,
   loadHerlocAt, saveHerlocAt,
+  loadSongAt, saveSongAt,
   loadAuthorNote, saveAuthorNote,
   loadLorebook, saveLorebook, loadLoreSticky, saveLoreSticky,
   loadDigestState, saveDigestState,

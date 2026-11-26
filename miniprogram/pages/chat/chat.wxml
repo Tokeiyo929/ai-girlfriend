@@ -144,7 +144,18 @@
               <view class="ct-badge">名片</view>
             </view>
             <view wx:if="{{item.ctOpen && item.msg.contact}}" class="ct-line">{{item.msg.contact.line}}</view>
-            <block wx:if="{{item.msg.content !== '' && !item.msg.red && !item.msg.type && !item.msg.contact}}">
+            <!-- 她分享的歌曲（v1.270.0，微信音乐分享卡同构）：灰白卡+左侧♪封面块+歌名/歌手行，
+                 纯展示不可点（她只是顺手把单曲循环的那首发过来，不是让你点开的链接）；
+                 content "[歌曲] 大风吹" 是给模型/搜索看的文字层，卡在就不渲染防双份 -->
+            <view wx:if="{{item.msg.song && !item.msg.recalled}}" class="sg-card">
+              <view class="sg-cover">♪</view>
+              <view class="sg-main">
+                <view class="sg-title">{{item.msg.song.title}}</view>
+                <view class="sg-artist">{{item.msg.song.artist}}</view>
+              </view>
+              <view class="sg-badge">音乐</view>
+            </view>
+            <block wx:if="{{item.msg.content !== '' && !item.msg.red && !item.msg.type && !item.msg.contact && !item.msg.song}}">
               <!-- 思考过程折叠块（v1.246.0，SillyTavern reasoning 同构）：流式思考中实时展开可看，
                    落定收成折叠条（字数自计），点条翻转展开收起；think 全文挂 msg.think 纯文本显示 -->
               <view wx:if="{{item.msg.think || item.thinking}}" class="md-think" catchtap="onThinkTap" data-idx="{{index}}">
