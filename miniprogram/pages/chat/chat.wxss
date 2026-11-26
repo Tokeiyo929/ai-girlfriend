@@ -645,6 +645,13 @@
   box-sizing: border-box;
 }
 
+/* 上滑取消区（v1.214.0，微信按住说话上滑同构）：进区转红色警示（同删除确认红） */
+.hold-talk.cancel {
+  border: 2rpx solid #fa5151;
+  color: #fa5151;
+  box-sizing: border-box;
+}
+
 /* 编辑她的回复（v1.211.0，SillyTavern Edit message 同构）：复用 plus-panel 半屏骨架，
    标题+改稿 textarea+底部取消/保存，保存落库（上下文与导出同步新文案） */
 .edit-panel {

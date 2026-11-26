@@ -470,7 +470,7 @@ Page({
   },
 
   // 按下开录（60s 上限同微信单条语音），松开走 recorder.onStop → onVoiceRecorded
-  onTalkStart() {
+  onTalkStart(e) {
     if (this.data.recording) return;
     if (this.data.streaming) {
       wx.showToast({ title: "她在说话，稍等", icon: "none" });
@@ -478,25 +478,46 @@ Page({
     }
     if (!this.checkApiKey()) return;
     this._voiceCancel = false;
-    this.setData({ recording: true });
+    this._talkZone = false;
+    this.setData({ recording: true, talkCancel: false });
+    this._talkStartY = e && e.touches && e.touches[0] ? e.touches[0].clientY : 0;
     this.recorder.start({ duration: 60000, format: "mp3", sampleRate: 16000, numberOfChannels: 1 });
   },
 
-  // 松开发送；滑出/中断（touchcancel）按微信同款取消不发送
+  // 按住中上滑进取消区（v1.214.0，微信按住说话 touchmove 同构）：上滑 80px 进区，回落 40px 以下出区（滞回防边界抖动），只在状态翻转时 setData
+  onTalkMove(e) {
+    if (!this.data.recording || !e || !e.touches || !e.touches[0]) return;
+    const deltaY = this._talkStartY - e.touches[0].clientY;
+    if (!this._talkZone && deltaY >= 80) {
+      this._talkZone = true;
+      this.setData({ talkCancel: true });
+    } else if (this._talkZone && deltaY < 40) {
+      this._talkZone = false;
+      this.setData({ talkCancel: false });
+    }
+  },
+
+  // 松开发送；取消区松手同滑出/中断（touchcancel）按微信同款取消不发送
   onTalkEnd() {
-    if (this.data.recording) this.recorder.stop();
+    if (!this.data.recording) return;
+    if (this._talkZone) {
+      this._voiceCancel = true;
+      this._talkZone = false;
+    }
+    this.recorder.stop();
   },
 
   onTalkCancel() {
     if (!this.data.recording) return;
     this._voiceCancel = true;
+    this._talkZone = false;
     this.recorder.stop();
   },
 
-  // onStop 回调：取消/没录上丢弃，否则转写后发送
+  // onStop 回调：取消/没录上丢弃，否则转写后发送（talkCancel 与 recording 同帧复位，按钮文案一步归位）
   onVoiceRecorded(res) {
     const wasRecording = this.data.recording;
-    this.setData({ recording: false });
+    this.setData({ recording: false, talkCancel: false });
     if (!wasRecording) return;
     if (this._voiceCancel) {
       this._voiceCancel = false;

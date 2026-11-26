@@ -3718,7 +3718,7 @@ asyncTests.push(async function testVoice() {
   // v1.206.0 语音消息（微信按住说话同构）：录音→SiliconFlow ASR 转写→她听到文字，气泡可回放
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   ok("vo.dir", src.indexOf("VOICE_DIR = wx.env.USER_DATA_PATH") >= 0 && src.indexOf("/aigf_voice") >= 0, "录音拷独立目录（temp 路径会失效，独立于 /aigf_chat 同视频理由）");
-  ok("vo.rec", src.indexOf("duration: 60000") >= 0 && src.indexOf('format: "mp3"') >= 0 && src.indexOf("onTalkStart()") >= 0 && src.indexOf("onTalkCancel()") >= 0 && src.indexOf("_voiceCancel") >= 0, "按住开录 60s 上限 mp3，touchcancel 取消不发送");
+  ok("vo.rec", src.indexOf("duration: 60000") >= 0 && src.indexOf('format: "mp3"') >= 0 && src.indexOf("onTalkStart(e)") >= 0 && src.indexOf("onTalkCancel()") >= 0 && src.indexOf("_voiceCancel") >= 0, "按住开录 60s 上限 mp3，touchcancel/取消区松手取消不发送（v1.214.0 起起点 Y 随 touchstart 记）");
   const asrFn = src.slice(src.indexOf("sendVoice(tempPath"), src.indexOf("commitVoice(tempPath, durationMs, text) {"));
   ok("vo.asr", asrFn.indexOf("api.siliconflow.cn/v1/audio/transcriptions") >= 0 && asrFn.indexOf("FunAudioLLM/SenseVoiceSmall") >= 0 && asrFn.indexOf('"Bearer " + key') >= 0 && asrFn.indexOf('finish("")') >= 0, "SiliconFlow ASR 转写（与语义检索共用 siliconKey），失败/无 key 空文案降级");
   const pushFn = src.slice(src.indexOf("pushVoice(dest"), src.indexOf("playVoice(e)"));
@@ -3821,6 +3821,20 @@ asyncTests.push(async function testMultiPhoto() {
   ok("mc.loop", src.indexOf("const savedList = [];") >= 0 && src.indexOf("for (const f of files)") >= 0 && src.indexOf("await this.persistChatPhoto(f.tempFilePath)") >= 0, "逐张压缩持久化进 savedList");
   ok("mc.bail", src.indexOf("savedList.forEach((p) => fsm.unlink") >= 0, "中途退出/流式开始清掉已存的图一张不留");
   ok("mc.ledger", src.indexOf('role: "user", imgPath: saved, content: "", ts: Date.now()') >= 0 && src.indexOf("this.requestAi(messages)") >= 0, "逐条落库成多条消息，整组只触发一轮请求");
+});
+
+asyncTests.push(async function testVoiceSlideCancel() {
+  // v1.214.0 语音按住上滑取消（微信按住说话 touchmove 同构）：上滑进取消区松手不发送，滑回恢复正常发送
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+
+  ok("tk.move", src.indexOf("onTalkMove(e)") >= 0 && src.indexOf("deltaY >= 80") >= 0 && src.indexOf("deltaY < 40") >= 0 && src.indexOf("setData({ talkCancel: true })") >= 0 && src.indexOf("setData({ talkCancel: false })") >= 0, "上滑 80px 进取消区、回落 40px 以下出区（滞回防抖动），只在状态翻转时 setData");
+  ok("tk.start", src.indexOf("this._talkZone = false;") >= 0 && src.indexOf("this._talkStartY = e && e.touches && e.touches[0] ? e.touches[0].clientY : 0;") >= 0 && src.indexOf("setData({ recording: true, talkCancel: false })") >= 0, "按下记起点 Y 归零取消态，再按也不带上一轮残留");
+  ok("tk.zone", src.indexOf("onTalkEnd() {") >= 0 && src.indexOf("if (this._talkZone) {") >= 0 && src.indexOf("this._voiceCancel = true;") >= 0 && src.indexOf("if (this._voiceCancel) {") >= 0, "取消区松手走 _voiceCancel 丢弃通道（与 touchcancel 同一出口，录音不发送）");
+  ok("tk.reset", src.indexOf("this.setData({ recording: false, talkCancel: false })") >= 0 && src.indexOf("if (!this.data.recording || !e || !e.touches || !e.touches[0]) return;") >= 0, "onStop 回调取消态与录音态同帧复位，move 缺 touch 参数静默跳过");
+  ok("tk.wxml", wxml.indexOf('bindtouchmove="onTalkMove"') >= 0 && wxml.indexOf('talkCancel ? "松开 取消" : "松开 发送"') >= 0 && wxml.indexOf("talkCancel ? 'rec cancel' : 'rec'") >= 0, "hold-talk 挂 touchmove，取消区换文案换类名");
+  ok("tk.wxss", wxss.indexOf(".hold-talk.cancel") >= 0 && wxss.indexOf("#fa5151") >= 0, "取消区红色警示（同删除确认红）");
 });
 
 asyncTests.push(async function testFavorite() {
