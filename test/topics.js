@@ -4333,6 +4333,43 @@ function registerTopicTests(asyncTests, { eq, ok }) {
     eq("scam.note-0", scam.note([mk("今天天气不错", now - 60000)], now), "");
   });
 
+  // ---- 23th. thunder.js：她接他被雷声吓/雷雨夜苦（v1.157.0，打雷/雷声/雷雨/闪电/炸雷/轰隆/雷劈裸收；吐槽义雷/如雷贯耳排除；纯雷面 nightmare 不抢）----
+  asyncTests.push(async () => {
+    const thunder = require("../miniprogram/utils/topics/thunder.js");
+    const nightmare = require("../miniprogram/utils/topics/nightmare.js");
+    const badmeal = require("../miniprogram/utils/topics/badmeal.js");
+    const now = Date.now();
+    const mk = (t, ts) => ({ role: "user", content: t, ts });
+    // 命中：裸收
+    ok("thunder.hit-1", thunder.thunderHit("外面打雷了,好吓人"));
+    ok("thunder.hit-2", thunder.thunderHit("雷声太响了睡不着"));
+    ok("thunder.hit-3", thunder.thunderHit("外面雷雨下了一晚上"));
+    ok("thunder.hit-4", thunder.thunderHit("闪电把房间都照白了"));
+    ok("thunder.hit-5", thunder.thunderHit("刚被炸雷惊了一下"));
+    ok("thunder.hit-6", thunder.thunderHit("外面轰隆轰隆的"));
+    ok("thunder.hit-7", thunder.thunderHit("被雷声吓醒了"));
+    ok("thunder.hit-8", thunder.thunderHit("打雷停了一晚上电"));
+    ok("thunder.hit-9", thunder.thunderHit("楼顶天线被雷劈了"));
+    // 不命中：吐槽义雷/形容名声/外域
+    ok("thunder.no-1", !thunder.thunderHit("这个剧太雷人了"));
+    ok("thunder.no-2", !thunder.thunderHit("我看到这操作被雷到了"));
+    ok("thunder.no-3", !thunder.thunderHit("外卖踩雷了") && badmeal.badmealHit("外卖踩雷了"));
+    ok("thunder.no-4", !thunder.thunderHit("他名声如雷贯耳"));
+    ok("thunder.no-5", !thunder.thunderHit("这份攻略帮我避雷了"));
+    ok("thunder.no-6", !thunder.thunderHit("今天天气不错"));
+    // 分工：纯雷面 nightmare 不抢；吓醒复合双注并存；纯噩梦归 nightmare
+    ok("thunder.x-nm-1", !nightmare.fearHit("外面打雷了") && thunder.thunderHit("外面打雷了"));
+    ok("thunder.x-nm-2", thunder.thunderHit("被雷声吓醒"));
+    ok("thunder.x-nm-3", nightmare.fearHit("做噩梦吓醒"));
+    // 窗口计数：12h
+    eq("thunder.count-2", thunder.thunderCount([mk("打雷了", now), mk("雷声又响了一阵", now - 1000)], now), 2);
+    eq("thunder.count-0", thunder.thunderCount([mk("今天天气不错", now - 60000)], now), 0);
+    // note 分级：1 次=视频借口+数秒实用招+外婆的话；≥2 次=摊一半牌陪到雷停；0 次=空串
+    ok("thunder.note-1", (await checkTopicPrompt("thunder", thunder, [mk("外面打雷了睡不着", now)], now)).indexOf("雷公") > 0);
+    ok("thunder.note-2", thunder.note([mk("打雷了", now), mk("闪电好亮", now - 1000)], now).indexOf("蒙着头") > 0);
+    eq("thunder.note-0", thunder.note([mk("今天天气不错", now - 60000)], now), "");
+  });
+
   asyncTests.push(async function testTopicWindowsAndOrder() {
     const now = new Date(2026, 9, 1, 12).getTime();
     const user = (content) => ({ role: "user", content, ts: now });
