@@ -4658,6 +4658,41 @@ function registerTopicTests(asyncTests, { eq, ok }) {
     eq("aref.note-0", artref.note([mk("今天天气不错", now - 60000)], now), "");
   });
 
+  // ---- 29mn. manners.js：她接他公共素质之苦（v1.167.0，公共外放组合桥（地铁公交高铁餐馆排队等地点/有人旁边人无主语人群 0-6 字接外放刷视频刷抖音+短视频苦态）+电梯抽烟烟味桥；「外放」不裸收（roommate 室友面分工）；插队让 waitline/已解决/自我辩解/聊别人排除；persona petpeeves 三金句实锤）----
+  asyncTests.push(async () => {
+    const manners = require("../miniprogram/utils/topics/manners.js");
+    const roommate = require("../miniprogram/utils/topics/roommate.js");
+    const waitline = require("../miniprogram/utils/topics/waitline.js");
+    const now = Date.now();
+    const mk = (t, ts) => ({ role: "user", content: t, ts });
+    // 命中：外放/电梯烟组合面
+    ok("man.hit-1", manners.manHit("地铁上有人外放刷短视频,吵死"));
+    ok("man.hit-2", manners.manHit("公交车上旁边人刷抖音外放"));
+    ok("man.hit-3", manners.manHit("电梯里有人抽烟,熏死了"));
+    ok("man.hit-4", manners.manHit("电梯烟味太重了"));
+    ok("man.hit-5", manners.manHit("有人一直外放刷视频没戴耳机"));
+    ok("man.hit-6", manners.manHit("高铁上外放大声追剧"));
+    // 不命中：无词面/室友让路/排队让路/聊别人/已解决/自我辩解
+    ok("man.no-1", !manners.manHit("今天天气不错"));
+    ok("man.no-2", !manners.manHit("室友外放打游戏真烦"));
+    ok("man.no-3", !manners.manHit("排队排了一个小时"));
+    ok("man.no-4", !manners.manHit("他朋友在宿舍外放"));
+    ok("man.no-5", !manners.manHit("外放声音已经让他关了"));
+    ok("man.no-6", !manners.manHit("我自己在房间外放咋了"));
+    // 让路互证：室友外放归 roommate、纯排队归 waitline
+    ok("man.yield-1", roommate.roommateHit("室友外放打游戏真烦"));
+    ok("man.yield-2", waitline.waitlineHit("排队排了一个小时") && !manners.manHit("排队排了一个小时"));
+    // 双注并存：具体苦+泛烦双注 vent、排队+外放双注 waitline（note 互补）
+    ok("man.dual-1", manners.manHit("大声刷短视频烦死了"));
+    // 窗口计数：12h
+    eq("man.count-2", manners.manCount([mk("地铁有人外放刷视频", now), mk("电梯里又有人抽烟", now - 1000)], now), 2);
+    eq("man.count-0", manners.manCount([mk("今天天气不错", now - 60000)], now), 0);
+    // note 分级：1 次=三件套；≥2 次=耳朵只对彼此开放规矩；0 次=空串
+    ok("man.note-1", manners.note([mk("地铁上有人外放刷短视频", now)], now).indexOf("耳机库存") > 0);
+    ok("man.note-2", manners.note([mk("地铁上有人外放刷短视频", now), mk("电梯里又有人抽烟", now - 1000)], now).indexOf("只对彼此开放") > 0);
+    eq("man.note-0", manners.note([mk("今天天气不错", now - 60000)], now), "");
+  });
+
   asyncTests.push(async function testTopicWindowsAndOrder() {
     const now = new Date(2026, 9, 1, 12).getTime();
     const user = (content) => ({ role: "user", content, ts: now });
