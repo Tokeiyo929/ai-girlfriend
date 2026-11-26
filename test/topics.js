@@ -4493,6 +4493,40 @@ function registerTopicTests(asyncTests, { eq, ok }) {
     eq("bargain.note-0", bargain.note([mk("今天天气不错", now - 60000)], now), "");
   });
 
+  // ---- 27sn. stiffneck.js：她接他落枕/肩颈僵之苦（v1.162.0，落枕裸收+脖子/肩颈0-4字接僵疼酸痛转不动别住；重病让sick/健身酸让fitness/抽面归cramp/聊别人/报喜排除；瓶颈防御性排）----
+  asyncTests.push(async () => {
+    const stiffneck = require("../miniprogram/utils/topics/stiffneck.js");
+    const sick = require("../miniprogram/utils/topics/sick.js");
+    const cramp = require("../miniprogram/utils/topics/cramp.js");
+    const fitness = require("../miniprogram/utils/topics/fitness.js");
+    const now = Date.now();
+    const mk = (t, ts) => ({ role: "user", content: t, ts });
+    // 命中：裸收+桥
+    ok("stiff.hit-1", stiffneck.stiffHit("落枕了"));
+    ok("stiff.hit-2", stiffneck.stiffHit("睡落枕了,脖子都不敢转"));
+    ok("stiff.hit-3", stiffneck.stiffHit("一觉醒来脖子疼"));
+    ok("stiff.hit-4", stiffneck.stiffHit("肩颈酸了一下午"));
+    ok("stiff.hit-5", stiffneck.stiffHit("脖子别住了"));
+    ok("stiff.hit-6", stiffneck.stiffHit("坐了一下午脖子转不动"));
+    // 不命中：外域/让路/聊别人/报喜/歧义
+    ok("stiff.no-1", !stiffneck.stiffHit("今天天气不错"));
+    ok("stiff.no-2", !stiffneck.stiffHit("遇到瓶颈了,项目卡住"));
+    ok("stiff.no-3", !stiffneck.stiffHit("感冒了脖子也疼") && sick.sickHit("感冒了脖子也疼"));
+    ok("stiff.no-4", !stiffneck.stiffHit("健身完肩膀酸") && fitness.fitHit("健身完肩膀酸"));
+    ok("stiff.no-5", !stiffneck.stiffHit("她肩膀疼"));
+    ok("stiff.no-6", !stiffneck.stiffHit("脖子好多了"));
+    // 让路互证：sick 落枕让位本域、抽面归 cramp
+    ok("stiff.yield-1", !sick.sickHit("睡落枕了") && stiffneck.stiffHit("睡落枕了"));
+    ok("stiff.yield-2", cramp.crampHit("脖子抽筋") && !stiffneck.stiffHit("脖子抽筋"));
+    // 窗口计数：12h
+    eq("stiff.count-2", stiffneck.stiffCount([mk("落枕了", now), mk("脖子还僵", now - 1000)], now), 2);
+    eq("stiff.count-0", stiffneck.stiffCount([mk("今天天气不错", now - 60000)], now), 0);
+    // note 分级：1 次=热敷四件套；≥2 次=抬头规矩；0 次=空串
+    ok("stiff.note-1", stiffneck.note([mk("落枕了", now)], now).indexOf("热毛巾") > 0);
+    ok("stiff.note-2", stiffneck.note([mk("落枕了", now), mk("脖子还僵", now - 1000)], now).indexOf("抬头") > 0);
+    eq("stiff.note-0", stiffneck.note([mk("今天天气不错", now - 60000)], now), "");
+  });
+
   asyncTests.push(async function testTopicWindowsAndOrder() {
     const now = new Date(2026, 9, 1, 12).getTime();
     const user = (content) => ({ role: "user", content, ts: now });
