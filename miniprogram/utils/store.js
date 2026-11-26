@@ -196,6 +196,26 @@ function saveContactAt(ts) {
   }
 }
 
+// 她发位置冷却账（v1.269.0）：独立键跨开关页仍有效，24h 内最多一次
+const HERLOC_KEY = "aigf_chat_herloc";
+
+function loadHerlocAt() {
+  try {
+    const v = wx.getStorageSync(HERLOC_KEY);
+    return typeof v === "number" && v > 0 ? v : 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
+function saveHerlocAt(ts) {
+  try {
+    wx.setStorageSync(HERLOC_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
+  } catch (e) {
+    // storage 异常静默
+  }
+}
+
 // 作者注释（v1.249.0，SillyTavern Author's Note 同构）：常驻叮嘱每轮注入上下文
 const NOTE_KEY = "aigf_author_note";
 
@@ -443,6 +463,7 @@ module.exports = {
   loadHerpatAt, saveHerpatAt,
   loadCallinAt, saveCallinAt,
   loadContactAt, saveContactAt,
+  loadHerlocAt, saveHerlocAt,
   loadAuthorNote, saveAuthorNote,
   loadLorebook, saveLorebook, loadLoreSticky, saveLoreSticky,
   loadDigestState, saveDigestState,

@@ -1209,13 +1209,35 @@ Page({
       contactSys = ct.note;
     }
   }
+  // 她发位置（v1.269.0，微信「对方发来位置」同构）：他问她在哪/说等你/要来接时（语境门
+  // 在引擎，TRIGGERS 不命中恒 null——接招式，没人问发定位很怪），她偶尔把此刻真实待的
+  // 地方发过来——位置卡 role:"ai" 带 location 进 LLM 历史（她真实在的地方要被记住，同
+  // 红包先例），落账立即 saveHistory，content 文字层「[位置] 家 · 两室一厅」给模型看。
+  // 地点全从她的人物志来（燕子合租的家/公司工位/茶水间/老城区肠粉店/江边/地铁）。守卫
+  // 同家族：重答轮/续写轮/变体挂账/自动重试不演；骰子局优先；24h 冷却账 store 独立键。
+  let locSys = "";
+  if (tailMsg && tailMsg.role === "user" && tailMsg.content && !diceSys && !contactSys && !locSys) {
+    const hl = chatFlow.maybeHerloc({ rand: Math.random(), pick: Math.random(), lastAt: store.loadHerlocAt(), rounds: hist.length, content: tailMsg.content });
+    if (hl) {
+      hist = hist.concat({
+        id: "m" + this.msgSeq++,
+        role: "ai",
+        location: { name: hl.location.name, address: hl.location.address },
+        content: hl.text,
+        ts: Date.now()
+      });
+      store.saveHistory(hist); // 位置先入账：她真的发了，后面说什么都不影响这张卡存在
+      store.saveHerlocAt(Date.now());
+      locSys = hl.note;
+    }
+  }
   // 她主动打来语音电话（v1.267.0，微信「对方邀请你语音通话」同构）：有些时刻她不想打字，
   // 直接打了个电话过来——气头上想当面说清楚，难过时想听听声音。来电是「这轮回复的替代」：
   // 弹来电浮条（接听/挂断），本轮她不再发文字消息（话在电话里说），直接 return。守卫同
   // 家族：重答轮/续写轮/变体挂账/自动重试不演；骰子局（diceSys）优先——她接了就专心玩，
   // 不来电；24h 冷却账 store 独立键。接听→通话页（mode=incoming，她先开口），拒接→落灰字
   // 「未接听」（pat 家族不进 LLM，微信拒接也只留一条通话记录行没人拿它聊天）。
-  if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys) {
+  if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys) {
     const ci = chatFlow.maybeCallin({ rand: Math.random(), pick: Math.random(), lastAt: store.loadCallinAt(), rounds: hist.length });
     if (ci) {
       store.saveCallinAt(Date.now());
@@ -1228,7 +1250,7 @@ Page({
     // 不知道（戏票不入账，复述不出=穿不了帮）。重答轮（变体挂账认 [-2] 位是他，灰字插队
     // 会顶掉）/续写轮/自动重试（同一轮不双票）都不演；4h 冷却账在 store，跨开关页仍有效。
     let unsayNote = "";
-    if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys) {
+    if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys) {
       const u = chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length });
       if (u) {
         hist = hist.concat({ id: "m" + this.msgSeq++, role: "pat", content: "她撤回了一条消息", ts: Date.now() });
@@ -1241,7 +1263,7 @@ Page({
     // 状态字各说各话）。落卡立即 saveHistory（流式失败红包也在账），72h 冷却账在 store；
     // 同 unsay 守卫：重答轮/续写轮/自动重试不重演。
     let redSys = "";
-    if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys) {
+    if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys) {
       const r = chatFlow.maybeRedpacket({ rand: Math.random(), pick: Math.random(), lastAt: store.loadRedpacketAt(), rounds: hist.length });
       if (r) {
         hist = hist.concat({
@@ -1261,7 +1283,7 @@ Page({
     //（v1.8.1 语义+v1.204 后缀），这里补双向的另一侧。同 unsay 守卫：重答轮/续写轮/
     // 自动重试不重演；6h 冷却账在 store，跨开关页仍有效。
     let patSys = "";
-    if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys) {
+    if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys) {
       const p = chatFlow.maybeHerpat({ rand: Math.random(), pick: Math.random(), lastAt: store.loadHerpatAt(), rounds: hist.length });
       if (p) {
         hist = hist.concat({ id: "m" + this.msgSeq++, role: "pat", content: p.text, ts: Date.now() });
@@ -1313,7 +1335,7 @@ Page({
     // 滚动摘要（v1.257.0，SillyTavern Summarize 同构）：窗口外旧对话的脉络每轮常驻注入，
     // 账本有摘要才拼（pickDigest 空串零影响），补上「今天聊了一天的整体线索」
     const digestBlock = chatFlow.pickDigest(store.loadDigestState());
-    const extra = (sysExtra || "") + (this._patPending || "") + unsayNote + redSys + patSys + diceSys + contactSys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + lore + digestBlock;
+    const extra = (sysExtra || "") + (this._patPending || "") + unsayNote + redSys + patSys + diceSys + contactSys + locSys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + lore + digestBlock;
     this._patPending = "";
     let finished = false;
     const version = this.historyVersion;

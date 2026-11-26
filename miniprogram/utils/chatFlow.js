@@ -41,6 +41,7 @@ const herpat = require("./herpat");
 const dice = require("./dice");
 const callin = require("./callin");
 const contact = require("./contact");
+const herloc = require("./herloc");
 const { buildApiMessages } = require("./chatPayload");
 const { nowBlock, shouldGreet } = require("./timeGroup");
 
@@ -300,6 +301,24 @@ function maybeContact(opts) {
   });
 }
 
+// 她发位置（v1.269.0，微信「对方发来位置」同构）：他问她在哪/说等你/要来接时，她偶尔把
+// 此刻真实待的地方发过来。接招式语境门（TRIGGERS 不命中恒 null——没人问发定位很怪）与
+// 门控（档位/轮数/24h 冷却）在 herloc.decide，编排层只管落位置卡（role:"ai" 进 LLM
+// 历史，同红包先例）和轻锚。
+function maybeHerloc(opts) {
+  const o = opts || {};
+  const m = mood.loadMood(o.now || Date.now());
+  return herloc.decide({
+    tier: mood.moodTier(m).key,
+    rand: o.rand,
+    pick: o.pick,
+    lastAt: o.lastAt,
+    now: o.now,
+    rounds: o.rounds,
+    content: o.content
+  });
+}
+
 // 组装请求 payload：系统提示词（人设+情绪+热点+地理+天气+时间+记忆+sysExtra）+ 最近 N 条（带图转 vision）
 async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
   const now0 = now || Date.now();
@@ -495,7 +514,7 @@ function nextUndescribedPhoto(messages) {
 }
 
 module.exports = {
-  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay, maybeRedpacket, maybeHerpat, maybeDice, maybeCallin, maybeContact,
+  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay, maybeRedpacket, maybeHerpat, maybeDice, maybeCallin, maybeContact, maybeHerloc,
   buildPayload, consolidateRound, nextUndescribedPhoto, digestRound,
   pickDigest: digest.pickDigest
 };

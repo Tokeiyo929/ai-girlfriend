@@ -1,0 +1,40 @@
+// 她发位置（v1.269.0，微信「对方发来位置」同构）：他问她在哪/说等你/要来接时，她偶尔
+// 顺手把当前位置发过来——微信里位置卡是「给你个坐标别找错地方」的动作，不是自我介绍。
+// 地点全从她的人物志来（燕子合租的家/公司工位/茶水间那栋楼/老城区肠粉店/江边/地铁），
+// 地址行是人物志风的细节锚。纯函数 Node 可测：语境检测+门控（档位/轮数/冷却）全在
+// decide，编排层只管落位置卡和轻锚。接招式：没问位置自发很怪，语境门未命中恒 null。
+const MIN_ROUNDS = 4;
+const COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24h 冷却：问一次发一次就够
+const CHANCE = { flat: 0.35, low: 0.3, upset: 0.25, good: 0.45, happy: 0.4 };
+// 语境词表（他真在问路/等她/要来）：不命中恒 0——位置卡必须有人接才发
+const TRIGGERS = ["在哪", "你在哪", "到哪", "等你", "来接", "接你", "出发", "过来", "定位", "地图", "怎么走", "导航"];
+// 地点词表：name 是微信位置卡地名，address 是她人物志里的细节锚（真实待的地方）
+const SPOTS = [
+  { name: "家 · 两室一厅", address: "朝南那间，窗台上两盆多肉" },
+  { name: "公司 · 游戏大楼", address: "九楼画桌前，橡皮屑三足鼎立" },
+  { name: "茶水间", address: "九楼拐角，下午三点同款叹气处" },
+  { name: "老城区 · 肠粉店", address: "巷口第二家，好不好吃是试金石" },
+  { name: "江边步道", address: "灯不好看但风好，适合说完白天没说完的话" },
+  { name: "地铁上", address: "回家的线，哭过一场又睡过一觉的那条" }
+];
+function decide(opts) {
+  const o = opts || {};
+  if ((o.rounds || 0) < MIN_ROUNDS) return null;
+  const now = typeof o.now === "number" ? o.now : Date.now();
+  if (o.lastAt && now - o.lastAt < COOLDOWN_MS) return null;
+  // 语境门：他没问位置/没在等她，不发（接招式——微信里也没人平白无故把定位甩过来）
+  const text = String(o.content || "");
+  const hit = TRIGGERS.some((t) => text.indexOf(t) >= 0);
+  if (!hit) return null;
+  const rand = typeof o.rand === "number" ? o.rand : Math.random();
+  if (rand >= (CHANCE[o.tier] || CHANCE.flat)) return null;
+  const prand = typeof o.pick === "number" ? o.pick : Math.random();
+  const s = SPOTS[Math.floor(prand * SPOTS.length) % SPOTS.length];
+  return {
+    location: { name: s.name, address: s.address },
+    text: "[位置] " + s.name,
+    note: "\n\n【她给他发了位置】" + s.name + "（" + s.address + "）。这就是她此刻真实待的地方：" +
+      "照着坐标说话就行，别把地址念成导游词，也别郑重其事问「你要来吗」——她发定位就是让你知道她在哪。"
+  };
+}
+module.exports = { decide, TRIGGERS, SPOTS, MIN_ROUNDS, COOLDOWN_MS, CHANCE };
