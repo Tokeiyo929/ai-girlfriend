@@ -1,4 +1,4 @@
-// lorepack1：她的来历扩展卷（v1.272.0 分包词条第一包，v1.273.0 扩至 10 域 40 条）
+// lorepack1：她的来历扩展卷（v1.272.0 分包词条第一包，v1.273.0 扩至 10 域 40 条，v1.274.0 扩至 12 域 48 条）
 // 分包不占主包体积；词条由 chatFlow.loadLorePacks 预载挂进 persona 检索池。
 // id 一律 lp1- 前缀，与主包 69 卷绝不撞车（addLore 按 id 去重）。
 const entries = [].concat(
@@ -11,6 +11,8 @@ const entries = [].concat(
   require("./newyear.js").entries,    // 春运抢票/年夜饭两桌/走亲戚/断了的年初二/站台
   require("./family2.js").entries,    // 妈妈的小卖部/爸爸的讲台/阿哲护姐/家族群/父母婚姻
   require("./granny2.js").entries,    // 外婆离别/葬礼头七/遗物清单/梦与扫墓
-  require("./childhood3.js").entries  // 弄堂游戏/电视模仿期/小卖部柜台/第一个朋友
+  require("./childhood3.js").entries, // 弄堂游戏/电视模仿期/小卖部柜台/第一个朋友
+  require("./artexam.js").entries,    // 画室在市里/罗老师/集训的量/联考校考（v1.274）
+  require("./jiangxi.js").entries     // 方言词库/名字来历/妈妈的味道/生日家庭版（v1.274）
 );
 module.exports = { entries: entries };
