@@ -125,6 +125,27 @@ function saveLorebook(text) {
   }
 }
 
+// 世界书粘滞账本（v1.256.0，SillyTavern sticky 同构）：{关键词: 剩余在场步数}，
+// 激活后下一条消息仍自动在场不用等再提关键词；非对象一律缺省空账本
+const LORE_STICKY_KEY = "aigf_lore_sticky";
+
+function loadLoreSticky() {
+  try {
+    const v = wx.getStorageSync(LORE_STICKY_KEY);
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveLoreSticky(map) {
+  try {
+    wx.setStorageSync(LORE_STICKY_KEY, map && typeof map === "object" && !Array.isArray(map) ? map : {});
+  } catch (e) {
+    // storage 异常静默
+  }
+}
+
 // ---- 她的语音（v1.207.0，SillyTavern TTS 同构）：开关存布尔，开着时她每轮回复自动转语音挂气泡 ----
 const AI_VOICE_KEY = "aigf_ai_voice";
 
@@ -296,7 +317,7 @@ module.exports = {
   loadFontSize, saveFontSize, FONT_SIZES, FONT_LABELS,
   loadPatSuffix, savePatSuffix,
   loadAuthorNote, saveAuthorNote,
-  loadLorebook, saveLorebook,
+  loadLorebook, saveLorebook, loadLoreSticky, saveLoreSticky,
   loadAiVoice, saveAiVoice,
   loadEarpiece, saveEarpiece,
   loadMyStatus, saveMyStatus,

@@ -4260,7 +4260,37 @@ asyncTests.push(async function testMarkdown() {
 
   const storeSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/store.js", "utf-8");
   ok("anote", storeSrc.indexOf("aigf_author_note") >= 0 && storeSrc.indexOf("loadAuthorNote, saveAuthorNote") >= 0 && src.indexOf('store.loadAuthorNote()') >= 0 && src.indexOf("〔他常驻的叮嘱：") >= 0 && setWxml.indexOf("onAuthorNote") >= 0 && setSrc.indexOf("onAuthorNote(e)") >= 0 && setSrc.indexOf("store.saveAuthorNote(v)") >= 0 && setSrc.indexOf("authorNote: store.loadAuthorNote()") >= 0, "作者注释（v1.249.0，SillyTavern Author's Note 同构）：设置页 textarea 输入即存（同拍一拍后缀家族，storage 独立键），聊天页每轮请求读最新值拼进 extra「〔他常驻的叮嘱：…〕」，留空不注入零影响，模型侧常驻提示不用每次重复说");
-  ok("lore.wire", storeSrc.indexOf("aigf_lorebook") >= 0 && storeSrc.indexOf("loadLorebook, saveLorebook") >= 0 && src.indexOf("const loreEntries = lorebook.parseLore(store.loadLorebook())") >= 0 && src.indexOf("lorebook.pickConstant(loreEntries) + lorebook.pickLore(lastUserText, loreEntries)") >= 0 && src.indexOf('if (hist[i].role === "user")') >= 0 && setWxml.indexOf("onLoreInput") >= 0 && setWxml.indexOf("loreText") >= 0 && setSrc.indexOf("onLoreInput(e)") >= 0 && setSrc.indexOf("store.saveLorebook(v)") >= 0 && setSrc.indexOf("loreText: store.loadLorebook()") >= 0, "世界书接线（v1.250.0+常驻 v1.252.0，SillyTavern Lorebook 同构）：设置页「世界书」textarea 输入即存（storage 独立键），聊天页每轮 parseLore 一次、常驻条目 pickConstant 无条件注入+触发条目扫历史最后一条他的消息 pickLore 拼进 extra——没碰到不占字数（世界书的「触发」语义），解析与扫描独立在 utils/lorebook.js 纯函数文件（lore.* 直测覆盖）");
+  ok("lore.wire", storeSrc.indexOf("aigf_lorebook") >= 0 && storeSrc.indexOf("loadLorebook, saveLorebook") >= 0 && src.indexOf("const loreEntries = lorebook.parseLore(store.loadLorebook())") >= 0 && src.indexOf("lorebook.scanLore(lastUserText, loreEntries)") >= 0 && src.indexOf('if (hist[i].role === "user")') >= 0 && setWxml.indexOf("onLoreInput") >= 0 && setWxml.indexOf("loreText") >= 0 && setSrc.indexOf("onLoreInput(e)") >= 0 && setSrc.indexOf("store.saveLorebook(v)") >= 0 && setSrc.indexOf("loreText: store.loadLorebook()") >= 0, "世界书接线（v1.250.0+常驻 v1.252.0+粘滞 v1.256.0，SillyTavern Lorebook 同构）：设置页「世界书」textarea 输入即存（storage 独立键），聊天页每轮 parseLore 一次、常驻条目 pickConstant 无条件注入+触发条目扫历史最后一条他的消息 scanLore 拼进 extra——没碰到不占字数（世界书的「触发」语义），解析与扫描独立在 utils/lorebook.js 纯函数文件（lore.* 直测覆盖）");
+});
+
+asyncTests.push(async function testLoreSticky() {
+  // v1.256.0 世界书粘滞（SillyTavern sticky 同构）：条目激活后下一条消息仍自动在场——
+  // 他连着聊猫，第二条没提「猫」字设定也不掉，第三条自然退出。账本每轮先递减再判定在场，
+  // 重复触发不刷新剩余时长（ST：consequent triggering does not refresh）。
+  const lb = require("../miniprogram/utils/lorebook.js");
+  // decaySticky：每轮 -1，<1 出局；非对象/负数防御
+  const d1 = lb.decaySticky({ 猫: 2, 狗: 1 });
+  eq("lore.sticky-decay-2", d1["猫"], 1);
+  eq("lore.sticky-decay-expire", d1["狗"], undefined);
+  eq("lore.sticky-decay-empty", Object.keys(lb.decaySticky({})).length, 0);
+  eq("lore.sticky-decay-guard", Object.keys(lb.decaySticky(null)).length, 0);
+  eq("lore.sticky-decay-garbage", Object.keys(lb.decaySticky({ 猫: "x" })).length, 0); // 非数即出局
+  // pickSticky：计数>0 在场直出 v 不依赖关键词；常驻跳过；同值去重保序
+  const es = lb.parseLore("猫=她养了团子\n*高亮=她的口头禅\n狗=邻居的柴犬");
+  eq("lore.sticky-pick", lb.pickSticky(es, { 猫: 1, 狗: 2 }).join("|"), "她养了团子|邻居的柴犬");
+  eq("lore.sticky-pick-const-skip", lb.pickSticky(es, { 高亮: 3 }).join(""), ""); // 常驻不占粘滞
+  eq("lore.sticky-pick-dup", lb.pickSticky(lb.parseLore("猫=她养了团子\n喵=她养了团子"), { 猫: 1, 喵: 1 }).length, 1);
+  // scanLore：hits 吐条目对象（接线写回要 k），inject 与 pickLore 壳一致
+  const scan = lb.scanLore("他提到猫", es);
+  eq("lore.sticky-scan-inject", scan.inject, lb.pickLore("他提到猫", es));
+  eq("lore.sticky-scan-hits-k", scan.hits.map(function (e) { return e.k; }).join("|"), "猫");
+  eq("lore.sticky-scan-empty", lb.scanLore("", es).hits.length, 0);
+  // packHits：空数组零影响
+  eq("lore.sticky-pack-empty", lb.packHits([]), "");
+  // 接线：decay→在场→scan→fresh 去重合流→写回（在场条目不写回=ST 不刷新语义）
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const storeSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/store.js", "utf-8");
+  ok("lore.sticky-wire", storeSrc.indexOf("aigf_lore_sticky") >= 0 && storeSrc.indexOf("loadLoreSticky, saveLoreSticky") >= 0 && src.indexOf("const stickyMap = lorebook.decaySticky(store.loadLoreSticky())") >= 0 && src.indexOf("const stickyVals = lorebook.pickSticky(loreEntries, stickyMap)") >= 0 && src.indexOf("const scan = lorebook.scanLore(lastUserText, loreEntries)") >= 0 && src.indexOf("return stickyVals.indexOf(v) < 0;") >= 0 && src.indexOf("if (stickyVals.indexOf(e.v) < 0) stickyMap[e.k] = lorebook.STICKY_ROUNDS + 1;") >= 0 && src.indexOf("store.saveLoreSticky(stickyMap)") >= 0 && src.indexOf("〔她还记得的相关设定：") >= 0, "粘滞接线：账本每轮先 decay（ST 计步），在场条目注入「〔她还记得的相关设定：…〕」不依赖关键词；触发段 fresh 过滤掉已在场的防同轮双份，只对不在场的新触发（含递归激活次级条目）写回 STICKY_ROUNDS+1——在场条目不写回即重复触发不刷新剩余时长，第三条自然退出；粘滞账本存独立键 aigf_lore_sticky");
 });
 
 asyncTests.push(async function testMultiSelect() {

@@ -1083,8 +1083,22 @@ Page({
       if (hist[i].role === "user") { lastUserText = hist[i].content || ""; break; }
     }
     // v1.252.0 世界书常驻条目：constant 每轮无条件注入，触发条目仍扫他的话（pickLore 内跳过常驻防双份）
+    // v1.256.0 粘滞（SillyTavern sticky 同构）：账本每轮先递减（ST「保持 N 条消息」计步），
+    // 在场条目（计数>0）直接注入不依赖关键词——他下一条没提「猫」字设定也不掉；
+    // 重复触发不刷新剩余时长（ST：consequent triggering does not refresh），只对不在场的新
+    // 触发写回（含递归激活的次级条目），第三条自然退出
     const loreEntries = lorebook.parseLore(store.loadLorebook());
-    const lore = lorebook.pickConstant(loreEntries) + lorebook.pickLore(lastUserText, loreEntries);
+    const stickyMap = lorebook.decaySticky(store.loadLoreSticky());
+    const stickyVals = lorebook.pickSticky(loreEntries, stickyMap);
+    const scan = lorebook.scanLore(lastUserText, loreEntries);
+    const freshVals = scan.hits.map(function (e) { return e.v; }).filter(function (v) { return stickyVals.indexOf(v) < 0; }); // 触发段去掉已在场的，防同轮双份
+    scan.hits.forEach(function (e) {
+      if (stickyVals.indexOf(e.v) < 0) stickyMap[e.k] = lorebook.STICKY_ROUNDS + 1; // 在场条目不写回=不刷新
+    });
+    store.saveLoreSticky(stickyMap);
+    const lore = lorebook.pickConstant(loreEntries)
+      + (stickyVals.length ? "〔她还记得的相关设定：" + stickyVals.join("；") + "〕" : "")
+      + lorebook.packHits(freshVals);
     const extra = (sysExtra || "") + (this._patPending || "") + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + lore;
     this._patPending = "";
     let finished = false;
