@@ -3725,7 +3725,7 @@ asyncTests.push(async function testEmoji() {
   ok("em.js", src.indexOf("toggleSmile()") >= 0 && src.indexOf("recentEmojis: store.loadRecentEmojis()") >= 0 && src.indexOf("inputText: this.data.inputText + emoji") >= 0 && src.indexOf("store.saveRecentEmoji(emoji)") >= 0, "点选插入输入栏并记最近使用，面板打开刷新清单");
   const smileFn = src.slice(src.indexOf("toggleSmile()"), src.indexOf("onEmojiTap"));
   ok("em.mutex", src.slice(src.indexOf("togglePlus()"), src.indexOf("onPlusPhoto")).indexOf("smileOpen: false") >= 0 && src.slice(src.indexOf("toggleSticker()"), src.indexOf("addSticker()")).indexOf("smileOpen: false") >= 0 && smileFn.indexOf("plusOpen: false") >= 0 && smileFn.indexOf("stickerOpen: false") >= 0, "与 ⊕/表情包面板三方互斥");
-  ok("em.list", /const EMOJIS = \[[\s\S]{200,}\];/.test(src) && src.indexOf('emojis: EMOJIS,') >= 0, "emoji 全量清单模块常量进 data");
+  ok("em.list", src.indexOf('const { EMOJI_GROUPS, EMOJIS } = require("../../utils/emoji");') >= 0 && src.indexOf('emojis: EMOJIS,') >= 0, "emoji 全量清单进 data（v1.233.0 起由 utils/emoji.js 分组拼接供给）");
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   ok("em.wxml", wxml.indexOf('class="smile-btn" bindtap="toggleSmile"') >= 0 && wxml.indexOf('wx:if="{{smileOpen}}" class="plus-mask"') >= 0 && wxml.indexOf("emoji-grid recent") >= 0 && wxml.indexOf('data-emoji="{{item}}" bindtap="onEmojiTap"') >= 0 && wxml.indexOf("最近使用") >= 0, "输入栏笑脸按钮+最近使用/全量双区网格");
   const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
@@ -3870,6 +3870,22 @@ asyncTests.push(async function testRedPacket() {
   ok("rd.payload", payload.indexOf('if (m.red && m.red.state === "got")') >= 0 && payload.indexOf("〔她已领取了这个红包〕") >= 0, "领取态拼进上下文——下一轮她知道红包收了");
   ok("rd.card", wxml.indexOf('class="red-card"') >= 0 && wxml.indexOf("小雅已领取") >= 0 && wxml.indexOf("!item.msg.red}}") >= 0, "橙卡渲染状态字 + 文字分支排除红包防重复出");
   ok("rd.wxss", read("pages/chat/chat.wxss").indexOf(".red-card {") >= 0 && read("pages/chat/chat.wxss").indexOf("background: #f0a23c;") >= 0, "红包橙 #f0a23c 卡与主按钮样式");
+});
+
+asyncTests.push(async function testEmojiGroups() {
+  // v1.233.0 表情面板分类 tab（微信表情面板同构）：六分组建组，底部 tab 条切换网格
+  const read = (p) => require("fs").readFileSync(__dirname + "/../miniprogram/" + p, "utf-8");
+  const groups = require(__dirname + "/../miniprogram/utils/emoji.js").EMOJI_GROUPS;
+  const all = groups.reduce((a, g) => a.concat(g.emojis), []);
+  const wxml = read("pages/chat/chat.wxml");
+  const src = read("pages/chat/chat.js");
+
+  ok("ec.data", groups.length === 6 && groups.every((g) => g.key && g.label && g.emojis.length >= 7), "六分组建组（smile/hand/animal/food/heart/symbol），每组非空");
+  ok("ec.unique", new Set(all).size === all.length && src.indexOf('const { EMOJI_GROUPS, EMOJIS } = require("../../utils/emoji");') >= 0 && src.indexOf("const EMOJIS = [") < 0, "全量池由分组拼接去重，chat.js 不再自带平铺数组");
+  ok("ec.tab", wxml.indexOf('wx:for="{{emojiGroups[emojiTab].emojis}}"') >= 0 && wxml.indexOf('data-tab="{{gi}}" bindtap="onEmojiTab"') >= 0 && wxml.indexOf("emojiTab === gi ? 'on'") >= 0, "分组网格 + 底部 tab 条（激活品牌淡底）");
+  ok("ec.js", src.indexOf("onEmojiTab(e) {") >= 0 && src.indexOf("emojiTab: 0,") >= 0 && src.indexOf("emojiGroups: EMOJI_GROUPS,") >= 0, "tab 切换守卫（越界不换）+ data 初始挂态");
+  ok("ec.wxss", read("pages/chat/chat.wxss").indexOf(".emoji-tabs {") >= 0 && read("pages/chat/chat.wxss").indexOf(".emoji-tab.on {") >= 0, "tab 条样式落位");
+  ok("ec.react", wxml.indexOf('wx:for="{{emojis}}"') >= 0, "贴表情面板仍用全量平铺（语义不变）");
 });
 
 asyncTests.push(async function testQuoteJump() {

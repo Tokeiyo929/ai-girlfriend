@@ -6,6 +6,7 @@ const { cleanDir } = require("../../utils/cleanup");
 const chatFlow = require("../../utils/chatFlow");
 const hisData = require("../../utils/hisData");
 const tts = require("../../utils/tts");
+const { EMOJI_GROUPS, EMOJIS } = require("../../utils/emoji");
 
 // 聊天照片持久化目录：压缩后拷进来（temp 路径会失效），气泡显示与发给模型同一份
 const fsm = wx.getFileSystemManager();
@@ -24,17 +25,8 @@ const VOICE_DIR = wx.env.USER_DATA_PATH + "/aigf_voice";
 // 分页渲染窗口（v1.210.0，微信翻聊天记录同构）：首屏与每次上滑装载的消息条数
 const PAGE_SIZE = 60;
 
-// 经典表情面板（v1.205.0，微信输入栏笑脸同构）：常用 emoji 一屏网格（8×8），点选插入输入栏
-const EMOJIS = [
-  "😀", "😄", "😁", "😂", "🤣", "🥹", "😊", "🙂",
-  "😉", "😍", "🥰", "😘", "😗", "😙", "😚", "😋",
-  "😜", "🤪", "😝", "🤗", "🤭", "🫣", "🤫", "🤔",
-  "🫡", "🤐", "🤨", "😐", "😑", "😶", "😏", "😒",
-  "🙄", "😬", "😴", "😪", "😔", "😕", "🥺", "😢",
-  "😭", "😤", "😠", "😡", "🥵", "🥶", "😳", "🤯",
-  "🥳", "😷", "🤒", "🤕", "🤧", "🥴", "🤢", "🤮",
-  "👍", "👎", "👏", "🙏", "💪", "🤝", "❤️", "💔"
-];
+// 经典表情面板（v1.205.0，微信输入栏笑脸同构；v1.233.0 起按微信面板六分类分组 +
+// 底部 tab 切换）：EMOJIS 全量池与 EMOJI_GROUPS 分组数据都在 utils/emoji.js
 
 // 本页自 v1.4.9 起只做渲染与 wx 胶水（流式 UI/相册/剪贴板/滚动）：
 // 情绪/地理/热点/记忆的调度全部在 utils/chatFlow.js（Node 无头可测，见 smoke 页面审计用例）。
@@ -72,6 +64,9 @@ Page({
     multiOpen: false,
     selCount: 0,
     emojis: EMOJIS,
+    // 表情面板分类（v1.233.0，微信表情面板同构）：emojiTab 指向当前分组索引
+    emojiGroups: EMOJI_GROUPS,
+    emojiTab: 0,
     // 语音消息（v1.206.0，微信按住说话同构）：voiceMode 按住说话/文字两态，recording 按住中，playingVoice 回放中的消息 id
     voiceMode: false,
     recording: false,
@@ -550,6 +545,13 @@ Page({
     const emoji = e.currentTarget.dataset.emoji;
     if (!emoji) return;
     this.setData({ inputText: this.data.inputText + emoji, recentEmojis: store.saveRecentEmoji(emoji) });
+  },
+
+  // 分类 tab 切换（v1.233.0，微信表情面板同构）：底部 tab 条点组换网格
+  onEmojiTab(e) {
+    const tab = Number(e.currentTarget.dataset.tab);
+    if (!(tab >= 0) || tab >= EMOJI_GROUPS.length) return;
+    this.setData({ emojiTab: tab });
   },
 
   // ---- 贴表情（v1.225.0，微信长按消息→贴表情同构）：气泡右下角挂回执表情，替换式（再贴换新），

@@ -641,6 +641,26 @@
   font-size: 52rpx;
 }
 
+/* 分类 tab 条（v1.233.0，微信表情面板同构）：组首 emoji 作图标横排，激活品牌淡底 */
+.emoji-tabs {
+  display: flex;
+  margin-top: 16rpx;
+  padding-top: 8rpx;
+  border-top: 1rpx solid rgba(0, 0, 0, 0.06);
+}
+.emoji-tab {
+  flex: 1;
+  height: 64rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 40rpx;
+  border-radius: 10rpx;
+}
+.emoji-tab.on {
+  background: rgba(7, 193, 96, 0.12);
+}
+
 /* 语音消息（v1.206.0，微信按住说话同构）：线稿话筒 CSS 画，激活态走品牌色 */
 .voice-btn {
   margin-right: 16rpx;
