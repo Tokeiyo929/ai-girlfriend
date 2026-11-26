@@ -3,6 +3,7 @@
   <view class="bar">
     <input
       class="input"
+      focus="{{true}}"
       value="{{keyword}}"
       bindinput="onInput"
       confirm-type="search"

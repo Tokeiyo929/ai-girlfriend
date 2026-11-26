@@ -3622,6 +3622,7 @@ asyncTests.push(async function testSearchHistory() {
   ok("si.jump", page.split("jumpBack(").length - 1 >= 3 && page.indexOf('wx.setStorageSync("searchJump", { index })') >= 0, "onResultTap/onPhotoTap 共用 jumpBack，一个 storage 交接通道");
   const searchWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/search/search.wxml", "utf-8");
   ok("si.wxml", searchWxml.indexOf('data-tab="all"') >= 0 && searchWxml.indexOf('data-tab="img"') >= 0 && searchWxml.indexOf("wx:if=\"{{tab === 'all'}}\"") >= 0 && searchWxml.indexOf("photo-grid") >= 0 && searchWxml.indexOf('bindtap="onPhotoTap"') >= 0, "tab 行+互斥两栏+照片墙网格");
+  ok("si.focus", searchWxml.indexOf('focus="{{true}}"') >= 0, "v1.219.0 起进入自动聚焦（微信查找聊天记录同款即弹键盘）");
   const searchWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/search/search.wxss", "utf-8");
   ok("si.wxss", searchWxss.indexOf(".tab.on") >= 0 && searchWxss.indexOf("var(--wx-brand)") >= 0 && searchWxss.indexOf("repeat(3, 1fr)") >= 0 && searchWxss.indexOf("aspect-ratio: 1") >= 0, "选中绿短线+三列方图网格");
   // 查找聊天记录「日期」分类（v1.200.0，微信搜索页 全部/图片/日期 三分类齐）：
