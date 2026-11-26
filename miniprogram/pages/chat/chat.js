@@ -80,6 +80,7 @@ Page({
     recording: false,
     talkLeft: 0, // 录音最后 10 秒倒计时（v1.223.0），0=不显示
     playingVoice: "",
+    voiceProg: 0, // 语音条播放进度百分比（v1.248.0，iOS 微信语音条同构）：onTimeUpdate 驱动，经 --vp 下发填充
     // 键盘垫层（v1.235.2，微信原生聊天同款）：整页推顶（adjust-position）在换行增高时会
     // 重新推页触发原生组件重算失焦——关掉推顶，改按键盘高度把输入栏垫上去
     kbH: 0,
@@ -850,17 +851,31 @@ Page({
     if (!m || !m.voicePath || m.recalled) return;
     if (!this.audio) {
       this.audio = wx.createInnerAudioContext();
-      this.audio.onEnded(() => this.setData({ playingVoice: "" }));
+      this.audio.onEnded(() => this.setData({ playingVoice: "", voiceProg: 0 }));
       this.audio.onError(() => {
-        this.setData({ playingVoice: "" });
+        this.setData({ playingVoice: "", voiceProg: 0 });
         wx.showToast({ title: "语音已清理", icon: "none" });
+      });
+      // 播放进度（v1.248.0，iOS 微信语音条同构）：onTimeUpdate 算百分比整数经 --vp 下发，
+      // 值变化才 setData（_lastVoiceProg 守卫）；以真实 duration 为准，与字数粗估的 voiceSec 无关
+      this.audio.onTimeUpdate(() => {
+        const dur = this.audio.duration || 0;
+        const cur = this.audio.currentTime || 0;
+        if (dur <= 0) return;
+        const p = Math.min(100, Math.round((cur / dur) * 100));
+        if (p !== this._lastVoiceProg) {
+          this._lastVoiceProg = p;
+          this.setData({ voiceProg: p });
+        }
       });
     }
     if (this.data.playingVoice === m.id) {
       this.audio.stop();
-      this.setData({ playingVoice: "" });
+      this.setData({ playingVoice: "", voiceProg: 0 });
       return;
     }
+    this._lastVoiceProg = 0;
+    this.setData({ playingVoice: m.id, voiceProg: 0 });
     this.audio.src = m.voicePath;
     // 听筒播放（v1.227.0，微信 设置→聊天→使用听筒播放语音 同构）：播放前按开关档设置，
     // 开着走听筒（像打电话）关了走扬声器，切档即时生效；两侧语音（他的录音/她的 TTS）同管
@@ -868,7 +883,6 @@ Page({
     // 2 倍速（v1.228.0，微信长按语音条→2倍速播放 同构）：播放前按全局档设速率，长按语音条可切换
     this.audio.playbackRate = store.loadVoiceFast() ? 2 : 1;
     this.audio.play();
-    this.setData({ playingVoice: m.id });
   },
 
   // 长按语音条（v1.228.0，微信长按语音条菜单同构）：action sheet 两项——速率切换（2倍速播放/恢复
@@ -1452,7 +1466,7 @@ Page({
         if (!res.confirm || this.unloaded || this.data.streaming) return;
         if (this.data.playingVoice === m.id && this.audio) {
           this.audio.stop();
-          this.setData({ playingVoice: "" });
+          this.setData({ playingVoice: "", voiceProg: 0 });
         }
         const idx = this.messages.findIndex((x) => x.id === m.id);
         if (idx < 0) return;
@@ -1518,7 +1532,7 @@ Page({
         const dead = this.messages.find((m) => m.selected && m.voicePath && m.id === this.data.playingVoice);
         if (this.audio && dead) {
           this.audio.stop();
-          this.setData({ playingVoice: "" });
+          this.setData({ playingVoice: "", voiceProg: 0 });
         }
         this.messages = this.messages.filter((m) => !m.selected);
         store.saveHistory(this.messages);

@@ -3789,7 +3789,7 @@ asyncTests.push(async function testVoiceWave() {
   ok("vw.wxss", wxss.indexOf(".voice-chip.playing") >= 0 && wxss.indexOf(".voice-wave") >= 0 && wxss.indexOf("@keyframes voice-bar") >= 0 && wxss.indexOf("scaleY(0.35)") >= 0, "品牌淡底+错相 delay 三条+底部缩放 keyframes");
   ok("vw.text", wxml.indexOf('playingVoice === item.msg.id ? "停止" : "播放"') >= 0, "播放中波纹替符号位，文字简化 停止/播放");
   // v1.221.0 语音条随时长变宽（微信语音气泡同构）：两侧 chip 挂 min-width 内联（72+秒*6，320rpx 封顶），内容居中
-  ok("vw2.width", (wxml.match(/style="\{\{'min-width:' \+ \(72 \+ item\.msg\.voiceSec \* 6 > 320 \? 320 : 72 \+ item\.msg\.voiceSec \* 6\) \+ 'rpx'\}\}"/g) || []).length === 2, "两侧 chip 同一映射，纯表达式零新增状态");
+  ok("vw2.width", (wxml.match(/style="\{\{'min-width:' \+ \(72 \+ item\.msg\.voiceSec \* 6 > 320 \? 320 : 72 \+ item\.msg\.voiceSec \* 6\) \+ 'rpx'(\s*\+ \(playingVoice === item\.msg\.id \? '; --vp:' \+ voiceProg \+ '%' : ''\))?\}\}"/g) || []).length === 2, "两侧 chip 同一映射，纯表达式零新增状态（v1.248.0 起表达式尾部可带播放进度 --vp 后缀）");
   ok("vw2.center", wxss.indexOf("justify-content: center") >= 0 && wxss.indexOf("box-sizing: border-box") >= 0 && wxss.indexOf("v1.221.0 长短语音条宽不同") >= 0, "chip 内容居中贴微信同款");
 });
 
@@ -4191,6 +4191,7 @@ asyncTests.push(async function testMarkdown() {
   ok("think.ui", wxml.indexOf('wx:if="{{item.msg.think || item.thinking}}"') >= 0 && wxml.indexOf("md-think-bar") >= 0 && wxml.indexOf("catchtap=\"onThinkTap\"") >= 0 && wxss.indexOf(".md-think") >= 0 && wxss.indexOf(".md-think-body") >= 0, "思考折叠块落 content 区首（md 渲染之前）：思考中默认展开实时流（DeepSeek 官网同构）落定收成「已深度思考 · N 字」折叠条，点条翻转展开收起；弱色左竖线淡底块亮暗双色收口");
   ok("think.cfg", cfgSrc.indexOf("think: false") >= 0 && setWxml.indexOf("深度思考") >= 0 && setSrc.indexOf("onThinkMode()") >= 0 && setSrc.indexOf("think: next") >= 0, "config 默认关；设置页「深度思考」开关行点击翻转写回 settings 本体（聊天页 onShow 刷新快照即生效，无需独立 storage 键）");
   ok("think.timeout", (aiSrc.match(/timeout: settings\.think \? 300000 : 120000/g) || []).length === 2, "深度思考放宽超时（v1.247.0）：流式主路与整段兜底两处请求 think 模式 timeout 300s（reasoner CoT 可能超 2 分钟被砍），非 think 模式仍 120s");
+  ok("voice.prog", (wxml.match(/; --vp:' \+ voiceProg \+ '%'/g) || []).length === 2 && src.indexOf("onTimeUpdate") >= 0 && src.indexOf("voiceProg: 0") >= 0 && (src.match(/voiceProg: 0/g) || []).length >= 4 && wxss.indexOf(".voice-chip.playing::before") >= 0 && wxss.indexOf("width: var(--vp, 0%)") >= 0, "语音条播放进度填充（v1.248.0，iOS 微信语音条同构）：两侧语音 chip 共用 onTimeUpdate 算百分比经 --vp 下发，playing 态伪元素从左到右品牌淡粉推进（深色白系淡推进），值变化才 setData（_lastVoiceProg 守卫，以真实 duration 为准），停止/结束/失败/删除/多选删除五处收口清零，chip 建 stacking context 填充落背景上文字下");
 });
 
 asyncTests.push(async function testMultiSelect() {
