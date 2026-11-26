@@ -294,6 +294,7 @@ Page({
       lore: store.loadLorebook(),
       authorNote: store.loadAuthorNote(),
       digest: store.loadDigestState().digest || "", // v1.259.0：对话脉络一并进备份
+      history: store.loadHistory(), // v1.260.0 备份扩容 v3：聊天记录一并进备份（微信聊天记录迁移同构）
 
       patSuffix: store.loadPatSuffix(),
       hisFacts: hisData.loadFacts(),
@@ -353,7 +354,10 @@ Page({
             const x = parsed.extras || {};
             if (x.lore) store.saveLorebook(x.lore);
             if (x.authorNote) store.saveAuthorNote(x.authorNote);
-            if (x.digest) store.saveDigestState({ upTo: 0, digest: x.digest }); // v1.259.0 脉络写回（upTo 归 0 与新手机聊天从头对齐）
+            if (x.digest) store.saveDigestState({ upTo: 0, digest: x.digest }); // v1.259.0 脉络写回（upTo 归 0 与恢复后的聊天从 0 数起对齐）
+            // v1.260.0 聊天记录写回：非空才写（v1/v2 老备份缺字段不动现有聊天），
+            // 走 saveHistory 唯一写入门（自带过滤 failed/空+500 条上限清洗）
+            if (Array.isArray(x.history) && x.history.length) store.saveHistory(x.history);
             if (x.patSuffix) store.savePatSuffix(x.patSuffix);
             if (Array.isArray(x.hisFacts) && x.hisFacts.length) hisData.mergeProfile({ facts: x.hisFacts });
             if (x.geo) geo.saveGeo(x.geo);

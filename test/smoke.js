@@ -484,7 +484,7 @@ asyncTests.push(async function testPayload() {
   eq("bk2.pat", p2.extras.patSuffix, "的小脸蛋");
   eq("bk2.his", p2.extras.hisFacts.length, 1);
   eq("bk2.geo", p2.extras.geo.herCity, "成都");
-  eq("bk2.version", JSON.parse(json2).version, 2);
+  eq("bk2.version", JSON.parse(json2).version, 3); // v1.260.0 起版本 3（聊天记录进备份）
   ok("bk2.no-secret", json2.indexOf("apiKey") < 0); // 扩容不能把密钥带进来
   // v1 老备份兼容：没有 v2 字段 → extras 全空缺省，恢复时空值不动现有配置
   const v1 = parseBackup('{"app":"ai-girlfriend","version":1,"memory":["a"]}');
@@ -502,6 +502,15 @@ asyncTests.push(async function testPayload() {
   eq("bk3.v1-digest", parseBackup('{"app":"ai-girlfriend","version":1,"memory":["a"]}').extras.digest, "");
   const weird3 = parseBackup('{"app":"ai-girlfriend","version":2,"memory":[],"digest":[1]}');
   eq("bk3.weird-digest", weird3.extras.digest, "");
+  // v1.260.0 备份扩容 v3：聊天记录原样进备份（微信 聊天记录迁移与备份 同构）
+  const hisRec = [{ id: "m1", role: "user", content: "早", ts: 1 }, { id: "m2", role: "ai", content: "早呀", ts: 2, imgPath: "/x.jpg" }];
+  const json4 = buildBackup("画像", [{ text: "m", ts: 1 }], null, { history: hisRec });
+  const p4 = parseBackup(json4);
+  eq("bk4.history", JSON.stringify(p4.extras.history), JSON.stringify(hisRec)); // 原样透传，恢复走 saveHistory 清洗
+  eq("bk4.v2-history", parseBackup('{"app":"ai-girlfriend","version":2,"memory":["a"]}').extras.history.length, 0); // 老备份缺字段=不动现有聊天
+  eq("bk4.weird-history", parseBackup('{"app":"ai-girlfriend","version":2,"memory":[],"history":"x"}').extras.history.length, 0); // 类型乱塞不炸
+  const setSrc2 = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
+  ok("bk4.wire", setSrc2.indexOf("history: store.loadHistory(), // v1.260.0") >= 0 && setSrc2.indexOf("if (Array.isArray(x.history) && x.history.length) store.saveHistory(x.history)") >= 0, "备份出口带聊天记录；恢复非空才写回且走 saveHistory 唯一写入门（自带过滤+500 上限清洗），v1/v2 老备份缺字段不动现有聊天");
 })();
 
 // ---- 9. cleanup.js：孤儿文件对账 ----
