@@ -4884,6 +4884,29 @@ function registerTopicTests(asyncTests, { eq, ok }) {
     eq("apo.note-0", apolog.note([mk("今天天气不错", now - 60000)], now), "");
   });
 
+  // ---- 28ay. bossy.js：她接他被使唤之苦（v1.174.0，使唤我裸收/频次桥/拿我当佣人/呼之即来/被需要变成被使唤原话锚；主动帮忙/已解决/转述排除；errand 跑空趟域不撞）----
+  asyncTests.push(async () => {
+    const bossy = require("../miniprogram/utils/topics/bossy.js");
+    const now = Date.now();
+    const mk = (t, ts) => ({ role: "user", content: t, ts });
+    ok("bos.hit-1", bossy.bossyHit("他们天天使唤我，连个请字都没有"));
+    ok("bos.hit-2", bossy.bossyHit("同事老支使我跑腿"));
+    ok("bos.hit-3", bossy.bossyHit("把我当佣人使，呼来喝去的"));
+    ok("bos.hit-4", bossy.bossyHit("拿我当免费劳动力，说跟我欠他一样"));
+    ok("bos.hit-5", bossy.bossyHit("随叫随到，就像保姆似的"));
+    ok("bos.hit-6", bossy.bossyHit("领导总喊我去打杂"));
+    ok("bos.no-1", !bossy.bossyHit("我主动帮他，我乐意"));
+    ok("bos.no-2", !bossy.bossyHit("麻烦你帮我拿一下快递"));
+    ok("bos.no-3", !bossy.bossyHit("拜托你帮个忙"));
+    ok("bos.no-4", !bossy.bossyHit("他不使唤我了，说开了"));
+    ok("bos.no-5", !bossy.bossyHit("他朋友被人使唤，气死人"));
+    eq("bos.count-2", bossy.bossyCount([mk("他们天天使唤我", now), mk("又喊我去跑腿", now - 1000)], now), 2);
+    eq("bos.count-0", bossy.bossyCount([mk("今天天气不错", now - 60000)], now), 0);
+    ok("bos.note-1", bossy.note([mk("他们天天使唤我", now)], now).indexOf("被使唤") > 0);
+    ok("bos.note-2", bossy.note([mk("他们天天使唤我", now), mk("又喊我去跑腿", now - 1000)], now).indexOf("被使唤") > 0);
+    eq("bos.note-0", bossy.note([mk("今天天气不错", now - 60000)], now), "");
+  });
+
   asyncTests.push(async function testTopicWindowsAndOrder() {
     const now = new Date(2026, 9, 1, 12).getTime();
     const user = (content) => ({ role: "user", content, ts: now });
