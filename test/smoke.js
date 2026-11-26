@@ -4642,15 +4642,16 @@ asyncTests.push(async function testLorepacks() {
     "miniprogram/lorepack1/kw.js", "miniprogram/lorepack1/pf.js", "miniprogram/lorepack2/fs.js",
     "miniprogram/lorepack1/carpenter.js", "miniprogram/lorepack1/ferry.js", "miniprogram/lorepack2/kitchenapp.js",
     "miniprogram/lorepack1/collect.js", "miniprogram/lorepack1/ridebike.js", "miniprogram/lorepack2/breakfast.js",
-    "miniprogram/lorepack1/bamboo.js", "miniprogram/lorepack1/well.js", "miniprogram/lorepack2/clocks.js"
+    "miniprogram/lorepack1/bamboo.js", "miniprogram/lorepack1/well.js", "miniprogram/lorepack2/clocks.js",
+    "miniprogram/lorepack1/fisher.js", "miniprogram/lorepack2/milktea.js"
   ];
   const missingF = lpFiles.filter((p) => { try { fsL.accessSync(p); return false; } catch (e) { return true; } });
   eq("lp.files", missingF.join(","), "");
   const p1 = require("../miniprogram/lorepack1/index.js");
   const p2 = require("../miniprogram/lorepack2/index.js");
-  eq("lp.count1", p1.entries.length, 200);
-  eq("lp.count2", p2.entries.length, 141);
-  eq("lp.count", p1.entries.length + p2.entries.length, 341);
+  eq("lp.count1", p1.entries.length, 204);
+  eq("lp.count2", p2.entries.length, 145);
+  eq("lp.count", p1.entries.length + p2.entries.length, 349);
   const badPrefix = p1.entries.concat(p2.entries).filter((e) => String(e.id).indexOf("lp1-") !== 0 && String(e.id).indexOf("lp2-") !== 0);
   eq("lp.id-prefix", badPrefix.length, 0);
   const seenIds = new Set();
@@ -4664,12 +4665,12 @@ asyncTests.push(async function testLorepacks() {
   eq("lp.shape", badShape.length, 0);
   const n1 = personaL.addLore(p1.entries);
   const n2 = personaL.addLore(p2.entries);
-  eq("lp.mount1", n1, 200);
-  eq("lp.mount2", n2, 141);
+  eq("lp.mount1", n1, 204);
+  eq("lp.mount2", n2, 145);
   eq("lp.mount-idem", personaL.addLore(p1.entries) + personaL.addLore(p2.entries), 0);
-  eq("lp.lore-size", personaL.LORE.length, 411);
+  eq("lp.lore-size", personaL.LORE.length, 419);
   const lenAfter = personaL.totalLen();
-  ok("lp.totalLen", lenAfter >= 222000, "挂载后总量 ≥ 22.2 万字符（主包 7.1 万 + 分包二十一期 15.1 万增量）；70 万 10 倍目标走分期路线，每期增一口");
+  ok("lp.totalLen", lenAfter >= 227000, "挂载后总量 ≥ 22.7 万字符（主包 7.1 万 + 分包二十二期 15.6 万增量）；70 万 10 倍目标走分期路线，每期增一口");
   eq("lp.hit1", personaL.hits("外婆的针线盒里有什么").indexOf("lp1-grandma-needle") >= 0, true);
   eq("lp.hit2", personaL.hits("你们公司主美什么样").indexOf("lp1-co-boss") >= 0, true);
   eq("lp.hit3", personaL.hits("握手楼住的什么样的房子").indexOf("lp1-sz-village") >= 0, true);
@@ -4955,6 +4956,14 @@ asyncTests.push(async function testLorepacks() {
   eq("lp.hit279", personaL.hits("你戴过手表吗第一块表是什么").indexOf("lp2-ck-biao") >= 0, true);
   eq("lp.hit280", personaL.hits("你怎么对时的北京时间").indexOf("lp2-ck-duishi") >= 0, true);
   eq("lp.hit281", personaL.hits("家里没挂钟看时间用手机吗").indexOf("lp2-ck-now") >= 0, true);
+  eq("lp.hit282", personaL.hits("你第一次钓鱼是谁教的鱼竿哪来的").indexOf("lp1-fisher-1") >= 0, true);
+  eq("lp.hit283", personaL.hits("鱼漂顶漂黑漂怎么分辨").indexOf("lp1-fisher-2") >= 0, true);
+  eq("lp.hit284", personaL.hits("钓到的鱼谁烧收竿有什么规矩").indexOf("lp1-fisher-3") >= 0, true);
+  eq("lp.hit285", personaL.hits("你现在还钓鱼吗河边看人钓").indexOf("lp1-fisher-4") >= 0, true);
+  eq("lp.hit286", personaL.hits("你喝的第一杯奶茶是珍珠奶茶吗").indexOf("lp2-milktea-1") >= 0, true);
+  eq("lp.hit287", personaL.hits("奶茶点单三分糖去冰的理由").indexOf("lp2-milktea-2") >= 0, true);
+  eq("lp.hit288", personaL.hits("你请人喝奶茶有什么规矩吗").indexOf("lp2-milktea-3") >= 0, true);
+  eq("lp.hit289", personaL.hits("一杯奶茶两根炭笔你戒糖了吗").indexOf("lp2-milktea-4") >= 0, true);
   const cfL = fsL.readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
   ok("lp.wire", cfL.indexOf('require.async("../../lorepack1/index.js")') >= 0 && cfL.indexOf('require.async("../../lorepack2/index.js")') >= 0 && cfL.indexOf("persona.addLore(m.entries)") >= 0 && cfL.indexOf(".catch(function () {})") >= 0 && cfL.indexOf("loadLorePacks,") >= 0, "chatFlow.loadLorePacks：require.async 字面量路径两包（变量路径会被静态分析摇掉整包）+ persona.addLore 挂载 + catch 静默降级（主包 70 卷照常服务）+ exports");
   const chatL = fsL.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8");
