@@ -317,40 +317,46 @@ Page({
     this.scrollBottom(true);
   },
 
-  // 发照片给她看：chooseMedia → 压缩(1280)持久化 → 带图消息 → 请求。
-  // 相册多选连发（v1.213.0，微信 ⊕→相册 count 9 同构）：一次可勾多张，逐条落库成
-  // 多条消息她一轮全看到（只对这组触发一轮回复，不逐张连环打请求）；拍摄仍单张。
-  // 中途退出/流式开始时把已存下的图清掉，一张不留
+  // 发照片/视频给她看（v1.215.0 相册混合多选，微信 ⊕→相册原生图+视频混选同构）：
+  // chooseMedia → 按 fileType 分流持久化 → 逐条落库 → 请求。
+  // 一次可勾多个（图视频混算 count 9），逐条落库成多条消息她一轮全看到（只对这组触发
+  // 一轮回复，不逐张连环打请求）；拍摄仍单条。中途退出/流式开始时把已存下的全清掉，一个不留
   sendPhoto(sourceType) {
     if (this.data.streaming || !this.checkApiKey()) return;
     const version = this.historyVersion;
     wx.chooseMedia({
       count: sourceType === "camera" ? 1 : 9,
-      mediaType: ["image"],
+      mediaType: ["image", "video"],
+      maxDuration: 60,
       sourceType: [sourceType || "album"],
       success: async (res) => {
         if (version !== this.historyVersion || this.data.streaming) return;
         const files = res.tempFiles || [];
         if (!files.length) return;
-        const savedList = [];
+        const pending = [];
         for (const f of files) {
-          const saved = await this.persistChatPhoto(f.tempFilePath);
-          if (saved) savedList.push(saved);
+          // 按 fileType 分流落盘：图走压缩(1280)，视频走 chooseMedia 自带压缩直拷
+          const saved = f.fileType === "video"
+            ? await this.persistChatVideo(f.tempFilePath)
+            : await this.persistChatPhoto(f.tempFilePath);
+          if (saved) pending.push({ kind: f.fileType === "video" ? "video" : "image", path: saved });
           if (version !== this.historyVersion || this.data.streaming) {
-            savedList.forEach((p) => fsm.unlink({ filePath: p, fail() {} }));
+            pending.forEach((p) => fsm.unlink({ filePath: p.path, fail() {} }));
             return;
           }
         }
-        if (!savedList.length) {
-          wx.showToast({ title: "照片没存下来", icon: "none" });
+        if (!pending.length) {
+          wx.showToast({ title: "没存下来", icon: "none" });
           return;
         }
         let messages = this.messages;
-        for (const saved of savedList) {
-          messages = messages.concat({ id: "m" + this.msgSeq++, role: "user", imgPath: saved, content: "", ts: Date.now() });
+        for (const p of pending) {
+          messages = p.kind === "video"
+            ? messages.concat({ id: "m" + this.msgSeq++, role: "user", videoPath: p.path, content: "[视频]", ts: Date.now() })
+            : messages.concat({ id: "m" + this.msgSeq++, role: "user", imgPath: p.path, content: "", ts: Date.now() });
         }
         store.saveHistory(messages);
-        this.mood = chatFlow.photoShare().mood; // 给她看照片=分享，正向互动
+        this.mood = chatFlow.photoShare().mood; // 给她看照片/视频=分享，正向互动
         this.requestAi(messages);
       }
     });
@@ -382,38 +388,8 @@ Page({
     });
   },
 
-  // 发视频给她（v1.203.0，微信 ⊕ 拍摄/相册原生含视频同构）：chooseMedia 一格通吃相册/拍摄，
-  // 60s 内压缩视频拷独立目录 /aigf_video 持久化。视频没有照片描述管线可走（模型看不到画面），
-  // 模型侧固定 [视频] 占位文字（同表情包语义），气泡内嵌 video 组件可回放；搜索与她的记忆检索不收占位
-  sendVideo() {
-    if (this.data.streaming || !this.checkApiKey()) return;
-    const version = this.historyVersion;
-    wx.chooseMedia({
-      count: 1,
-      mediaType: ["video"],
-      maxDuration: 60,
-      sourceType: ["album", "camera"],
-      success: async (res) => {
-        if (version !== this.historyVersion || this.data.streaming) return;
-        const saved = await this.persistChatVideo(res.tempFiles[0].tempFilePath);
-        if (version !== this.historyVersion || this.data.streaming) {
-          if (saved) fsm.unlink({ filePath: saved, fail() {} });
-          return;
-        }
-        if (!saved) {
-          wx.showToast({ title: "视频没存下来", icon: "none" });
-          return;
-        }
-        const userMsg = { id: "m" + this.msgSeq++, role: "user", videoPath: saved, content: "[视频]", ts: Date.now() };
-        const messages = this.messages.concat(userMsg);
-        store.saveHistory(messages);
-        this.mood = chatFlow.photoShare().mood; // 发视频=分享，正向互动
-        this.requestAi(messages);
-      }
-    });
-  },
-
-  // 视频落盘：chooseMedia 默认已压缩，直接拷进独立目录（temp 路径会失效）
+  // 视频落盘（v1.215.0 起由相册混选分流调用；v1.203 独立视频格已删，微信 ⊕ 菜单本无此项）：
+  // chooseMedia 默认已压缩，直接拷进独立目录（temp 路径会失效）
   persistChatVideo(src) {
     return new Promise((resolve) => {
       const dest = VIDEO_DIR + "/v" + Date.now() + ".mp4";

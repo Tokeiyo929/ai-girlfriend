@@ -3669,7 +3669,7 @@ asyncTests.push(async function testStorage() {
   ok("st.img-fail", chatSrc.indexOf("onImgErr") >= 0 && chatSrc.indexOf('.msg.imgFail"]: true') >= 0 && chatWxml.indexOf('binderror="onImgErr"') >= 0 && chatWxml.indexOf('wx:if="{{item.msg.imgFail}}"') >= 0 && chatWxml.indexOf("图片已清理") >= 0 && chatWxss.indexOf(".img-fail") >= 0, "图挂了 onImgErr 内存态灰块占位（不落库，重进再报错再占位），wxml 灰块/正常图互斥");
 });
 
-// 视频消息（v1.203.0，微信 ⊕ 拍摄/相册原生含视频同构）：sendVideo 拷独立目录 /aigf_video，
+// 视频消息（v1.203.0 首立，v1.215.0 起并入相册混选分流）：persistChatVideo 拷独立目录 /aigf_video，
 // 模型侧 [视频] 占位同表情包语义，气泡内嵌 video 组件回放；占位不进搜索/记忆检索，
 // 清空记录与清空间都管视频文件；长按菜单收窄引用/撤回，撤回无「重新编辑」
 asyncTests.push(async function testVideo() {
@@ -3677,10 +3677,10 @@ asyncTests.push(async function testVideo() {
   const chatWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   const chatWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
   ok("vd.dir", chatSrc.indexOf("VIDEO_DIR = wx.env.USER_DATA_PATH") >= 0 && chatSrc.indexOf("独立于 /aigf_chat") >= 0, "视频独立目录（混进聊天图目录会被清账本 keepSet 当孤儿删）");
-  const vdFn = chatSrc.slice(chatSrc.indexOf("sendVideo() {"), chatSrc.indexOf("  // 视频落盘"));
-  ok("vd.send", vdFn.indexOf('mediaType: ["video"]') >= 0 && vdFn.indexOf("maxDuration: 60") >= 0 && vdFn.indexOf('sourceType: ["album", "camera"]') >= 0 && vdFn.indexOf('videoPath: saved, content: "[视频]"') >= 0 && vdFn.indexOf('"视频没存下来"') >= 0, "chooseMedia 一格通吃相册/拍摄 60s，落库 [视频] 占位，没存下来 toast");
-  ok("vd.glue", vdFn.indexOf("if (this.data.streaming || !this.checkApiKey()) return;") >= 0 && vdFn.indexOf("this.mood = chatFlow.photoShare().mood; // 发视频=分享，正向互动") >= 0 && vdFn.indexOf("this.requestAi(messages);") >= 0 && chatSrc.indexOf('VIDEO_DIR + "/v" + Date.now() + ".mp4"') >= 0, "流式守卫+分享情绪+落盘管线与发图同构");
-  ok("vd.wxml", chatWxml.indexOf('bindtap="sendVideo"') >= 0 && chatWxml.indexOf('<view class="plus-label">视频</view>') >= 0 && chatWxml.indexOf("item.msg.videoPath && !item.msg.recalled") >= 0 && chatWxml.indexOf('object-fit="cover"') >= 0 && chatWxml.indexOf("item.msg.content && !item.msg.videoPath") >= 0 && chatWxml.indexOf("视频已清理") >= 0, "⊕ 视频格+video 组件与灰块互斥+[视频]占位不重复渲染");
+  const vdFn = chatSrc.slice(chatSrc.indexOf("sendPhoto(sourceType) {"), chatSrc.indexOf("  persistChatPhoto(src)"));
+  ok("vd.send", vdFn.indexOf('mediaType: ["image", "video"]') >= 0 && vdFn.indexOf("maxDuration: 60") >= 0 && vdFn.indexOf('videoPath: p.path, content: "[视频]"') >= 0 && vdFn.indexOf('title: "没存下来"') >= 0, "v1.215.0 起视频走相册混选分流（mediaType 混合 maxDuration 60），落库 [视频] 占位，没存下来 toast");
+  ok("vd.glue", vdFn.indexOf("if (this.data.streaming || !this.checkApiKey()) return;") >= 0 && vdFn.indexOf("this.mood = chatFlow.photoShare().mood; // 给她看照片/视频=分享，正向互动") >= 0 && vdFn.indexOf("this.requestAi(messages);") >= 0 && chatSrc.indexOf('VIDEO_DIR + "/v" + Date.now() + ".mp4"') >= 0, "流式守卫+分享情绪+落盘管线与发图同构");
+  ok("vd.wxml", chatWxml.indexOf('bindtap="sendVideo"') < 0 && chatWxml.indexOf("item.msg.videoPath && !item.msg.recalled") >= 0 && chatWxml.indexOf('object-fit="cover"') >= 0 && chatWxml.indexOf("item.msg.content && !item.msg.videoPath") >= 0 && chatWxml.indexOf("视频已清理") >= 0, "视频格已并入相册（v1.215.0），video 组件与灰块互斥+[视频]占位不重复渲染");
   ok("vd.wxss", chatWxss.indexOf(".chat-video") >= 0 && chatWxss.indexOf("height: 240rpx") >= 0 && chatWxml.indexOf("item.msg.imgPath || item.msg.videoPath ? 'img-bubble'") >= 0, "16:9 同宽播放器，无底色纯圆角气泡");
   ok("vd.search", require("fs").readFileSync(__dirname + "/../miniprogram/utils/historySearch.js", "utf-8").indexOf("if (m.videoPath) continue;") >= 0, "[视频] 占位不进文字搜索与她的记忆检索");
   const settingsSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
@@ -3818,9 +3818,21 @@ asyncTests.push(async function testMultiPhoto() {
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
 
   ok("mc.count", src.indexOf('count: sourceType === "camera" ? 1 : 9') >= 0, "相册一次可选 9 张，拍摄仍单张");
-  ok("mc.loop", src.indexOf("const savedList = [];") >= 0 && src.indexOf("for (const f of files)") >= 0 && src.indexOf("await this.persistChatPhoto(f.tempFilePath)") >= 0, "逐张压缩持久化进 savedList");
-  ok("mc.bail", src.indexOf("savedList.forEach((p) => fsm.unlink") >= 0, "中途退出/流式开始清掉已存的图一张不留");
-  ok("mc.ledger", src.indexOf('role: "user", imgPath: saved, content: "", ts: Date.now()') >= 0 && src.indexOf("this.requestAi(messages)") >= 0, "逐条落库成多条消息，整组只触发一轮请求");
+  ok("mc.loop", src.indexOf("const pending = [];") >= 0 && src.indexOf("for (const f of files)") >= 0 && src.indexOf("await this.persistChatPhoto(f.tempFilePath)") >= 0, "逐张持久化进 pending");
+  ok("mc.bail", src.indexOf("pending.forEach((p) => fsm.unlink") >= 0, "中途退出/流式开始清掉已存的一个不留");
+  ok("mc.ledger", src.indexOf('imgPath: p.path, content: "", ts: Date.now()') >= 0 && src.indexOf("this.requestAi(messages)") >= 0, "逐条落库成多条消息，整组只触发一轮请求");
+});
+
+asyncTests.push(async function testMixedMedia() {
+  // v1.215.0 相册混合多选（微信 ⊕→相册 图+视频混选同构）：一格通吃按 fileType 分流，视频格退役
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+
+  ok("mx.type", src.indexOf('mediaType: ["image", "video"],') >= 0 && src.indexOf("maxDuration: 60,") >= 0 && src.indexOf("sendVideo() {") < 0, "相册/拍摄一格通吃图+视频 60s，独立视频入口退役（微信 ⊕ 菜单本无此项）");
+  ok("mx.split", src.indexOf('f.fileType === "video"') >= 0 && src.indexOf("await this.persistChatVideo(f.tempFilePath)") >= 0 && src.indexOf("await this.persistChatPhoto(f.tempFilePath)") >= 0, "按 fileType 分流落盘：图压缩 1280、视频直拷");
+  ok("mx.ledger", src.indexOf('videoPath: p.path, content: "[视频]", ts: Date.now()') >= 0 && src.indexOf('imgPath: p.path, content: "", ts: Date.now()') >= 0 && src.indexOf('kind: f.fileType === "video" ? "video" : "image"') >= 0, "pending 按勾选顺序逐条落库：视频带 [视频] 占位、图带压缩图");
+  ok("mx.toast", src.indexOf('title: "没存下来", icon: "none"') >= 0, "混合语义统一没存下来 toast（一张都没存下才提示）");
+  ok("mx.wxml", wxml.indexOf('bindtap="sendVideo"') < 0 && wxml.indexOf('<view class="plus-label">视频</view>') < 0 && wxml.indexOf("item.msg.videoPath && !item.msg.recalled") >= 0, "⊕ 面板无视频格，视频气泡渲染链路原样保留");
 });
 
 asyncTests.push(async function testVoiceSlideCancel() {

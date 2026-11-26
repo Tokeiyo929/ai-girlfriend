@@ -132,7 +132,7 @@
     <view wx:else class="plus-btn" bindtap="togglePlus"></view>
   </view>
 
-  <!-- ⊕ 面板：微信同款半屏网格（相册/拍摄/视频），只留消息能力 -->
+  <!-- ⊕ 面板：微信同款半屏网格（相册/拍摄，图+视频一格通吃 v1.215.0），只留消息能力 -->
   <view wx:if="{{plusOpen}}" class="plus-mask" bindtap="togglePlus"></view>
   <view class="plus-panel {{plusOpen ? 'open' : ''}}">
     <view class="plus-grid">
@@ -143,10 +143,6 @@
       <view class="plus-cell" data-src="camera" bindtap="onPlusPhoto">
         <view class="plus-icon">📷</view>
         <view class="plus-label">拍摄</view>
-      </view>
-      <view class="plus-cell" bindtap="sendVideo">
-        <view class="plus-icon">🎬</view>
-        <view class="plus-label">视频</view>
       </view>
       <view class="plus-cell" bindtap="toggleSticker">
         <view class="plus-icon">😛</view>
