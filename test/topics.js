@@ -4727,6 +4727,40 @@ function registerTopicTests(asyncTests, { eq, ok }) {
     eq("sn.note-0", snide.note([mk("今天天气不错", now - 60000)], now), "");
   });
 
+  // ---- 28at. ungr.js：她接他帮人不被领情之苦（v1.169.0，不领情/好心没好报/白帮忙桥/谢字指向面/帮转头忘桥/领主语桥；已解决/帮倒忙自省/关心语境/忘了道谢排除；wasted 白干域分工/vent 气死双注）----
+  asyncTests.push(async () => {
+    const ungr = require("../miniprogram/utils/topics/ungr.js");
+    const wasted = require("../miniprogram/utils/topics/wasted.js");
+    const vent = require("../miniprogram/utils/topics/vent.js");
+    const now = Date.now();
+    const mk = (t, ts) => ({ role: "user", content: t, ts });
+    // 命中：不领情面/白帮桥/指向面/帮转头桥
+    ok("un.hit-1", ungr.ungrHit("帮他忙了一下午，连句谢都没有"));
+    ok("un.hit-2", ungr.ungrHit("同事把我的帮忙当理所当然"));
+    ok("un.hit-3", ungr.ungrHit("好心帮了他，结果不领情"));
+    ok("un.hit-4", ungr.ungrHit("白帮忙了，人家转头就不当回事"));
+    ok("un.hit-5", ungr.ungrHit("帮完连个谢谢都不说"));
+    ok("un.hit-6", ungr.ungrHit("帮了跟没帮一样，转头就忘"));
+    // 不命中：已解决/自省/关心语境/转述/wasted 让路
+    ok("un.no-1", !ungr.ungrHit("今天天气不错"));
+    ok("un.no-2", !ungr.ungrHit("他谢我了，还挺客气"));
+    ok("un.no-3", !ungr.ungrHit("我是不是帮倒忙了"));
+    ok("un.no-4", !ungr.ungrHit("他把自己身体不当回事"));
+    ok("un.no-5", !ungr.ungrHit("她朋友不领情，跟我没关系"));
+    ok("un.no-6", !ungr.ungrHit("她帮我搬家，我转头就忘了道谢"));
+    // 域分工互证：心血白干归 wasted、人情白帮归本域
+    ok("un.yield-wasted", !ungr.ungrHit("白干了一下午") && wasted.wastedHit("白干了一下午"));
+    // 双注并存：气死裸词 vent 泛吐槽兜底
+    ok("un.dual", ungr.ungrHit("帮了他一下午连句谢都没有，气死我了") && vent.ventHit("帮了他一下午连句谢都没有，气死我了"));
+    // 计数
+    eq("un.count-2", ungr.ungrCount([mk("帮人白帮忙了", now), mk("同事又理所当然", now - 1000)], now), 2);
+    eq("un.count-0", ungr.ungrCount([mk("今天天气不错", now - 60000)], now), 0);
+    // note 分级
+    ok("un.note-1", ungr.note([mk("帮了他连句谢都没有", now)], now).indexOf("转头不当回事") > 0);
+    ok("un.note-2", ungr.note([mk("帮了他连句谢都没有", now), mk("又白帮忙了", now - 1000)], now).indexOf("免费劳动力") > 0);
+    eq("un.note-0", ungr.note([mk("今天天气不错", now - 60000)], now), "");
+  });
+
   asyncTests.push(async function testTopicWindowsAndOrder() {
     const now = new Date(2026, 9, 1, 12).getTime();
     const user = (content) => ({ role: "user", content, ts: now });
