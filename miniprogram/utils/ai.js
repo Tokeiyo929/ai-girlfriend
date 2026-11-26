@@ -49,7 +49,8 @@ function chatStream(opts) {
     fallbackTask = wx.request({
       url: settings.apiBase,
       method: "POST",
-      timeout: 120000,
+      // 深度思考放宽超时（v1.247.0）：reasoner CoT 可能超 2 分钟，think 模式给 5 分钟
+      timeout: settings.think ? 300000 : 120000,
       header: {
         "content-type": "application/json",
         Authorization: "Bearer " + settings.apiKey
@@ -130,7 +131,8 @@ function chatStream(opts) {
       url: settings.apiBase,
       method: "POST",
       enableChunked: true,
-      timeout: 120000,
+      // 深度思考放宽超时（v1.247.0）：reasoner CoT 可能超 2 分钟，think 模式给 5 分钟
+      timeout: settings.think ? 300000 : 120000,
       header: {
         "content-type": "application/json",
         Authorization: "Bearer " + settings.apiKey
