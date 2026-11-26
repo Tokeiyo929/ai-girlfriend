@@ -3793,6 +3793,20 @@ asyncTests.push(async function testVoiceWave() {
   ok("vw2.center", wxss.indexOf("justify-content: center") >= 0 && wxss.indexOf("box-sizing: border-box") >= 0 && wxss.indexOf("v1.221.0 长短语音条宽不同") >= 0, "chip 内容居中贴微信同款");
 });
 
+asyncTests.push(async function testEarpiece() {
+  // v1.227.0 听筒播放语音（微信 设置→聊天→使用听筒播放语音 同构）：开关存布尔，回放前即时生效
+  const read = (p) => require("fs").readFileSync(__dirname + "/../miniprogram/" + p, "utf-8");
+  const storeSrc = read("utils/store.js");
+  const src = read("pages/chat/chat.js");
+  const setJs = read("pages/settings/settings.js");
+  const setWxml = read("pages/settings/settings.wxml");
+
+  ok("ep.store", storeSrc.indexOf('EARPIECE_KEY = "aigf_earpiece"') >= 0 && storeSrc.indexOf("loadEarpiece, saveEarpiece") >= 0 && storeSrc.indexOf("return on === true") >= 0, "开关存布尔（读回 === true 防呆），导出成对");
+  ok("ep.play", src.indexOf("wx.setInnerAudioOption({ speakerOn: !store.loadEarpiece(), fail() {} });") >= 0 && src.indexOf("wx.setInnerAudioOption") < src.indexOf("this.audio.play()"), "回放前按档设 speakerOn（开着=听筒 speakerOn:false），两侧语音同管，即时生效");
+  ok("ep.set", setJs.indexOf("onEarpiece()") >= 0 && setJs.indexOf("store.saveEarpiece(!store.loadEarpiece())") >= 0 && setJs.indexOf("earpieceOn: false,") >= 0 && setJs.indexOf("earpieceOn: store.loadEarpiece(),") >= 0, "设置页开关行点击翻转即存，data+onShow 双向挂态");
+  ok("ep.wxml", setWxml.indexOf("听筒播放语音") >= 0 && setWxml.indexOf('bindtap="onEarpiece"') >= 0 && setWxml.indexOf("earpieceOn ?") >= 0, "设置页行文案随开关翻转（像打电话/走扬声器）");
+});
+
 asyncTests.push(async function testQuoteJump() {
   // v1.208.0 点引用块跳原文（微信同构）：quoteId 随引用落库，点击滚回原文外圈闪一下
   const read = (p) => require("fs").readFileSync(__dirname + "/../miniprogram/" + p, "utf-8");

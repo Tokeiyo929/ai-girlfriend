@@ -199,6 +199,12 @@
     <view class="value">{{aiVoiceOn ? "已开启 · 她会用语音回话" : "未开启 · 她只打字"}}</view>
   </view>
 
+  <!-- 听筒播放语音（v1.227.0，微信 设置→聊天→使用听筒播放语音 同构）：点击翻转即存，语音回放前即时生效 -->
+  <view class="field" bindtap="onEarpiece">
+    <view class="label">听筒播放语音</view>
+    <view class="value">{{earpieceOn ? "已开启 · 语音像打电话" : "未开启 · 语音走扬声器"}}</view>
+  </view>
+
   <view class="actions">
     <view class="btn primary" bindtap="save">保存</view>
     <view class="btn" bindtap="setChatBg">设置聊天背景</view>

@@ -21,6 +21,7 @@ Page({
     effortIndex: 1,
     effortLabel: "均衡",
     aiVoiceOn: false,
+    earpieceOn: false,
     stats: { historyCount: 0, memoryCount: 0, profileLen: 0, galleryCount: 0 }
   },
 
@@ -60,6 +61,7 @@ Page({
       effortLabel: EFFORT_LABELS[EFFORTS[effortIdx]],
       patSuffix: store.loadPatSuffix(),
       aiVoiceOn: store.loadAiVoice(),
+      earpieceOn: store.loadEarpiece(),
       moodData: {
         tierName: tier.name,
         energyName: m.energy >= 0.55 ? "有精神" : m.energy >= 0.3 ? "状态一般" : "有点累",
@@ -394,6 +396,14 @@ Page({
     const on = store.saveAiVoice(!store.loadAiVoice());
     this.setData({ aiVoiceOn: on });
     wx.showToast({ title: on ? "她会用语音回话" : "她只打字了", icon: "none" });
+  },
+
+  // 听筒播放语音（v1.227.0，微信 设置→聊天→使用听筒播放语音 同构）：点击翻转即存，
+  // 开着时聊天页语音走听筒（像打电话）关了走扬声器，下次点播即生效
+  onEarpiece() {
+    const on = store.saveEarpiece(!store.loadEarpiece());
+    this.setData({ earpieceOn: on });
+    wx.showToast({ title: on ? "语音从听筒播放" : "语音从扬声器播放", icon: "none" });
   },
 
   // 存储空间（v1.201.0，微信 设置→通用→存储空间 同构）：算各图片资产占用，可清聊天图片

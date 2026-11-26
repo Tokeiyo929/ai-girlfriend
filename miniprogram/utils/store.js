@@ -111,6 +111,23 @@ function saveAiVoice(on) {
   return on === true;
 }
 
+// ---- 听筒播放语音（v1.227.0，微信 设置→聊天→使用听筒播放语音 同构）：开关存布尔，
+// 开着时语音从听筒播放（像打电话），关了走扬声器；语音回放前按档设置即时生效 ----
+const EARPIECE_KEY = "aigf_earpiece";
+
+function loadEarpiece() {
+  return wx.getStorageSync(EARPIECE_KEY) === true;
+}
+
+function saveEarpiece(on) {
+  try {
+    wx.setStorageSync(EARPIECE_KEY, on === true);
+  } catch (e) {
+    // storage 异常静默
+  }
+  return on === true;
+}
+
 // ---- 表情包（v1.191.0，微信表情面板同构）：贴纸清单只存路径，图由聊天页拷进用户目录 ----
 
 const STICKER_KEY = "aigf_stickers";
@@ -180,5 +197,6 @@ module.exports = {
   loadFontSize, saveFontSize, FONT_SIZES, FONT_LABELS,
   loadPatSuffix, savePatSuffix,
   loadAiVoice, saveAiVoice,
+  loadEarpiece, saveEarpiece,
   loadRecentEmojis, saveRecentEmoji
 };

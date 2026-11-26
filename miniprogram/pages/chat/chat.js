@@ -677,6 +677,9 @@ Page({
       return;
     }
     this.audio.src = m.voicePath;
+    // 听筒播放（v1.227.0，微信 设置→聊天→使用听筒播放语音 同构）：播放前按开关档设置，
+    // 开着走听筒（像打电话）关了走扬声器，切档即时生效；两侧语音（他的录音/她的 TTS）同管
+    wx.setInnerAudioOption({ speakerOn: !store.loadEarpiece(), fail() {} });
     this.audio.play();
     this.setData({ playingVoice: m.id });
   },
