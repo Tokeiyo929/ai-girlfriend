@@ -3654,6 +3654,14 @@ asyncTests.push(async function testSearchHistory() {
   ok("hl.fn-miss", hsr.highlight("没有命中", "桂林").length === 1 && hsr.highlight("没有命中", "桂林")[0].hit === false && hsr.highlight("", "x").length === 1 && hsr.highlight(null, "").length === 1, "找不到/空词/空文整段不亮不炸");
   ok("hl.wxml", searchWxml.indexOf('wx:for-item="seg"') >= 0 && searchWxml.indexOf("{{seg.hit ? 'hl' : ''}}") >= 0 && searchWxml.indexOf("wx:key=\"i\"") >= 0, "snippet 行逐段渲染，命中段挂 hl 类");
   ok("hl.wxss", searchWxss.indexOf(".hl") >= 0 && searchWxss.indexOf("var(--wx-brand)") >= 0, "微信同款绿色高亮");
+  // 搜索历史（v1.222.0，微信搜索历史同构）：确认搜索/点中结果才记（逐键不记防中间态），
+  // 去重前插上限 10，空关键词回显格子，点词直接再搜，清空二次确认
+  const spage = require("fs").readFileSync(__dirname + "/../miniprogram/pages/search/search.js", "utf-8");
+  ok("st.js", spage.indexOf("wx.getStorageSync(\"searchHist\")") >= 0 && spage.indexOf("list.unshift(word)") >= 0 && spage.indexOf("list.slice(0, 10)") >= 0 && spage.indexOf(".filter((x) => x !== word)") >= 0, "storage 读写+去重前插+上限 10");
+  ok("st.gate", spage.indexOf("onConfirm(e) {") >= 0 && spage.indexOf("onResultTap(e) {") >= 0 && spage.indexOf("this.pushHist(this.data.keyword);") >= 0 && spage.indexOf("if (!word) return;") >= 0, "键盘确认+点中结果两个入账口，空词不记");
+  ok("st.wxml", searchWxml.indexOf('bindconfirm="onConfirm"') >= 0 && searchWxml.indexOf("tab === 'all' && !keyword && hist.length") >= 0 && searchWxml.indexOf('bindtap="onHistTap"') >= 0 && searchWxml.indexOf('bindtap="onHistClear"') >= 0 && searchWxml.indexOf("wx:key=\"*this\"") >= 0, "全部 tab 空词才回显，点词再搜/清空挂事件");
+  ok("st.clear", spage.indexOf("清空搜索历史") >= 0 && spage.indexOf("wx.setStorageSync(\"searchHist\", [])") >= 0, "modal 二次确认后清 storage 清视图");
+  ok("st.wxss", searchWxss.indexOf(".hist-grid") >= 0 && searchWxss.indexOf("flex-wrap: wrap") >= 0 && searchWxss.indexOf(".hist-cell") >= 0 && searchWxss.indexOf("var(--wx-link)") >= 0, "灰胶囊流式格子+清空蓝字");
 });
 
 // 存储空间（v1.201.0，微信 设置→通用→存储空间 同构）：算各图片资产占用，只给聊天图片清理口

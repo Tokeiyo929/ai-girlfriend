@@ -15,13 +15,55 @@ Page({
     results: [],
     searched: false,
     photos: [],
-    dates: []
+    dates: [],
+    hist: []
+  },
+
+  onLoad() {
+    this.setData({ hist: wx.getStorageSync("searchHist") || [] });
+  },
+
+  // 键盘搜索键确认才记历史（v1.222.0，微信搜索历史同构）：逐键不记防中间态入账
+  onConfirm(e) {
+    this.pushHist(e.detail.value);
   },
 
   onInput(e) {
     const q = e.detail.value;
     this.setData({ keyword: q });
     this.runSearch(q);
+  },
+
+  // 搜索历史（v1.222.0，微信搜索历史同构）：确认搜索或点中结果才记，去重前插
+  // 上限 10 留最新，storage 持久化重进还在；空词不记
+  pushHist(q) {
+    const word = String(q).trim();
+    if (!word) return;
+    const list = (wx.getStorageSync("searchHist") || []).filter((x) => x !== word);
+    list.unshift(word);
+    const cut = list.slice(0, 10);
+    wx.setStorageSync("searchHist", cut);
+    this.setData({ hist: cut });
+  },
+
+  // 点历史词直接按该词再搜一次（词已在历史里，不重复记）
+  onHistTap(e) {
+    const q = e.currentTarget.dataset.q;
+    this.setData({ keyword: q });
+    this.runSearch(q);
+  },
+
+  // 清空历史：modal 二次确认（微信同款），清 storage 清视图
+  onHistClear() {
+    wx.showModal({
+      title: "清空搜索历史",
+      content: "确定清空全部搜索历史？",
+      success: (r) => {
+        if (!r.confirm) return;
+        wx.setStorageSync("searchHist", []);
+        this.setData({ hist: [] });
+      }
+    });
   },
 
   // 微信搜索分类同构：tab 切换，点「图片」收照片墙、点「日期」收日子列表（均无需关键词）
@@ -106,8 +148,9 @@ Page({
     this.setData({ results, searched: true });
   },
 
-  // 点文字结果跳回那条消息
+  // 点文字结果跳回那条消息（搜到并选中，这次搜索值得记进历史）
   onResultTap(e) {
+    this.pushHist(this.data.keyword);
     this.jumpBack(e.currentTarget.dataset.index);
   },
 
