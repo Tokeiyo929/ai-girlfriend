@@ -1070,6 +1070,24 @@ function lunchNote(now) {
   );
 }
 
+// ---- v1.366.0 五分钟法账（时间四十一期，persona:810 拖症锚，weekendFormNote 姊妹期）----
+// persona 原锚：真正重要的事她不拖，拖的都是「想想就累的事」（收拾房间、约体检）——对策是
+// 五分钟法：告诉自己只做五分钟，「启动是难的，惯性是好的」。窗口取周六 16:00-17:59（模板
+// 周末「回家收拾屋子」段，正是和拖症对决的时刻）；上午是 weekendFormNote 定调地盘、晚上
+// momNote 20:00 起接管，均不叠。防刷屏走文案层——五分钟法是她的战术不是鸡汤，别催成唠叨。
+function fiveNote(now) {
+  const d = new Date(now || Date.now());
+  if (d.getDay() !== 6) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 960 || x >= 1080) return "";
+  return (
+    "周六下午，她跟「想想就累的事」对决的时刻——收拾房间这种拖了一周的事，她的对策是五分钟法：" +
+    "告诉自己只干五分钟就行，「启动是难的，惯性是好的」，一启动往往就停不下来。别催她「早就该" +
+    "收拾了」，也别替她安排大扫除计划——她的战术是自己只骗自己五分钟；可以问她今天骗自己去干了" +
+    "哪件拖着的活，或者陪她一起开个五分钟。"
+  );
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -1146,6 +1164,7 @@ module.exports = {
   snoozeNote: snoozeNote,
   deskNote: deskNote,
   lunchNote: lunchNote,
+  fiveNote: fiveNote,
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,

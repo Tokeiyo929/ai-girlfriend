@@ -6825,6 +6825,16 @@ asyncTests.push(async function testV1303() {
   eq("fl.late", schedule.lunchNote(new Date(2026, 10, 26, 13, 0, 0).getTime()), "");
   ok("audit.fl-wired", cfDn.indexOf("schedule.lunchNote(now0)") >= 0);
 
+  // ---- v1.366.0 五分钟法账：schedule.fiveNote 周六 16:00-17:59，启动是难的惯性是好的 ----
+  ok("fv.in", schedule.fiveNote(new Date(2026, 10, 28, 16, 30, 0).getTime()).indexOf("五分钟法") >= 0); // 周六下午
+  ok("fv.slogan", schedule.fiveNote(new Date(2026, 11, 5, 17, 0, 0).getTime()).indexOf("启动是难的，惯性是好的") >= 0); // 下周六
+  ok("fv.edge", schedule.fiveNote(new Date(2026, 10, 28, 17, 59, 0).getTime()).indexOf("想想就累") >= 0);
+  eq("fv.morning", schedule.fiveNote(new Date(2026, 10, 28, 15, 59, 0).getTime()), ""); // 上午是 weekendFormNote 地盘
+  eq("fv.night", schedule.fiveNote(new Date(2026, 10, 28, 18, 0, 0).getTime()), ""); // momNote 20 点前这段也静默
+  eq("fv.sun", schedule.fiveNote(new Date(2026, 10, 29, 16, 30, 0).getTime()), ""); // 周日是 idleNote/dinnerNote 地盘
+  eq("fv.mon", schedule.fiveNote(new Date(2026, 11, 2, 16, 30, 0).getTime()), "");
+  ok("audit.fv-wired", cfDn.indexOf("schedule.fiveNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);
