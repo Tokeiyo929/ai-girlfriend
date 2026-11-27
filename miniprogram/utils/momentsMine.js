@@ -1,7 +1,9 @@
 // 我的动态（v1.303.0，朋友圈原生化）：他自己在朋友圈发的图文（文字 + 最多 9 图），
 // 与她的动态（utils/feed）按时间混排展示。纯本地：图落盘 USER_DATA_PATH/aigf_moment/
 // （chooseMedia 的 temp 路径会失效，必须拷贝；同 me.js 头像落盘先例）。
-// 她的互动注入块只接她动态上的点赞/评论（feed.block），我的动态不进互动账——展示层只读。
+// 她的互动注入块只接她动态上的点赞/评论（feed.block）。
+// v1.411.0 双向互动：我的动态带 hr 账（她给我点赞/评论，utils/hermoments 决策，
+// sanitize 白名单收 hr 字段），朋友圈从单向变双向。
 const KEY = "aigf_moments_mine";
 const DIR = wx.env.USER_DATA_PATH + "/aigf_moment";
 const CAP = 200; // storage 保险丝（自己发动态频率远低于她，够用）
@@ -10,7 +12,28 @@ function fsm() {
   return wx.getFileSystemManager();
 }
 
-// 入库结构白名单化：id/at/text/images，防手改 storage 带进脏字段
+// 她的互动账白名单化（v1.411.0，hermoments.react 落的 hr）：ts/like/comments 收紧，
+// 防手改 storage 带进脏字段；评论文案截 80、最多 3 条（她不会刷屏）
+function sanitizeHr(v) {
+  if (!v || typeof v !== "object") return null;
+  // 三字段全缺 = 手改垃圾（真墓碑 {ts:0,like:0,comments:[]} 的 ts 是有定义的 0）→ 整体弃掉，
+  // 该动态回到未决策态，下次刷新由 hermoments 正常决策
+  if (v.ts === undefined && v.like === undefined && v.comments === undefined) return null;
+  const ts = typeof v.ts === "number" && v.ts >= 0 ? v.ts : 0;
+  const like = v.like ? 1 : 0;
+  let comments = Array.isArray(v.comments) ? v.comments : [];
+  comments = comments
+    .map((c) =>
+      c && typeof c.text === "string" && c.text.trim()
+        ? { text: c.text.trim().slice(0, 80), ts: typeof c.ts === "number" && c.ts >= 0 ? c.ts : ts }
+        : null
+    )
+    .filter(Boolean)
+    .slice(0, 3);
+  return { ts: ts, like: like, comments: comments };
+}
+
+// 入库结构白名单化：id/at/text/images（+v1.411.0 hr 她的互动账），防手改 storage 带进脏字段
 function sanitize(v) {
   if (!v || typeof v !== "object") return null;
   if (typeof v.id !== "string" || !v.id) return null;
@@ -19,7 +42,10 @@ function sanitize(v) {
   let images = Array.isArray(v.images) ? v.images : [];
   images = images.filter((x) => typeof x === "string" && x).slice(0, 9);
   if (!text && !images.length) return null;
-  return { id: v.id, at: at, text: text, images: images };
+  const post = { id: v.id, at: at, text: text, images: images };
+  const hr = sanitizeHr(v.hr);
+  if (hr) post.hr = hr;
+  return post;
 }
 
 function load() {

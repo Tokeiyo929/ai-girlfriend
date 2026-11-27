@@ -1,7 +1,10 @@
-// 她的朋友圈（v1.8.0 日记存档动态源 → v1.17.0 她发朋友圈 → v1.303.0 朋友圈原生化）：
-// 三方混排倒序——她的动态（feed.load）、她的心里话（diary.loadArchive，只读）、
-// 我的动态（momentsMine.load，自己发的图文，长按可删）。她的动态可点赞/评论
+// 她的朋友圈（v1.8.0 日记存档动态源 → v1.17.0 她发朋友圈 → v1.303.0 朋友圈原生化 →
+// v1.411.0 双向互动）：三方混排倒序——她的动态（feed.load）、她的心里话（diary.loadArchive，
+// 只读）、我的动态（momentsMine.load，自己发的图文，长按可删）。她的动态可点赞/评论
 // （微信同款「…」浮层），互动经 utils/feed 入账，她下次聊天由 chatFlow 注入块「看到」。
+// v1.411.0 她给我动态点赞评论：每次刷新先过 utils/hermoments 决策（时间窗+情绪档位+词表池，
+// 决策终身一次落 hr 账），有新互动落账 toast（微信「朋友赞了你的动态」通知同构），她侧
+// 互动块渲染在她的动态互动块同款灰块里（like-line/cmt-line 复用）。
 // v1.9.0 微信化：透明导航压封面、滚过封面后「朋友圈」标题浮现、头像图/emoji 兜底。
 // v1.303.0：封面右下改本人（真微信封面署名是查看者）、右上相机发图文（最多 9 图）、
 // 下拉刷新、评论名/点赞名用「我的资料」昵称（不再写死「他」）。
@@ -10,6 +13,8 @@ const diary = require("../../utils/diary");
 const feed = require("../../utils/feed");
 const momentsMine = require("../../utils/momentsMine");
 const me = require("../../utils/me");
+const mood = require("../../utils/mood");
+const hermoments = require("../../utils/hermoments");
 
 const PUB_MAX = 9; // 一次最多 9 图（微信同款）
 
@@ -76,7 +81,20 @@ Page({
     // 她的动态（storage 顺序即时间序，只取最近 N 条）+ 心里话存档 + 我的动态，混排倒序
     const posts = feed.load().slice(-feed.RENDER_N).reverse();
     const arc = diary.loadArchive();
-    const mine = momentsMine.load().slice(-feed.RENDER_N).reverse();
+    // v1.411.0 她给我动态点赞评论：先过决策账（时间窗+情绪档位，终身一次），有新互动
+    // 落账持久化并 toast（微信「朋友赞了你的动态」通知同构）
+    const reacted = hermoments.react(momentsMine.load(), {
+      now: Date.now(),
+      tier: mood.moodTier(mood.loadMood()).key
+    });
+    if (reacted.changed) {
+      momentsMine.save(reacted.list);
+      let msg = "她给你的动态有了新互动";
+      if (reacted.cmtCount && !reacted.likeCount) msg = "她评论了你的动态";
+      else if (reacted.likeCount && !reacted.cmtCount) msg = "她赞了你的动态";
+      wx.showToast({ title: msg, icon: "none" });
+    }
+    const mine = reacted.list.slice(-feed.RENDER_N).reverse();
     const items = [];
     posts.forEach((p) => {
       items.push({
@@ -89,7 +107,15 @@ Page({
       });
     });
     mine.forEach((p) => {
-      items.push({ kind: "mine", key: p.id, at: p.at, text: p.text, images: p.images || [] });
+      items.push({
+        kind: "mine",
+        key: p.id,
+        at: p.at,
+        text: p.text,
+        images: p.images || [],
+        herLike: (p.hr && p.hr.like) || 0,
+        herComments: (p.hr && p.hr.comments) || []
+      });
     });
     arc.forEach((d) => {
       items.push({ kind: "diary", key: "d" + d.date, at: this.tsOfDay(d.date), text: d.text });

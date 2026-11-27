@@ -7803,6 +7803,92 @@ asyncTests.push(async function testV1303() {
   ok("wi.coverage", wi.wired >= 54); // 接线调用名 ≥ 名册账数（54）：守门扫描是活的
 })();
 
+asyncTests.push(async function testHerMoments() {
+  // v1.411.0 她给我动态点赞评论（微信朋友圈双向互动同构）：此前朋友圈单向——我能赞评论她的
+  // 动态，我发的她从不反应。utils/hermoments.react 纯函数：10min~72h 时间窗+情绪档位概率+
+  // 词表池选评论，决策终身一次落 hr 账（看过没互动也落墓碑永不重掷）。
+  const hm = require("../miniprogram/utils/hermoments");
+  const mm = require("../miniprogram/utils/momentsMine");
+  const fsV = require("fs");
+  const NOW = 1800000000000;
+  const at10 = NOW - hm.MIN_AGE_MS; // 恰好出窗（10min）
+  const seq = (arr) => { let i = 0; return () => arr[Math.min(i++, arr.length - 1)]; };
+  const run = (posts, tier, rng) => hm.react(posts, { now: NOW, tier: tier, rng: rng });
+  ok("hr.export", typeof hm.react === "function" && typeof hm.pickComment === "function" && hm.MIN_AGE_MS === 600000 && hm.MAX_AGE_MS === 259200000 && hm.REACT_SPAN_MS === 21600000);
+  ok("hr.tier", hm.LIKE_CHANCE.flat === 0.55 && hm.LIKE_CHANCE.low === 0.6 && hm.LIKE_CHANCE.good === 0.75 && hm.LIKE_CHANCE.happy === 0.8 && hm.LIKE_CHANCE.upset === 0.2 && hm.CMT_CHANCE.flat === 0.25 && hm.CMT_CHANCE.happy === 0.4 && hm.CMT_CHANCE.upset === 0.05 && hm.CMT_CAP === 0.5 && hm.CMT_BOOST_IMG === 0.1 && hm.CMT_BOOST_LONG === 0.1 && hm.LONG_TEXT === 40);
+  // 窗门：发出未满 10min 不反应；恰好 10min 进决策（span=0，反应时刻定格当前时刻）
+  const winPre = run([{ id: "w1", at: NOW - hm.MIN_AGE_MS + 1, text: "hi", images: [] }], "flat", seq([0]));
+  const winIn = run([{ id: "w2", at: at10, text: "hi", images: [] }], "flat", seq([0.1, 0.9]));
+  ok("hr.win", winPre.list[0].hr === undefined && winPre.changed === false && winIn.list[0].hr.like === 1 && winIn.list[0].hr.ts === NOW && winIn.list[0].hr.comments.length === 0);
+  // 超 72h 不补反应；恰好 72h 进决策但概率落空 → 墓碑
+  const maxOut = run([{ id: "m0", at: NOW - hm.MAX_AGE_MS - 1, text: "hi", images: [] }], "flat", seq([0]));
+  const maxIn = run([{ id: "m1", at: NOW - hm.MAX_AGE_MS, text: "hi", images: [] }], "flat", seq([0.99, 0.99]));
+  ok("hr.max", maxOut.list[0].hr === undefined && maxIn.list[0].hr.ts === 0 && maxIn.list[0].hr.like === 0);
+  // 终身一次：已决策/墓碑/脏数据/越窗全原样过，随机函数一次都不该被调
+  const seen = { id: "o1", at: at10, text: "hi", images: [], hr: { ts: 123, like: 1, comments: [] } };
+  let calls = 0;
+  const cnt = () => { calls += 1; return 0; };
+  const ro = run([null, { at: 1 }, { id: "o2", at: 1 }, seen], "flat", cnt);
+  ok("hr.once", ro.list[0] === null && ro.list[1].at === 1 && ro.list[2].id === "o2" && ro.list[2].hr === undefined && ro.list[3].hr.ts === 123 && calls === 0);
+  // 看过没互动 → 墓碑账，且不计入本轮新增互动（页面不 toast）
+  const tomb = run([{ id: "t1", at: at10, text: "hi", images: [] }], "flat", seq([0.99, 0.99]));
+  eq("hr.tomb", tomb.list[0].hr, { ts: 0, like: 0, comments: [] });
+  ok("hr.tomb-quiet", tomb.changed === false && tomb.likeCount === 0 && tomb.cmtCount === 0);
+  // 只赞不评：恰好出窗时 span=0，ts 定格 NOW
+  const lk = run([{ id: "l1", at: at10, text: "hi", images: [] }], "flat", seq([0.1, 0.9]));
+  ok("hr.like", lk.changed === true && lk.likeCount === 1 && lk.cmtCount === 0 && lk.list[0].hr.like === 1 && lk.list[0].hr.ts === NOW);
+  // 只评不赞：话题池文案，反应时刻落在窗内（at+10min+0.5*span）
+  const cAt = NOW - 3600000;
+  const cm = run([{ id: "c1", at: cAt, text: "昨晚去吃火锅", images: [] }], "flat", seq([0.6, 0.1, 0.5, 0]));
+  ok("hr.cmt", cm.list[0].hr.like === 0 && cm.list[0].hr.comments.length === 1 && cm.list[0].hr.comments[0].text === "看饿了，下次带我去" && cm.cmtCount === 1 && cm.likeCount === 0 && cm.list[0].hr.ts === cAt + hm.MIN_AGE_MS + 1500000);
+  // 加成：同概率读数下基线不评 → 带图评（+0.1，夸图池）→ 60 字长文评（+0.1，通用池）
+  const b0 = run([{ id: "b0", at: at10, text: "hi", images: [] }], "flat", seq([0.9, 0.3]));
+  const b1 = run([{ id: "b1", at: at10, text: "hi", images: ["a.jpg"] }], "flat", seq([0.9, 0.3, 0]));
+  const b2 = run([{ id: "b2", at: at10, text: "我".repeat(60), images: [] }], "flat", seq([0.9, 0.3, 0]));
+  ok("hr.boost", b0.list[0].hr.comments.length === 0 && b1.list[0].hr.comments[0].text === "这张构图绝了" && b2.list[0].hr.comments[0].text === "哈哈哈");
+  // 封顶：happy+图+长文 0.4+0.1+0.1=0.6 → 压到 0.5，0.55 读数不评（不封顶就会评）
+  const cap = run([{ id: "k1", at: at10, text: "我".repeat(60), images: ["a.jpg"] }], "happy", seq([0.2, 0.55]));
+  ok("hr.cap", cap.list[0].hr.like === 1 && cap.list[0].hr.comments.length === 0);
+  // 池优先级：话题池（旅行先于吃，按 POOLS 顺序）> 夸图池 > 通用池；窄词表不误中
+  ok("hr.pool-topic", hm.pickComment({ text: "去老街逛了逛又吃了火锅", images: [] }, seq([0])) === "拍得真好，下次带我一起");
+  ok("hr.pool-img", hm.pickComment({ text: "今天写了个总结", images: ["a.jpg"] }, seq([0])) === "这张构图绝了");
+  ok("hr.pool-generic", hm.pickComment({ text: "今天写了个总结", images: [] }, seq([0])) === "哈哈哈");
+  ok("hr.pool-size", hm.POOLS.length === 4 && hm.IMG_POOL.length === 3 && hm.GENERIC_POOL.length === 4);
+  // 一批混排：赞 1 + 评 1 + 墓碑 1，likeCount/cmtCount 只数新增可见互动
+  const ml = run([
+    { id: "p1", at: at10, text: "hi", images: [] },
+    { id: "p2", at: cAt, text: "出发去爬山了", images: [] },
+    { id: "p3", at: at10, text: "hi", images: [] }
+  ], "flat", seq([0.1, 0.9, 0.6, 0.1, 0.5, 0.5, 0.99, 0.99]));
+  ok("hr.multi", ml.likeCount === 1 && ml.cmtCount === 1 && ml.changed === true && ml.list[0].hr.like === 1 && ml.list[1].hr.comments[0].text === "这里我也想去，记下了" && ml.list[1].hr.ts === cAt + hm.MIN_AGE_MS + 1500000 && ml.list[2].hr.ts === 0);
+  // 生产路径（moments.js 不传 rng）：缺省 Math.random 也要能决策不炸
+  const dr = hm.react([{ id: "d1", at: at10, text: "hi", images: [] }], { now: NOW, tier: "flat" });
+  ok("hr.defaultrng", dr.list[0].hr !== undefined);
+
+  // momentsMine 白名单：hr 三字段收紧（评论截 80/最多 3 条/墓碑保留/垃圾整体弃/缺 ts 补 0）
+  const prevWx = global.wx;
+  const storage = {};
+  global.wx = { getStorageSync(k) { return k in storage ? storage[k] : ""; }, setStorageSync(k, v) { storage[k] = v; }, removeStorageSync(k) { delete storage[k]; } };
+  try {
+    const long = "好".repeat(100);
+    storage[mm.KEY] = [
+      { id: "s1", at: 1, text: "hi", images: [], hr: { ts: 5, like: 1, comments: [{ text: "  不错  ", ts: 6 }, { text: "" }, null] } },
+      { id: "s2", at: 2, text: "hi", images: [], hr: {} },
+      { id: "s3", at: 3, text: "hi", images: [], hr: { ts: 0, like: 0, comments: [] } },
+      { id: "s4", at: 4, text: "hi", images: [], hr: { ts: 1, like: 0, comments: [{ text: long, ts: 2 }, { text: "b" }, { text: "c" }, { text: "d" }, { text: "e" }] } },
+      { id: "s5", at: 5, text: "hi", images: [], hr: "junk" },
+      { id: "s6", at: 6, text: "hi", images: [], hr: { like: 1 } }
+    ];
+    const loaded = mm.load();
+    ok("hr.sanitize", loaded.length === 6 && loaded[0].hr.like === 1 && loaded[0].hr.comments.length === 1 && loaded[0].hr.comments[0].text === "不错" && loaded[0].hr.comments[0].ts === 6 && loaded[1].hr === undefined && loaded[2].hr.ts === 0 && loaded[3].hr.comments.length === 3 && loaded[3].hr.comments[0].text.length === 80 && loaded[4].hr === undefined && loaded[5].hr.like === 1 && loaded[5].hr.comments.length === 0);
+  } finally { global.wx = prevWx; }
+
+  // 编排层接线：决策过账+落账+toast 三态文案；wxml 她侧互动块与她的动态同款灰块（like/cmt 各两处）
+  const mjs = fsV.readFileSync("miniprogram/pages/moments/moments.js", "utf8");
+  ok("hr.wire", mjs.indexOf("hermoments.react(momentsMine.load()") >= 0 && mjs.indexOf("tier: mood.moodTier(mood.loadMood()).key") >= 0 && mjs.indexOf("momentsMine.save(reacted.list)") >= 0 && mjs.indexOf("她给你的动态有了新互动") >= 0 && mjs.indexOf("她评论了你的动态") >= 0 && mjs.indexOf("她赞了你的动态") >= 0);
+  const mwxml = fsV.readFileSync("miniprogram/pages/moments/moments.wxml", "utf8");
+  ok("hr.wxml", mwxml.indexOf("item.kind === 'mine' && (item.herLike || item.herComments.length)") >= 0 && mwxml.indexOf("{{name}}觉得赞") >= 0 && mwxml.indexOf('wx:for="{{item.herComments}}"') >= 0 && (mwxml.match(/class="like-line"/g) || []).length === 2 && (mwxml.match(/class="cmt-line"/g) || []).length === 2);
+});
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，

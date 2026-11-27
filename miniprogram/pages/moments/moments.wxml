@@ -84,6 +84,15 @@
         </view>
       </block>
 
+      <!-- 我的动态她侧互动（v1.411.0，微信朋友圈双向同构）：她赞/她评的灰块，
+           与她的动态互动块同款 like-line/cmt-line 样式，名字用她的昵称 -->
+      <view class="interact" wx:if="{{item.kind === 'mine' && (item.herLike || item.herComments.length)}}">
+        <view class="like-line" wx:if="{{item.herLike}}">{{name}}觉得赞</view>
+        <view class="cmt-line" wx:for="{{item.herComments}}" wx:for-item="c" wx:key="index">
+          <text class="cmt-name">{{name}}：</text><text class="cmt-text">{{c.text}}</text>
+        </view>
+      </view>
+
       <!-- 我的动态：长按删除（微信同款长按弹确认） -->
       <view wx:if="{{item.kind === 'mine'}}" class="del-hint">长按删除</view>
     </view>
