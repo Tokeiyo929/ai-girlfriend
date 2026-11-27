@@ -6805,6 +6805,16 @@ asyncTests.push(async function testV1303() {
   eq("fz.late", schedule.snoozeNote(new Date(2026, 10, 26, 8, 20, 0).getTime()), ""); // 出门段归 commuteNote
   ok("audit.fz-wired", cfDn.indexOf("schedule.snoozeNote(now0)") >= 0);
 
+  // ---- v1.364.0 到岗账：schedule.deskNote 工作日 9:20-9:59，泡茶开电脑看新意见 ----
+  ok("fd.in", schedule.deskNote(new Date(2026, 10, 26, 9, 25, 0).getTime()).indexOf("泡茶") >= 0); // 周四九点廿五
+  ok("fd.prob", schedule.deskNote(new Date(2026, 11, 3, 9, 45, 0).getTime()).indexOf("心情好一上午") >= 0); // 下周四边界内
+  ok("fd.luck", schedule.deskNote(new Date(2026, 10, 27, 9, 59, 0).getTime()).indexOf("运气不是惯例") >= 0); // 周五
+  eq("fd.sat", schedule.deskNote(new Date(2026, 10, 28, 9, 25, 0).getTime()), ""); // 周六不算
+  eq("fd.sun", schedule.deskNote(new Date(2026, 10, 29, 9, 25, 0).getTime()), "");
+  eq("fd.early", schedule.deskNote(new Date(2026, 10, 26, 9, 19, 0).getTime()), ""); // commuteNote 地盘
+  eq("fd.late", schedule.deskNote(new Date(2026, 10, 26, 10, 0, 0).getTime()), ""); // closeNote 地盘
+  ok("audit.fd-wired", cfDn.indexOf("schedule.deskNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);

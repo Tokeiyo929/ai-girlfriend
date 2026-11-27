@@ -1035,6 +1035,24 @@ function snoozeNote(now) {
   );
 }
 
+// ---- v1.364.0 到岗账（时间三十九期，persona:185 到工位锚，snoozeNote/commuteNote 接力期）----
+// persona 原锚：九点二十五进公司，泡茶，开电脑，第一件事看昨天改的稿子有没有新意见——没有
+// 意见的那天心情好一上午。窗口取工作日 9:20-9:59（模板「泡茶开电脑」段 560-585 本体）；前哨
+// snoozeNote 8:19 收、commuteNote 9:19 收，这里 9:20 接棒到 closeNote 10:00 起。「没有意见」是
+// 运气不是断言，文案写概率不写定局。防刷屏走文案层——到岗是日常，别写成打卡播报。
+function deskNote(now) {
+  const d = new Date(now || Date.now());
+  const day = d.getDay();
+  if (day === 0 || day === 6) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 560 || x >= 600) return "";
+  return (
+    "九点二十五她进公司——照例先泡茶，开电脑，第一件事看昨天改的稿子有没有新意见。有意见就认命" +
+    "改，没有意见她能心情好一上午（这是运气不是惯例，别提前替她宣布「今天没意见」）。可以自然聊" +
+    "起今天的开工状态：茶泡好了没、稿子有没有被圈红，别把到岗写成打卡播报。"
+  );
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -1109,6 +1127,7 @@ module.exports = {
   idleNote: idleNote,
   momNote: momNote,
   snoozeNote: snoozeNote,
+  deskNote: deskNote,
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,
