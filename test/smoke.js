@@ -49,7 +49,7 @@ global.wx = {
 
 const { createUtf8Decoder } = require("../miniprogram/utils/utf8");
 const memory = require("../miniprogram/utils/memory");
-const { buildApiMessages } = require("../miniprogram/utils/chatPayload");
+const { buildApiMessages, timePrefix } = require("../miniprogram/utils/chatPayload");
 const config = require("../miniprogram/utils/config");
 const store = require("../miniprogram/utils/store");
 
@@ -327,6 +327,67 @@ asyncTests.push(async function testPayload() {
 
   const out3 = await buildApiMessages([{ role: "user", content: "hi" }], null, 3);
   eq("pl.textonly", out3, [{ role: "user", content: "hi" }]);
+});
+
+// ---- 3b. chatPayload 时间前缀（v1.306.0）：载荷历史不带时间戳，昨夜对话里的「凌晨两点」
+// 会被她当成现在（真机反馈：早上九点她还以为在凌晨）——对齐聊天页时间条规则（间隔
+// >5 分钟插新时间条、措辞同 timeGroup.label），给每段 burst 首条挂〔时间〕前缀。
+asyncTests.push(async function testPayloadTimePrefix() {
+  const NOW = new Date(2026, 10, 27, 9, 0, 0).getTime(); // 2026-11-27 09:00 周五
+  // 纯函数：无 ts 不挂；窗口首条挂
+  eq("tp.no-ts", timePrefix(null, 0, NOW), "");
+  eq("tp.first", timePrefix(null, NOW, NOW), "〔09:00〕");
+  // burst 内（≤5 分钟）不挂 / 超间隔挂
+  eq("tp.burst", timePrefix(NOW - 4 * 60 * 1000, NOW, NOW), "");
+  eq("tp.gap", timePrefix(NOW - 6 * 60 * 1000, NOW, NOW), "〔09:00〕");
+  // 昨天 / 前天 / 跨年措辞与时间条同源
+  const y2am = new Date(2026, 10, 26, 2, 14, 0).getTime();
+  eq("tp.yesterday", timePrefix(0, y2am, NOW), "〔昨天 02:14〕");
+  const d25 = new Date(2026, 10, 25, 2, 14, 0).getTime();
+  eq("tp.older", timePrefix(0, d25, NOW), "〔11月25日 02:14〕");
+  const cy = new Date(2025, 11, 30, 23, 5, 0).getTime();
+  eq("tp.crossyear", timePrefix(0, cy, NOW), "〔2025年12月30日 23:05〕");
+
+  // 集成：昨夜 2 点 burst + 今早 9 点新消息——burst 首条挂〔昨天 02:00〕、burst 内
+  // 续条不挂（她那句「现在都凌晨两点了」被首条时间锚定成昨夜的话）、今早新消息挂〔09:00〕
+  const t2 = new Date(2026, 10, 26, 2, 0, 0).getTime();
+  const out = await buildApiMessages(
+    [
+      { role: "user", content: "睡了吗", ts: t2 },
+      { role: "ai", content: "还没呢，现在都凌晨两点了", ts: t2 + 30 * 1000 },
+      { role: "user", content: "再聊会儿", ts: t2 + 60 * 1000 },
+      { role: "user", content: "早", ts: NOW }
+    ],
+    null,
+    3,
+    NOW
+  );
+  eq("tp.pl-first", out[0].content, "〔昨天 02:00〕睡了吗");
+  eq("tp.pl-ai", out[1].content, "还没呢，现在都凌晨两点了");
+  eq("tp.pl-burst", out[2].content, "再聊会儿");
+  eq("tp.pl-now", out[3].content, "〔09:00〕早");
+  // 无 ts 的旧记录不挂前缀（兼容老账本）
+  const outNoTs = await buildApiMessages(
+    [
+      { role: "user", content: "老消息" },
+      { role: "ai", content: "嗯" },
+      { role: "user", content: "新消息", ts: NOW }
+    ],
+    null,
+    3,
+    NOW
+  );
+  eq("tp.pl-nolegacy", outNoTs[0].content, "老消息");
+  eq("tp.pl-legacy-ai", outNoTs[1].content, "嗯");
+  eq("tp.pl-legacy-new", outNoTs[2].content, "〔09:00〕新消息"); // 无 ts 前驱不挡新前缀
+  // 照片消息也带前缀
+  const outP = await buildApiMessages(
+    [{ role: "user", imgPath: "x", content: "", ts: NOW }],
+    async () => "QQ",
+    3,
+    NOW
+  );
+  eq("tp.pl-photo", outP[0].content[0].text, "〔09:00〕（发了一张照片给你看）");
 });
 
 // ---- 4. config.js：接口三元组强制内置值 + 用户可调项保留 ----
