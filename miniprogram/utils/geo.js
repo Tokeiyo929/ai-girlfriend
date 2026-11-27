@@ -389,6 +389,13 @@ function weatherFromRes(body) {
     const lv = parseInt(String(w.wind_power), 10);
     if (Number.isFinite(lv) && lv > 0) out.wind = { dir: String(w.wind_direction).slice(0, 3), lv: lv };
   }
+  // v1.331.0 空气与干燥账（空间十七期，墨迹「空气提示」同构）：humidity<30 干/
+  // >85 潮（区间内正常天不提）；air_quality 只收污染及以上的 quality 文字
+  // （「优/良」不值得说，aqi 数字不用——quality 更口语）。
+  const hum = w && Number(w.humidity);
+  if (Number.isFinite(hum) && (hum <= 30 || hum >= 85)) out.hum = Math.round(hum);
+  const aq = d && d.air_quality;
+  if (aq && aq.quality && aq.quality !== "优" && aq.quality !== "良") out.air = String(aq.quality).slice(0, 4);
   return out;
 }
 
@@ -465,6 +472,11 @@ function weatherBlock(now) {
   let s = "\n【此刻天气】你在" + c.city + "，现在" + c.cond + "、" + c.temp + " 度左右";// v1.330.0 风大锚：5 级以上才值得说（4 级以下正常天），旧缓存无 wind 宁缺；
   // 尾句「出门/穿什么…跟这个对上」自然覆盖扎头发/戴帽子这类风感软指令。
   if (c.wind && c.wind.lv >= 5) s += "，今天风大（" + c.wind.dir + " " + c.wind.lv + " 级左右）";
+  // v1.331.0 空气/干燥锚：干燥提醒喝水是她的日常唠叨语域；污染天少在外面
+  // 待着。旧缓存无这些字段宁缺。
+  if (c.hum !== undefined && c.hum <= 30) s += "，今天有点干，多喝点水";
+  else if (c.hum !== undefined && c.hum >= 85) s += "，今天好潮，东西都潮乎乎的";
+  if (c.air) s += "，今天空气不太好（" + c.air + "），在外面待久了不太舒服";
   const d = tempDiff(c, now0);
   if (d && d.dir === "colder") s += "，比昨天冷了不少（昨天 " + d.yt + " 度左右）";
   else if (d && d.dir === "warmer") s += "，比昨天暖和了不少（昨天 " + d.yt + " 度左右）";

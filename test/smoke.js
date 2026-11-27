@@ -1982,6 +1982,13 @@ asyncTests.push(async function testWeather() {
   ok("wd.parse-half", geo.weatherFromRes({ data: { weather: { condition: "雨", temperature: 5, wind_direction: "南风" } } }).wind === undefined);
   ok("wd.parse-junkpower", geo.weatherFromRes({ data: { weather: { condition: "雨", temperature: 5, wind_direction: "南风", wind_power: "x" } } }).wind === undefined);
   ok("wd.parse-trunc", geo.weatherFromRes({ data: { weather: { condition: "晴", temperature: 10, wind_direction: "西北风", wind_power: "5" } } }).wind.dir === "西北风");
+  // v1.331.0 空气与干燥账：humidity<30 干 / >85 潮，区间内不提；quality 只收污染及以上
+  const dry = geo.weatherFromRes({ data: { weather: { condition: "晴", temperature: 10, humidity: 23 }, air_quality: { aqi: 17, quality: "优" } } });
+  ok("aq.dry-parse", dry.hum === 23 && dry.air === undefined);
+  const air = geo.weatherFromRes({ data: { weather: { condition: "阴", temperature: 8, humidity: 60 }, air_quality: { aqi: 200, quality: "中度污染" } } });
+  ok("aq.air-parse", air.hum === undefined && air.air === "中度污染");
+  ok("aq.humid-parse", geo.weatherFromRes({ data: { weather: { condition: "雨", temperature: 5, humidity: 90 } } }).hum === 90);
+  ok("aq.good-air-skip", geo.weatherFromRes({ data: { weather: { condition: "晴", temperature: 10, humidity: 50 }, air_quality: { quality: "良" } } }).air === undefined);
 
   // 块：有缓存才有，带城市+自然带过约束；无数字禁令（天气数字她念出来才像真人）
   wx.setStorageSync(geo.WEATHER_KEY, { at: now - 5 * 60 * 1000, city: "成都", cond: "阴", temp: 11 });
@@ -2885,6 +2892,17 @@ asyncTests.push(async function testMilestone() {
   ok("wd.block-legacy", geoM.weatherBlock(NOW).indexOf("风大") < 0);
   geoM.archiveWeatherTemp({ at: new Date(2026, 10, 26, 23, 40, 0).getTime(), temp: 18 }, NOW);
   wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW - 5 * 60 * 1000, city: "成都", cond: "晴", temp: 5, wind: { dir: "北风", lv: 6 } });
+  const dryCache = { at: NOW - 5 * 60 * 1000, city: "成都", cond: "晴", temp: 5, hum: 23 };
+  wx.setStorageSync(geoM.WEATHER_KEY, dryCache);
+  const bd = geoM.weatherBlock(NOW);
+  ok("aq.block-dry", bd.indexOf("今天有点干，多喝点水") >= 0 && bd.indexOf("空气不太好") < 0);
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW - 5 * 60 * 1000, city: "成都", cond: "晴", temp: 5, hum: 88 });
+  ok("aq.block-humid", geoM.weatherBlock(NOW).indexOf("好潮") >= 0);
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW - 5 * 60 * 1000, city: "成都", cond: "晴", temp: 5, air: "轻度污染" });
+  ok("aq.block-air", geoM.weatherBlock(NOW).indexOf("空气不太好（轻度污染）") >= 0);
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW - 5 * 60 * 1000, city: "成都", cond: "晴", temp: 5, hum: 23, air: "中度污染", wind: { dir: "北风", lv: 6 } });
+  const allw = geoM.weatherBlock(NOW);
+  ok("aq.block-all", allw.indexOf("风大") >= 0 && allw.indexOf("有点干") >= 0 && allw.indexOf("空气不太好") >= 0);
   const both = geoM.weatherBlock(NOW);
   ok("wd.block-both", both.indexOf("今天风大（北风 6 级左右）") >= 0 && both.indexOf("比昨天冷") >= 0);
   delete storage["aigf_weather_hist"];
