@@ -15,6 +15,7 @@ const hisData = require("../../utils/hisData");
 const tts = require("../../utils/tts");
 const meStore = require("../../utils/me");
 const { EMOJI_GROUPS, EMOJIS } = require("../../utils/emoji");
+const herpin = require("../../utils/herpin"); // 置顶预览共用一个口径（v1.414.0）
 
 // 聊天照片持久化目录：压缩后拷进来（temp 路径会失效），气泡显示与发给模型同一份
 const fsm = wx.getFileSystemManager();
@@ -101,6 +102,10 @@ Page({
     // 语音转文字展开态（v1.410.0，微信长按语音条→转文字 同构）：showTranscript 指消息 id，
     // 语音条下方出灰字文本块（content 原文）；只存内存不落库（同 v1.199 翻译灰字先例），重进即消
     showTranscript: "",
+    // 置顶聊天（v1.414.0，微信 v8.0.24 长按消息→置顶聊天 同构）：pinId 指向置顶的消息，
+    // pinPreview 是置顶条短预览（与她的侧注入同用 herpin.previewOf 一个口径）；每会话一条
+    pinId: "",
+    pinPreview: "",
     // 键盘垫层（v1.235.2，微信原生聊天同款）：整页推顶（adjust-position）在换行增高时会
     // 重新推页触发原生组件重算失焦——关掉推顶，改按键盘高度把输入栏垫上去
     kbH: 0,
@@ -136,6 +141,8 @@ Page({
       this._quoteWho = "";
       this._quotePendingId = "";
       this._variantsPending = null;
+      store.savePin(""); // 清空聊天记录：置顶跟着清（v1.414.0，置顶条静默消失）
+      this.setData({ pinId: "", pinPreview: "" });
       this.setMessages([], { streaming: false, ghostTyping: false, follow: true, scrollInto: "", quote: "", newCount: 0 });
     });
     // 分页渲染（v1.210.0）：首屏只装配尾部一页，更早的滚到顶再装载
@@ -253,6 +260,7 @@ Page({
     if (meInfo.avatar !== this.data.meAvatar || meInfo.nickname !== this.data.meName) {
       this.setData({ meAvatar: meInfo.avatar, meName: meInfo.nickname });
     }
+    this.refreshPin(); // 置顶聊天（v1.414.0）：回来校验一遍（置顶消息被删/清空则置顶条静默消失）
     hisData.autoSync(); // 静默增量同步他的档案（限流 6h，失败零打扰，v1.181.0）
     // 夜间挂账补回（v1.303.0）：睡着时收的消息她没回，睡醒回到聊天页才看到，补回一次。
     // 账还在说明睡醒后没有正常回复接过它；账本尾条是他=确实有他睡前的消息等着她看。
@@ -1822,6 +1830,8 @@ Page({
       // 多选（v1.226.0，微信长按→多选 同构）：进选择态批量删除
       items.push("多选");
     }
+    // 置顶聊天（v1.414.0，微信 v8.0.24 长按消息→置顶聊天 同构）：置顶条点击跳原文，再点取消
+    items.push(store.loadPin() === m.ts ? "取消置顶" : "置顶聊天"); // v1.414.0（微信长按消息→置顶聊天 同构）：置顶按 ts 定位（消息 id 跨会话重排会漂移）
     // 搜一搜（v1.263.0，微信长按→搜一搜 同构）：带这句话去聊天记录搜索页；挂菜单末尾
     // 不挪既有位次（引用在 2 重新生成在 3），流式中也可（微信同款不受「对方正在输入」限制）
     items.push("搜一搜");
@@ -1838,6 +1848,7 @@ Page({
         else if (pick === "多选") this.enterMulti();
         else if (pick === "编辑") this.onEditMsg(m);
         else if (pick === "删除") this.delReply(m);
+        else if (pick === "置顶聊天" || pick === "取消置顶") this.togglePin(m);
         else if (pick === "搜一搜") this.searchMsg(m);
         else if (pick === "收藏") this.favoriteMsg(m);
         else wx.setClipboardData({ data: m.content });
@@ -1868,6 +1879,7 @@ Page({
     if (Date.now() - m.ts < 2 * 60 * 1000) items.push("撤回");
     items.push("贴表情"); // v1.225.0（微信长按消息→贴表情同构）：任何未撤回消息都可贴
     if (!this.data.streaming) items.push("多选"); // v1.226.0（微信长按→多选 同构）：流式中不进选择态
+    items.push(store.loadPin() === m.ts ? "取消置顶" : "置顶聊天"); // v1.414.0（微信长按消息→置顶聊天 同构）：置顶按 ts 定位；置顶条点击跳原文
     items.push("搜一搜"); // v1.263.0（微信长按→搜一搜 同构）：纯文字消息带词去搜索页，挂末尾不挪撤回位次
     if (!items.length) return;
     wx.showActionSheet({
@@ -1878,6 +1890,7 @@ Page({
         else if (pick === "引用") this.setQuote(m, "self");
         else if (pick === "贴表情") this.openReact(m.id);
         else if (pick === "多选") this.enterMulti();
+        else if (pick === "置顶聊天" || pick === "取消置顶") this.togglePin(m);
         else if (pick === "搜一搜") this.searchMsg(m);
         else if (pick === "收藏") this.favoriteMsg(m);
         else if (pick === "保存图片") this.saveChatPhoto(m);
@@ -1895,6 +1908,50 @@ Page({
       url: "/pages/search/search?q=" + encodeURIComponent(word),
       fail() {}
     });
+  },
+
+  // ---- 置顶聊天（v1.414.0，微信 v8.0.24 长按消息→置顶聊天 同构）：手动置顶一条消息，
+  // 导航下方出置顶条，点击跳原文（onQuoteJump 同款路径），长按再点「取消置顶」收回。
+  // 每个会话只一条（微信同款），置顶的消息被删/清空/撤回后置顶条静默消失（refreshPin 校验）。
+  refreshPin() {
+    const ts = store.loadPin();
+    const m = ts ? this.messages.find((x) => x.ts === ts) : null;
+    if (!m) {
+      if (ts) store.savePin(0); // 置顶消息已被删/清空：账上孤儿一并清掉
+      if (this.data.pinId) this.setData({ pinId: "", pinPreview: "" });
+      return;
+    }
+    // pinId 仍是本会话消息 id（wxml 锚点/跳转用），每次从 ts 现解——账本跨会话持久，锚点跟着重编
+    const pv = herpin.previewOf(m) || "[消息]";
+    if (this.data.pinId !== m.id || this.data.pinPreview !== pv) this.setData({ pinId: m.id, pinPreview: pv });
+  },
+
+  // 置顶/取消置顶（长按菜单用）：已置顶这条=取消；置顶新的顶掉旧的（微信同款）。
+  // 账本存 ts（跨会话稳定），页态 pinId 存会话消息 id（scroll-into-view 锚点用）
+  togglePin(m) {
+    if (store.loadPin() === m.ts) {
+      store.savePin(0);
+      this.setData({ pinId: "", pinPreview: "" });
+      wx.showToast({ title: "已取消置顶", icon: "none" });
+      return;
+    }
+    store.savePin(m.ts);
+    this.setData({ pinId: m.id, pinPreview: herpin.previewOf(m) || "[消息]" });
+    wx.showToast({ title: "已置顶", icon: "none" });
+  },
+
+  // 点置顶条跳原文：目标在分页窗口外先扩窗再锚定（revealIndex，引用跳转同款）；重复点
+  // 同一条时 scroll-into-view 同值不重滚，先清再设一拍保证每次都定位
+  onPinJump() {
+    const id = this.data.pinId || (store.loadPin() ? (this.messages.find((x) => x.ts === store.loadPin()) || {}).id : "");
+    const idx = this.messages.findIndex((x) => x.id === id);
+    if (idx < 0) return;
+    const rid = this.revealIndex(idx) || id;
+    if (this.data.scrollInto === rid) {
+      this.setData({ scrollInto: "" }, () => { this.setData({ scrollInto: rid }); });
+      return;
+    }
+    this.setData({ follow: false, scrollInto: rid });
   },
 
   // 保存图片到相册（v1.220.0，微信长按图片→保存图片同构）：saveImageToPhotosAlbum 直存
@@ -2008,6 +2065,7 @@ Page({
         this.messages.splice(idx, 1);
         store.saveHistory(this.messages);
         this.setMessages(this.messages); // 分页渲染下重装窗口（v1.210.0），时间条重算
+        this.refreshPin(); // 置顶的那条被删：置顶条静默消失（v1.414.0 校验）
       }
     });
   },
@@ -2073,6 +2131,7 @@ Page({
         store.saveHistory(this.messages);
         this.setData({ multiOpen: false, selCount: 0 });
         this.setMessages(this.messages); // 分页渲染下重装窗口（v1.210.0），时间条重算
+        this.refreshPin(); // 置顶的那条被批量删：置顶条静默消失（v1.414.0 校验）
         wx.showToast({ title: "已删除 " + n + " 条", icon: "none" });
       }
     });
@@ -2125,6 +2184,7 @@ Page({
     m.videoPath = ""; // 撤回即成孤儿，下次 onLoad 的 VIDEO_DIR 孤儿清理由此回收文件
     m.voicePath = ""; // 语音同理（v1.206.0）：撤回即成孤儿，下次 onLoad 的 VOICE_DIR 孤儿清理由此回收
     m.quote = "";
+    if (store.loadPin() === m.ts) { store.savePin(0); this.setData({ pinId: "", pinPreview: "" }); } // 置顶的撤回：置顶跟着撤（v1.414.0，撤回即孤儿同构）
     const path = "renderList[" + this._renderIndex[m.id] + "].msg";
     this.setData({
       [path + ".content"]: m.content,

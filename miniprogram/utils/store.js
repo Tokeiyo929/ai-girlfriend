@@ -538,6 +538,31 @@ function saveFontSize(level) {
   }
 }
 
+// ---- 置顶聊天（v1.414.0，微信 v8.0.24 长按消息→置顶聊天 同构）：会话内手动置顶一条
+// 消息，存消息 ts（每个会话只一条，微信同款再置顶新的会顶掉旧的）；置顶条点击跳原文。
+// 按位次重排的消息 id 跨会话会漂移（loadHistory 每次重编），ts 落账后删/插都不动——
+// 持久账一律按 ts 定位（herpin 决策账同口径）。
+const PIN_KEY = "aigf_chat_pin";
+
+function loadPin() {
+  try {
+    const v = wx.getStorageSync(PIN_KEY);
+    return typeof v === "number" && v > 0 ? v : 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
+function savePin(ts) {
+  const v = typeof ts === "number" && ts > 0 ? ts : 0;
+  try {
+    wx.setStorageSync(PIN_KEY, v);
+  } catch (e) {
+    // storage 异常静默
+  }
+  return v;
+}
+
 module.exports = {
   loadHistory, saveHistory, clearHistory, onHistoryCleared,
   loadGallery, saveGallery,
@@ -564,5 +589,6 @@ module.exports = {
   loadMyStatus, saveMyStatus,
   loadVoiceFast, saveVoiceFast,
   loadDraft, saveDraft, clearDraft,
-  loadRecentEmojis, saveRecentEmoji
+  loadRecentEmojis, saveRecentEmoji,
+  loadPin, savePin
 };

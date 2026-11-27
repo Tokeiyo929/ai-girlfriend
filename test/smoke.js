@@ -8051,6 +8051,68 @@ asyncTests.push(async function testSport() {
   const pjs = require("fs").readFileSync("miniprogram/pages/sport/sport.js", "utf8");
   ok("sw.page", pwxml.indexOf("今日步数") >= 0 && pwxml.indexOf("herLikedText") >= 0 && pwxml.indexOf('wx:if="{{item.her}}"') >= 0 && pwxml.indexOf('bindtap="onLike"') >= 0 && (pwxml.match(/\{\{item\.rank\}\}/g) || []).length === 1 && pwxss.indexOf(".btn-like.on") >= 0 && pjs.indexOf("sport.board(now)") >= 0 && pjs.indexOf("sport.likeHer") >= 0);
 });
+
+// ---- v1.414.0 置顶聊天（utils/herpin 她置顶我的要紧事决策 + chat 页手动置顶条）----
+asyncTests.push(async function testHerPin() {
+  const herpin = require("../miniprogram/utils/herpin");
+  const store = require("../miniprogram/utils/store");
+  const NOW = 1800000000000;
+  const TS = NOW - 3600000; // 1h 前发出的我的消息：10min~72h 窗内
+  const seq = (arr) => { let i = 0; return () => arr[Math.min(i++, arr.length - 1)]; };
+  const msgs = (extra) => [{ id: "m1", role: "user", content: "记得周六带伞", ts: TS }].concat(extra || []);
+  const tick = (acc, list, tier, rng) => herpin.tick(acc, list || msgs(), { now: NOW, tier: tier || "flat", rng: rng });
+  // 导出形状 + 档位概率钉（置顶比点赞轻比评论轻，upset 恒 0）
+  ok("pn.export", herpin.KEY === "aigf_herpin" && herpin.PIN_MIN_MS === 600000 && herpin.PIN_MAX_MS === 259200000 && herpin.PIN_PRE_CAP === 300 && herpin.PREVIEW_LEN === 18 && herpin.PIN_CHANCE.flat === 0.06 && herpin.PIN_CHANCE.low === 0.04 && herpin.PIN_CHANCE.good === 0.1 && herpin.PIN_CHANCE.happy === 0.12 && herpin.PIN_CHANCE.upset === 0 && typeof herpin.blankAcc === "function" && typeof herpin.previewOf === "function" && typeof herpin.tick === "function" && typeof herpin.blockText === "function" && typeof herpin.block === "function");
+  // 预览口径：媒体占位/撤回空/文字截 18 字带省略号
+  ok("pn.preview", herpin.previewOf({ imgPath: "a.jpg" }) === "[图片]" && herpin.previewOf({ voicePath: "v.aac", content: "你好" }) === "你好" && herpin.previewOf({ voicePath: "v.aac", content: "[语音]" }) === "[语音]" && herpin.previewOf({ videoPath: "v.mp4" }) === "[视频]" && herpin.previewOf({ red: 1 }) === "[红包]" && herpin.previewOf({ pay: 1 }) === "[转账]" && herpin.previewOf({ file: 1 }) === "[文件]" && herpin.previewOf({ contact: 1 }) === "[名片]" && herpin.previewOf({ recalled: 1, content: "x" }) === "" && herpin.previewOf({ content: "abcdefabcdefabcdefabcdef" }) === "abcdefabcdefabcdef…" && herpin.previewOf({ content: "刚好十八个字尾" }) === "刚好十八个字尾");
+  // 窗门两端 + 词表：秒发出不决策（10min 前）、超 72h 不补、非要紧事不顶、窗内命中才进决策
+  const early = tick(null, [{ id: "m1", role: "user", content: "记得周六带伞", ts: NOW - 60000 }]);
+  const stale = tick(null, [{ id: "m1", role: "user", content: "记得周六带伞", ts: NOW - 73 * 3600000 }]);
+  const plain = tick(null, [{ id: "m1", role: "user", content: "今天天气不错", ts: TS }]);
+  ok("pn.window", early.rolled === false && early.changed === false && Object.keys(early.acc.decided).length === 0 && stale.rolled === false && plain.rolled === false);
+  // 掷中落置顶（顶新的替旧的）/没中落墓碑——两边都终身一次（rng 只消费一次）
+  let calls = 0;
+  const hit = tick(null, msgs(), "flat", () => { calls += 1; return 0; });
+  ok("pn.ts-key", hit.rolled === true && hit.changed === true && hit.acc.cur.key === String(TS) && hit.acc.cur.preview === "记得周六带伞" && hit.acc.cur.ts === NOW && hit.acc.served === 0 && Object.keys(hit.acc.decided).length === 1 && hit.acc.decided[String(TS)] === 1);
+  const miss = tick(null, msgs(), "flat", seq([0.99]));
+  ok("pn.miss-tombstone", miss.rolled === true && miss.changed === false && miss.acc.cur === null && miss.acc.decided[String(TS)] === 1);
+  // 终身一次：决策过的消息不再重掷（rng 零消费）
+  let calls2 = 0;
+  const once = tick(miss.acc, msgs(), "happy", () => { calls2 += 1; return 0; });
+  ok("pn.once", calls2 === 0 && once.rolled === false && once.acc.decided[String(TS)] === 1);
+  // 微信同款：再置顶新的顶掉旧的，served 清零重新注入，两条都进墓碑（账本最新在数组末位，扫描从末尾往前）
+  const A = { id: "m2", role: "user", content: "说好了不见不散", ts: TS - 600000 };
+  const two = [A, { id: "m1", role: "user", content: "记得周六带伞", ts: TS }];
+  const pinB = tick(null, two, "flat", seq([0]));
+  const pinA = tick(pinB.acc, two, "flat", seq([0]));
+  ok("pn.replace", pinB.acc.cur.key === String(TS) && pinA.rolled === true && pinA.acc.cur.key === String(A.ts) && pinA.acc.served === 0 && pinA.acc.decided[String(TS)] === 1 && pinA.acc.decided[String(A.ts)] === 1);
+  // upset 恒 0：气头上不置顶但照落墓碑
+  const up = tick(null, msgs(), "upset", seq([0]));
+  ok("pn.upset-zero", up.changed === false && up.rolled === true && up.acc.cur === null && up.acc.decided[String(TS)] === 1);
+  // 注入文案：有置顶未注入才出（含预览原文），注完/无置顶静默
+  ok("pn.block-text", herpin.blockText({ cur: { key: "1", ts: 2, preview: "记得周六带伞" }, served: 0 }).indexOf("记得周六带伞") >= 0 && herpin.blockText({ cur: { key: "1", ts: 2, preview: "记得周六带伞" }, served: 1 }) === "" && herpin.blockText(herpin.blankAcc()) === "");
+  // wx 编排层（最小 mock）：历史命中未注入也落 served 闭环（不依赖新决策），注完不重复
+  const prevWx = global.wx;
+  try {
+    const storage = {};
+    global.wx = { getStorageSync: (k) => storage[k], setStorageSync: (k, v) => { storage[k] = v; }, removeStorageSync: (k) => { delete storage[k]; } };
+    storage[herpin.KEY] = { cur: { key: String(TS), ts: NOW, preview: "记得周六带伞" }, decided: { [String(TS)]: 1 }, served: 0 };
+    const bt = herpin.block([{ id: "m9", role: "user", content: "今天天气不错", ts: TS }], NOW);
+    ok("pn.block-land", bt.indexOf("记得周六带伞") >= 0 && herpin.load().served === 1);
+    ok("pn.block-twice", herpin.block([{ id: "m9", role: "user", content: "今天天气不错", ts: TS }], NOW) === "");
+    // store 置顶存档：ts 数字落取，非法入参归零
+    store.savePin(TS);
+    ok("pn.store", store.loadPin() === TS && (store.savePin("m1"), store.loadPin()) === 0 && (store.savePin(0), store.loadPin()) === 0);
+  } finally { global.wx = prevWx; }
+  // 编排接线：chatFlow 注入链挂 herpin.block；chat 页置顶条/菜单/跳转按 ts 口径
+  const cjs = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  const chjs = require("fs").readFileSync("miniprogram/pages/chat/chat.js", "utf8");
+  const chxml = require("fs").readFileSync("miniprogram/pages/chat/chat.wxml", "utf8");
+  const chxss = require("fs").readFileSync("miniprogram/pages/chat/chat.wxss", "utf8");
+  const sjs2 = require("fs").readFileSync("miniprogram/utils/store.js", "utf8");
+  ok("pn.wire", cjs.indexOf('require("./herpin")') >= 0 && cjs.indexOf("herpin.block(history, now0)") >= 0 && sjs2.indexOf("aigf_chat_pin") >= 0 && sjs2.indexOf("typeof v === \"number\" && v > 0 ? v : 0") >= 0);
+  ok("pn.page", chjs.indexOf("togglePin(m)") >= 0 && chjs.indexOf("refreshPin()") >= 0 && chjs.indexOf("onPinJump()") >= 0 && chjs.indexOf("store.savePin(m.ts)") >= 0 && (chjs.match(/store\.loadPin\(\) === m\.ts/g) || []).length === 4 && chxml.indexOf('class="pin-bar"') >= 0 && chxml.indexOf('bindtap="onPinJump"') >= 0 && chxml.indexOf("置顶聊天") >= 0 && chxml.indexOf("{{pinPreview}}") >= 0 && chxss.indexOf(".pin-bar") >= 0 && chxss.indexOf(".pin-label") >= 0 && chxss.indexOf(".pin-txt") >= 0);
+});
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，

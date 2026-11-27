@@ -129,6 +129,13 @@ async function main() {
           console.log("CHAT_SEED_SKIPPED");
         });
         await page.waitFor(800);
+        // 置顶聊天条（v1.414.0）：塞 pinId/pinPreview 让置顶条在截图里可见（目检条样式落位）
+        await miniProgram.evaluate(function () {
+          const pages = getCurrentPages();
+          const pg = pages[pages.length - 1];
+          pg.setData({ pinId: "m2", pinPreview: "记得周六回来吃饭，说好了不见不散" });
+        }).catch(() => {});
+        await page.waitFor(300);
       }
       if (name === "report") {
         const view = fakeReportView();
