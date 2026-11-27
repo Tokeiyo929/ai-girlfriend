@@ -3082,6 +3082,32 @@ asyncTests.push(async function testHisWeather() {
   delete storage[diaryM.ARC_KEY];
 })();
 
+// ---- 41.z 晾晒账（v1.341.0，系统天气「晾晒指数」同构，sportNote 姊妹期）----
+(function testDry() {
+  const geoM = require("../miniprogram/utils/geo");
+  const NOW_DRY = new Date(2026, 10, 27, 10, 0, 0).getTime();
+  delete storage[geoM.WEATHER_KEY];
+  // parse：适宜/很适宜收，基本适宜（大路货）不收，不宜不收
+  ok("dy.parse-good", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, life_indices: [{ key: "drying", name: "晾晒", level: "很适宜" }] } }).dry === "很适宜");
+  ok("dy.parse-ok", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, life_indices: [{ key: "drying", level: "适宜" }] } }).dry === "适宜");
+  ok("dy.mild-skip", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, life_indices: [{ key: "drying", level: "基本适宜" }] } }).dry === undefined);
+  ok("dy.bad-skip", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, life_indices: [{ key: "drying", level: "不宜" }] } }).dry === undefined);
+  // 块：晴+指数适宜才出；阴天/雨不收口；指数缺静默
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_DRY, city: "北京", cond: "晴", temp: 5, hum: 30, dry: "适宜" });
+  const db = geoM.dryNote(NOW_DRY);
+  ok("dy.block", db.indexOf("晒被子") >= 0 && db.indexOf("每两周") >= 0 && db.indexOf("乱可以但脏不行") >= 0);
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_DRY, city: "北京", cond: "小雨", temp: 5, hum: 90, dry: "适宜" });
+  eq("dy.rain-skip", geoM.dryNote(NOW_DRY), ""); // 雨天指数适宜也不说晒被子
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_DRY, city: "北京", cond: "多云", temp: 5, hum: 30, dry: "适宜" });
+  eq("dy.cloud-skip", geoM.dryNote(NOW_DRY), ""); // 多云不算太阳好
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_DRY, city: "北京", cond: "晴", temp: 5, hum: 30 });
+  eq("dy.none", geoM.dryNote(NOW_DRY), "");
+  // 接线审计
+  const cf8 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.dry-wired", cf8.indexOf("geo.dryNote(now0)") >= 0);
+  delete storage[geoM.WEATHER_KEY];
+})();
+
 // ---- 41.y 运动账（v1.340.0，系统天气「运动指数」同构，coldNote 姊妹期）----
 (function testSport() {
   const geoM = require("../miniprogram/utils/geo");

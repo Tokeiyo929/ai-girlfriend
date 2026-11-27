@@ -53,4 +53,4 @@ node ci/upload-miniprogram.js --version 1.167.0 --desc "本次改动说明" --ro
 
 第一条命令生成 `ci/output/preview-qr.png`，供体验成员或管理员扫码。第二条命令上传开发版本，执行时填写本次的实际版本号和说明。本项目使用机器人 3，与山河手帖等项目共用 AppID。上传会更新后台开发版本，切换体验版会影响其他项目的体验成员。在公众平台「版本管理」选择本次开发版本时，清除上一个项目的体验路径，填写本项目首页 `pages/chat/chat`。
 
-最近的功能版本为 v1.340.0（空间感知第二十三期·运动账：60s API 的 life_indices 里有现成运动指数（key=sports），persona 原锚是她的「散步式跑步」——晚上九点后沿河边跑道慢跑两公里，跑不完就走路，自称「有限自律」。门槛反常化：只在「适宜」（她蠢蠢欲动真会想去跑）/「不宜」（有限自律名正言顺休息，天气就是借口）两档收，「较适宜」一年大半年都这样是大路货不收，说了等于没说。geo.weatherFromRes 收 sports，geo.sportNote(now) 全天可说（今日特征，与 coldNote 姊妹期），适宜分支带河边跑步 persona 锚、不宜分支拿天气自嘲。chatFlow sysSofts 在 coldNote 后接线。smoke 新增 8 项 sp.*/audit.sport-wired 断言（适宜/不宜收取/较适宜大路货跳过/无指数不收/两个分支块/静默/接线字面量），全量 5659 pass 0 fail，逐版改动可在仓库根目录用 `git log --oneline` 查看。
+最近的功能版本为 v1.341.0（空间感知第二十四期·晾晒账：60s API 的 life_indices 里有现成晾晒指数（key=drying），persona 原锚是她对住处的态度——「租的房子不是家，但住得舒服是自己挣的」，被子每两周晒一次、乱可以但脏不行。双门槛设计：weatherFromRes 只收「适宜/很适宜」两档（「基本适宜」一年大半年都这样是大路货不收），dryNote 里再加 cond 必须含「晴」——太阳好才是触发核心，多云/雨天指数再适宜也不是晒被子的天。chatFlow sysSofts 在 sportNote 后接线。smoke 新增 9 项 dy.*/audit.dry-wired 断言（两档收取/基本适宜跳过/不宜跳过/晴块/雨天静默/多云静默/指数缺静默/接线字面量），全量 5668 pass 0 fail，逐版改动可在仓库根目录用 `git log --oneline` 查看。
