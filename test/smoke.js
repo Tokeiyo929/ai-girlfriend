@@ -6691,7 +6691,7 @@ asyncTests.push(async function testV1303() {
 
   // ---- v1.347.0 年度重访账（时间二十二期，persona:887 固定节目③，yearNote 姊妹期）----
   ok("rv.in", schedule.revisitNote(new Date(2027, 0, 5, 20, 0, 0).getTime()).indexOf("年度重访") >= 0);
-  ok("rv.in-late", schedule.revisitNote(new Date(2027, 0, 12, 10, 0, 0).getTime()).indexOf("对比照") >= 0);
+  ok("rv.in-late", schedule.revisitNote(new Date(2027, 0, 11, 10, 0, 0).getTime()).indexOf("对比照") >= 0); // v1.393.0 右端收成 11 号：12 号起让位 tang 月中窗
   eq("rv.d1", schedule.revisitNote(new Date(2027, 0, 1, 20, 0, 0).getTime()), ""); // 元旦节日块地盘
   eq("rv.d3", schedule.revisitNote(new Date(2027, 0, 3, 20, 0, 0).getTime()), ""); // monthNote 月初买花段
   eq("rv.d13", schedule.revisitNote(new Date(2027, 0, 13, 20, 0, 0).getTime()), "");
@@ -7231,6 +7231,14 @@ asyncTests.push(async function testV1303() {
   eq("awb.zero-drop", awb.dropSlots, 0); // 全周×三天气逐刻模拟：账本族内部零整块丢弃
   ok("awb.worst-under-pin", awb.worstTotal < 1200); // 最坏 500 tok/16K：破 1200 钉子=新账体量/窗口要复核
   eq("awb.order-covered", aw.extractSoftsOrder().order.length + aw.extractSoftsOrder().geoOrder.length, 47); // 接线序提取=41 S+6 geo，漏提即报警
+  // ay.* 全年对账（v1.393.0 同缝单声三期）：周扫描只看 11/23 那周，月份窗跨月撞车由全年层兜底
+  const ay = aw.runYearAudit();
+  eq("ay.year-zero", ay.conflicts.length, 0); // 365 天×三天气 0 冲突（首跑逮住 tang+revisit/museum+rush 两对，裁决后归零）
+  const S67 = require("../miniprogram/utils/schedule");
+  const at = (mo, dd) => new Date(2026, mo, dd).getTime();
+  eq("rv.window-trim", (String(S67.revisitNote(at(0, 12)) || "") ? 1 : 0) + "|" + (String(S67.revisitNote(at(0, 11)) || "") ? 1 : 0), "0|1"); // 年度重访收成 1/4-11：尾日让位 tang 月中窗（12-14）
+  eq("ms.rush-yield", (String(S67.museumNote(at(5, 18)) || "") ? 1 : 0) + "|" + (String(S67.museumNote(at(9, 27)) || "") ? 1 : 0) + "|" + (String(S67.museumNote(at(4, 18)) || "") ? 1 : 0), "0|0|1"); // 大促月看展让位 rush（6/18、10/27），非大促月照旧开口（5/18）
+  ok("ms.rush-kept", !!String(S67.rushNote(at(5, 18)) || "")); // 让位不删账：rush 自己照常开口
 })();
 
 (async () => {

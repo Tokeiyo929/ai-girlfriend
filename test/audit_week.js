@@ -9,8 +9,11 @@
 //   钟点层（其余 schedule 账 + geo.sunEffNote）= 「同一时刻她的场景小节目」——两个
 //     钟点层账在同一时刻都开口才算冲突（同场戏两个剧本会稀释）。
 // v1.374 砂糖橘季 × v1.383 咖啡止痛药就是被这份探针逮住的（v1.389.0 同缝单声裁决：
-// 橙季 coffee 让位）。新账落码后跑：node test/audit_week.js —— 有冲突退出码 1 并打印
-// 撞车槽位；零冲突打印对账通过。smoke 的 aw.* 断言调 runAudit 守住这份零冲突账本。
+// 橙季 coffee 让位）。v1.393.0 补全年层（runYearAudit）：周扫描只看 11/23 那一周，
+// 月份窗跨月撞车（tang 12-14 × revisit 1/4-12、museum 18-20 × rush 6/15-19 与 10/25-31）
+// 它永远看不见——全年 365 天 × 三天气补扫，全天层日级配对 + 钟点层照旧。
+// 新账落码后跑：node test/audit_week.js —— 有冲突退出码 1 并打印撞车槽位；零冲突打印
+// 对账通过。smoke 的 aw.* 断言调 runAudit/runYearAudit 守住这份零冲突账本。
 const S = require("../miniprogram/utils/schedule.js");
 const geo = require("../miniprogram/utils/geo.js");
 
@@ -141,6 +144,59 @@ function runBudgetAudit() {
   }
 }
 
+// 全年对账（v1.393.0 同缝单声三期）：周扫描只看 2026-11-23 那一周，月份窗错开（tang 12-14
+// 与 revisit 1/4-12、museum 18-20 与 rush 6/15-19）这类跨月撞车永远扫不到——补一层全年
+// 365 天 × 三天气的对账：全天层按日（正午采样）× 全天层配对，钟点层仍 10 分钟步进 × 钟点层。
+// 实测 481ms 扫完。首跑逮住两对真冲突（tang+revisit 1/12、museum+rush 6/18-19 与 10/25-27），
+// 裁决后归零；新月份窗落码后这里就是它们的缝。
+function runYearAudit() {
+  const store = {};
+  const prev = global.wx;
+  global.wx = {
+    getStorageSync(k) { const v = store[k]; return v === undefined ? "" : v; },
+    setStorageSync(k, v) { store[k] = v; },
+    removeStorageSync(k) { delete store[k]; }
+  };
+  try {
+    const pairs = {};
+    let maxC = 0;
+    for (const c of CONDS) {
+      for (let mo = 0; mo < 12; mo++) {
+        const days = new Date(2026, mo + 1, 0).getDate();
+        for (let dd = 1; dd <= days; dd++) {
+          const td = new Date(2026, mo, dd, 12, 0, 0).getTime();
+          store["aigf_weather"] = Object.assign({ at: td }, c.w);
+          const actD = [];
+          for (const n of ALLDAY) if (String(S[n](td) || "").trim()) actD.push(n);
+          if (actD.length > maxC) maxC = actD.length;
+          for (let i = 0; i < actD.length; i++)
+            for (let j = i + 1; j < actD.length; j++) {
+              const key = actD[i] + "+" + actD[j];
+              (pairs[key] = pairs[key] || new Set()).add(c.tag + " " + (mo + 1) + "/" + dd);
+            }
+          for (let x = 0; x < 1440; x += 10) {
+            const t = new Date(2026, mo, dd, 0, x, 0).getTime();
+            store["aigf_weather"].at = t;
+            const act = [];
+            for (const n of CLOCK) if (String(S[n](t) || "").trim()) act.push(n);
+            for (const n of GEO_CLOCK) if (String(geo[n](t) || "").trim()) act.push(n);
+            if (act.length > maxC) maxC = act.length;
+            for (let i = 0; i < act.length; i++)
+              for (let j = i + 1; j < act.length; j++) {
+                const key = act[i] + "+" + act[j];
+                (pairs[key] = pairs[key] || new Set()).add(c.tag + " " + (mo + 1) + "/" + dd + " " + Math.floor(x / 60) + ":" + (x % 60 < 10 ? "0" + x % 60 : "" + x % 60));
+              }
+          }
+        }
+      }
+    }
+    const conflicts = Object.keys(pairs).map((k) => ({ pair: k, slots: Array.from(pairs[k]).sort() }));
+    return { conflicts: conflicts, maxConcurrency: maxC };
+  } finally {
+    global.wx = prev;
+  }
+}
+
 function main() {
   const r0 = checkRoster();
   if (r0.missing.length || r0.ghost.length || r0.dup.length) {
@@ -157,14 +213,21 @@ function main() {
       console.error("  " + c.pair + "：" + c.slots.length + " 槽 " + c.slots.slice(0, 6).join(" / ") + (c.slots.length > 6 ? " …" : ""));
     process.exit(1);
   }
+  const ry = runYearAudit();
+  if (ry.conflicts.length) {
+    console.error("全年对账：" + ry.conflicts.length + " 对冲突（周扫描看不见的月份窗撞车）——");
+    for (const c of ry.conflicts)
+      console.error("  " + c.pair + "：" + c.slots.length + " 槽 " + c.slots.slice(0, 6).join(" / ") + (c.slots.length > 6 ? " …" : ""));
+    process.exit(1);
+  }
   const rb = runBudgetAudit();
   if (rb.dropSlots > 0 || rb.worstTotal >= 1200) {
     console.error("预算自饿审计失守：最坏 " + rb.worstTotal + " tok（" + rb.worstSlot + "），drop 槽 " + rb.dropSlots + "——账本族要吃进预算级了，先复核新账窗口与体量");
     process.exit(1);
   }
-  console.log("名册守门通过（" + r0.total + " 名册条目收编）+ 预算自饿审计通过（最坏 " + rb.worstTotal + " tok / 16K，峰值 " + rb.peakConcurrent + " 账/刻）+ 全周对账通过：钟点层×钟点层 0 冲突（三种天气态 × 7 天 × 10 分钟步进；钟点激活 " + r.activeSlots + " 槽）");
+  console.log("名册守门通过（" + r0.total + " 名册条目收编）+ 预算自饿审计通过（最坏 " + rb.worstTotal + " tok / 16K，峰值 " + rb.peakConcurrent + " 账/刻）+ 全周对账通过：钟点层×钟点层 0 冲突（三种天气态 × 7 天 × 10 分钟步进；钟点激活 " + r.activeSlots + " 槽）+ 全年对账通过：365 天 × 三天气 0 冲突（峰值 " + ry.maxConcurrency + " 账/刻）");
 }
 
 if (require.main === module) main();
 
-module.exports = { runAudit, checkRoster, runBudgetAudit, extractSoftsOrder, main, META, ALLDAY, CLOCK, GEO_CLOCK, GEO_ALL, EXCLUDED, CONDS };
+module.exports = { runAudit, checkRoster, runBudgetAudit, runYearAudit, extractSoftsOrder, main, META, ALLDAY, CLOCK, GEO_CLOCK, GEO_ALL, EXCLUDED, CONDS };

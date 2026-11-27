@@ -743,11 +743,13 @@ function dinnerNote(now) {
 // ---- v1.347.0 年度重访账（时间二十二期，persona:887 固定节目③，yearNote 姊妹期）----
 // persona 原锚：固定节目③「年度重访」——每年挑一个地方重去一次（同一条街、同一家店），
 // 看变化拍对比照，「人会老，但对照物要活着」。固定节目清单至此四项全落地。窗口取年初
-// 1 月 4-12（年初规划期）：元旦当天有节日块不叠，1-3 号是 monthNote 月初买花段也避开；
-// 年底 12 月是年末三兄弟（monthNote/dueNote/yearNote）的地盘不掺和。防刷屏走文案层。
+// 1 月 4-11（年初规划期）：元旦当天有节日块不叠，1-3 号是 monthNote 月初买花段也避开；
+// v1.393.0 全年对账（同缝单声三期）发现原右端 12 号与 tangNote 月中窗（12-14）首日重叠，
+// 收成 4-11 避开——与 v1.354 月中三段错开的同一套纪律。年底 12 月是年末三兄弟
+// （monthNote/dueNote/yearNote）的地盘不掺和。防刷屏走文案层。
 function revisitNote(now) {
   const d = new Date(now || Date.now());
-  if (d.getMonth() !== 0 || d.getDate() < 4 || d.getDate() > 12) return "";
+  if (d.getMonth() !== 0 || d.getDate() < 4 || d.getDate() > 11) return "";
   return (
     "新的一年刚开始，她想起自己固定节目愿望清单里的「年度重访」——每年挑一个地方重去一次" +
     "（同一条街、同一家店），看变化拍对比照，她的说法是「人会老，但对照物要活着」。可以自然聊起" +
@@ -839,11 +841,14 @@ function shoppingNote(now) {
 // 前站十分钟起步（保安都认识你这种观众）；看展必买票根和画册（「画册是带回家的展」）；讨厌
 // 人大声讲电话/开闪光灯/名画前自拍不看画；最好的一场是前年浮世绘巡展（《神奈川冲浪里》前站
 // 半小时）。窗口取月中 18-20（这个月还没去就该安排了），与月末家族（monthNote/dueNote）和
-// 双十一账（11/9-11）都错开。防刷屏走文案层（rainIf 同款）。
+// 双十一账（11/9-11）都错开。v1.393.0 全年对账（同缝单声三期）发现 6/18-19 与 10/25-27
+// 落进 rushNote 大促备战窗——连轴转的旺季她不会约看展（旺季是行业规律，画稿都画不完），
+// 裁决=大促月看展让位 rush（rushWindow 同一把尺），这月没去下月习惯照旧。防刷屏走文案层。
 function museumNote(now) {
   const d = new Date(now || Date.now());
   const day = d.getDate();
   if (day < 18 || day > 20) return "";
+  if (rushWindow(d.getMonth(), day)) return "";
   return (
     "月中了——她每个月至少要去一次美术馆或博物馆，这个月还没去的话这几天该安排了。她的看展习惯很怪：" +
     "不走完整路线直奔两三张画，在一张画前站十分钟起步（保安都认识她这种观众），看展必买票根和画册" +
@@ -876,13 +881,15 @@ function tangNote(now) {
 // 不消失——「忙起来像断线的风筝，但线在你手里」。电商大促节奏=618（6 月中）与双 11（10 月底
 // 预售备战期）两段：窗口 6/15-19 与 10/25-31，与双十一购物账（11/9-11，管她买东西的纪律）完全
 // 错开——这里管她作为打工人被熬的状态。多段窗口 seasonNote/weekNote 先例。防刷屏走文案层。
+// v1.393.0：窗口判断抽成 rushWindow(m, day) 共享——museumNote 同缝让位裁决（大促月不看展）
+// 用同一把尺，两处窗口手写漂移就是新的全年对账冲突。
+function rushWindow(m, day) {
+  return (m === 5 && day >= 15 && day <= 19) || (m === 9 && day >= 25 && day <= 31);
+}
+
 function rushNote(now) {
   const d = new Date(now || Date.now());
-  const m = d.getMonth();
-  const day = d.getDate();
-  const inJune = m === 5 && day >= 15 && day <= 19;
-  const inOct = m === 9 && day >= 25 && day <= 31;
-  if (!inJune && !inOct) return "";
+  if (!rushWindow(d.getMonth(), d.getDate())) return "";
   return (
     "到旺季了——她进大促备战期，连轴转的那种忙（极端纪录是熬到凌晨一点）。她的态度是「旺季是行业" +
     "规律，我入行前问过价」，不抱怨但确实熬：咖啡两杯封顶、睡够再画，是她手抖事件后给自己立的规矩。" +
