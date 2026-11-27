@@ -1257,6 +1257,20 @@ Page({
     if (attempt0 === 0 && !cont && !this._variantsPending) {
       store.saveSleepPending(null); // 白天正常回复=睡前的挂账已被这次回复接住
     }
+    // 输入前迟滞（v1.404.0，微信「对方正在输入…」时序同构）：她不是秒回的机器——消息发
+    // 出后先静默一拍（400–1200ms，她还没看到/刚看到），迟滞结束流式才开始，标题此刻才翻
+    // 「对方正在输入…」（v1.216.0 的绑定不变，只是开始得更晚）。只有开局轮等：续写/重答/
+    // 自动重试是同一轮的延续，再等就假了。迟滞期被撞：streaming 还没亮、发送键还在，他
+    // 连发第二条会开出新一轮——新轮自增 _lagSeq 作废旧令牌，旧轮醒来对不上号即静默退出
+    // （此刻 aiMsg/家族卡都还没进 store，零孤儿）；离开页面走 cancelPending 弹 historyVersion，
+    // 同样对不上号退出，不往已卸载的页面上 setData。
+    if (attempt0 === 0 && !cont && !this._variantsPending) {
+      const lagVersion = this.historyVersion;
+      const lagSeq = (this._lagSeq || 0) + 1;
+      this._lagSeq = lagSeq;
+      await new Promise((resolve) => setTimeout(resolve, chatFlow.typingLag(Math.random())));
+      if (lagSeq !== this._lagSeq || lagVersion !== this.historyVersion || this.data.streaming) return;
+    }
     const aiMsg = cont ? cont.msg : { id: "m" + this.msgSeq++, role: "ai", content: "", ts: Date.now() };
     // 她陪你玩骰子/猜拳（v1.266.0，微信表情面板骰子/猜拳彩蛋同构）：他刚甩了一个（账本尾
     // 条是他的骰子/猜拳），回复前她也甩一个回来——role:"ai" 带 type 进 LLM 历史（她真实

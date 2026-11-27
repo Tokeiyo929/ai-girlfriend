@@ -5293,6 +5293,22 @@ asyncTests.push(async function testTypingIndicator() {
   ok("ti.live", src.indexOf("{ streaming: true }") >= 0 && src.indexOf("streaming: false, [tpath]: false") >= 0, "标题只挂既有 streaming 翻转点（开笔/收尾，收尾同帧清打字机光标 v1.241.0），自动重试期间保持不变，无新增计时器");
 });
 
+asyncTests.push(async function testTypingLag() {
+  // v1.404.0 输入前迟滞（微信「对方正在输入…」时序同构）：消息发出后先静默一拍再开始
+  // 流式——她不是秒回的机器，标题翻转点不变（v1.216.0），只是流式开始得更晚
+  const cf = require("../miniprogram/utils/chatFlow.js");
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+
+  ok("ty.bounds0", cf.typingLag(0) === 400, "rand=0 迟滞 400ms（下界）");
+  ok("ty.bounds1", cf.typingLag(1) === 1200, "rand=1 迟滞 1200ms（上界）");
+  ok("ty.mid", cf.typingLag(0.5) === 800, "rand=0.5 迟滞 800ms（中值）");
+  ok("ty.clamp", cf.typingLag(-1) === 400 && cf.typingLag(9) === 1200 && cf.typingLag(0.25) === 600, "rand 越界夹紧回 400–1200，0.25 落 600ms");
+  ok("ty.gate", src.indexOf("const lagVersion = this.historyVersion;") >= 0 && src.indexOf("await new Promise((resolve) => setTimeout(resolve, chatFlow.typingLag(Math.random())));") >= 0, "requestAi 开局轮挂迟滞：先存 version 令牌再 await 纯函数");
+  ok("ty.order", src.indexOf("chatFlow.typingLag(Math.random())") < src.indexOf("const aiMsg = cont ? cont.msg"), "迟滞在 aiMsg 创建之前——迟到作废时连气泡和家族卡都还没进 store，零孤儿");
+  ok("ty.abort", src.indexOf("lagSeq !== this._lagSeq || lagVersion !== this.historyVersion || this.data.streaming") >= 0, "醒来三重对号：迟滞期被撞/离开页面/已开流，任一命中静默退出不 setData");
+  ok("ty.export", typeof cf.typingLag === "function" && cf.typingLag(0.75) === 1000, "chatFlow 导出 typingLag（0.75→1000ms）");
+});
+
 asyncTests.push(async function testVoiceSlideCancel() {
   // v1.214.0 语音按住上滑取消（微信按住说话 touchmove 同构）：上滑进取消区松手不发送，滑回恢复正常发送
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");

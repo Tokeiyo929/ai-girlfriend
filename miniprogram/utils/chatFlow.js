@@ -689,8 +689,15 @@ function loadLorePacks() {
   } catch (e) { /* 同上 */ }
 }
 
+// 输入前迟滞（v1.404.0，微信「对方正在输入…」时序同构）：他发出去的消息，她不是秒回的
+// 机器——先静默一拍（400–1200ms，她还没看到/刚看到），迟滞结束流式才开始，顶部标题此
+// 刻才翻「对方正在输入…」。纯函数收 rand，smoke 钉边界；编排层在 requestAi 开局轮 await。
+function typingLag(rand) {
+  return 400 + Math.round(Math.min(1, Math.max(0, rand || 0)) * 800);
+}
+
 module.exports = {
-  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay, maybeRedpacket, maybeHerpat, maybeDice, maybeCallin, maybeContact, maybeHerloc, maybeSong, maybeHerpay,
+  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay, maybeRedpacket, maybeHerpat, maybeDice, maybeCallin, maybeContact, maybeHerloc, maybeSong, maybeHerpay, typingLag,
   buildPayload, consolidateRound, nextUndescribedPhoto, digestRound, loadLorePacks,
   pickDigest: digest.pickDigest
 };
