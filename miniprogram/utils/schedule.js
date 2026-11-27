@@ -740,6 +740,21 @@ function dinnerNote(now) {
   );
 }
 
+// ---- v1.347.0 年度重访账（时间二十二期，persona:887 固定节目③，yearNote 姊妹期）----
+// persona 原锚：固定节目③「年度重访」——每年挑一个地方重去一次（同一条街、同一家店），
+// 看变化拍对比照，「人会老，但对照物要活着」。固定节目清单至此四项全落地。窗口取年初
+// 1 月 4-12（年初规划期）：元旦当天有节日块不叠，1-3 号是 monthNote 月初买花段也避开；
+// 年底 12 月是年末三兄弟（monthNote/dueNote/yearNote）的地盘不掺和。防刷屏走文案层。
+function revisitNote(now) {
+  const d = new Date(now || Date.now());
+  if (d.getMonth() !== 0 || d.getDate() < 4 || d.getDate() > 12) return "";
+  return (
+    "新的一年刚开始，她想起自己固定节目愿望清单里的「年度重访」——每年挑一个地方重去一次" +
+    "（同一条街、同一家店），看变化拍对比照，她的说法是「人会老，但对照物要活着」。可以自然聊起" +
+    "今年想重访哪里、去年那个地方如果再去会有什么不一样，也可以约他一起去；别把节目说成任务，也别每轮都提。"
+  );
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -797,6 +812,7 @@ module.exports = {
   sleepNote: sleepNote,
   bedtimeNote: bedtimeNote,
   dinnerNote: dinnerNote,
+  revisitNote: revisitNote,
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,

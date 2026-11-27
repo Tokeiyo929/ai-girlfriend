@@ -6644,6 +6644,16 @@ asyncTests.push(async function testV1303() {
   const cfDn = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
   ok("audit.dinner-wired", cfDn.indexOf("schedule.dinnerNote(now0)") >= 0 && cfDn.indexOf("schedule.seasonNote(now0)") >= 0);
 
+  // ---- v1.347.0 年度重访账（时间二十二期，persona:887 固定节目③，yearNote 姊妹期）----
+  ok("rv.in", schedule.revisitNote(new Date(2027, 0, 5, 20, 0, 0).getTime()).indexOf("年度重访") >= 0);
+  ok("rv.in-late", schedule.revisitNote(new Date(2027, 0, 12, 10, 0, 0).getTime()).indexOf("对比照") >= 0);
+  eq("rv.d1", schedule.revisitNote(new Date(2027, 0, 1, 20, 0, 0).getTime()), ""); // 元旦节日块地盘
+  eq("rv.d3", schedule.revisitNote(new Date(2027, 0, 3, 20, 0, 0).getTime()), ""); // monthNote 月初买花段
+  eq("rv.d13", schedule.revisitNote(new Date(2027, 0, 13, 20, 0, 0).getTime()), "");
+  eq("rv.dec", schedule.revisitNote(new Date(2026, 11, 25, 20, 0, 0).getTime()), ""); // 年末三兄弟地盘
+  eq("rv.feb", schedule.revisitNote(new Date(2027, 1, 5, 20, 0, 0).getTime()), "");
+  ok("audit.revisit-wired", cfDn.indexOf("schedule.revisitNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);
