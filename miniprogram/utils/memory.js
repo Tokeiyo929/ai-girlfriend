@@ -10,6 +10,7 @@
 //（过敏/家人/生日）不再被后到的琐事挤掉。淘汰=淡忘无痕（真消失）；封存=事实变了
 //（落过去账本留痕），两者语义分开。未打分的旧条目按默认 3 参与比较。
 const budget = require("./budget");
+const historySearch = require("./historySearch");
 const MEMORY_KEY = "aigf_memory";
 const PAST_KEY = "aigf_memory_past";
 // v1.178.0 记忆贪婪化：120→240（他的档案接入后，日常稳定细节也值得记，容量跟着
@@ -143,6 +144,10 @@ function applyOps(list, add, del, now, opts) {
       // 空间标签（v1.310.0，mem0 spatial metadata 同构）：入账时盖上她此刻在哪——
       // 情境依赖记忆，之后 memoryBlock 召回时当前 spot 命中的条目优先装填
       if (opts && opts.spot) entry.spot = opts.spot;
+      // 前瞻锚（v1.311.0，iCal TRIGGER 同构）：新条里他说的将来（明天/下周三/月底…）
+      // 结构化存档成 when 区间——日子临近时 memoryBlock 优先装填；无未来锚不盖
+      const fut = historySearch.parseFutureRef(text, now0);
+      if (fut) entry.when = fut;
       next.push(entry);
     }
   }
@@ -309,20 +314,25 @@ function applyTidy(existing, tidied, now) {
   };
   // 空间标签继承（v1.310.0）：整理改写说法不改事实的出处——按包含关系找到的旧条目里
   // 取记录时间最新的有 spot 来源继承；都无 spot（旧账/纯新说法）不带
-  const spotFor = (text) => {
+  const inheritFor = (text, pick) => {
     const nt = normalize(text);
-    let spot;
+    let hit;
     let ts = -1;
     old.forEach((m) => {
-      if (!m.spot) return;
+      const tag = pick(m);
+      if (!tag) return;
       const nm = normalize(m.text);
       if ((nm === nt || nm.indexOf(nt) >= 0 || nt.indexOf(nm) >= 0) && (m.ts || 0) > ts) {
         ts = m.ts || 0;
-        spot = m.spot;
+        hit = tag;
       }
     });
-    return spot;
+    return hit;
   };
+  const spotFor = (text) => inheritFor(text, (m) => m.spot);
+  // 前瞻锚继承（v1.311.0）：改写说法不改他说的日子——出处条目带 when 就继承；
+  // 都无 when 再从新说法里现解析（合并改写常把日期词搬进新句）
+  const whenFor = (text) => inheritFor(text, (m) => m.when) || historySearch.parseFutureRef(text, now0);
   return arr.map((text, i) => {
     const e = {
       id: "k" + now0 + "_" + i,
@@ -332,6 +342,8 @@ function applyTidy(existing, tidied, now) {
     };
     const sp = spotFor(text);
     if (sp) e.spot = sp;
+    const wh = whenFor(text);
+    if (wh) e.when = wh;
     return e;
   });
 }
@@ -396,8 +408,9 @@ function refreshProfile(settings, profile, memoryList) {
 //（v1.182.0 块级放弃的退化路径是她当场失忆，这里堵住）。画像固定保留；过去账本
 // 整组让位（PAST_INJECT 上限已小，剩余预算装不下就不讲旧账）。条目带日期，从新到
 // 旧的顺序不影响模型理解时间线。
-function memoryBlock(list, profile, pastList, tokenCap, spot) {
+function memoryBlock(list, profile, pastList, tokenCap, spot, now) {
   const cap = Number.isFinite(tokenCap) && tokenCap > 0 ? tokenCap : MEM_TOKEN_CAP;
+  const now0 = now || Date.now();
   let s = "";
   if (profile) {
     s += "\n\n你长期相处后了解到的他（画像，自然运用，别复述）：\n" + profile;
@@ -411,10 +424,15 @@ function memoryBlock(list, profile, pastList, tokenCap, spot) {
   // 的记忆优先装填（mem0 spatial metadata 加权同构）——带 spot 的条目排到预算竞争
   // 最前，无 spot 的旧条目不受影响；每行仍带 (YYYY-MM) 日期，时间线不乱。
   const inSpot = (m) => (spot && m.spot === spot ? 1 : 0);
+  // 前瞻召回（v1.311.0，iCal TRIGGER 同构）：他说的将来到日子了——when 窗口未过期
+  // 且两天内要到的条目排最前（到了该惦记的时候）；已过期不当现状催（那是过去的事，
+  // 走常规时间线），还太远的不提前占预算。
+  const DAY = 86400000;
+  const inDue = (m) => (m.when && (m.when.hi || 0) >= now0 && (m.when.lo || 0) <= now0 + 2 * DAY ? 1 : 0);
   const active = (list || [])
     .filter((m) => !isPast(m))
     .slice()
-    .sort((a, b) => inSpot(b) - inSpot(a) || (b.ts || 0) - (a.ts || 0));
+    .sort((a, b) => inDue(b) - inDue(a) || inSpot(b) - inSpot(a) || (b.ts || 0) - (a.ts || 0));
   let used = budget.estimateTokens(s) + budget.estimateTokens(memHead);
   const memLines = [];
   active.forEach((m) => {

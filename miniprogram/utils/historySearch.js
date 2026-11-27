@@ -126,6 +126,47 @@ function parseTimeRef(text, now) {
   return null;
 }
 
+// 未来时间参照（v1.311.0，iCal TRIGGER 前瞻同构）：他说的「将来」解析成结构化
+// 区间——记忆账本入账时盖 when，memoryBlock 临窗（未过期且两天内要到的）优先
+// 装填；parseTimeRef 的镜像面（回溯锚管过去，前瞻锚管将来，词集不相交）。
+// 周末带「上」前缀是过去式不当前瞻；模糊锚（有空/回头）不带日期不入档。
+function parseFutureRef(text, now) {
+  const t = String(text || "");
+  if (!t) return null;
+  const n = now == null ? Date.now() : Number(now);
+  const re = /大后天|后天|明天|下个周末|下周末|下周[一二三四五六日天]|下个星期[一二三四五六日天]|下星期[一二三四五六日天]|下个礼拜[一二三四五六日天]|下礼拜[一二三四五六日天]|月底|下个月|下月|这周末|周末/g;
+  const t0 = day0Of(n);
+  let m;
+  while ((m = re.exec(t))) {
+    const label = m[0];
+    if (label === "明天") return { lo: t0 + DAY, hi: t0 + 2 * DAY, label };
+    if (label === "后天") return { lo: t0 + 2 * DAY, hi: t0 + 3 * DAY, label };
+    if (label === "大后天") return { lo: t0 + 3 * DAY, hi: t0 + 4 * DAY, label };
+    const d = new Date(n);
+    const mon0 = t0 - ((d.getDay() + 6) % 7) * DAY;
+    const m1 = new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime();
+    if (label === "下个月" || label === "下月") {
+      const m2 = new Date(d.getFullYear(), d.getMonth() + 2, 1).getTime();
+      return { lo: m1, hi: m2, label };
+    }
+    if (label === "月底") return { lo: m1 - 3 * DAY, hi: m1, label };
+    if (label === "周末" || label === "这周末" || label === "下周末" || label === "下个周末") {
+      // 「上/上个周末」是过去式，跳过继续扫后面的锚
+      if (t.slice(Math.max(0, m.index - 3), m.index).indexOf("上") >= 0) continue;
+      const off = label === "下周末" || label === "下个周末" ? 7 : 0;
+      let sat = mon0 + (off + 5) * DAY;
+      if (sat + 2 * DAY <= t0) sat += 7 * DAY; // 周日当天说「周末」指今天；窗口已过则顺延下个周末
+      return { lo: sat, hi: sat + 2 * DAY, label };
+    }
+    // 下周X：下周一起算的第七天起的那周（wd: 一1…六6/日0天0）
+    const ch = label.charAt(label.length - 1);
+    const wd = ch === "日" || ch === "天" ? 0 : "一二三四五六".indexOf(ch) + 1;
+    const target = mon0 + 7 * DAY + ((wd === 0 ? 7 : wd) - 1) * DAY;
+    return { lo: target, hi: target + DAY, label };
+  }
+  return null;
+}
+
 // 主入口。history: [{role, content, ts, failed?, imgPath?}]
 // opts.excludeCount: 排除最近 N 条（已落在上下文窗口内，不重复注入——
 // ST vectors rearrangeChat「命中消息移除重排防重复占位」的同构需求）
@@ -314,6 +355,7 @@ module.exports = {
   historyBlock,
   isHistoryQuery,
   parseTimeRef,
+  parseFutureRef,
   tokenize,
   makeSnippet,
   highlight,

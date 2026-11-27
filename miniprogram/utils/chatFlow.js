@@ -428,7 +428,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     schedule.block(now0);
   const sysSofts = [
     loreBlock,
-    memory.memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast(), undefined, spot),
+    memory.memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast(), undefined, spot, now0),
     hisData.hisLoreBlock(recentUsers.map((m) => m.content).filter(Boolean), hisData.loadFacts()),
     histBlock,
     style.block(history),

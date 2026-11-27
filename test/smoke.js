@@ -249,6 +249,26 @@ asyncTests.push(async function testTidy() {
   ok("sp3.mem-block-boost", sp3Boost.indexOf("(2026-06)") >= 0 && sp3Boost.indexOf("键盘上") < sp3Boost.indexOf("麻辣烫"), "在家时在家形成的旧记忆排前（每行仍带年月，时间线不乱）");
   const sp3Miss = memory.memoryBlock([sp3Home, sp3Else], "", [], undefined, "外面");
   ok("sp3.mem-block-miss", sp3Miss.indexOf("麻辣烫") < sp3Miss.indexOf("键盘上"), "spot 不命中维持新→旧");
+  // v1.311.0 前瞻召回·记忆账本：入账盖 when（iCal TRIGGER 同构）、整理继承、日子临近优先装填
+  const tmT0 = new Date(2026, 10, 27).getTime();
+  const tmRD = 86400000;
+  const tmOps = memory.applyOps([], [{ text: "他下周三体检" }], [], new Date(2026, 10, 27, 15, 0, 0).getTime());
+  ok("tm.mem-stamp", tmOps[0].when && tmOps[0].when.lo === tmT0 + 5 * tmRD && tmOps[0].when.hi === tmT0 + 6 * tmRD && tmOps[0].when.label === "下周三", "前瞻锚结构化：新条盖 when 区间（周五说的下周三=12月2日）");
+  const tmNoOps = memory.applyOps([], [{ text: "他爱在家煮面" }], [], tmT0);
+  ok("tm.mem-nostamp", !("when" in tmNoOps[0]), "无未来锚不盖（旧口径零变化）");
+  const tmTidy = memory.applyTidy([{ id: "k1", text: "他下周三体检", ts: tmT0 - tmRD, when: { lo: tmT0 + 5 * tmRD, hi: tmT0 + 6 * tmRD, label: "下周三" } }], ["他下周三体检，怕打雷"], tmT0);
+  ok("tm.tidy-inherit", tmTidy[0].when && tmTidy[0].when.lo === tmT0 + 5 * tmRD, "做梦整理改写说法继承出处条目的 when");
+  const tmCall = tmT0 + 3 * tmRD; // 固定钟：下周一 0 点
+  const tmNew = { id: "b", text: "他在公司楼下吃了麻辣烫", ts: tmCall };
+  const tmFar = { id: "a", text: "他周三体检别忘空腹", ts: tmT0 - 20 * tmRD, when: { lo: tmCall + 3 * tmRD, hi: tmCall + 4 * tmRD, label: "大后天" } };
+  const tmBase = memory.memoryBlock([tmFar, tmNew], "", [], undefined, undefined, tmCall);
+  ok("tm.block-base", tmBase.indexOf("麻辣烫") < tmBase.indexOf("空腹"), "还太远不提前占预算，维持新→旧");
+  const tmAhead = { id: "a", text: "他周三体检别忘空腹", ts: tmT0 - 20 * tmRD, when: { lo: tmCall, hi: tmCall + 2 * tmRD, label: "明天" } };
+  const tmBoost = memory.memoryBlock([tmAhead, tmNew], "", [], undefined, undefined, tmCall);
+  ok("tm.block-boost", tmBoost.indexOf("空腹") < tmBoost.indexOf("麻辣烫"), "日子临近（未过期且两天内到）排最前——到了该惦记的时候");
+  const tmLate = { id: "a", text: "他周三体检别忘空腹", ts: tmT0 - 20 * tmRD, when: { lo: tmCall - 3 * tmRD, hi: tmCall - 3600000, label: "明天" } };
+  const tmOver = memory.memoryBlock([tmLate, tmNew], "", [], undefined, undefined, tmCall);
+  ok("tm.block-over", tmOver.indexOf("麻辣烫") < tmOver.indexOf("空腹"), "已过期不当现状催，回常规时间线");
   // 编排接线：第 8 次提炼触发做梦——同一时刻发整理+画像两个请求，canned 应用落库
   delete storage[memory.MEMORY_KEY];
   const raw = [];
@@ -475,7 +495,7 @@ asyncTests.push(async function testSpot() {
   ok("sp2.topic", personaS.selectVolumes("甲方又改需求了", T_SP, "家").source === "keyword", "有话题仍走关键词，spot 不抢麦");
   ok("sp2.wire", cf.indexOf("persona.selectVolumes(triggerText, now0, spot)") >= 0 && cf.indexOf("const spot = geo.spotOf(location, actNow, now0)") >= 0 && cf.indexOf("geo.placeBlock(location, now0, actNow)") >= 0, "chatFlow 接线：spot 同源喂检索兜底层与位置块（herloc 卡走 chat.js 调用点原样不动）");
   // v1.310.0 空间三期：记忆/照片账本的空间标签——入账盖 spot（提炼轮+照片轮各自算），召回三处同源吃 spot
-  ok("sp3.wire", cf.indexOf("memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast(), undefined, spot)") >= 0 && cf.indexOf("photoMemory.block(now0, spot)") >= 0 && cf.indexOf("photoMemory.selectPhoto(triggerText, now0, spot)") >= 0 && cf.indexOf("memory.applyOps(existing, ops.add, ops.del, now0, { spot: spotNow })") >= 0 && cf.indexOf("geo.spotOf(g, act, now0)") >= 0, "chatFlow 接线：两账入账盖 spot、召回三处（memoryBlock/photoMemory.block/selectPhoto）同源吃 spot");
+  ok("sp3.wire", cf.indexOf("memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast(), undefined, spot, now0)") >= 0 && cf.indexOf("photoMemory.block(now0, spot)") >= 0 && cf.indexOf("photoMemory.selectPhoto(triggerText, now0, spot)") >= 0 && cf.indexOf("memory.applyOps(existing, ops.add, ops.del, now0, { spot: spotNow })") >= 0 && cf.indexOf("geo.spotOf(g, act, now0)") >= 0, "chatFlow 接线：两账入账盖 spot、召回三处（memoryBlock/photoMemory.block/selectPhoto）同源吃 spot（v1.311.0 memoryBlock 六参带 now0）");
 });
 
 // ---- 4. config.js：接口三元组强制内置值 + 用户可调项保留 ----
@@ -2925,6 +2945,13 @@ asyncTests.push(async function testRetrieval() {
   ok("hs.tr-year", tr("去年").hi === new Date(2026, 0, 1).getTime() && tr("今年").lo === new Date(2026, 0, 1).getTime() && tr("今年").hi === new Date(2027, 0, 1).getTime());
   ok("hs.tr-just", tr("刚才说什么了").lo === NOW - 2 * 3600000 && tr("刚才说什么了").hi === NOW + 60000 && tr("刚刚").lo === NOW - 2 * 3600000);
   ok("hs.tr-none", tr("桂林好玩吗") === null && tr("") === null && tr("上次之前以前") === null);
+  // ── v1.311.0 前瞻召回：parseFutureRef 未来锚区间（iCal TRIGGER 同构）──
+  const tf = (q) => hs.parseFutureRef(q, NOW);
+  ok("hs.fut-days", tf("他明天体检").lo === T0 + RD && tf("他明天体检").hi === T0 + 2 * RD && tf("他后天去上海").lo === T0 + 2 * RD && tf("大后天回来").lo === T0 + 3 * RD);
+  ok("hs.fut-week", tf("他下周三体检").lo === MON0 + 9 * RD && tf("他下周三体检").hi === MON0 + 10 * RD && tf("下周日回来").lo === MON0 + 13 * RD && tf("下个星期五出发").lo === MON0 + 11 * RD);
+  ok("hs.fut-weekend", tf("周末去哪玩").lo === MON0 + 5 * RD && tf("周末去哪玩").hi === MON0 + 7 * RD && tf("下周末去爬山").lo === MON0 + 12 * RD);
+  ok("hs.fut-month", tf("他月底去上海出差").lo === T0 + RD && tf("他月底去上海出差").hi === new Date(2026, 11, 1).getTime() && tf("下个月要考试").lo === new Date(2026, 11, 1).getTime() && tf("下个月要考试").hi === new Date(2027, 0, 1).getTime());
+  ok("hs.fut-past-guard", tf("上周末很累") === null && tf("昨天他体检了") === null && tf("有空带你去吃火锅") === null && tf("") === null);
   // 过去向时间参照也是问历史意图；今天/今年太日常不收
   ok("hs.hints-past", hs.isHistoryQuery("昨天聊的") && hs.isHistoryQuery("刚才说什么了") && !hs.isHistoryQuery("今天天气怎么样"));
   // inRange 压词频（优先序管选集、展示仍回时间正序）：10 条旧强命中 vs 1 条昨日弱命中，
@@ -2956,6 +2983,8 @@ asyncTests.push(async function testRetrieval() {
   ok("hs.time-noscan", hs.searchHistory(HS1, "昨天聊的", { excludeCount: 0, now: NOW }) === null);
   // 注入路接线：scan 开关在场（UI 查找路不带）
   ok("audit.chatflow-history-scan", cf.indexOf("scan: true") >= 0);
+  // 前瞻召回接线：memoryBlock 带 now0（临窗判定与场景卷/位置块同一时刻）
+  ok("tm.wire", cf.indexOf("memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast(), undefined, spot, now0)") >= 0, "chatFlow 接线：memoryBlock 六参全量，now0 同源");
 })();
 
 // ── v1.11.0 她的承诺账本：promises（Mirrai openLoops 反向）+ chatFlow.onAiReply 接线 ──
@@ -5591,7 +5620,7 @@ asyncTests.push(async function testMemBudget() {
   )) <= memory.MEM_TOKEN_CAP, true);
   // chatFlow 调用点保持三参（默认 cap 生效）
   const cf = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
-  ok("mem.chatflow-anchor", cf.indexOf("memory.memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast(), undefined, spot)") >= 0); // v1.310.0 钉带 spot 的新字面量
+  ok("mem.chatflow-anchor", cf.indexOf("memory.memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast(), undefined, spot, now0)") >= 0); // v1.311.0 钉带 spot+now0 的六参字面量
 });
 
 asyncTests.push(async function testSysBudget() {
