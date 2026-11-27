@@ -1,5 +1,7 @@
 "use strict";
 
+const config = require("./config"); // v1.422.0 聊天上云：聊天可用判定统一走 config.chatReady
+
 // 你们的梗账本（v1.25.0，MaiBot jargon 挖掘/召回 + quote_rules 回调冷却精神）：
 // 他随口说过的好笑的话不该说完就散——她隔几天自己把梗翻出来玩，聊到相关话题也自然回用。
 // 调研结论（源码级）：mem0/SillyTavern/GA 对「梗」零特化（grep joke/humor 全 0 命中，
@@ -58,7 +60,7 @@ function llmAsk(settings, prompt) {
       timeout: 60000,
       header: {
         "content-type": "application/json",
-        Authorization: "Bearer " + settings.apiKey
+        "X-Pin": settings.bridgePin || ""
       },
       data: {
         model: settings.model,
@@ -134,7 +136,7 @@ async function mine(settings, msg, now) {
   const now0 = now || Date.now();
   const text = String(msg || "").trim();
   if (!text || text.length < MIN_MSG || !hasSignal(text)) return false;
-  if (!settings || !settings.apiBase || !settings.apiKey) return false;
+  if (!config.chatReady(settings)) return false;
   const lm = Number(wx.getStorageSync(KEY_LM) || 0);
   if (now0 - lm < THROTTLE) return false;
   try {

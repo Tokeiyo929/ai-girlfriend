@@ -202,7 +202,7 @@ function consolidate(settings, memoryList, exchange) {
         timeout: 60000,
         header: {
           "content-type": "application/json",
-          Authorization: "Bearer " + settings.apiKey
+          "X-Pin": settings.bridgePin || ""
         },
         data: {
           model: settings.model,
@@ -287,7 +287,7 @@ function tidy(settings, memoryList) {
         timeout: 60000,
         header: {
           "content-type": "application/json",
-          Authorization: "Bearer " + settings.apiKey
+          "X-Pin": settings.bridgePin || ""
         },
         data: {
           model: settings.model,
@@ -407,7 +407,7 @@ function refreshProfile(settings, profile, memoryList) {
       timeout: 60000,
       header: {
         "content-type": "application/json",
-        Authorization: "Bearer " + settings.apiKey
+        "X-Pin": settings.bridgePin || ""
       },
       data: {
         model: settings.model,

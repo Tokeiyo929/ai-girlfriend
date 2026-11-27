@@ -1,6 +1,10 @@
 // 应用配置：默认值 + 本地持久化。
-// 接口走 OpenAI 兼容 /chat/completions。
-// 密钥/接口在 utils/secret.js（gitignore 不入库，一个人用直接写死）；无 secret.js 时用下面的占位默认。
+// 聊天接口走 bridge /chat 纯转发（v1.422.0 聊天上云）：DeepSeek key 不再进小程序包——
+// DEEPSEEK_KEY 住 Worker secret（`wrangler secret put DEEPSEEK_KEY`，本地 server 走 env），
+// 请求原样转发、响应（含 SSE）原样回传。bridge 地址/访问密码在设置页「他的档案」里配
+// （与档案同步同一把 X-Pin），无 secret.js 也不影响聊天。
+
+const hisData = require("./hisData"); // 零依赖，直接复用 bridge 地址/PIN 的存取口径
 
 const SETTINGS_KEY = "aigf_settings";
 
@@ -8,8 +12,6 @@ let secret = {};
 try { secret = require("./secret"); } catch (e) { secret = {}; }
 
 const BASE_DEFAULTS = {
-  apiBase: "https://api.deepseek.com/chat/completions",
-  apiKey: "",
   model: "deepseek-chat",
   personaName: "小雅",
   personaPrompt:
@@ -39,13 +41,23 @@ const DEFAULTS = Object.assign({}, BASE_DEFAULTS, secret);
 function loadSettings() {
   const saved = wx.getStorageSync(SETTINGS_KEY) || {};
   const s = Object.assign({}, DEFAULTS, saved);
-  // 接口三元组一律以内置配置（secret.js 合并后）为准：
-  // 一个人用写死，防 storage 里的旧厂商配置（如换 key 前）顶掉新接口导致请求报错。
-  s.apiBase = DEFAULTS.apiBase;
-  s.apiKey = DEFAULTS.apiKey;
+  // 聊天上云（v1.422.0）：apiBase 永远指到 bridge /chat 纯转发端点（bridge 地址在设置页
+  // 「他的档案」配，默认公网 aigf.tuqingyu.xyz）；鉴权同档案同步一把 X-Pin。本地 server
+  // （127.0.0.1:8787）免鉴权照用。storage 旧值一律不顶——防换桥后旧地址/旧密钥残留。
   s.model = DEFAULTS.model;
   s.siliconKey = DEFAULTS.siliconKey; // 语义检索 key 同样只认内置配置（不填=语义召回关闭）
+  s.apiBase = hisData.loadBridgeBase().replace(/\/+$/, "") + "/chat";
+  s.bridgePin = hisData.loadBridgePin();
   return s;
+}
+
+// 聊天可用判定（v1.422.0）：apiBase 永远在（bridge 默认公网），真正的门是鉴权——公网
+// Worker 必须配 X-Pin（设置页「他的档案」里填，401 会在档案同步处提示）；本地 server 免鉴权。
+function chatReady(s) {
+  if (!s || !s.apiBase) return false;
+  const b = s.apiBase;
+  if (b.indexOf("//127.0.0.1") >= 0 || b.indexOf("//localhost") >= 0) return true;
+  return !!s.bridgePin;
 }
 
 function saveSettings(settings) {
@@ -59,4 +71,4 @@ function resetSettings() {
   return Object.assign({}, DEFAULTS);
 }
 
-module.exports = { DEFAULTS, loadSettings, saveSettings, resetSettings };
+module.exports = { DEFAULTS, loadSettings, saveSettings, resetSettings, chatReady };

@@ -665,7 +665,7 @@ function digestAsk(settings, messages) {
       timeout: 60000,
       header: {
         "content-type": "application/json",
-        Authorization: "Bearer " + settings.apiKey
+        "X-Pin": settings.bridgePin || ""
       },
       data: {
         model: settings.model,

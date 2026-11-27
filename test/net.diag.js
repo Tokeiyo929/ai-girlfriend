@@ -45,7 +45,7 @@ async function main() {
     const cfg = await mp.evaluate(() => {
       const p = getCurrentPages()[getCurrentPages().length - 1];
       const s = p.settings || {};
-      return { apiBase: s.apiBase, model: s.model, keyLen: (s.apiKey || "").length };
+      return { apiBase: s.apiBase, model: s.model, pinLen: (s.bridgePin || "").length };
     });
     console.log("CFG", JSON.stringify(cfg));
 
@@ -57,32 +57,38 @@ async function main() {
         method: "POST",
         timeout: 30000,
         data: { model: p.settings.model, messages: [{ role: "user", content: "hi" }], max_tokens: 8, stream: false },
-        header: { "content-type": "application/json", Authorization: "Bearer " + p.settings.apiKey },
+        header: { "content-type": "application/json", "X-Pin": p.settings.bridgePin || "" },
         success: (r) => resolve({ status: r.statusCode, body: JSON.stringify(r.data).slice(0, 300) }),
         fail: (e) => resolve({ fail: e.errMsg })
       });
     }));
     console.log("PLAIN", JSON.stringify(plain));
 
-    // 3. enableChunked 流式
+    // 3. enableChunked 流式（settle 幂等：请求完成/超时谁先到谁落，防 resolve 后还写）
     const stream = await mp.evaluate(() => new Promise((resolve) => {
       const p = getCurrentPages()[getCurrentPages().length - 1];
+      let settled = false;
+      const settle = (v) => { if (!settled) { settled = true; resolve(v); } };
       const req = wx.request({
         url: p.settings.apiBase,
         method: "POST",
         timeout: 30000,
         enableChunked: true,
         data: { model: p.settings.model, messages: [{ role: "user", content: "hi" }], max_tokens: 8, stream: true },
-        header: { "content-type": "application/json", Authorization: "Bearer " + p.settings.apiKey },
-        success: () => {},
-        fail: (e) => resolve({ fail: e.errMsg, chunks: 0, first: "" })
+        header: { "content-type": "application/json", "X-Pin": p.settings.bridgePin || "" },
+        success: () => settle({ finished: "success", chunks: n, first: first.slice(0, 120) }),
+        fail: (e) => settle({ fail: e.errMsg, chunks: 0, first: "" })
       });
       let n = 0; let first = "";
       req.onChunkReceived((res) => {
         n += 1;
-        if (!first) first = new TextDecoder ? new TextDecoder("utf-8").decode(res.data) : String(res.data).slice(0, 80);
+        if (!first) {
+          // 原写法 `new TextDecoder ? …` 是优先级坑：TextDecoder 未定义时 new 直接抛
+          try { first = typeof TextDecoder === "function" ? new TextDecoder("utf-8").decode(res.data) : String(res.data).slice(0, 80); }
+          catch (e) { first = "DECODE_ERR " + (e && e.message); }
+        }
       });
-      setTimeout(() => resolve({ chunks: n, first: first.slice(0, 120) }), 20000);
+      setTimeout(() => settle({ chunks: n, first: first.slice(0, 120) }), 10000);
     }));
     console.log("STREAM", JSON.stringify(stream));
     console.log("DIAG_DONE");

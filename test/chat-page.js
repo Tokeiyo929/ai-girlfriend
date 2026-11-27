@@ -50,7 +50,7 @@ global.wx = {
 };
 global.setTimeout = (tick) => { timers.add(tick); return tick; };
 global.clearTimeout = (tick) => timers.delete(tick);
-config.loadSettings = () => ({ apiKey: "test", personaName: "小雅" });
+config.loadSettings = () => ({ apiBase: "http://127.0.0.1:8787/chat", bridgePin: "test", personaName: "小雅" }); // v1.422.0 聊天上云：门是 chatReady（桥地址+PIN）
 Object.assign(flow, {
   pageOpen: () => ({ mood: {} }), greetCheck: () => null, absenceSettle: () => null,
   onUserText: () => ({ mood: {} }), photoShare: () => ({ mood: {} }),

@@ -30,6 +30,7 @@ const asyncTests = [];
 
 // ---- wx mock（必须在 require 模块前）----
 const storage = {};
+storage.aigf_bridge_pin = "smoke-pin"; // v1.422.0 聊天上云：smoke 全程带 PIN（his 块内先摘后还，default 断言不受影响）
 const fsmCalls = { unlinked: [] };
 let requestHandler = null; // trending 用例的请求分发器；null = 网络全挂
 global.wx = {
@@ -51,6 +52,7 @@ const { createUtf8Decoder } = require("../miniprogram/utils/utf8");
 const memory = require("../miniprogram/utils/memory");
 const { buildApiMessages, timePrefix } = require("../miniprogram/utils/chatPayload");
 const config = require("../miniprogram/utils/config");
+const hisData = require("../miniprogram/utils/hisData");
 const store = require("../miniprogram/utils/store");
 
 (function testFallbackCancellation() {
@@ -199,7 +201,7 @@ asyncTests.push(async function testFixRetry() {
   const memory = require("../miniprogram/utils/memory");
   const previousRequest = wx.request;
   const calls = [];
-  const settings = { apiBase: "http://x", apiKey: "k", model: "m" };
+  const settings = { apiBase: "http://x", bridgePin: "k", model: "m" };
   try {
     let n = 0;
     wx.request = (opts) => { calls.push(opts); n += 1; opts.success({ data: { choices: [{ message: { content: '{"add":["他养了猫"],"del":[]}' } }] } }); };
@@ -238,7 +240,7 @@ asyncTests.push(async function testTidyFixRetry() {
   const memory = require("../miniprogram/utils/memory");
   const previousRequest = wx.request;
   const calls = [];
-  const settings = { apiBase: "http://x", apiKey: "k", model: "m" };
+  const settings = { apiBase: "http://x", bridgePin: "k", model: "m" };
   try {
     let n = 0;
     wx.request = (opts) => { calls.push(opts); n += 1; opts.success({ data: { choices: [{ message: { content: '["他在学吉他"]' } }] } }); };
@@ -350,7 +352,7 @@ asyncTests.push(async function testTidy() {
   delete storage[memory.MEMORY_KEY];
   const raw = [];
   wx.request = (opts) => raw.push(opts);
-  const settings = { apiBase: "https://x", apiKey: "k", model: "m" };
+  const settings = { apiBase: "https://x", bridgePin: "k", model: "m" };
   const hist = [
     { role: "user", content: "我跟你说个事", ts: now - 3600 * 1000 },
     { role: "ai", content: "你说", ts: now - 30 * 60 * 1000 }
@@ -642,15 +644,21 @@ asyncTests.push(async function testSpot() {
   ok("ml.wire", cf.indexOf("geo.moveStamp(location, actNow, now0") >= 0 && cf.indexOf("if (moved.changed) location = geo.saveGeo(moved.geo);") >= 0 && cf.indexOf("geo.placeBlock(location, now0, actNow, moved.line)") >= 0, "chatFlow 接线：迁移记账落库 + 位置块带动线行（sp.wire/sp2.wire 字面量同步扩写）");
 });
 
-// ---- 4. config.js：接口三元组强制内置值 + 用户可调项保留 ----
+// ---- 4. config.js：v1.422.0 聊天上云——apiBase 恒指桥 /chat、PIN 跟档案，storage 旧值不顶 + 用户可调项保留 ----
 (function testConfig() {
-  storage.aigf_settings = { apiKey: "", apiBase: "https://old.example.com", model: "old-model", temperature: 0.5 };
+  storage.aigf_settings = { apiKey: "", apiBase: "https://old.example.com", bridgePin: "old-pin", model: "old-model", temperature: 0.5 };
   const s = config.loadSettings();
   eq("cfg.model-forced", s.model, config.DEFAULTS.model);
-  eq("cfg.base-forced", s.apiBase, config.DEFAULTS.apiBase);
-  eq("cfg.key-forced", s.apiKey, config.DEFAULTS.apiKey);
+  eq("cfg.base-forced", s.apiBase, hisData.loadBridgeBase().replace(/\/+$/, "") + "/chat"); // 聊天接口永远指桥
+  eq("cfg.pin-from-his", s.bridgePin, hisData.loadBridgePin()); // 鉴权与档案同步同一把
+  ok("cfg.old-base-dropped", s.apiBase.indexOf("old.example.com") < 0, "storage 旧接口地址不顶——防换桥后残留");
   eq("cfg.saved-temp-kept", s.temperature, 0.5);
   eq("cfg.effort-default", config.DEFAULTS.effort, "high");
+  // chatReady：公网需 PIN，本地免鉴权，缺地址不行
+  eq("cfg.ready-public-no-pin", config.chatReady({ apiBase: "https://aigf.x/chat" }), false);
+  eq("cfg.ready-public-pin", config.chatReady({ apiBase: "https://aigf.x/chat", bridgePin: "p" }), true);
+  eq("cfg.ready-local", config.chatReady({ apiBase: "http://127.0.0.1:8787/chat" }), true);
+  eq("cfg.ready-no-base", config.chatReady({ bridgePin: "p" }), false);
   storage.aigf_settings = { effort: "low" };
   eq("cfg.effort-saved", config.loadSettings().effort, "low"); // 偏好可调，storage 赢
 })();
@@ -764,7 +772,7 @@ asyncTests.push(async function testSpot() {
   const json = buildBackup(
     "他嘴硬心软",
     [{ text: "他养了只猫", ts: 123 }, { text: "他在杭州", ts: 456 }],
-    { personaName: "小雅", personaPrompt: "p", temperature: 0.7, contextLimit: 30, apiBase: "x", apiKey: "k" }
+    { personaName: "小雅", personaPrompt: "p", temperature: 0.7, contextLimit: 30, apiBase: "x", bridgePin: "k" }
   );
   const parsed = parseBackup(json);
   ok("bk.roundtrip", !!parsed);
@@ -1151,7 +1159,7 @@ asyncTests.push(async function testCleanup() {
 // ---- 17. mood.js：LLM 精评（低频兜底，wx.request mock）----
 asyncTests.push(async function testLlmAppraise() {
   const mood = require("../miniprogram/utils/mood");
-  const settings = { apiBase: "https://x", apiKey: "k", model: "m" };
+  const settings = { apiBase: "https://x", bridgePin: "k", model: "m" };
   let canned = "";
   let captured = null;
   wx.request = (opts) => {
@@ -1527,11 +1535,11 @@ asyncTests.push(async function testTact() {
   delete storage[pmm.KEY];
   const downHist = [mk("昨天还好", now - 2 * H), { role: "ai", content: "怎么了" }, mk("有点难过，想看点测试的东西", now - H)];
   wx.setStorageSync(jokes.KEY, [{ phrase: "测试梗", k: ["测试"], at: now - 3 * 24 * H, m: 0 }]);
-  const pd = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, apiKey: "k" }, downHist, async () => "", "", now);
+  const pd = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, downHist, async () => "", "", now);
   ok("tc.gate-down", pd[0].content.indexOf("【他的状态】") >= 0 && pd[0].content.indexOf("【你们的梗】") < 0);
   // 控制组：没低落时同一条梗正常递出（block 点亮）
   wx.setStorageSync(jokes.KEY, [{ phrase: "测试梗", k: ["测试"], at: now - 3 * 24 * H, m: 0 }]);
-  const ph = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, apiKey: "k" }, [mk("今天吃了火锅", now - H)], async () => "", "", now);
+  const ph = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, [mk("今天吃了火锅", now - H)], async () => "", "", now);
   ok("tc.gate-ok", ph[0].content.indexOf("【你们的梗】") >= 0 && ph[0].content.indexOf("测试梗") >= 0 && ph[0].content.indexOf("【他的状态】") < 0);
   delete storage[jokes.KEY];
 
@@ -1583,11 +1591,11 @@ asyncTests.push(async function testWill() {
   // 硬门控：敷衍连击内玩梗类主动行为确定性关闭（硬找梗=不识趣），软提示保留
   const coldHist = [mk("嗯", now - 2 * H), { role: "ai", content: "怎么了" }, mk("哦", now - H)];
   wx.setStorageSync(jokes.KEY, [{ phrase: "测试梗", k: ["测试"], at: now - 3 * 24 * H, m: 0 }]);
-  const pc = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, apiKey: "k" }, coldHist, async () => "", "", now);
+  const pc = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, coldHist, async () => "", "", now);
   ok("wl.gate-cold", pc[0].content.indexOf("【他的兴致】") >= 0 && pc[0].content.indexOf("【你们的梗】") < 0);
   // 控制组：他正经说话时同一条梗正常递出
   wx.setStorageSync(jokes.KEY, [{ phrase: "测试梗", k: ["测试"], at: now - 3 * 24 * H, m: 0 }]);
-  const ph2 = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, apiKey: "k" }, [mk("今天吃了火锅", now - H)], async () => "", "", now);
+  const ph2 = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, [mk("今天吃了火锅", now - H)], async () => "", "", now);
   ok("wl.gate-ok", ph2[0].content.indexOf("【你们的梗】") >= 0 && ph2[0].content.indexOf("【他的兴致】") < 0);
   delete storage[jokes.KEY];
 
@@ -1649,11 +1657,11 @@ asyncTests.push(async function testRepair() {
   // 硬门控：裂痕窗口内玩梗类主动行为确定性关闭（刚凶完还翻梗=没眼力见），软提示保留
   const rpHist = [mk("你真烦", now - 2 * H), { role: "ai", content: "好了好了" }, mk("今天吃了火锅", now - H)];
   wx.setStorageSync(jokes.KEY, [{ phrase: "测试梗", k: ["测试"], at: now - 3 * 24 * H, m: 0 }]);
-  const pr = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, apiKey: "k" }, rpHist, async () => "", "", now);
+  const pr = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, rpHist, async () => "", "", now);
   ok("rp.gate-rupture", pr[0].content.indexOf("【他的火气】") >= 0 && pr[0].content.indexOf("【你们的梗】") < 0);
   // 控制组：他正常说话时同一条梗正常递出
   wx.setStorageSync(jokes.KEY, [{ phrase: "测试梗", k: ["测试"], at: now - 3 * 24 * H, m: 0 }]);
-  const ph3 = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, apiKey: "k" }, [mk("今天吃了火锅", now - H)], async () => "", "", now);
+  const ph3 = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, [mk("今天吃了火锅", now - H)], async () => "", "", now);
   ok("rp.gate-ok", ph3[0].content.indexOf("【你们的梗】") >= 0 && ph3[0].content.indexOf("【他的火气】") < 0);
   delete storage[jokes.KEY];
 
@@ -2228,7 +2236,7 @@ asyncTests.push(async function testChatFlow() {
 
   // payload 组装：系统块齐全（人设/位置/时间/sysExtra）+ 失败消息被过滤
   const payload = await chatFlow.buildPayload(
-    { personaPrompt: "人设正文", contextLimit: 20, apiKey: "k" },
+    { personaPrompt: "人设正文", contextLimit: 20, bridgePin: "k" },
     [
       { role: "user", content: "第一条", ts: now - 2 * H },
       { role: "ai", content: "好的呀", ts: now - H, failed: true },
@@ -2250,7 +2258,7 @@ asyncTests.push(async function testChatFlow() {
   const raw = [];
   wx.request = (opts) => raw.push(opts);
   storage[require("../miniprogram/utils/memory").MEMORY_KEY] = [];
-  const settings = { apiBase: "https://x", apiKey: "k", model: "m" };
+  const settings = { apiBase: "https://x", bridgePin: "k", model: "m" };
   const p1 = chatFlow.consolidateRound(settings, payload.slice(1), 0, 0, now);
   raw[0].success({ data: { choices: [{ message: { content: "{\"add\":[\"他在上海上班\"],\"del\":[]}" } }] } });
   const r1 = await p1;
@@ -2419,9 +2427,9 @@ asyncTests.push(async function testSchedule() {
   delete storage[schedule.KEY];
   let calls = 0;
   wx.request = (opts) => { calls++; opts.fail({ errMsg: "request:fail no-mock" }); };
-  eq("sc.refresh-tpl", await schedule.refresh({ apiBase: "https://x", apiKey: "k", model: "m" }, THU), true);
+  eq("sc.refresh-tpl", await schedule.refresh({ apiBase: "https://x", bridgePin: "k", model: "m" }, THU), true);
   eq("sc.refresh-src", storage[schedule.KEY].src, "tpl");
-  eq("sc.refresh-skip", await schedule.refresh({ apiBase: "https://x", apiKey: "k", model: "m" }, THU), false);
+  eq("sc.refresh-skip", await schedule.refresh({ apiBase: "https://x", bridgePin: "k", model: "m" }, THU), false);
   eq("sc.refresh-skip-calls", calls, 1);
 
   // LLM 成功 → 解析校验入库 src=llm；LLM 输出垃圾 → 模板兜底 src=tpl
@@ -2430,12 +2438,12 @@ asyncTests.push(async function testSchedule() {
     "13:00-18:00 下午的活儿\n18:00-19:00 下班路上\n19:00-20:00 做晚饭\n20:00-23:00 看剧\n23:00-24:00 睡着";
   wx.request = (opts) => opts.success({ data: { choices: [{ message: { content: okText } }] } });
   delete storage[schedule.KEY];
-  eq("sc.refresh-llm", await schedule.refresh({ apiBase: "https://x", apiKey: "k", model: "m" }, THU), true);
+  eq("sc.refresh-llm", await schedule.refresh({ apiBase: "https://x", bridgePin: "k", model: "m" }, THU), true);
   eq("sc.refresh-llm-src", storage[schedule.KEY].src, "llm");
   eq("sc.refresh-llm-act", schedule.currentAct(storage[schedule.KEY].lines, THU), "看剧");
   wx.request = (opts) => opts.success({ data: { choices: [{ message: { content: "今天天气不错" } }] } });
   delete storage[schedule.KEY];
-  await schedule.refresh({ apiBase: "https://x", apiKey: "k", model: "m" }, THU);
+  await schedule.refresh({ apiBase: "https://x", bridgePin: "k", model: "m" }, THU);
   eq("refresh-garbage-src", storage[schedule.KEY].src, "tpl");
   delete wx.request;
 
@@ -2448,7 +2456,7 @@ asyncTests.push(async function testSchedule() {
   const payloadNow = new Date("2026-11-27T21:30:00").getTime();
   wx.setStorageSync(schedule.KEY, { date: "2026-11-27", lines: schedule.templateLines(payloadNow), src: "tpl" });
   const p = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" },
     [{ role: "user", content: "hi", ts: payloadNow - 60000 }],
     async () => "",
     "",
@@ -2552,7 +2560,7 @@ asyncTests.push(async function testFollowup() {
   chatFlow.onUserText("我下周要去体检", t0);
   eq("fu.cf-stored", followup.load().length, 1);
   const p1 = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" },
     [{ role: "user", content: "在吗", ts: t0 + 9 * H }],
     async () => "",
     "",
@@ -2560,7 +2568,7 @@ asyncTests.push(async function testFollowup() {
   );
   ok("fu.cf-payload", p1[0].content.indexOf("我下周要去体检") >= 0);
   const p2 = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" },
     [{ role: "user", content: "在吗", ts: t0 + 10 * H }],
     async () => "",
     "",
@@ -2600,7 +2608,7 @@ asyncTests.push(async function testStyle() {
 
   // 编排层接线：buildPayload 带指纹块；历史干净时静默
   const p1 = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" },
     hist,
     async () => "",
     "",
@@ -2608,7 +2616,7 @@ asyncTests.push(async function testStyle() {
   );
   ok("st.cf-payload", p1[0].content.indexOf("【他的语言习惯】") >= 0);
   const p2 = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" },
     [u("hi")],
     async () => "",
     "",
@@ -2677,7 +2685,7 @@ asyncTests.push(async function testResidue() {
   delete storage[memory.MEMORY_KEY];
   const raw = [];
   wx.request = (opts) => raw.push(opts);
-  const settings = { apiBase: "https://x", apiKey: "k", model: "m" };
+  const settings = { apiBase: "https://x", bridgePin: "k", model: "m" };
   const msgs1 = [
     { role: "user", content: "在吗", ts: now - H },
     { role: "ai", content: dirtyQ, ts: now - 30 * 60 * 1000 }
@@ -2687,7 +2695,7 @@ asyncTests.push(async function testResidue() {
   await p1;
   eq("rs.cf-recorded", storage[residue.KEY].tells, ["endsQuestion"]);
   const payload1 = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" }, msgs1, async () => "", "", now);
+    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, msgs1, async () => "", "", now);
   ok("rs.cf-payload", payload1[0].content.indexOf("回复卫生提醒") >= 0);
   const msgs2 = msgs1.concat([
     { role: "user", content: "还好", ts: now - 10 * 60 * 1000 },
@@ -2698,7 +2706,7 @@ asyncTests.push(async function testResidue() {
   await p2;
   ok("rs.cf-cleared", !storage[residue.KEY]);
   const payload2 = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" }, msgs2, async () => "", "", now);
+    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, msgs2, async () => "", "", now);
   ok("rs.cf-payload-silent", payload2[0].content.indexOf("回复卫生提醒") < 0);
   // 防复读闭环（v1.5.7）：同一句 AI 话说两遍 → 第二轮记 repeats → payload 带纠偏
   delete storage[residue.KEY];
@@ -2714,7 +2722,7 @@ asyncTests.push(async function testResidue() {
   await q2;
   eq("rs.repeat-recorded", storage[residue.KEY].tells, ["repeats"]);
   const payload3 = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" }, rm2, async () => "", "", now);
+    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, rm2, async () => "", "", now);
   ok("rs.repeat-payload", payload3[0].content.indexOf("又说了一遍") >= 0);
   delete storage[residue.KEY];
   delete wx.request;
@@ -2795,7 +2803,7 @@ asyncTests.push(async function testEchoBlock() {
   const seeded = Object.assign({}, base, { events: [{ t: now - H, dv: 0.2, de: 0.1, dc: 0.3, why: "他有好消息" }] });
   wx.setStorageSync(mood.MOOD_KEY, seeded);
   const payload = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" },
     [{ role: "user", content: "在吗", ts: now }],
     async () => "", "", now
   );
@@ -2827,7 +2835,7 @@ asyncTests.push(async function testMilestone() {
 
   // 编排接线：认识满一百天的历史 → payload 带你们的日子
   const payload = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" },
     [u(now - 100 * D), u(now)],
     async () => "", "", now
   );
@@ -3529,7 +3537,7 @@ asyncTests.push(async function testDiary() {
   const schedule = require("../miniprogram/utils/schedule");
   const H = 3600 * 1000;
   const now = new Date("2026-11-27T21:00:00").getTime();
-  const cfg = { apiBase: "https://x", apiKey: "k", model: "m" };
+  const cfg = { apiBase: "https://x", bridgePin: "k", model: "m" };
   const u = (content, ts) => ({ role: "user", content: content, ts: ts });
   const a = (content, ts) => ({ role: "ai", content: content, ts: ts });
 
@@ -3602,7 +3610,7 @@ asyncTests.push(async function testDiary() {
   await new Promise((r) => setTimeout(r, 0));
   eq("di.cf-saved", diary.load().text, "想跟他说今天这句");
   const p = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" },
     store.loadHistory(), async () => "", "", tOpen
   );
   ok("di.cf-payload", p[0].content.indexOf("你今天的心里话") >= 0);
@@ -3660,7 +3668,7 @@ asyncTests.push(async function testPersona() {
   // 编排接线：buildPayload 系统提示词带着她的世界（防 require 被哪次重构摘掉）
   const chatFlow = require("../miniprogram/utils/chatFlow");
   const pay = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" }, [], async () => "", "", t1
+    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, [], async () => "", "", t1
   );
   ok("ps.cf-wired", pay[0].content.indexOf("【她的世界】") >= 0);
 });
@@ -3741,23 +3749,23 @@ asyncTests.push(async function testRetrieval() {
   apiCalls = [];
   const hist1 = [{ role: "user", content: "qwertyuiop", ts: t1 }];
   const pay1 = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, apiKey: "k", siliconKey: "k" }, hist1, async () => "", "", t1
+    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k", siliconKey: "k" }, hist1, async () => "", "", t1
   );
   ok("rt.cf-semantic-fired", apiCalls.length >= 8 && pay1[0].content.indexOf("【她的世界】") >= 0);
   const after2 = apiCalls.length;
   await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, apiKey: "k", siliconKey: "k" }, hist1, async () => "", "", t1
+    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k", siliconKey: "k" }, hist1, async () => "", "", t1
   );
   ok("rt.cf-cache", apiCalls.length === after2 + 1); // 只多查询那次
   apiCalls = [];
   const hist2 = [{ role: "user", content: "我妈最近身体不太好", ts: t1 }];
   await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, apiKey: "k", siliconKey: "k" }, hist2, async () => "", "", t1
+    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k", siliconKey: "k" }, hist2, async () => "", "", t1
   );
   ok("rt.cf-kw-skip", apiCalls.length === 0); // 关键词命中走快路径，不发 embedding 请求
   const hist3 = [{ role: "user", content: "嗯嗯好的", ts: t1 }];
   await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, apiKey: "k", siliconKey: "k" }, hist3, async () => "", "", t1
+    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k", siliconKey: "k" }, hist3, async () => "", "", t1
   );
   ok("rt.cf-trivial-skip", apiCalls.length === 0);
   // scan depth（ST 对应项）：关键词命中看的是最近 3 条，不只最后一条
@@ -3767,7 +3775,7 @@ asyncTests.push(async function testRetrieval() {
     { role: "user", content: "qwertyuiop", ts: t1 }
   ];
   const pay4 = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, apiKey: "k", siliconKey: "k" }, hist4, async () => "", "", t1
+    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k", siliconKey: "k" }, hist4, async () => "", "", t1
   );
   ok("rt.cf-scan-depth", pay4[0].content.indexOf("【你的家庭】") >= 0);
 });
@@ -4061,14 +4069,14 @@ asyncTests.push(async function testFestivalsPayload() {
   // 冬至当天 → payload 带【日历】
   const now = new Date("2026-12-22T20:00:00").getTime();
   const payload = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" },
     [u(now - 3600 * 1000), u(now)],
     async () => "", "", now
   );
   ok("fv.cf-payload", payload[0].content.indexOf("【日历】今天是冬至（节气）") >= 0);
   // 普通日子 → payload 完全不带日历块（静默降级铁律）
   const plain = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" },
     [u(now), u(now + 1000)],
     async () => "", "", new Date("2026-11-25T20:00:00").getTime()
   );
@@ -4123,7 +4131,7 @@ asyncTests.push(async function testPetnamePayload() {
   const u = (ts) => ({ role: "user", content: "在吗", ts: ts });
   const hist = [{ role: "user", content: "嗨", ts: now - 40 * D }, u(now)];
   const payload = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" },
     hist, async () => "", "", now
   );
   ok("pn.cf-payload", payload[0].content.indexOf("【你叫他什么】你们认识40天") >= 0 && payload[0].content.indexOf("恋人感") >= 0);
@@ -4176,7 +4184,7 @@ asyncTests.push(async function testCorrectPayload() {
   const u = (ts) => ({ role: "user", content: "在吗", ts: ts });
   wx.setStorageSync(co.KEY, [{ text: "你记错了，是阳朔不是桂林", at: now - 3600 * 1000, served: 0 }]);
   const payload = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" },
     [u(now - 7200 * 1000), u(now)],
     async () => "", "", now
   );
@@ -4256,7 +4264,7 @@ asyncTests.push(async function testFeedPayload() {
   const u = (ts) => ({ role: "user", content: "在吗", ts: ts });
   wx.setStorageSync(fd.KEY, [{ id: "p1", at: now - 3600 * 1000, text: "下班了！", liked: 1, likeNote: { at: now - 3000 * 1000, served: 0 }, comments: [{ text: "又吃好的", at: now - 2000 * 1000, served: 0 }] }]);
   const payload = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" },
     [u(now - 7200 * 1000), u(now)],
     async () => "", "", now
   );
@@ -4356,7 +4364,7 @@ asyncTests.push(async function testFriendsPayload() {
   const now = new Date("2026-11-26T20:00:00").getTime();
   wx.setStorageSync(fr.KEY, [{ id: "p", who: "老白", text: "跟老白互批图", at: now, served: 0 }]);
   const payload = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" },
     [{ role: "user", content: "老白最近怎么样", ts: now }],
     async () => "", "", now
   );
@@ -4410,18 +4418,18 @@ asyncTests.push(async function testPhotoMemory() {
     captured = opts;
     opts.success({ data: { choices: [{ message: { content: '{"text":"他发了一张猫的照片","kw":["猫","键盘"]}' } }] } });
   };
-  eq("pm.from-ok", await pm.fromDescription({ apiBase: "https://a", apiKey: "k", model: "m" }, "哇这只猫好可爱，趴在键盘上", now), true);
+  eq("pm.from-ok", await pm.fromDescription({ apiBase: "https://a", bridgePin: "k", model: "m" }, "哇这只猫好可爱，趴在键盘上", now), true);
   ok("pm.from-stored", pm.load().length === 1 && pm.load()[0].text === "他发了一张猫的照片" && pm.load()[0].m === 0 && pm.load()[0].at === now);
   ok("pm.prompt-hygiene", captured.url === "https://a" && captured.data.messages[0].content.indexOf("哇这只猫好可爱") >= 0 && captured.data.messages[0].content.indexOf("不要数字") >= 0 && captured.data.messages[0].content.indexOf("JSON") >= 0);
-  eq("pm.from-dup", await pm.fromDescription({ apiBase: "https://a", apiKey: "k", model: "m" }, "又看了一遍", now + H), true);
+  eq("pm.from-dup", await pm.fromDescription({ apiBase: "https://a", bridgePin: "k", model: "m" }, "又看了一遍", now + H), true);
   ok("pm.dup-refresh", pm.load().length === 1 && pm.load()[0].at === now + H);
 
   // 脏回包/断网/无 key：静默不入账（宁缺毋滥，不编造照片内容）
   requestHandler = (opts) => opts.success({ data: { choices: [{ message: { content: '{"text":"他发了3张照片","kw":["照片"]}' } }] } });
-  eq("pm.from-dirty", await pm.fromDescription({ apiBase: "https://a", apiKey: "k", model: "m" }, "看这个", now + 2 * H), false);
+  eq("pm.from-dirty", await pm.fromDescription({ apiBase: "https://a", bridgePin: "k", model: "m" }, "看这个", now + 2 * H), false);
   ok("pm.dirty-no-store", pm.load().length === 1 && pm.load()[0].text === "他发了一张猫的照片");
   requestHandler = (opts) => opts.fail({ errMsg: "request:fail mock" });
-  eq("pm.from-fail", await pm.fromDescription({ apiBase: "https://a", apiKey: "k", model: "m" }, "看这个", now + 2 * H), false);
+  eq("pm.from-fail", await pm.fromDescription({ apiBase: "https://a", bridgePin: "k", model: "m" }, "看这个", now + 2 * H), false);
   requestHandler = (opts) => opts.success({ data: { choices: [{ message: { content: '{"text":"他发了一张狗的照片","kw":["狗"]}' } }] } });
   eq("pm.from-nokey", await pm.fromDescription({ apiBase: "https://a" }, "看这个", now + 2 * H), false);
 
@@ -4450,10 +4458,10 @@ asyncTests.push(async function testPhotoMemory() {
   // v1.310.0 空间三期·照片记忆的空间标签：入账盖 spot，两路回指优先当前场景命中
   delete storage[pm.KEY];
   requestHandler = (opts) => opts.success({ data: { choices: [{ message: { content: '{"text":"他发了一张阳台多肉的照片","kw":["多肉"]}' } }] } });
-  eq("sp3.pm-from-spot", await pm.fromDescription({ apiBase: "https://a", apiKey: "k", model: "m" }, "阳台上的多肉", now, "家"), true);
+  eq("sp3.pm-from-spot", await pm.fromDescription({ apiBase: "https://a", bridgePin: "k", model: "m" }, "阳台上的多肉", now, "家"), true);
   ok("sp3.pm-stored-spot", pm.load().length === 1 && pm.load()[0].spot === "家" && pm.load()[0].m === 0, "入账盖 spot：拍照时她在哪");
   requestHandler = (opts) => opts.success({ data: { choices: [{ message: { content: '{"text":"他发了一只街边的猫","kw":["猫"]}' } }] } });
-  eq("sp3.pm-from-nospot", await pm.fromDescription({ apiBase: "https://a", apiKey: "k", model: "m" }, "街边的猫", now + H), true);
+  eq("sp3.pm-from-nospot", await pm.fromDescription({ apiBase: "https://a", bridgePin: "k", model: "m" }, "街边的猫", now + H), true);
   ok("sp3.pm-stored-nospot", pm.load().length === 2 && !("spot" in pm.load()[0]) && pm.load()[1].spot === "家", "不传 spot 不盖（旧口径不变）");
   delete storage[pm.KEY];
   wx.setStorageSync(pm.KEY, [
@@ -4478,7 +4486,7 @@ asyncTests.push(async function testPhotoMemory() {
   delete storage[pm.KEY];
   for (let i = 0; i < 9; i++) {
     requestHandler = (opts) => opts.success({ data: { choices: [{ message: { content: '{"text":"他发了一张' + "一二三四五六七八九".charAt(i) + '号景点的照片","kw":["景点"]}' } }] } });
-    await pm.fromDescription({ apiBase: "https://a", apiKey: "k", model: "m" }, "好看", now + i * 1000);
+    await pm.fromDescription({ apiBase: "https://a", bridgePin: "k", model: "m" }, "好看", now + i * 1000);
   }
   eq("pm.cap-keep", pm.load().length, 8);
   ok("pm.cap-oldest", pm.load().every((x) => x.text.indexOf("一号景点") < 0));
@@ -4486,11 +4494,11 @@ asyncTests.push(async function testPhotoMemory() {
   // 双接线：onPhotoDescribed 入账 + buildPayload 注入 + 主动槽位与 followup 互斥
   wx.setStorageSync(pm.KEY, [{ text: "他发了一张猫的照片", at: now - 13 * H, k: ["猫"], m: 0 }]);
   requestHandler = (opts) => opts.success({ data: { choices: [{ message: { content: '{"text":"他发了一张狗的照片","kw":["狗"]}' } }] } });
-  eq("pm.cf-described", await chatFlow.onPhotoDescribed({ apiBase: "https://a", apiKey: "k", model: "m" }, "这只狗太乖了", now), true);
+  eq("pm.cf-described", await chatFlow.onPhotoDescribed({ apiBase: "https://a", bridgePin: "k", model: "m" }, "这只狗太乖了", now), true);
   ok("pm.cf-stored", pm.load().some((x) => x.text === "他发了一张狗的照片"));
   wx.setStorageSync(pm.KEY, [{ text: "他发了一张猫的照片", at: now - 13 * H, k: ["猫"], m: 0 }]);
   const payload = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" },
     [{ role: "user", content: "我家猫又疯了", ts: now }],
     async () => "", "", now
   );
@@ -4499,7 +4507,7 @@ asyncTests.push(async function testPhotoMemory() {
   wx.setStorageSync(fu.KEY, [{ text: "我明天要面试", at: now - 9 * H, asked: 0, k: ["面试"] }]);
   wx.setStorageSync(pm.KEY, [{ text: "他发了一张猫的照片", at: now - 13 * H, k: ["猫"], m: 0 }]);
   const payload2 = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, apiKey: "k" },
+    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" },
     [{ role: "user", content: "我家猫又疯了", ts: now }],
     async () => "", "", now
   );
@@ -4527,7 +4535,7 @@ asyncTests.push(async function testJokes() {
   const store = require("../miniprogram/utils/store");
   const now = new Date("2026-11-26T21:00:00").getTime();
   const H = 3600 * 1000;
-  const SET = { apiBase: "https://a.example", apiKey: "k", model: "m" };
+  const SET = { apiBase: "https://a.example", bridgePin: "k", model: "m" };
   wx.request = (opts) => {
     if (!requestHandler) { opts.fail && opts.fail({ errMsg: "request:fail no-mock" }); return; }
     requestHandler(opts);
@@ -4760,11 +4768,13 @@ asyncTests.push(async function testHisProfile() {
   eq("his.bridge-reset", hisData.loadBridgeBase(), "https://aigf.tuqingyu.xyz");
 
   // 5) bridgePin 存取（v1.178.1 公网 X-Pin 鉴权；默认空串=本地免鉴权）
+  delete storage.aigf_bridge_pin; // 先摘掉套件级 seed（v1.422.0 起后面 guard 都要 PIN），还原"未配置"口径
   eq("his.pin-default", hisData.loadBridgePin(), "");
   hisData.saveBridgePin("  abc123  ");
   eq("his.pin-save-trim", hisData.loadBridgePin(), "abc123");
   hisData.saveBridgePin("");
   eq("his.pin-reset", hisData.loadBridgePin(), "");
+  storage.aigf_bridge_pin = "smoke-pin"; // seed 还原，后续 guard/chatReady 用例继续放行
   delete storage[hisData.SYNC_KEY];
 });
 
@@ -4772,7 +4782,7 @@ asyncTests.push(async function testHisProfile() {
 asyncTests.push(async function testHisProfileWiring() {
   const hisData = require("../miniprogram/utils/hisData");
   const chatFlow = require("../miniprogram/utils/chatFlow");
-  const SET = { apiBase: "https://a.example", apiKey: "k", model: "m" };
+  const SET = { apiBase: "https://a.example", bridgePin: "k", model: "m" };
   // buildPayload 注入：storage 有 body 卷事实 + 最近用户消息命中身体词表
   wx.setStorageSync(hisData.SYNC_KEY, [
     { source: "healthlog", category: "body", key: "body:back", fact: "腰痛缓解了", ts: 2000, id: "b" },

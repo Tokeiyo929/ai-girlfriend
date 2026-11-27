@@ -1,5 +1,7 @@
 "use strict";
 
+const config = require("./config"); // v1.422.0 聊天上云：聊天可用判定统一走 config.chatReady
+
 // 她的照片记忆（v1.24.0，mem0 两段式 + GA/ai-town recency 精神）：他给她发照片，
 // vision 描述完成后提炼成一条第三人称短记忆（mem0 的 parse_vision_messages 同构——
 // 图先转文字才可入账）。调研结论：成熟开源没人做「事后主动回指」（Mirrai 只在建人设
@@ -54,7 +56,7 @@ function llmAsk(settings, prompt) {
       timeout: 60000,
       header: {
         "content-type": "application/json",
-        Authorization: "Bearer " + settings.apiKey
+        "X-Pin": settings.bridgePin || ""
       },
       data: {
         model: settings.model,
@@ -120,7 +122,7 @@ function parseCaption(raw) {
 async function fromDescription(settings, desc, now, spot) {
   const now0 = now || Date.now();
   const d = String(desc || "").trim();
-  if (!d || !settings || !settings.apiBase || !settings.apiKey) return false;
+  if (!d || !config.chatReady(settings)) return false;
   let cap = null;
   try {
     cap = parseCaption(await llmAsk(settings, llmPrompt(d)));

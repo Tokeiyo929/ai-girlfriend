@@ -1,18 +1,28 @@
-# bridge：他的档案·真实数据接入
+# bridge：他的档案·真实数据接入 + 聊天纯转发
 
-把其他个人项目产生的「关于他的真实事实」推送进 AI 女友小程序。那边更新数据就自动流过来（SDK 推送式，不是一次性导入，也不是定时拉取）。
+把其他个人项目产生的「关于他的真实事实」推送进 AI 女友小程序。那边更新数据就自动流过来（SDK 推送式，不是一次性导入，也不是定时拉取）。v1.422.0 起兼**聊天转发轨**：小程序包里不再带 DeepSeek key，聊天请求经 bridge `/chat` 原样转发上游、响应（含 SSE 流）原样回传，bridge 不理解不改写——拼装逻辑仍在小程序端。
 
-铁律：**零虚构**——只存 SDK 推来的事实，一个字不编；**只增不改**——同 key 的新事实追加并存（mem0 新算法语义），小程序端注入时每 key 取最新；**本地私有**——数据文件 `data/`（已 gitignore）只在本机，server 只绑 `127.0.0.1`。
+铁律：**零虚构**——只存 SDK 推来的事实，一个字不编；**只增不改**——同 key 的新事实追加并存（mem0 新算法语义），小程序端注入时每 key 取最新；**本地私有**——数据文件 `data/`（已 gitignore）只在本机，server 只绑 `127.0.0.1`；**key 不落包**——模型 key 只住 Worker secret / 本地 env。
 
 ## 运行（双轨）
 
-**公网 Worker（主）**：`https://aigf.tuqingyu.xyz`——数据存 Cloudflare D1，X-Pin 鉴权，手机/电脑随处可同步。源码 `worker/`（`wrangler deploy` 部署，secret `AIGF_PIN`，`schema.sql` 建 D1 表；D1 单语句 100 绑定参数上限，`INSERT_CHUNK=14` 别调大）。
+**公网 Worker（主）**：`https://aigf.tuqingyu.xyz`——数据存 Cloudflare D1，X-Pin 鉴权，手机/电脑随处可同步。源码 `worker/`（`wrangler deploy` 部署，secret `AIGF_PIN` + `DEEPSEEK_KEY`，`schema.sql` 建 D1 表；D1 单语句 100 绑定参数上限，`INSERT_CHUNK=14` 别调大）。
+
+部署（新机/重装）：
+
+```sh
+cd bridge/worker
+wrangler secret put AIGF_PIN        # 访问密码（小程序「他的档案」同填这把）
+wrangler secret put DEEPSEEK_KEY    # DeepSeek key（v1.422.0 起聊天转发用，包里没有）
+wrangler deploy                     # D1 binding DB 与路由已在 wrangler.toml
+```
 
 **本地 server（备/调试）**：只绑本机，免鉴权：
 
 ```sh
-node bridge/server.js          # 默认 http://127.0.0.1:8787
-AIGF_BRIDGE_PORT=9000 node bridge/server.js   # 换端口
+DEEPSEEK_KEY=sk-xxx node bridge/server.js          # 默认 http://127.0.0.1:8787；聊天转发需 key
+AIGF_BRIDGE_PORT=9000 node bridge/server.js        # 换端口
+AIGF_CHAT_UPSTREAM=http://192.168.1.148:8001/v1/chat/completions DEEPSEEK_KEY=xxx node bridge/server.js  # 聊天上游换任意 OpenAI 兼容端点（e2e 指 vLLM）
 node bridge/server.js --lan    # 绑 0.0.0.0，供真机局域网调试（注意隐私边界）
 ```
 
@@ -22,9 +32,10 @@ API（两端同构）：
 
 - `POST /facts` body `{"facts":[{source,category,key,fact,ts}]}` → `{ok,added,total,rejected}`；同一 `(source,key,fact)` 重复推送幂等
 - `GET /profile?since=` → `{ok,count,facts}`（首次不传 since 全量）
+- `POST /chat`（v1.422.0）body 为 DeepSeek/OpenAI `chat/completions` 请求原样转发，响应原样回传（`stream:true` 走 SSE 增量）
 - `GET /health` → `{ok,version}`
 
-公网 `/facts` 与 `/profile` 需请求头 `X-Pin: <AIGF_PIN>`；`/health` 免鉴权。
+公网 `/facts`、`/profile`、`/chat` 需请求头 `X-Pin: <AIGF_PIN>`；`/health` 免鉴权；本地 server 全部免鉴权。
 
 `category` 枚举对齐小程序组卷：`body`身体 / `food`饮食 / `travel`足迹 / `work`工作 / `social`朋友 / `blog`作品 / `style`穿搭 / `contact`联络人 / `misc`近况兜底。
 

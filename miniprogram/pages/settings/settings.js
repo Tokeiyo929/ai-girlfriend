@@ -36,7 +36,7 @@ Page({
     form: null,
     memoryText: "",
     profileText: "",
-    maskedKey: "",
+    bridgeStatus: "",
     effortIndex: 1,
     effortLabel: "均衡",
     aiVoiceOn: false,
@@ -51,7 +51,15 @@ Page({
   onShow() {
     // 每次进来都刷新状态与记忆（含从聊天/相册返回）
     const form = config.loadSettings();
-    const key = form.apiKey || "";
+    // v1.422.0 聊天上云：包里不再带模型 key（DeepSeek key 住 bridge Worker secret），这里只
+    // 展示聊天桥的连通状态——本地 server 免鉴权，公网 Worker 需在「他的档案」配访问密码。
+    const bridgeStatus = !form.apiBase
+      ? "（未配置桥地址）"
+      : config.chatReady(form)
+        ? form.bridgePin
+          ? "已连通 · X-Pin 已配置"
+          : "已连通 · 本地免鉴权"
+        : "缺访问密码（X-Pin）";
     const entries = memory.loadMemory();
     const profileText = memory.loadProfile();
     this.memoryEdited = false;
@@ -79,7 +87,7 @@ Page({
       form: Object.assign({}, form, { bridgeBase: hisData.loadBridgeBase(), bridgePin: hisData.loadBridgePin() }),
       memoryText: entries.map((x) => x.text).join("\n"),
       profileText,
-      maskedKey: key ? key.slice(0, 5) + "****" + key.slice(-4) : "（未内置）",
+      bridgeStatus,
       effortIndex: effortIdx,
       effortLabel: EFFORT_LABELS[EFFORTS[effortIdx]],
       patSuffix: store.loadPatSuffix(),

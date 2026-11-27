@@ -60,6 +60,8 @@ async function main() {
     // 0. 清本地存储（模拟器 storage 与真机无关；让每轮测试从干净状态开始、可重复）
     await miniProgram.evaluate(() => {
       ["aigf_history", "aigf_memory", "aigf_user_profile", "aigf_settings"].forEach((k) => wx.removeStorageSync(k));
+      // v1.422.0 聊天上云：聊天桥指本地 bridge（with-test-secret.js 起的 127.0.0.1:8787，免鉴权）
+      wx.setStorageSync("aigf_bridge_base", "http://127.0.0.1:8787");
     });
     await miniProgram.reLaunch("/pages/chat/chat"); // 清掉页面内存里的旧消息，防止写回
     const page = await miniProgram.currentPage();
@@ -69,31 +71,50 @@ async function main() {
     console.log("UI", !!input);
     await miniProgram.screenshot({ path: path.join(SHOT_DIR, "01-home.png") });
 
-    // 2. 发消息 → 等流式回复（发送按钮 wx:elif={{inputText}} 条件渲染，先输入再查）
-    await input.input("跟你说个事，我下个月要去杭州出差三天，到时候记得提醒我带伞");
-    let sendBtn = null;
-    for (let i = 0; i < 10 && !sendBtn; i += 1) {
-      await page.waitFor(500);
-      sendBtn = await page.$(".send-btn");
+    // 2. 发消息 → 等流式回复。v1.235.1 起打字非受控（真实内容镜像 _inputText，data.inputText 不动，
+    //    send-btn 不随打字渲染，发送走键盘 confirm 键）——实测改调真实 handler：onInput 落镜像+草稿，
+    //    onSendTap 与键盘发送同一链路。清存储首开可能有开屏问候在流式（此时 send-btn 是「停止」），
+    //    先等它收尾再发，否则 onSendTap 会变成停止；流式出现即作为请求已发出的 UI 信号
+    await page.callMethod("onInput", { detail: { value: "跟你说个事，我下个月要去杭州出差三天，到时候记得提醒我带伞" } });
+    let greetSeen = false;
+    for (let i = 0; i < 40 && !greetSeen; i += 1) {
+      greetSeen = !!(await page.$(".send-btn"));
+      if (!greetSeen) await page.waitFor(500);
     }
-    if (!sendBtn) throw new Error("send-btn 未渲染");
-    await sendBtn.tap();
-    const replySel = ".ai-bubble";
-    let replied = "";
-    for (let i = 0; i < 60; i += 1) {
-      await page.waitFor(1000);
-      const bubbles = await page.$$(replySel);
-      if (bubbles.length) {
-        const el = bubbles[bubbles.length - 1];
-        const text = (await el.text() || "").trim();
-        // 等待区（三点动画）结束且非失败文案
-        if (text && text.indexOf("开小差") < 0) {
-          replied = text;
-          if (text.length > 1) break;
-        }
+    if (greetSeen) {
+      console.log("GREET_STREAMING");
+      for (let i = 0; i < 240; i += 1) {
+        if (!(await page.$(".send-btn"))) break;
+        await page.waitFor(500);
       }
     }
-    console.log("REPLY", JSON.stringify(replied.slice(0, 120)));
+    await page.callMethod("onSendTap");
+    let streamingSeen = false;
+    for (let i = 0; i < 10 && !streamingSeen; i += 1) {
+      await page.waitFor(500);
+      streamingSeen = !!(await page.$(".send-btn"));
+    }
+    console.log("STREAMING", streamingSeen);
+    // 回复以页面 data 为准：消息本体在页面实例 this.messages 不进 data，data 暴露的是
+    // renderList（{kind:"msg", msg, md}）——且 v1.236.0 起 AI 气泡走 md rich-text，
+    // el.text() 取不到内容，直接读 msg.content 最稳
+    let replied = "";
+    let failed = false;
+    for (let i = 0; i < 90 && !replied; i += 1) {
+      await page.waitFor(1000);
+      const data = await page.data();
+      const list = (data && data.renderList) || [];
+      for (let j = list.length - 1; j >= 0; j -= 1) {
+        const it = list[j];
+        if (!it || it.kind !== "msg" || !it.msg || it.msg.role !== "ai") continue;
+        const text = String(it.msg.content || "").trim();
+        if (text.indexOf("开小差") >= 0) { failed = true; break; }
+        if (text.length > 1) replied = text;
+        break;
+      }
+    }
+    console.log("REPLY", JSON.stringify(replied.slice(0, 120)), "FAILED", failed);
+    if (!replied) throw new Error("聊天回复为空或失败（bridge 转发链路断）");
     await miniProgram.screenshot({ path: path.join(SHOT_DIR, "02-chat-reply.png") });
 
     // 3. 记忆提炼（后台异步，等 25s 再查 storage；测试消息含事实「杭州出差」，应产出 add）

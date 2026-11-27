@@ -1,5 +1,7 @@
 "use strict";
 
+const config = require("./config"); // v1.422.0 聊天上云：聊天可用判定统一走 config.chatReady
+
 // 她的一天（v1.5.0）：日程骨架受 generative_agents 启发——日程是持久数组，当前活动纯查表
 // （累加分钟定位，零 LLM）；每天第一次打开时惰性生成一次大纲（1 次 DeepSeek 调用），
 // 失败回退内置模板（ai-town 的规则表思路）。生成失败永远有得用。
@@ -182,7 +184,7 @@ function llmAsk(settings, prompt) {
       timeout: 60000,
       header: {
         "content-type": "application/json",
-        Authorization: "Bearer " + settings.apiKey
+        "X-Pin": settings.bridgePin || ""
       },
       data: {
         model: settings.model,
@@ -212,7 +214,7 @@ async function refresh(settings, now) {
   archiveYesterday(now0); // v1.323.0 换天归档昨天的 lines（先归档再覆盖）
   let lines = null;
   try {
-    if (settings && settings.apiBase && settings.apiKey) {
+    if (config.chatReady(settings)) {
       const text = await llmAsk(settings, llmPrompt(now0));
       if (text) lines = parseSchedule(text);
       if (lines && !validateLines(lines)) lines = null;

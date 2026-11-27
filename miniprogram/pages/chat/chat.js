@@ -396,7 +396,7 @@ Page({
 
   // 隔了几小时回来，她先开口（判定+缺席结算+语气素材全在编排层；一次生命周期最多一次，流式中不打断）
   maybeGreet() {
-    if (this.greeted || this.data.streaming || this.unloaded || !this.settings.apiKey) return;
+    if (this.greeted || this.data.streaming || this.unloaded || !config.chatReady(this.settings)) return;
     const g = chatFlow.greetCheck(this.mood, this.messages, this._absenceSettledAt);
     if (!g) return;
     this.greeted = true;
@@ -1416,10 +1416,12 @@ Page({
   },
 
   checkApiKey() {
-    if (this.settings.apiKey) return true;
+    // v1.422.0 聊天上云：key 不在包里了，门改到 bridge——公网 Worker 必须在设置页
+    // 「他的档案」里配访问密码（X-Pin），本地 server 免鉴权。
+    if (config.chatReady(this.settings)) return true;
     wx.showModal({
-      title: "还未配置聊天接口",
-      content: "请在项目的 miniprogram/utils/secret.js 中配置 apiKey，然后重新编译小程序。",
+      title: "还未配置聊天桥",
+      content: "请在设置页「他的档案」里填桥地址和访问密码（X-Pin），保存后重试。",
       showCancel: false
     });
     return false;

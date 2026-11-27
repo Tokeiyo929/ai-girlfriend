@@ -4,7 +4,8 @@
 // 幂等 id = sha1(source\0key\0fact).slice(0,20)，与本地账本同算法——两端互推不重复。
 import { createHash } from "node:crypto";
 
-const VERSION = "1.178.0";
+const VERSION = "1.422.0";
+const DEEPSEEK_CHAT = "https://api.deepseek.com/chat/completions";
 const CATEGORIES = ["body", "food", "travel", "work", "social", "blog", "style", "contact", "misc"];
 const MAX_FACT_LEN = 500;
 const INSERT_CHUNK = 14; // 每条 INSERT 的 VALUES 行数上限：D1 单语句 100 绑定参数上限（14 行×7 列=98）
@@ -96,6 +97,32 @@ export default {
         : env.DB.prepare("SELECT id, source, category, key, fact, ts, created_at FROM facts ORDER BY ts, id");
       const { results } = await stmt.all();
       return json({ ok: true, count: results.length, facts: results });
+    }
+
+    // ---------- 聊天纯转发（v1.422.0） ----------
+    // 小程序包里不再带 DeepSeek key（secret.js 的 apiKey 撤走）——key 住 Worker secret
+    // （DEEPSEEK_KEY，wrangler secret put），请求体原样转发、响应体（含 SSE 流）原样
+    // 回传，Worker 不理解不改写：拼装逻辑仍在小程序端（v1.423 再上云）。X-Pin 同档案同步。
+    if (url.pathname === "/chat" && request.method === "POST") {
+      const { err } = checkPin(request, env);
+      if (err) return err;
+      if (typeof env.DEEPSEEK_KEY !== "string" || !env.DEEPSEEK_KEY) {
+        return json({ error: "DEEPSEEK_KEY missing" }, 500);
+      }
+      const body = await request.text();
+      const upstream = await fetch(DEEPSEEK_CHAT, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          Authorization: "Bearer " + env.DEEPSEEK_KEY
+        },
+        body
+      });
+      // 流式透传：Response(upstream.body) 直接把上游可读流挂到响应上，SSE 增量边收边发
+      return new Response(upstream.body, {
+        status: upstream.status,
+        headers: { "Content-Type": upstream.headers.get("Content-Type") || "application/json; charset=utf-8" }
+      });
     }
 
     return json({ error: "not found" }, 404);

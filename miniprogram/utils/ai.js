@@ -53,7 +53,7 @@ function chatStream(opts) {
       timeout: settings.think ? 300000 : 120000,
       header: {
         "content-type": "application/json",
-        Authorization: "Bearer " + settings.apiKey
+        "X-Pin": settings.bridgePin || ""
       },
       data: {
         model,
@@ -135,7 +135,7 @@ function chatStream(opts) {
       timeout: settings.think ? 300000 : 120000,
       header: {
         "content-type": "application/json",
-        Authorization: "Bearer " + settings.apiKey
+        "X-Pin": settings.bridgePin || ""
       },
       data: {
         model,
@@ -185,7 +185,7 @@ function describePhoto(settings, base64) {
       timeout: 60000,
       header: {
         "content-type": "application/json",
-        Authorization: "Bearer " + settings.apiKey
+        "X-Pin": settings.bridgePin || ""
       },
       data: {
         model: settings.model,
@@ -229,7 +229,7 @@ function translateText(settings, text) {
       timeout: 60000,
       header: {
         "content-type": "application/json",
-        Authorization: "Bearer " + settings.apiKey
+        "X-Pin": settings.bridgePin || ""
       },
       data: {
         model: settings.model,

@@ -1,6 +1,6 @@
 "use strict";
 
-// bridge server（v1.178.0 他的档案·真实数据接入层）：本地事实账本。
+// bridge server（v1.422.0 起兼聊天纯转发轨）：本地事实账本 + /chat 转发。
 // 其他个人项目（healthlog/blog/myfood…）通过 bridge/sdk/aigf-sdk.js 把「关于他的
 // 真实事实」推送过来，小程序设置页一键拉取进 storage，chatFlow 组卷注入。
 // 架构参照：ActivityWatch 的 aw-server（本地 REST、watcher 推送、数据只在本机）+
@@ -9,6 +9,7 @@
 // 隐私——只绑 127.0.0.1（--lan 才放开，供真机局域网调试），数据文件不进 git。
 
 const http = require("http");
+const https = require("https");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
@@ -118,7 +119,54 @@ function readBody(req) {
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, "http://" + HOST + ":" + PORT);
   if (req.method === "GET" && url.pathname === "/health") {
-    send(res, 200, { ok: true, version: "1.178.0" });
+    send(res, 200, { ok: true, version: "1.422.0" });
+    return;
+  }
+  // 聊天纯转发（v1.422.0，与 Worker /chat 同构）：请求体原样转发上游（默认 DeepSeek，
+  // AIGF_CHAT_UPSTREAM 可换任意 OpenAI 兼容端点——e2e 用它指到局域网 vLLM），响应（含 SSE
+  // 流）原样回传，本机不理解不改写；key 走 env DEEPSEEK_KEY 不落盘。本地轨免鉴权（同 /facts）。
+  if (req.method === "POST" && url.pathname === "/chat") {
+    if (!process.env.DEEPSEEK_KEY) {
+      send(res, 500, { ok: false, error: "DEEPSEEK_KEY missing" });
+      return;
+    }
+    const chunks = [];
+    let size = 0;
+    req.on("data", (c) => {
+      size += c.length;
+      if (size <= MAX_BODY) chunks.push(c);
+    });
+    req.on("end", () => {
+      if (size > MAX_BODY) {
+        send(res, 413, { ok: false, error: "body too large" });
+        return;
+      }
+      const payload = Buffer.concat(chunks);
+      const upstreamUrl = process.env.AIGF_CHAT_UPSTREAM || "https://api.deepseek.com/chat/completions";
+      const upMod = upstreamUrl.indexOf("https://") === 0 ? https : http; // 局域网 vLLM 走 http
+      const up = upMod.request(
+        upstreamUrl,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "content-length": payload.length,
+            Authorization: "Bearer " + process.env.DEEPSEEK_KEY
+          }
+        },
+        (upRes) => {
+          res.writeHead(upRes.statusCode || 502, {
+            "content-type": upRes.headers["content-type"] || "application/json; charset=utf-8",
+            "access-control-allow-origin": "*"
+          });
+          upRes.pipe(res); // SSE 边收边发
+        }
+      );
+      up.on("error", () => {
+        if (!res.headersSent) send(res, 502, { ok: false, error: "upstream error" });
+      });
+      up.end(payload);
+    });
     return;
   }
   if (req.method === "POST" && url.pathname === "/facts") {

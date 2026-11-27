@@ -7,19 +7,17 @@
 ## 本地运行
 
 1. 在微信开发者工具中导入 `miniprogram/`，目录内含 `project.config.json`。项目固定使用基础库 `3.8.12`，以兼容开发者工具的域名校验设置。
-2. 在本地创建 `miniprogram/utils/secret.js`，填入自己的接口配置。应用直接从小程序请求 OpenAI 兼容的聊天接口，`apiBase` 应填写完整的请求地址。配置会随小程序打包，适用于个人自用。
-3. 点击「编译」即可从聊天页发消息。真机正常使用时，在微信公众平台的 request 合法域名中加入所用服务的 HTTPS 域名。
+2. 聊天走 bridge 纯转发（v1.422.0 起，小程序包里不带模型 key）：模型 key 住 bridge 侧——公网 Worker 用 `wrangler secret put DEEPSEEK_KEY`，本地调试用环境变量 `DEEPSEEK_KEY` 起服务，详见 `bridge/README.md`。在小程序「她的设置 → 他的档案」里填 bridge 地址和访问密码（X-Pin），聊天请求经 bridge `/chat` 原样转发上游、响应（含 SSE 流式）原样回传。
+3. 点击「编译」即可从聊天页发消息。真机正常使用时，在微信公众平台的 request 合法域名中加入 bridge 的 HTTPS 域名（公网默认 `https://aigf.tuqingyu.xyz`）。
 
 ```js
-// miniprogram/utils/secret.js（Git 已忽略）
+// miniprogram/utils/secret.js（Git 已忽略；v1.422.0 起只留语义检索/语音 key，聊天 key 已上桥）
 module.exports = {
-  apiBase: "https://api.deepseek.com/chat/completions",
-  apiKey: "填入自己的密钥",
-  model: "deepseek-chat"
+  siliconKey: "语义检索/语音转写/她发语音用（可选）"
 };
 ```
 
-如需语义检索，可在同一文件配置 `siliconKey`，并添加 `https://api.siliconflow.cn` 为合法域名。热点服务默认使用 `https://60s.viki.moe`，也可通过 `trendingApiBase` 指向自己的服务。
+`siliconKey` 配好后添加 `https://api.siliconflow.cn` 为合法域名。热点服务默认使用 `https://60s.viki.moe`，也可通过 `trendingApiBase` 指向自己的服务。
 
 ## 维护聊天功能
 
@@ -35,7 +33,7 @@ module.exports = {
 
 在仓库根目录运行 `npm --prefix test test`，即可离线检查聊天页面、对话编排、话题规则、情绪与记忆和本地存储。测试结果以脚本输出为准。
 
-Windows 开发者工具实测需要已登录的 IDE、已开启的服务端口，以及能访问项目内网测试模型的环境。先设置测试密钥环境变量 `VLLM_API_KEY`，再运行以下命令。实测会清除模拟器内的聊天记录、画像、记忆和设置，然后发送一条测试消息。截图写入 `ci/output/uitest/`。
+Windows 开发者工具实测需要已登录的 IDE、已开启的服务端口，以及能访问项目内网测试模型的环境。先设置测试密钥环境变量 `VLLM_API_KEY`（只走 env 不落盘），再运行以下命令——`with-test-secret.js` 会先起一个本地 bridge（`127.0.0.1:8787`，聊天上游指内网 vLLM），小程序侧聊天桥自动指到它。实测会清除模拟器内的聊天记录、画像、记忆和设置，然后发送一条测试消息。截图写入 `ci/output/uitest/`。
 
 ```sh
 npm ci --prefix test
@@ -53,6 +51,7 @@ node ci/upload-miniprogram.js --version 1.167.0 --desc "本次改动说明" --ro
 
 第一条命令生成 `ci/output/preview-qr.png`，供体验成员或管理员扫码。第二条命令上传开发版本，执行时填写本次的实际版本号和说明。本项目使用机器人 3，与山河手帖等项目共用 AppID。上传会更新后台开发版本，切换体验版会影响其他项目的体验成员。在公众平台「版本管理」选择本次开发版本时，清除上一个项目的体验路径，填写本项目首页 `pages/chat/chat`。
 
+v1.422.0（2026-11-27）——聊天上云：模型 key 撤出小程序包，聊天请求走 bridge `/chat` 纯转发。此前 DeepSeek key 写死在 `miniprogram/utils/secret.js` 随包上传微信后台——小程序包是能被反编译的，一个人用也该 key 不落包；真机预览/上传每次都带真 key 出门更是悬着。本版把聊天链路改成前后端分离形态：包里不再有任何模型 key，聊天请求发给 bridge（公网 Cloudflare Worker 主轨 + 本地 Node server 调试轨），bridge 把请求体**原样**转发上游、响应（含 SSE 流）**原样**回传——零理解零改写，模型选择、上下文拼装、记忆提炼的逻辑仍全在小程序端（v1.423 再把拼装也上云）。key 落位：公网 Worker `wrangler secret put DEEPSEEK_KEY` 进 Cloudflare secret，本地 `DEEPSEEK_KEY=xxx node bridge/server.js` 走 env，全程不进 git 不进包。Worker 侧（bridge/worker/src/worker.js）：POST /chat 走与 /facts、/profile 同一把 checkPin（X-Pin 鉴权同档案同步），DEEPSEEK_KEY 缺失 500，请求体原样 `fetch("https://api.deepseek.com/chat/completions")`，`new Response(upstream.body, …)` 直接把上游可读流挂到响应上——SSE 增量边收边发，Worker 不缓冲不解析。本地 server（bridge/server.js）同构：POST /chat 原样转发，`AIGF_CHAT_UPSTREAM` 可换任意 OpenAI 兼容端点（e2e 用它指内网 148 vLLM），http/https 按上游协议切换，body 2MB 上限，上游错误 502，本地轨免鉴权（同 /facts）。小程序端：secret.js 只留 `siliconKey`（语义检索/语音转写，聊天 apiKey 撤走）；config.js `BASE_DEFAULTS` 删 apiBase/apiKey，`loadSettings` 里 `s.apiBase = hisData.loadBridgeBase() + "/chat"`（bridge 地址在设置页「他的档案」配，storage 旧值一律不顶——防换桥后旧地址残留）、`s.bridgePin = hisData.loadBridgePin()`（鉴权与档案同步同一把钥匙）；新增 `chatReady` 门：桥地址指 127.0.0.1/localhost 免 pin（本地调试轨），公网必须配 pin；ai.js 四处请求口（主聊天流式/整段兜底/翻译/日程刷新）header 从 `Authorization: Bearer` 换 `X-Pin`；chat.js `checkApiKey` 门改到桥——未配置弹 modal 指路设置页「他的档案」（401 密码不对在同步处提示）。smoke 新增 cfg.* 七断言（base-forced 桥地址强制/old-base-dropped storage 旧值不顶/pin-from-his 与档案同把/ready-local 本地免 pin/ready-no-base 缺地址 false/ready-public-pin 公网带 pin true/ready-public-no-pin 公网缺 pin false）+ sc.refresh-llm 改桥口径，全量 fixture 从 apiKey 换 bridgePin 口径重对账，6373→6378 绿。e2e 实测改轨三件套：with-test-secret.js 重写——不再改包文件注 key（key 不落盘），改起一个本地 bridge（env DEEPSEEK_KEY 指 148 vLLM）+ 临时把 secret.js 换成只含 `model: "glm-5.3-flash"` 的版本用后无条件还原（model 是内置配置 storage 一律不顶，vLLM 只认这个别名；注入的是模型名不是 key，SECRET_RESTORED 收尾）；automator.run.js 补两处——清存储首开可能有开屏问候正在流式（此时「发送」键是「停止」），先等问候收尾再发测试消息，否则 onSendTap 变停止；回复读取从 `.ai-bubble` 的 el.text() 换成页面 data 的 renderList（消息本体在页面实例 this.messages 不进 data，且 v1.236.0 起 AI 气泡走 md rich-text 取不到文本），直读 msg.content 并加空回复硬断言；net.diag.js STREAM 探针实修 TextDecoder 优先级坑（原写法 `new TextDecoder ? …` 在 TextDecoder 未定义时 new 直接抛 ReferenceError，改为 typeof 判定）+ settle 幂等（请求完成/10s 超时谁先到谁落）+ chunk 计数随 success 带出。全链路实测绿：E2E STREAMING true → REPLY 真文（bridge→vLLM 流式通）→ MEMORY_COUNT 2（「他下个月要去杭州出差三天」「他让小雅出差前提醒他带伞」——记忆提炼也走桥）→ UITEST_SUCCESS；net.diag 三探针（CFG 桥地址+glm-5.3-flash / PLAIN 200 / STREAM chunks=2 SSE 流动）全通；十二页巡访 0 异常 + 零回归全过。
 v1.421.0（2026-11-27）——转账退还与过期：微信「转账 24 小时未收钱自动退回」同构，转账卡不再是死账。真实微信里转账 24h 未收钱自动退回发送方零钱，卡显示「已过期」，已收钱的转账还能长按「退还」原路退回。此前红包有了过期退回（v1.420），转账两类卡仍停在「待收钱/收钱」死账：她转来的我点卡收，不点永远停着；我转出去的她 2-5s 收但 unloaded 守卫拦下延时回调就永远「待收钱」——同一收口给转账补齐。utils/redexp.js scan 扩三类卡：m.red（两侧红包）/m.pay（她转来的 role ai）/m.transfer（我转出的 role user），state==="sent" 且距落账 >=EXPIRE_MS(24h) 才翻，got/expired/returned/撤回跳过（撤回即不存在），返回 {id,field} 清单调用方逐条翻，role 不参与判定（谁发的谁收的过期规则一样）。chat.js sweepExtended 两路同改：onLoad 载入历史后 silent 扫（离开期间过期的直接带着「已过期」装配）+onShow 补扫（原地翻 msg[h.field] 动态字段+落库+微更新），不挂定时器（24h 级窗口 onShow 扫够）。退还收口 onPayReturn：长按她转来的未收钱卡（m.pay && state==="sent"）菜单加「退还转账」项，wx.showModal 确认后 state 翻「returned」+toast+落库，_payReturn 轻锚注入下一轮（「把 xx 退回去了」文字层，她自然接话不是静默翻转——退还同置顶/提醒手动动作家族带 rng 感知）。守卫链：onPayTap 收钱门从 state==="got" 收紧到 state!=="sent"（returned/expired 都点不开）；receiveTransfer/receiveRed 原 state 守卫天然挡过期后再收。wxml 状态字：转账卡 foot 三态（已收钱/已过期/待收钱），pay 卡 foot 四态（已收钱/已过期/已退还/收钱）。wallet.js 口径全对齐（v1.419 有意留的缺口一并闭环）：我发的 transfer state==="expired"（钱退回我）跳过不计支出，她发的 pay 改 got-only（v1.420 红包同款）——sent 未收没进我账、expired 退回她/returned 我退还都不计，红包侧口径不动。smoke rx.* 扩到转账（scan 三类卡超窗翻/窗内不动/got/returned/撤回五路不翻/24h 整点差 1ms 不翻），wallet fixture 改 got-only 口径重对账（收 85 支 26.66 余额 58.34 数字不变，sent pay 不计），chat 页退还菜单+轻锚+wxml 三四态全钉，6369→6373 绿，十二页巡访 0 异常（过期 24h/退还弹窗截图难造，扫码审计覆盖）+零回归全过。
 v1.420.0（2026-11-27）——红包过期退回：微信「红包 24 小时未领取自动退回」同构，没拆的红包不再是死账。真实微信里红包有效期 24 小时，过期未领取金额自动退回发送方零钱，红包卡显示「已过期」。本程序红包两侧都存在未拆场景：我发的她 2-5s 拆，但发出后立刻退出（unloaded 守卫拦下延时回调）就永远停在「待领取」；她发的我点卡拆，不点也永远「待领取」——过期退回把这条死账收口。新模块 utils/redexp.js 纯函数 scan：msg.red && state==="sent" && now-ts>=EXPIRE_MS(24h) 才翻，got/expired/撤回消息跳过（撤回即不存在），两侧统一看 msg.red 不分 role（谁发的谁收的，过期规则一样）。chat.js 收口 sweepExpired 两路：onLoad 载入历史后 silent 扫（离开期间过期的直接带着「已过期」装配，落库+浮层状态字一气呵成零微更新成本）+onShow 补扫（原地翻 this.messages+落库+微更新 renderList 路径，窗口外消息由 _renderIndex 守卫自然跳过重进从全量账本带出）；不挂定时器——24h 级窗口 onShow 扫够，与 reminder 30s 步长的分钟级量级不同。纯账本翻转零注入零打扰（钱是我发她收的模拟账，退回各回各家，她无感同置顶窗口私有态先例）。状态字三态：她侧「小雅已领取/已过期/待领取」、我侧「我已领取/已过期/待领取」（wxml 两侧同改），点开浮层三态「已领取/已过期 · 金额已退回/待领取」（微信过期红包点开同款文案）；state!=="sent" 守卫天然挡住过期后再拆（receiveRed/点卡领取都不会把已退回的红包拆开）。钱包账本补齐（v1.419 有意留的缺口一并闭环）：她发红包（role:"ai" 带 red）此前不入账（smoke wl.rows 钉「ai red 串位不收」防串位守卫连带跳过），现在 state==="got"（我领了）才计收入「红包 +xx.xx」，sent 未领没进我账/expired 退回她都不计；我发的红包 state==="expired"（钱退回我）跳过不计支出，sent/got 照计（发出即计口径不变）——账本与红包状态全对齐。smoke 新增 rx.* 九断言（导出形状+EXPIRE_MS=24h/scan 超窗翻+窗内不动+got/expired/recalled/无 red 五路不翻/24h 整点翻差 1ms 不翻/空账三型/wallet 四路齐跑（pg/tf/rc/rb 四行 kind+title+序）/summarize 对账（收 85 支 26.66 余额 58.34，expired/未领全不计）/chat 页接线（require+onLoad silent+onShow 补扫+state 翻转）+浮层文案/wxml 两侧三态/wallet 注释钉口径），实修一笔：断言 key 前缀笔误 rg→pg（pay 行前缀），6359→6369 全绿，chat-page 过，十二页巡访 0 异常（过期 24h 窗口截图难造，扫码审计覆盖）+零回归全过。
 v1.419.0（2026-11-27）——零钱钱包：微信「我→服务→钱包→零钱」同构，收过的红包和转账有了统一的账本。此前红包卡（v1.232 我发/v1.236 她发）、转账卡（v1.271 她转/v1.417 我转）都收得到但散在聊天记录里要往上翻，真实微信里这些钱都进了零钱账——我→服务→钱包里一笔笔看得清。新模块 utils/wallet.js 纯函数 collect：扫全量历史消息四路入账（他发红包 r.kid=1 / 她发红包 r.kid=2 / 她转账 herpay r.kid=3 / 我转账 transfer r.kid=4），kind in/out 二态（她收他出的=他支出，她发他收的=他收入，转出方向统一），amount 转两位小数，按时间倒序流水，balance=income−spend 一笔不动。我的侧入口 settings 页 actions 加「钱包」btn（goWallet 跳转，微信运动同位），新页 pages/wallet 四件套：头部白卡「零钱余额」大数 + income/spend 小字两行（微信零钱同款头部），明细列表卡 title=卡种（红包/转账/小雅的转账/小雅发的红包）+note 尾注 + 日期灰字，金额 in 绿 +xx.xx / out 深 -xx.xx（微信账单同款配色），空账态「还没有收支记录 · 收到的红包和转账会记在这里」。豁免说明写死在页脚灰字：个人自用模拟账本 · 不动真钱（与 v1.417 转账面板同口径，个人小程序拿不到支付能力，模拟写死在源码）；钱包是只读账本不绑任何点击——钱是从聊天记录现算的没有独立账本可删（真实微信零钱明细也不能改账）。smoke 新增 wl.* 八组断言（导出形状/四路入账 kind+方向+卡种标题/空账+缺失字段归零/金额两位小数+收支汇总对账/页面 data 字段+goWallet 接线+wxml 头部+明细+空态/wxss wl 全套/设置页入口 btn+tour.routes 十二页同步），tour 收编 wallet 第十二页（fakeWalletView 塞四笔流水两进两出让余额大数+收支小字+明细在截图可见），全量 6351→6359 绿，十二页巡访 0 异常，wallet 页截图目检落位（导航零钱+白卡余额 ¥77.12+收入/支出小字+明细四笔：转账 -88 深色/小雅的转账 +52 绿色/红包 ±流水倒序+页脚豁免灰字）+零回归全过。

@@ -1,5 +1,7 @@
 "use strict";
 
+const config = require("./config"); // v1.422.0 聊天上云：聊天可用判定统一走 config.chatReady
+
 // 她的小日记（v1.5.10，generative_agents reflection lite）：每天第一次打开聊天页时，
 // 拿最近几轮对话做一次复盘——LLM 替她写一句今天没说出口的心里话（第一人称、不带数字），
 // 存档当天，之后每轮 payload 都带着这句话，让她的语气有一条自己的暗线。
@@ -79,7 +81,7 @@ function llmAsk(settings, prompt) {
       timeout: 60000,
       header: {
         "content-type": "application/json",
-        Authorization: "Bearer " + settings.apiKey
+        "X-Pin": settings.bridgePin || ""
       },
       data: {
         model: settings.model,
@@ -112,7 +114,7 @@ async function refresh(settings, messages, now) {
   const now0 = now || Date.now();
   const cur = load();
   if (cur && cur.date === dayKey(now0)) return false; // 今天写过（含空标记）→ 不再来
-  if (!settings || !settings.apiBase || !settings.apiKey) return false;
+  if (!config.chatReady(settings)) return false;
   const exchange = exchangeOf(messages);
   if (!exchange) return false; // 没话可复盘
   let text = null;

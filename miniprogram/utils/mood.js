@@ -558,7 +558,7 @@ function appraiseWithLlm(settings, text, reply, moodState) {
       timeout: 30000,
       header: {
         "content-type": "application/json",
-        Authorization: "Bearer " + settings.apiKey
+        "X-Pin": settings.bridgePin || ""
       },
       data: {
         model: settings.model,

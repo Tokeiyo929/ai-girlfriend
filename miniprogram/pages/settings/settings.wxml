@@ -198,9 +198,9 @@
       <view class="value readonly">{{form.model}}</view>
     </view>
     <view class="field column">
-      <view class="label">API Key</view>
-      <view class="value readonly">{{maskedKey}}</view>
-      <view class="hint">在 miniprogram/utils/secret.js 配置接口与密钥，修改后重新编译。</view>
+      <view class="label">聊天桥</view>
+      <view class="value readonly">{{bridgeStatus}}</view>
+      <view class="hint">聊天走 bridge /chat 纯转发 · 模型 key 住 Worker secret，不在小程序包里。</view>
     </view>
     <view class="field column">
       <view class="label">语气温度：{{form.temperature}}</view>
