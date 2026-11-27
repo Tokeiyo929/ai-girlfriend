@@ -509,6 +509,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     (down || cold || rp ? "" : jokes.selectJoke(triggerText, now0)),
     milestone.block(history, now0),
     meal.factsBlock(triggerText, now0), // 她的今日饭况账（v1.379.0）：答「吃了什么」的当顿动态素材源——同日一致/隔日轮换/防连续同款，吃饭话题才注入
+    geo.tempAnswer(triggerText, geo.loadWeather(now0)), // 温度直报账（v1.380.0）：他问多少度时把实测数字报出来，没拿到缓存就别编——问句轮才注入
     schedule.weekNote(now0), // 她的工作周节奏（v1.327.0）：今天周几她有账，persona 的周仪式感到日子才激活
     schedule.monthNote(now0), // 她的月锚账（v1.328.0）：月初买花/月末收尾，persona 的月仪式感到日子才激活
     schedule.dueNote(now0), // 她的月末赶工账（v1.342.0）：最后两天交付在即（表情包月底交付+deadline 牢骚）

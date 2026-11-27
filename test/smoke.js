@@ -6995,6 +6995,21 @@ asyncTests.push(async function testV1303() {
   ok("me.fmt", meal.factsBlock("吃了什么", mkD(10, 26, 12, 30)).indexOf("拿手菜") >= 0); // 反重复指令在串
   ok("audit.me-wired", cfBk.indexOf("meal.factsBlock(triggerText, now0)") >= 0);
 
+  // ---- v1.380.0 温度直报账：geo.tempAnswer 他问「多少度」时报实测数字，没缓存别编 ----
+  // 根因=温度数字一直在 sysCore 此刻块，但尾句「别念稿」压着它→问句轮反而含糊。
+  const geoT = require("../miniprogram/utils/geo");
+  const c5 = { cond: "晴", temp: 5 };
+  ok("tp.q-direct", geoT.tempAnswer("你们那现在多少度", c5).indexOf("现在 5 度左右") >= 0); // 直报实测数
+  ok("tp.fl-wind", geoT.tempAnswer("多少度", { cond: "晴", temp: 2, wind: { dir: "北风", lv: 5 } }).indexOf("体感 -5 度左右") >= 0); // 风寒体感差 7 度必出
+  ok("tp.fl-mild", geoT.tempAnswer("多少度", { cond: "晴", temp: 20 }).indexOf("体感") < 0); // 20 度无体感分支宁缺
+  ok("tp.ask-cold", geoT.tempAnswer("你们那冷不冷", { cond: "阴", temp: 3 }).indexOf("3 度左右") >= 0);
+  ok("tp.nocache", geoT.tempAnswer("多少度", null).indexOf("别编") >= 0); // 无缓存反向守卫：说没看，别报数
+  eq("tp.stmt-skip", geoT.tempAnswer("我今天好冷啊", c5), ""); // 好冷=他说他那边，hisWeatherBlock 地盘
+  eq("tp.topic-skip", geoT.tempAnswer("今天好累", c5), "");
+  const geoSrc = require("fs").readFileSync("miniprogram/utils/geo.js", "utf8");
+  ok("audit.tp-tail", geoSrc.indexOf("他直接问多少度/几度时才把数字报出来") >= 0); // 此刻块尾句例外
+  ok("audit.tp-wired", cfBk.indexOf("geo.tempAnswer(triggerText, geo.loadWeather(now0))") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);

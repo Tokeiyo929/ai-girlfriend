@@ -534,7 +534,27 @@ function weatherBlock(now) {
   const d = tempDiff(c, now0);
   if (d && d.dir === "colder") s += "，比昨天冷了不少（昨天 " + d.yt + " 度左右）";
   else if (d && d.dir === "warmer") s += "，比昨天暖和了不少（昨天 " + d.yt + " 度左右）";
-  s += "——出门/穿什么/想吃什么都可以跟这个对上，自然带过，别念稿。\n";
+  s += "——出门/穿什么/想吃什么都可以跟这个对上，自然带过，别念稿（他直接问多少度/几度时才把数字报出来）。\n";
+  return s;
+}
+
+// ---- v1.380.0 温度直报账（答「多少度」的触发式直报，空间廿七期）----
+// 温度数字一直在 sysCore 此刻块里，但尾句「别念稿」在压着它——他正经问
+// 「你们那多少度」她反而含糊答冷热不给数。触发式软提示：问句轮才给「直接报
+// 实测数字」的硬指令并把数写进块里（报的就是缓存实测值，不是让她现编）。
+// 缓存没拿到时反向守卫：别编数字，说没看——真实感=不编数据。
+const TEMP_Q_RE = /多少度|几度|零下|温度|冷不冷|热不热|多冷|多热/;
+
+function tempAnswer(text, c) {
+  const t = String(text || "");
+  if (!t || !TEMP_Q_RE.test(t)) return "";
+  if (!c || !Number.isFinite(c.temp)) {
+    return "\n〔他这轮在问你那边现在多少度，但你刚没拿到实时温度——别编数字，说没看/回头看看这类，别报具体度数〕";
+  }
+  let s = "\n〔他这轮在问你那边现在多少度——直接报实测数字：现在 " + c.temp + " 度左右";
+  const fl = feelsLike(c.temp, c.wind && c.wind.lv, c.hum);
+  if (fl !== null && Math.abs(fl - c.temp) >= 3) s += "（体感 " + fl + " 度左右）";
+  s += "，一句带过；就是这个数，别自己改别取整段〕";
   return s;
 }
 
@@ -816,6 +836,6 @@ module.exports = {
   defaultGeo, normalizeGeo, loadGeo, saveGeo, resetGeo,
   sameRelation, sinceFuzzy, userSinceFuzzy, spotOf, placeBlock, moveStamp, pickCityHits, cityBlock,
   userCityFromText, applyUserCity, startTrip, tickTravel, settleHome,
-  wishFromText, addWish, consumeWish, weatherFromRes, loadWeather, archiveWeatherTemp, yesterdayTemp, tempDiff, weatherBlock, outfitNote, feelsLike, refreshWeather, hisWeatherBlock, refreshHisWeather, sunsetNote, coldNote, sportNote, dryNote, sunEffNote, snowNote, rainIfNote,
+  wishFromText, addWish, consumeWish, weatherFromRes, loadWeather, archiveWeatherTemp, yesterdayTemp, tempDiff, weatherBlock, outfitNote, feelsLike, refreshWeather, hisWeatherBlock, refreshHisWeather, sunsetNote, coldNote, sportNote, dryNote, sunEffNote, snowNote, rainIfNote, tempAnswer, TEMP_Q_RE,
   geoMoodDelta, openTopic, greetServed, markGreetServed
 };
