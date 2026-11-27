@@ -696,8 +696,24 @@ function typingLag(rand) {
   return 400 + Math.round(Math.min(1, Math.max(0, rand || 0)) * 800);
 }
 
+// 输入中抖动（v1.406.0，微信「打了又删」时序同构）：迟滞期的小概率变奏——标题先亮一拍
+// （她开始打字）、熄一拍（打了又删）、再亮（重打中），结尾停在亮等流式接管收掉。五分之
+// 一轮才演（rand<0.2）；三拍全部从迟滞时长里按比例切（亮 30%/熄 25%/头段安静 45%），
+// 亮/熄各带 200/150ms 下限保拍，迟滞太短演不下三拍就整轮退化为纯等待——迟滞总时长一毫
+// 秒不变，只动标题亮熄，不动「流式何时开始」。纯函数 Node 可测；页面态 ghostTyping 由
+// 编排层驱动，与 streaming 共用标题三元。
+function typingJitter(rand, lagMs) {
+  const r = Math.min(1, Math.max(0, rand || 0));
+  if (r >= 0.2) return { blink: false, quietMs: 0, onMs: 0, offMs: 0 };
+  const lag = Math.max(0, lagMs || 0);
+  const onMs = Math.max(200, Math.round(lag * 0.3));
+  const offMs = Math.max(150, Math.round(lag * 0.25));
+  if (onMs + offMs >= lag) return { blink: false, quietMs: 0, onMs: 0, offMs: 0 };
+  return { blink: true, quietMs: lag - onMs - offMs, onMs, offMs };
+}
+
 module.exports = {
-  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay, maybeRedpacket, maybeHerpat, maybeDice, maybeCallin, maybeContact, maybeHerloc, maybeSong, maybeHerpay, typingLag,
+  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay, maybeRedpacket, maybeHerpat, maybeDice, maybeCallin, maybeContact, maybeHerloc, maybeSong, maybeHerpay, typingLag, typingJitter,
   buildPayload, consolidateRound, nextUndescribedPhoto, digestRound, loadLorePacks,
   pickDigest: digest.pickDigest
 };

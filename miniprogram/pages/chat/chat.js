@@ -47,6 +47,7 @@ Page({
     inputText: "",
     callin: { open: false, opener: "", note: "" }, // 她主动来电浮条（v1.267.0，接听/挂断）
     streaming: false,
+    ghostTyping: false, // 输入中抖动（v1.406.0）：迟滞期标题亮熄变奏的页面态，与 streaming 共用标题三元
     scrollInto: "",
     scrollAnim: false,
     follow: true,
@@ -128,7 +129,7 @@ Page({
       this._quoteWho = "";
       this._quotePendingId = "";
       this._variantsPending = null;
-      this.setMessages([], { streaming: false, follow: true, scrollInto: "", quote: "", newCount: 0 });
+      this.setMessages([], { streaming: false, ghostTyping: false, follow: true, scrollInto: "", quote: "", newCount: 0 });
     });
     // 分页渲染（v1.210.0）：首屏只装配尾部一页，更早的滚到顶再装载
     this._visibleFrom = Math.max(0, history.length - PAGE_SIZE);
@@ -383,6 +384,7 @@ Page({
     clearTimeout(this._avatarTimer);
     clearTimeout(this.flushTimer);
     this.flushTimer = null;
+    if (this.data.ghostTyping) this.setData({ ghostTyping: false }); // 迟滞抖动期被中止，ghost 态收掉防脏标题
     const handle = this.streamHandle;
     this.streamHandle = null;
     if (handle) handle.abort();
@@ -1269,8 +1271,25 @@ Page({
       const lagVersion = this.historyVersion;
       const lagSeq = (this._lagSeq || 0) + 1;
       this._lagSeq = lagSeq;
-      await new Promise((resolve) => setTimeout(resolve, chatFlow.typingLag(Math.random())));
-      if (lagSeq !== this._lagSeq || lagVersion !== this.historyVersion || this.data.streaming) return;
+      const lagMs = chatFlow.typingLag(Math.random());
+      // 输入中抖动（v1.406.0，微信「打了又删」时序同构）：五分之一轮迟滞拆三拍——亮一拍
+      // （开始打字）、熄一拍（打了又删）、再亮（重打中），结尾停在亮等流式接管收掉。三拍
+      // 全部从迟滞里切（纯函数按比例给拍），迟滞总时长一毫秒不变；每拍醒来都过同一把三重
+      // 对号守卫，被撞即静默退出（ghost 态跟着作废，不脏标题）
+      const jit = chatFlow.typingJitter(Math.random(), lagMs);
+      const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      const awake = () => lagSeq === this._lagSeq && lagVersion === this.historyVersion && !this.data.streaming;
+      if (jit.blink) {
+        await sleep(jit.quietMs); if (!awake()) return; // 头段安静（她还没打字），标题还是她的名字
+        this.setData({ ghostTyping: true }); // 亮：她开始打字
+        await sleep(jit.onMs); if (!awake()) return;
+        this.setData({ ghostTyping: false }); // 熄：打了又删，标题收回她的名字
+        await sleep(jit.offMs); if (!awake()) return;
+        this.setData({ ghostTyping: true }); // 再亮：重打中，流式开始时 setMessages 会收掉
+      } else {
+        await sleep(lagMs);
+        if (!awake()) return;
+      }
     }
     const aiMsg = cont ? cont.msg : { id: "m" + this.msgSeq++, role: "ai", content: "", ts: Date.now() };
     // 她陪你玩骰子/猜拳（v1.266.0，微信表情面板骰子/猜拳彩蛋同构）：他刚甩了一个（账本尾
@@ -1439,7 +1458,7 @@ Page({
     // 流式打字机光标（v1.241.0，ChatGPT-Web 同构）：_typingId 页面实例态，装配层据此给
     // renderList item 挂 typing（不进 msg 对象防落库垃圾，同 md 铁律）；finish 落定即清
     this._typingId = aiMsg.id;
-    this.setMessages(cont ? hist : hist.concat(aiMsg), { streaming: true });
+    this.setMessages(cont ? hist : hist.concat(aiMsg), { streaming: true, ghostTyping: false }); // 流式接管标题，ghost 态无论停在哪拍都清掉防脏标题
     // 回看历史时她开始回复：浮条按条计数（一轮一条）；自动重试是同一轮，不重复计；
     // 继续生成是同一轮的延续，也不重复计
     if (!this.data.follow && attempt0 === 0 && !cont) {
@@ -1548,11 +1567,11 @@ Page({
         // 临时「继续」user 消息不入账本（渲染窗口一并滤除重装），账本=原文气泡合并续写全文
         const clean = this.messages.filter((x) => x.id !== "__cont");
         this.messages = clean;
-        this.setMessages(clean, { streaming: false });
+        this.setMessages(clean, { streaming: false, ghostTyping: false });
         store.saveHistory(clean);
       } else {
         store.saveHistory(this.messages);
-        this.setMessages(this.messages, { streaming: false }); // 落定重装（v1.405.0）：_typingId 已收，长回复此刻切成 2–3 条连发气泡
+        this.setMessages(this.messages, { streaming: false, ghostTyping: false }); // 落定重装（v1.405.0）：_typingId 已收，长回复此刻切成 2–3 条连发气泡
       }
       this.scrollBottom(true);
       if (!failed) {

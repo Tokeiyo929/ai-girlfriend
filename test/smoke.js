@@ -5289,8 +5289,8 @@ asyncTests.push(async function testTypingIndicator() {
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
 
-  ok("ti.wxml", wxml.indexOf('nav-title">{{streaming ? "对方正在输入…" : personaName}}</view>') >= 0, "导航标题流式中显示对方正在输入…，收尾归位她");
-  ok("ti.live", src.indexOf("{ streaming: true }") >= 0 && src.indexOf("this.setMessages(this.messages, { streaming: false }); // 落定重装") >= 0, "标题只挂既有 streaming 翻转点（开笔/收尾，收尾重装同帧清打字机光标 v1.241.0+v1.405.0），自动重试期间保持不变，无新增计时器");
+  ok("ti.wxml", wxml.indexOf('nav-title">{{(streaming || ghostTyping) ? "对方正在输入…" : personaName}}</view>') >= 0, "导航标题流式/ghost 抖动期都显示对方正在输入…，收尾归位她（v1.406.0 ghost 态并入同一根标题）");
+  ok("ti.live", src.indexOf("{ streaming: true, ghostTyping: false }") >= 0 && src.indexOf("this.setMessages(this.messages, { streaming: false, ghostTyping: false }); // 落定重装") >= 0, "标题只挂既有 streaming/ghost 翻转点（开笔/收尾，收尾重装同帧清打字机光标与 ghost v1.241.0+v1.405.0+v1.406.0），自动重试期间保持不变，无新增计时器");
 });
 
 asyncTests.push(async function testTypingLag() {
@@ -5303,10 +5303,36 @@ asyncTests.push(async function testTypingLag() {
   ok("ty.bounds1", cf.typingLag(1) === 1200, "rand=1 迟滞 1200ms（上界）");
   ok("ty.mid", cf.typingLag(0.5) === 800, "rand=0.5 迟滞 800ms（中值）");
   ok("ty.clamp", cf.typingLag(-1) === 400 && cf.typingLag(9) === 1200 && cf.typingLag(0.25) === 600, "rand 越界夹紧回 400–1200，0.25 落 600ms");
-  ok("ty.gate", src.indexOf("const lagVersion = this.historyVersion;") >= 0 && src.indexOf("await new Promise((resolve) => setTimeout(resolve, chatFlow.typingLag(Math.random())));") >= 0, "requestAi 开局轮挂迟滞：先存 version 令牌再 await 纯函数");
+  ok("ty.gate", src.indexOf("const lagVersion = this.historyVersion;") >= 0 && src.indexOf("const lagMs = chatFlow.typingLag(Math.random());") >= 0 && src.indexOf("chatFlow.typingJitter(Math.random(), lagMs)") >= 0, "requestAi 开局轮挂迟滞：先存 version 令牌再取迟滞时长喂抖动纯函数");
   ok("ty.order", src.indexOf("chatFlow.typingLag(Math.random())") < src.indexOf("const aiMsg = cont ? cont.msg"), "迟滞在 aiMsg 创建之前——迟到作废时连气泡和家族卡都还没进 store，零孤儿");
-  ok("ty.abort", src.indexOf("lagSeq !== this._lagSeq || lagVersion !== this.historyVersion || this.data.streaming") >= 0, "醒来三重对号：迟滞期被撞/离开页面/已开流，任一命中静默退出不 setData");
+  ok("ty.abort", src.indexOf("lagSeq === this._lagSeq && lagVersion === this.historyVersion && !this.data.streaming") >= 0, "醒来三重对号（awake 闭包）：迟滞期被撞/离开页面/已开流，任一命中静默退出不 setData");
   ok("ty.export", typeof cf.typingLag === "function" && cf.typingLag(0.75) === 1000, "chatFlow 导出 typingLag（0.75→1000ms）");
+});
+
+asyncTests.push(async function testTypingJitter() {
+  // v1.406.0 输入中抖动（微信「打了又删」时序同构）：五分之一轮迟滞期标题亮熄变奏——
+  // 亮一拍（开始打字）、熄一拍（打了又删）、再亮（重打中）。三拍全部从迟滞里按比例切，
+  // 迟滞总时长一毫秒不变；迟滞太短演不下三拍整轮退化为纯等待
+  const cf = require("../miniprogram/utils/chatFlow.js");
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+
+  ok("gt.no-blink", cf.typingJitter(0.2, 800).blink === false && cf.typingJitter(0.9, 800).blink === false, "rand≥0.2 不演（边界 0.2 归不演），五分之一轮封顶");
+  ok("gt.blink", (function () { const j = cf.typingJitter(0, 1200); return j.blink && j.onMs === 360 && j.offMs === 300 && j.quietMs === 540; })(), "rand<0.2 演三拍：lag=1200 按比例切 亮360/熄300/安静540");
+  ok("gt.floors", (function () { const j = cf.typingJitter(0.1, 400); return j.blink && j.onMs === 200 && j.offMs === 150 && j.quietMs === 50; })(), "短迟滞按下限保拍：lag=400 切 亮200/熄150/安静50（30%/25% 不够下限顶上）");
+  ok("gt.sum", (function () { for (const lag of [400, 600, 800, 1000, 1200]) { const j = cf.typingJitter(0.05, lag); if (!(j.blink && j.quietMs + j.onMs + j.offMs === lag)) return false; } return true; })(), "三拍合计恒等于迟滞时长——只动标题亮熄，不动流式何时开始");
+  ok("gt.degrade", cf.typingJitter(0, 300).blink === false && cf.typingJitter(0, 0).blink === false && cf.typingJitter(0, undefined).blink === false, "迟滞太短演不下三拍（亮熄下限 350ms 装不进）或缺迟滞时长，整轮退化纯等待");
+  ok("gt.wire", (function () {
+    const quiet = src.indexOf("await sleep(jit.quietMs)");
+    const on1 = src.indexOf("this.setData({ ghostTyping: true }); // 亮");
+    const off1 = src.indexOf("this.setData({ ghostTyping: false }); // 熄");
+    const on2 = src.indexOf("this.setData({ ghostTyping: true }); // 再亮");
+    return quiet >= 0 && quiet < on1 && on1 < off1 && off1 < on2
+      && src.indexOf("{ streaming: true, ghostTyping: false }") >= 0
+      && src.indexOf("if (this.data.ghostTyping) this.setData({ ghostTyping: false });") >= 0;
+  })(), "编排层四段有序：安静→亮→熄→再亮，结尾停在亮等流式接管；streaming setMessages 与 cancelPending 都收 ghost 防脏标题");
+  ok("gt.title", wxml.indexOf('(streaming || ghostTyping) ? "对方正在输入…"') >= 0, "标题三元收编 ghost 态：亮熄变奏与流式共用同一根标题");
+  ok("gt.export", typeof cf.typingJitter === "function", "chatFlow 导出 typingJitter");
 });
 
 asyncTests.push(async function testSplitReply() {
@@ -5344,7 +5370,7 @@ asyncTests.push(async function testSplitReply() {
   ok("sr.wired", src.indexOf("buildChatView(messages.slice(from), null, null, { typingId: this._typingId })") >= 0
     && src.indexOf('this.mdOf(it.msg, it.key.indexOf("#") >= 0)') >= 0
     && src.indexOf("mdOf(m, skipCache)") >= 0
-    && src.indexOf("this.setMessages(this.messages, { streaming: false }); // 落定重装") >= 0
+    && src.indexOf("this.setMessages(this.messages, { streaming: false, ghostTyping: false }); // 落定重装") >= 0
     && src.indexOf("this.setMessages(this.messages); // 整条重装") >= 0
     && wxml.indexOf("{{item.groupTail === false ? 'ghost' : ''}}") >= 0 && wxml.indexOf("{{item.groupTail === false ? 'group-mid' : ''}}") >= 0
     && wxss.indexOf(".ai-avatar.ghost") >= 0 && wxss.indexOf(".row.group-mid") >= 0, "chat.js/wxml/wxss 接线：typingId 传参/切片跳 md 缓存/finish 落定重装/maybeSpeak 整条重装/组尾头像+组内间距");
@@ -5531,7 +5557,7 @@ asyncTests.push(async function testMarkdown() {
   ok("ct.settle", src.indexOf("chatFlow.onAiReply(cont ? content.slice(cont.base.length) : finalText, Date.now());") >= 0 && src.indexOf("if (!cont) this.maybeSpeak(aiMsg, finalText);") >= 0 && src.indexOf('const msgs = cont ? this.messages.filter((x) => x.id !== "__cont") : this.messages.slice(0, -1);') >= 0, "承诺账本只吃纯续写文本；续写不触发语音；自动重试不切掉原气泡（只滤临时消息，续写指令随 sysExtra 重带）");
 
   // ---- 流式打字机光标（v1.241.0，ChatGPT-Web 同构）：正在流式的气泡尾随闪烁竖条，落定即收 ----
-  ok("cur.js", src.indexOf("this._typingId = aiMsg.id;") >= 0 && src.indexOf("this._typingId = null; // 光标随流式结束收掉") >= 0 && src.indexOf("it.typing = it.msg.id === this._typingId;") >= 0 && src.indexOf("this.setMessages(this.messages, { streaming: false }); // 落定重装") >= 0, "_typingId 页面实例态驱动装配层 item.typing（不进 msg 防落库垃圾，同 md 铁律）；finish 落定即清+重装归位，cont 分支同帧自然归位");
+  ok("cur.js", src.indexOf("this._typingId = aiMsg.id;") >= 0 && src.indexOf("this._typingId = null; // 光标随流式结束收掉") >= 0 && src.indexOf("it.typing = it.msg.id === this._typingId;") >= 0 && src.indexOf("this.setMessages(this.messages, { streaming: false, ghostTyping: false }); // 落定重装") >= 0, "_typingId 页面实例态驱动装配层 item.typing（不进 msg 防落库垃圾，同 md 铁律）；finish 落定即清+重装归位，cont 分支同帧自然归位");
   ok("cur.wxml", wxml.indexOf('wx:if="{{item.typing}}"') >= 0 && wxml.indexOf('class="stream-cursor"') >= 0 && wxml.indexOf("▍") >= 0, "content 区末尾（md 与纯文本分支之后）尾随光标，两种渲染模式都带");
   ok("cur.style", wxss.indexOf(".stream-cursor") >= 0 && wxss.indexOf("cursor-blink") >= 0 && wxss.indexOf("var(--wx-brand)") >= 0, "品牌色竖条 0.9s steps(1) 闪烁，--wx-brand token 收口亮暗同构");
 
