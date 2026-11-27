@@ -2693,6 +2693,41 @@ asyncTests.push(async function testDayArc() {
   ok("da.wire", daChatSrc.indexOf("schedule.dayArcHint(userMsg.content)") >= 0 && daChatSrc.indexOf("schedule.dayArcHint(text)") >= 0 && daChatSrc.indexOf('(this._dayArc || "")') >= 0 && daChatSrc.indexOf('this._dayArc = "";') >= 0, "chat.js 接线：三入口 dayArc 轻锚（_patPending/_cityShift/_spanHint 同款第四成员），extra 行并入用后即清");
 });
 
+// ---- 38d. visits.js：他的到访账（v1.316.0，GA movement event 感知侧同构：他发位置她记一笔）----
+asyncTests.push(async function testVisits() {
+  const visits = require("../miniprogram/utils/visits");
+  const now = new Date("2026-11-27T20:00:00").getTime();
+
+  // 账：落一笔/同名刷新不加条/空名不入账/挤最旧封顶 6
+  try { wx.setStorageSync("aigf_his_visits", []); } catch (e) {}
+  eq("vs.rec", visits.record("江边步道", now - 20 * 24 * 3600 * 1000).length, 1);
+  visits.record("肠粉店", now - 5 * 24 * 3600 * 1000);
+  visits.record("江边步道", now - 2 * 24 * 3600 * 1000); // 同名刷新 at，条数不变
+  eq("vs.dedup", visits.load().length, 2);
+  eq("vs.refresh", visits.load()[0].at, now - 2 * 24 * 3600 * 1000);
+  eq("vs.blank", visits.record("", now), null);
+  for (let i = 0; i < 8; i++) visits.record("地方" + i, now);
+  eq("vs.cap", visits.load().length, 6);
+
+  // 模糊时间词：不报数字不报日期
+  eq("vs.ago-recent", visits.agoWord(now - 2 * 24 * 3600 * 1000, now), "前几天");
+  eq("vs.ago-week", visits.agoWord(now - 5 * 24 * 3600 * 1000, now), "前些天");
+  eq("vs.ago-month", visits.agoWord(now - 20 * 24 * 3600 * 1000, now), "上个月");
+  eq("vs.ago-long", visits.agoWord(now - 60 * 24 * 3600 * 1000, now), "之前");
+
+  // 回指：他提到账内地名才触发（宁漏勿错子串命中）；没账不触发；轻锚无数字
+  try { wx.setStorageSync("aigf_his_visits", [{ n: "肠粉店", at: now - 5 * 24 * 3600 * 1000 }]); } catch (e) {}
+  const vh = visits.hint("改天陪你去趟肠粉店呀", now);
+  ok("vs.hint", vh !== null && vh.indexOf("肠粉店") >= 0 && vh.indexOf("前些天") >= 0 && !/\d/.test(vh), "轻锚带模糊时间账，无数字");
+  eq("vs.miss", visits.hint("今天好累啊", now), null);
+  try { wx.setStorageSync("aigf_his_visits", []); } catch (e) {}
+  eq("vs.empty", visits.hint("肠粉店好吃吗", now), null);
+
+  // wire：chat.js 发卡 record + 三入口收口 + 第五槽位
+  const vsChatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("vs.wire", vsChatSrc.indexOf('require("../../utils/visits")') >= 0 && vsChatSrc.indexOf("visits.record(name);") >= 0 && vsChatSrc.indexOf("visits.hint(userMsg.content)") >= 0 && vsChatSrc.indexOf("visits.hint(text)") >= 0 && vsChatSrc.indexOf('(this._visitHint || "")') >= 0 && vsChatSrc.indexOf('this._visitHint = "";') >= 0, "chat.js 接线：发位置卡 record 落账，三入口 hint 轻锚走 pending 槽第五成员用后即清");
+});
+
 // ---- 39. diary.js：她的小日记（v1.5.10，GA reflection：当天一句没说出口的心里话，失败落空不重试）----
 asyncTests.push(async function testDiary() {
   const diary = require("../miniprogram/utils/diary");
@@ -4757,7 +4792,7 @@ asyncTests.push(async function testUnsay() {
   const usStoreSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/store.js", "utf-8");
   const usChatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   const usCfSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
-  ok("unsay.wire", usCfSrc.indexOf("const unsay = require(\"./unsay\")") >= 0 && usCfSrc.indexOf("mood.moodTier(m).key") >= 0 && usCfSrc.indexOf("pat, maybeUnsay,") >= 0 && usStoreSrc.indexOf("aigf_chat_unsay") >= 0 && usStoreSrc.indexOf("loadUnsayAt, saveUnsayAt") >= 0 && usChatSrc.indexOf("chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length })") >= 0 && usChatSrc.indexOf('role: "pat", content: "她撤回了一条消息"') >= 0 && usChatSrc.indexOf("store.saveUnsayAt(u.at)") >= 0 && usChatSrc.indexOf("(this._patPending || \"\") + (this._cityShift || \"\") + (this._spanHint || \"\") + (this._dayArc || \"\") + unsayNote +") >= 0 && usChatSrc.indexOf("!this._variantsPending") >= 0, "接线：chatFlow.maybeUnsay 档位取她当前心情；chat 回复前小概率落灰字行（pat 家族不进 LLM 历史）+note 并进本轮 sysExtra；重答/续写/自动重试不演；4h 冷却账 aigf_chat_unsay 独立键跨开关页有效");
+  ok("unsay.wire", usCfSrc.indexOf("const unsay = require(\"./unsay\")") >= 0 && usCfSrc.indexOf("mood.moodTier(m).key") >= 0 && usCfSrc.indexOf("pat, maybeUnsay,") >= 0 && usStoreSrc.indexOf("aigf_chat_unsay") >= 0 && usStoreSrc.indexOf("loadUnsayAt, saveUnsayAt") >= 0 && usChatSrc.indexOf("chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length })") >= 0 && usChatSrc.indexOf('role: "pat", content: "她撤回了一条消息"') >= 0 && usChatSrc.indexOf("store.saveUnsayAt(u.at)") >= 0 && usChatSrc.indexOf("(this._patPending || \"\") + (this._cityShift || \"\") + (this._spanHint || \"\") + (this._dayArc || \"\") + (this._visitHint || \"\") + unsayNote +") >= 0 && usChatSrc.indexOf("!this._variantsPending") >= 0, "接线：chatFlow.maybeUnsay 档位取她当前心情；chat 回复前小概率落灰字行（pat 家族不进 LLM 历史）+note 并进本轮 sysExtra；重答/续写/自动重试不演；4h 冷却账 aigf_chat_unsay 独立键跨开关页有效");
   // 她发红包（v1.264.0，微信 对方发红包 同构）：小概率回复前先落她发的红包卡（role:"ai"
   // 进 LLM 历史），sysExtra 轻锚「发了、等拆、别把钱挂嘴边」；72h 冷却账独立键
   const rp = require("../miniprogram/utils/redpacket.js");
