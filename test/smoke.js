@@ -7010,6 +7010,18 @@ asyncTests.push(async function testV1303() {
   ok("audit.tp-tail", geoSrc.indexOf("他直接问多少度/几度时才把数字报出来") >= 0); // 此刻块尾句例外
   ok("audit.tp-wired", cfBk.indexOf("geo.tempAnswer(triggerText, geo.loadWeather(now0))") >= 0);
 
+  // ---- v1.381.0 午休摸两笔账：schedule.doodleNote 工作日非周三 13:00-13:29，persona:281/373 ----
+  // 缝隙=lunchNote 12:59 收后 sunEffNote 13:30 起前的午休尾段；周三被 meatNote 盖住。
+  const mkDD = (M, D, h, mi) => new Date(2026, M, D, h, mi, 0).getTime();
+  ok("dd.hit", schedule.doodleNote(mkDD(10, 26, 13, 10)).indexOf("数位板") >= 0); // 周四午休
+  ok("dd.road", schedule.doodleNote(mkDD(10, 26, 13, 10)).indexOf("路上看见") >= 0); // 备忘录三百多条锚
+  ok("dd.close-guard", schedule.doodleNote(mkDD(10, 26, 13, 10)).indexOf("摸鱼") >= 0); // 与上午闭关切割
+  eq("dd.wed", schedule.doodleNote(mkDD(10, 25, 13, 10)), ""); // 周三 meatNote 地盘
+  eq("dd.sat", schedule.doodleNote(mkDD(10, 28, 13, 10)), ""); // 周末不聊
+  eq("dd.early", schedule.doodleNote(mkDD(10, 26, 12, 59)), ""); // lunchNote 地盘
+  eq("dd.late", schedule.doodleNote(mkDD(10, 26, 13, 30)), ""); // sunEffNote 起
+  ok("audit.dd-wired", cfBk.indexOf("schedule.doodleNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);

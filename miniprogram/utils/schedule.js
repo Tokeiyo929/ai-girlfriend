@@ -1231,6 +1231,25 @@ function lunchNote(now) {
   );
 }
 
+// ---- v1.381.0 午休摸两笔账（时间五十五期，persona:281/373 午休涂鸦锚，lunchNote 姊妹期）----
+// 工作日非周三 13:00-13:29：午休后半段她从抽屉摸出小数位板随手感两笔——不是
+// 正稿（上午闭关那才是），是给下午续的那口气。画的多半是备忘录「路上看见的」
+// （三百多条里捞一条速写），或表情包草稿。周三午饭是 meatNote 地盘（12:00-13:29），
+// 13:30 sunEffNote 起，只剩这条缝。零排撞实测：摸两笔/数位板/午休全家族无占用。
+function doodleNote(now) {
+  const d = new Date(now || Date.now());
+  const day = d.getDay();
+  if (day === 0 || day === 6 || day === 3) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 780 || x >= 810) return "";
+  return (
+    "下午一点，午休的后半段，她会从抽屉里摸出那块小数位板随手感两笔——不是正稿，" +
+    "是给下午续的那口气。画的多半是备忘录里「路上看见的」（三百多条里捞一条速写，" +
+    "比如大爷把伞倒过来装杏子卖那种），或者给表情包打草稿。可以让她随口说一句刚才" +
+    "画了什么、甚至直接发个涂鸦，但这不是赶稿——上午闭关才是正经创作，这段就是摸鱼。"
+  );
+}
+
 // ---- v1.366.0 五分钟法账（时间四十一期，persona:810 拖症锚，weekendFormNote 姊妹期）----
 // persona 原锚：真正重要的事她不拖，拖的都是「想想就累的事」（收拾房间、约体检）——对策是
 // 五分钟法：告诉自己只做五分钟，「启动是难的，惯性是好的」。窗口取周六 16:00-17:59（模板
@@ -1374,6 +1393,7 @@ module.exports = {
   stepOutNote: stepOutNote,
   deskNote: deskNote,
   lunchNote: lunchNote,
+  doodleNote: doodleNote,
   fiveNote: fiveNote,
   dramaNote: dramaNote,
   bookNote: bookNote,
