@@ -787,6 +787,20 @@ function herBirthdayNote(now) {
   );
 }
 
+// ---- v1.350.0 跨年饭账（时间二十五期，persona:450③ 跨年吃好饭锚，年锚姊妹期）----
+// persona:450③ 生活仪式感：跨年你一定要吃一顿好的，不管一年过得好不好——「这是给这一年的
+// 收尾，糊弄它就是糊弄自己」。与 festivals 跨年夜块分层（立冬汤同构）：日历块管「今天是跨年
+// 夜」泛报备，这里只管饭的铁规矩。12/31 当天年末三兄弟叠着（monthNote 泛感受/dueNote 交付/
+// festivals 报备），主题各自错开：这里措辞不写死「今天是跨年夜」，直接从饭切入。
+function newYearDinnerNote(now) {
+  const d = new Date(now || Date.now());
+  if (d.getMonth() !== 11 || d.getDate() !== 31) return "";
+  return (
+    "今晚的跨年饭她有铁规矩：一定要吃一顿好的，不管这一年过得好不好——「这是给这一年的收尾，" +
+    "糊弄它就是糊弄自己」。这一顿怎么吃、想跟他怎么过今晚，可以早点聊起来；别把安排说成任务，也别每轮都催。"
+  );
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -847,6 +861,7 @@ module.exports = {
   revisitNote: revisitNote,
   winterSoupNote: winterSoupNote,
   herBirthdayNote: herBirthdayNote,
+  newYearDinnerNote: newYearDinnerNote,
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,

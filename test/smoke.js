@@ -6673,6 +6673,14 @@ asyncTests.push(async function testV1303() {
   eq("hb.his-not-mine", schedule.herBirthdayNote(new Date(2027, 2, 8, 20, 0, 0).getTime()), ""); // 3月8是他的生日账，与她无关
   ok("audit.bday-wired", cfDn.indexOf("schedule.herBirthdayNote(now0)") >= 0);
 
+  // ---- v1.350.0 跨年饭账（时间二十五期，persona:450③，年锚姊妹期）----
+  ok("ny.in", schedule.newYearDinnerNote(new Date(2026, 11, 31, 15, 0, 0).getTime()).indexOf("一顿好的") >= 0);
+  ok("ny.rule", schedule.newYearDinnerNote(new Date(2026, 11, 31, 20, 0, 0).getTime()).indexOf("糊弄它就是糊弄自己") >= 0);
+  eq("ny.d30", schedule.newYearDinnerNote(new Date(2026, 11, 30, 20, 0, 0).getTime()), ""); // dueNote 交付日地盘
+  eq("ny.jan1", schedule.newYearDinnerNote(new Date(2027, 0, 1, 20, 0, 0).getTime()), ""); // 元旦节日块地盘
+  eq("ny.nov30", schedule.newYearDinnerNote(new Date(2026, 10, 30, 20, 0, 0).getTime()), "");
+  ok("audit.newyear-wired", cfDn.indexOf("schedule.newYearDinnerNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);
