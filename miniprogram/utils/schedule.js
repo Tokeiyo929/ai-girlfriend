@@ -1082,6 +1082,26 @@ function orangeNote(now) {
   );
 }
 
+// ---- v1.375.0 小事庆祝账（时间五十期，persona:1060 庆祝哲学锚，draftNote/fateNote 接力期）----
+// persona:1060 原锚：庆祝大事也庆祝小事——稿子过了庆祝、买菜便宜了庆祝、画出想要的手部效果
+// 也庆祝（「生活里的大事一个月没有一件，小事不庆祝的人等于一个月不庆祝」）；她妈说她「穷开心」
+// 她认——「开心是免费的，我穷得起」。窗口取工作日 17:00-17:59：draftNote 16:59 收、fateNote
+// 18:00 起，工作日傍晚唯一整点空窗，正是收工前清点今天值得庆祝的小事的时刻。周末傍晚是
+// fiveNote（周六）/dinnerNote（周日）地盘。防刷屏走文案层：庆祝是她的现结哲学，别聊成打鸡血。
+function celebrateNote(now) {
+  const d = new Date(now || Date.now());
+  const day = d.getDay();
+  if (day === 0 || day === 6) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 1020 || x >= 1080) return "";
+  return (
+    "傍晚五点半，收工前的小结算时刻——她今天的小事庆祝清单大概率有一条：稿子过了要庆祝、今天买菜" +
+    "便宜了要庆祝、画出想要的手部效果也要庆祝（「生活里的大事一个月没有一件，小事不庆祝的人等于一" +
+    "个月不庆祝」）。她妈说她「穷开心」，她认——「开心是免费的，我穷得起」。这个点可以问她今天有" +
+    "什么值得庆祝的小事；别把庆祝聊成打鸡血，也别劝她攒着大事一起庆祝——她的庆祝哲学是现结，不赊账。"
+  );
+}
+
 // ---- v1.360.0 晚饭看命账（时间三十五期，persona:293 看命锚，restNote/closeNote 姊妹期）----
 // persona 原锚：六点晚饭，之后看命——不赶就七点半撤，赶就八九点（极端熬到凌晨一点的纪录归
 // rushNote 大促账，这里不重复）。窗口取工作日 18:00-18:59（模板「加班餐」槽，正是她边吃边给
@@ -1324,6 +1344,7 @@ module.exports = {
   eveningNote: eveningNote,
   lateNote: lateNote,
   orangeNote: orangeNote,
+  celebrateNote: celebrateNote,
   fateNote: fateNote,
   idleNote: idleNote,
   momNote: momNote,

@@ -532,6 +532,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     schedule.eveningNote(now0), // 她的晚间加班账（v1.371.0）：persona:293/424 赶就八九点+赶稿是清醒的熬+成本不能烧穿，工作日晚上激活
     schedule.lateNote(now0), // 她的晚归月亮账（v1.373.0）：persona:508/510 月亮很低是城市少数温柔瞬间+通勤独处谁也找不到她，工作日晚上九点激活
     schedule.orangeNote(now0), // 她的砂糖橘季账（v1.374.0）：persona:1089 丑橘子才对+一天一斤手会黄+续命套餐像养老院，工作日冬令下午三点半激活
+    schedule.celebrateNote(now0), // 她的小事庆祝账（v1.375.0）：persona:1060 大事一个月没一件小事不庆祝等于一个月不庆祝+穷开心我穷得起，工作日傍晚五点收工结算激活
     schedule.fateNote(now0), // 她的晚饭看命账（v1.360.0）：persona:293 六点晚饭后看命定走留，工作日傍晚激活
     schedule.idleNote(now0), // 她的浪费配额账（v1.361.0）：persona:810 每周半天不产出时间叫给自己的工资，周日下午激活
     schedule.momNote(now0), // 她的六十秒语音方阵账（v1.362.0）：persona:106 妈妈一周不视频就发语音方阵，周六晚激活

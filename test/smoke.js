@@ -6915,6 +6915,16 @@ asyncTests.push(async function testV1303() {
   eq("or.sat", schedule.orangeNote(new Date(2026, 10, 28, 15, 35, 0).getTime()), ""); // 周六是 dramaNote 地盘
   ok("audit.or-wired", cfDn.indexOf("schedule.orangeNote(now0)") >= 0);
 
+  // ---- v1.375.0 小事庆祝账：schedule.celebrateNote 工作日 17:00-17:59，小事不庆祝=一个月不庆祝+穷开心 ----
+  ok("cb.in", schedule.celebrateNote(new Date(2026, 10, 25, 17, 5, 0).getTime()).indexOf("小事不庆祝") >= 0); // 周三
+  ok("cb.sub", schedule.celebrateNote(new Date(2026, 10, 26, 17, 30, 0).getTime()).indexOf("穷得起") >= 0); // 周四
+  ok("cb.sharp", schedule.celebrateNote(new Date(2026, 10, 27, 17, 55, 0).getTime()).indexOf("现结") >= 0); // 周五
+  eq("cb.early", schedule.celebrateNote(new Date(2026, 10, 25, 16, 59, 0).getTime()), ""); // draftNote 尾
+  eq("cb.late", schedule.celebrateNote(new Date(2026, 10, 25, 18, 0, 0).getTime()), ""); // fateNote 起
+  eq("cb.sat", schedule.celebrateNote(new Date(2026, 10, 28, 17, 5, 0).getTime()), ""); // 周六是 fiveNote 尾
+  eq("cb.sun", schedule.celebrateNote(new Date(2026, 10, 29, 17, 5, 0).getTime()), ""); // 周日是 dinnerNote 地盘
+  ok("audit.cb-wired", cfDn.indexOf("schedule.celebrateNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);
