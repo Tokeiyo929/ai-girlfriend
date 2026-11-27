@@ -2652,6 +2652,47 @@ asyncTests.push(async function testMilestone() {
   ok("sp.same-day", milestone.spanHint("我们聊多久了", [u(now - 3600000), u(now)], now).indexOf("今天才认识") >= 0);
 })();
 
+// ---- 38c. schedule.js：她的一天叙述（v1.315.0，GA daily plan retrieval 同构：他问「今天干嘛了」她按账讲不编）----
+asyncTests.push(async function testDayArc() {
+  const schedM = require("../miniprogram/utils/schedule");
+  const now = new Date("2026-11-27T21:00:00").getTime();
+
+  // 触发词表：今天域限定收；天气话头放行；泛「干嘛呢」与昨天不收
+  ok("da.hit-ganma", schedM.dayArcHint("你今天干嘛了", now) !== null);
+  ok("da.hit-mang", schedM.dayArcHint("今天忙什么呢", now) !== null);
+  ok("da.hit-lei", schedM.dayArcHint("今天累不累呀", now) !== null);
+  eq("da.miss-weather", schedM.dayArcHint("今天天气怎么样", now), null);
+  eq("da.miss-plain", schedM.dayArcHint("干嘛呢", now), null);
+  eq("da.miss-yesterday", schedM.dayArcHint("你昨天干嘛了", now), null);
+
+  // 时段桶：一天叙述用模糊词，不报钟点
+  eq("da.part-morning", schedM.dayPart(450), "早上");
+  eq("da.part-noon", schedM.dayPart(720), "中午");
+  eq("da.part-night", schedM.dayPart(1080), "晚上");
+
+  // 账本：隔离存储回模板；21:00 完成段 13 段封顶留最近 7 段；无数字；首段=桶+活动
+  try { wx.setStorageSync("aigf_schedule", ""); } catch (e) {}
+  const tpl = schedM.templateLines(now);
+  const arc = schedM.dayArc(tpl, now);
+  const pastCount = tpl.filter(function (l) { return l.t <= 1260; }).length;
+  eq("da.arc-count", arc.length, Math.min(pastCount, 7));
+  const arcMid = schedM.dayArc(tpl, new Date("2026-11-27T11:00:00").getTime());
+  eq("da.arc-first", arcMid[0], schedM.dayPart(tpl[0].f) + tpl[0].a);
+  ok("da.arc-clean", !/\d/.test(arc.join("")), "叙述用模糊时段词，不报钟点");
+
+  // 边界：第一段刚开始没得讲（宁空勿凑）、空行账空；轻锚带账与口吻叮嘱
+  const t0 = new Date(2026, 10, 27);
+  t0.setHours(Math.floor(tpl[0].f / 60), tpl[0].f % 60, 0, 0);
+  eq("da.first-act", schedM.dayArc(tpl, t0.getTime()).length, 0);
+  eq("da.empty-lines", schedM.dayArc([], now).length, 0);
+  const h = schedM.dayArcHint("你今天干嘛了呀", now);
+  ok("da.hint", h !== null && h.indexOf("今天到现在你：") >= 0 && h.indexOf("别报钟点") >= 0 && !/\d/.test(h), "轻锚带完成段账与口吻叮嘱，无数字");
+
+  // chat.js 三入口收轻锚进 pending 槽第四成员，extra 行并入用后即清
+  const daChatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("da.wire", daChatSrc.indexOf("schedule.dayArcHint(userMsg.content)") >= 0 && daChatSrc.indexOf("schedule.dayArcHint(text)") >= 0 && daChatSrc.indexOf('(this._dayArc || "")') >= 0 && daChatSrc.indexOf('this._dayArc = "";') >= 0, "chat.js 接线：三入口 dayArc 轻锚（_patPending/_cityShift/_spanHint 同款第四成员），extra 行并入用后即清");
+});
+
 // ---- 39. diary.js：她的小日记（v1.5.10，GA reflection：当天一句没说出口的心里话，失败落空不重试）----
 asyncTests.push(async function testDiary() {
   const diary = require("../miniprogram/utils/diary");
@@ -4716,7 +4757,7 @@ asyncTests.push(async function testUnsay() {
   const usStoreSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/store.js", "utf-8");
   const usChatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   const usCfSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
-  ok("unsay.wire", usCfSrc.indexOf("const unsay = require(\"./unsay\")") >= 0 && usCfSrc.indexOf("mood.moodTier(m).key") >= 0 && usCfSrc.indexOf("pat, maybeUnsay,") >= 0 && usStoreSrc.indexOf("aigf_chat_unsay") >= 0 && usStoreSrc.indexOf("loadUnsayAt, saveUnsayAt") >= 0 && usChatSrc.indexOf("chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length })") >= 0 && usChatSrc.indexOf('role: "pat", content: "她撤回了一条消息"') >= 0 && usChatSrc.indexOf("store.saveUnsayAt(u.at)") >= 0 && usChatSrc.indexOf("(this._patPending || \"\") + (this._cityShift || \"\") + (this._spanHint || \"\") + unsayNote +") >= 0 && usChatSrc.indexOf("!this._variantsPending") >= 0, "接线：chatFlow.maybeUnsay 档位取她当前心情；chat 回复前小概率落灰字行（pat 家族不进 LLM 历史）+note 并进本轮 sysExtra；重答/续写/自动重试不演；4h 冷却账 aigf_chat_unsay 独立键跨开关页有效");
+  ok("unsay.wire", usCfSrc.indexOf("const unsay = require(\"./unsay\")") >= 0 && usCfSrc.indexOf("mood.moodTier(m).key") >= 0 && usCfSrc.indexOf("pat, maybeUnsay,") >= 0 && usStoreSrc.indexOf("aigf_chat_unsay") >= 0 && usStoreSrc.indexOf("loadUnsayAt, saveUnsayAt") >= 0 && usChatSrc.indexOf("chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length })") >= 0 && usChatSrc.indexOf('role: "pat", content: "她撤回了一条消息"') >= 0 && usChatSrc.indexOf("store.saveUnsayAt(u.at)") >= 0 && usChatSrc.indexOf("(this._patPending || \"\") + (this._cityShift || \"\") + (this._spanHint || \"\") + (this._dayArc || \"\") + unsayNote +") >= 0 && usChatSrc.indexOf("!this._variantsPending") >= 0, "接线：chatFlow.maybeUnsay 档位取她当前心情；chat 回复前小概率落灰字行（pat 家族不进 LLM 历史）+note 并进本轮 sysExtra；重答/续写/自动重试不演；4h 冷却账 aigf_chat_unsay 独立键跨开关页有效");
   // 她发红包（v1.264.0，微信 对方发红包 同构）：小概率回复前先落她发的红包卡（role:"ai"
   // 进 LLM 历史），sysExtra 轻锚「发了、等拆、别把钱挂嘴边」；72h 冷却账独立键
   const rp = require("../miniprogram/utils/redpacket.js");

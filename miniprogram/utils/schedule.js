@@ -363,6 +363,48 @@ function tuneDelta(delta, lv) {
   return d;
 }
 
+// 她的一天叙述（v1.315.0，GA daily plan retrieval 精神）：他问「今天干嘛了」，她不能编。
+// 【你此刻的生活】只覆盖现在这一段，完成过的段没有账——这里把当天已完成段合成模糊
+// 叙述轻锚进 sysExtra：时段桶词 + 活动名，不报钟点、不剧透未来段。
+const DAY_Q = [
+  "今天干嘛", "今天做啥", "今天干了啥", "今天做了啥", "今天忙什么", "今天忙啥",
+  "今天累不累", "今天过", "今天怎么样", "今天如何", "今天经历", "今天有什么事", "今天有啥事"
+];
+const DAY_VETO = ["天气", "下雨", "降温", "升温", "穿什么"];
+
+// 分钟数 → 模糊时段桶（卫生铁律：一天叙述只给词不给钟点）
+function dayPart(min) {
+  if (min < 300) return "凌晨";
+  if (min < 540) return "早上";
+  if (min < 720) return "上午";
+  if (min < 810) return "中午";
+  if (min < 1080) return "下午";
+  return "晚上";
+}
+
+// 当天已完成段 → 模糊叙述数组；只收 t<=x 的段（正在做的与未来的不入账），留最近 7 段。
+function dayArc(lines, now) {
+  const ls = Array.isArray(lines) ? lines : [];
+  const d = new Date(now || Date.now());
+  const x = d.getHours() * 60 + d.getMinutes();
+  const arc = [];
+  for (let i = 0; i < ls.length && ls[i].t <= x; i++) {
+    arc.push(dayPart(ls[i].f) + ls[i].a);
+  }
+  return arc.slice(-7);
+}
+
+// 他问起她今天怎么过的，给轻锚：「今天到现在你：……。像随口讲，别报钟点。」
+function dayArcHint(text, now) {
+  const s = String(text || "");
+  if (!DAY_Q.some((q) => s.indexOf(q) >= 0)) return null;
+  if (DAY_VETO.some((v) => s.indexOf(v) >= 0)) return null;
+  const arc = dayArc(linesForNow(now), now);
+  if (!arc.length) return null;
+  return "【今天叙旧】他问起你今天过得怎么样。今天到现在你：" + arc.join("、") +
+    "。像随口讲讲这一天，别报钟点，别背时刻表。";
+}
+
 // 注入块（v1.5.1 进度版 + v1.5.2 忙碌节奏 + v1.153.0 时态账）：三态账——
 // 睡着=睡着了；刚换段（≤20 分钟）=刚忙完 X（几点收的尾）+现在刚开始 Y；
 // 段中=正在 X（几点就开始了）+快弄完时提一嘴+接下来。时刻只以 H:MM 出现，
@@ -434,5 +476,8 @@ module.exports = {
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,
+  dayPart: dayPart,
+  dayArc: dayArc,
+  dayArcHint: dayArcHint,
   block: block
 };
