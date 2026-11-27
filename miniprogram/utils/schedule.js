@@ -246,6 +246,12 @@ function currentAct(lines, now) {
   return lines[lines.length - 1].a; // 24:00 整点等边界兜底
 }
 
+// 当前段开始于今天第几分钟（v1.314.0 动线事件用：迁到多久才够「刚」的新鲜度账）
+function actStartMin(lines, now) {
+  const loc = locate(lines, now);
+  return loc ? loc.act.f : null;
+}
+
 // 时态账定位（v1.153.0）：当前段 + 上一段 + 当前分钟，一次循环拿齐 block 三态所需的账。
 function locate(lines, now) {
   const ls = Array.isArray(lines) ? lines : [];
@@ -420,6 +426,7 @@ module.exports = {
   linesForNow: linesForNow,
   currentAct: currentAct,
   locate: locate,
+  actStartMin: actStartMin,
   clockText: clockText,
   progress: progress,
   actMoment: actMoment,

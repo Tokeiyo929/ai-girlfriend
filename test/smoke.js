@@ -476,7 +476,7 @@ asyncTests.push(async function testSpot() {
 
   // chatFlow 接线：placeBlock 第三参 + maybeHerloc spot 传参（chat.js 调用点不动）
   const cf = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  ok("sp.wire", cf.indexOf("geo.placeBlock(location, now0, actNow)") >= 0 && cf.indexOf("spot: geo.spotOf(g, act, now0)") >= 0 && cf.indexOf("const actNow = schedule.currentAct(schedule.linesForNow(now0), now0)") >= 0, "chatFlow 接线：位置块挂日程 spot 推断（·地方与「正在做什么」同账），herloc 只出兼容当地的卡（traveling 恒不发）");
+  ok("sp.wire", cf.indexOf("geo.placeBlock(location, now0, actNow, moved.line)") >= 0 && cf.indexOf("spot: geo.spotOf(g, act, now0)") >= 0 && cf.indexOf("const actNow = schedule.currentAct(schedule.linesForNow(now0), now0)") >= 0, "chatFlow 接线：位置块挂日程 spot 推断 + 动线行第四参（v1.314.0），herloc 只出兼容当地的卡（traveling 恒不发）");
 
   // v1.308.0 空间二期·场景卷：检索兜底层吃 spot（Generative Agents arena 精神）——
   // 她此刻在哪，零命中闲聊轮的环境卷就跟到哪（在家聊家/在公司聊公司）；有话题仍走
@@ -493,9 +493,31 @@ asyncTests.push(async function testSpot() {
   const rotSel = personaS.selectVolumes("", T_SP, "家");
   ok("sp2.sel", rotSel.source === "rotate" && rotSel.volumes.length === 1 && rotSel.volumes[0].id === "home", "闲聊轮兜底吃 spot：在家零命中轮出 home 卷");
   ok("sp2.topic", personaS.selectVolumes("甲方又改需求了", T_SP, "家").source === "keyword", "有话题仍走关键词，spot 不抢麦");
-  ok("sp2.wire", cf.indexOf("persona.selectVolumes(triggerText, now0, spot)") >= 0 && cf.indexOf("const spot = geo.spotOf(location, actNow, now0)") >= 0 && cf.indexOf("geo.placeBlock(location, now0, actNow)") >= 0, "chatFlow 接线：spot 同源喂检索兜底层与位置块（herloc 卡走 chat.js 调用点原样不动）");
+  ok("sp2.wire", cf.indexOf("persona.selectVolumes(triggerText, now0, spot)") >= 0 && cf.indexOf("const spot = geo.spotOf(location, actNow, now0)") >= 0 && cf.indexOf("geo.placeBlock(location, now0, actNow, moved.line)") >= 0, "chatFlow 接线：spot 同源喂检索兜底层与位置块（herloc 卡走 chat.js 调用点原样不动；v1.314.0 位置块扩第四参带动线行）");
   // v1.310.0 空间三期：记忆/照片账本的空间标签——入账盖 spot（提炼轮+照片轮各自算），召回三处同源吃 spot
   ok("sp3.wire", cf.indexOf("memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast(), undefined, spot, now0)") >= 0 && cf.indexOf("photoMemory.block(now0, spot)") >= 0 && cf.indexOf("photoMemory.selectPhoto(triggerText, now0, spot)") >= 0 && cf.indexOf("memory.applyOps(existing, ops.add, ops.del, now0, { spot: spotNow })") >= 0 && cf.indexOf("geo.spotOf(g, act, now0)") >= 0, "chatFlow 接线：两账入账盖 spot、召回三处（memoryBlock/photoMemory.block/selectPhoto）同源吃 spot（v1.311.0 memoryBlock 六参带 now0）");
+
+  // ---- v1.314.0 空间五期·她的动线事件（Generative Agents movement event 同构）----
+  // spot 迁移不再静默换挡：迁移记账（herSpot/herSpotTs 白名单持久化）+ 刚迁到
+  // （新一段日程开头 ≤45 分钟）才轻锚「她刚下班回到家」，久了只记账不播报。
+  const geoM = require("../miniprogram/utils/geo.js");
+  const schedM = require("../miniprogram/utils/schedule.js");
+  const NOON = new Date(2026, 10, 27, 19, 10).getTime();
+  const NOON_MIN = 19 * 60 + 10;
+  eq("ml.words", geoM.MOVE_WORDS["公司>家"], "她刚下班回到家");
+  ok("ml.fresh", geoM.moveStamp({ herSpot: "公司", place: "家" }, "到家·洗漱", NOON, NOON_MIN - 10).line.indexOf("刚下班") >= 0, "段开头10分钟=刚迁到，播报「刚下班回到家」");
+  eq("ml.stale", geoM.moveStamp({ herSpot: "公司", place: "家" }, "到家·洗漱", NOON, NOON_MIN - 120).line, "");
+  eq("ml.boundary", geoM.moveStamp({ herSpot: "公司", place: "家" }, "到家", NOON, NOON_MIN - 46).line, "");
+  eq("ml.same", geoM.moveStamp({ herSpot: "家", place: "家" }, "做饭", NOON, NOON_MIN - 10).changed, false);
+  eq("ml.first", geoM.moveStamp({ place: "家" }, "做饭", NOON, NOON_MIN - 10).changed, false);
+  eq("ml.road", geoM.moveStamp({ herSpot: "家" }, "通勤", NOON, NOON_MIN - 10).line, "");
+  eq("ml.unknown", geoM.moveStamp({ herSpot: "公司", place: "家" }, "到家", NOON, null).line, "");
+  ok("ml.stamp", (function () { const r = geoM.moveStamp({ herSpot: "公司", place: "家" }, "到家", NOON, NOON_MIN - 5); return r.geo.herSpot === "家" && r.geo.herSpotTs === NOON; })(), "记账盖 herSpot/herSpotTs");
+  ok("ml.roundtrip", (function () { geoM.saveGeo(geoM.moveStamp({ herSpot: "公司", place: "家" }, "到家", NOON, NOON_MIN - 5).geo); const back = geoM.loadGeo(NOON); return back.herSpot === "家" && back.herSpotTs === NOON; })(), "herSpot/herSpotTs 进归档白名单，loadGeo 不丢");
+  ok("ml.pb", geoM.placeBlock({ herSpot: "公司", place: "家", herCity: "成都", userCity: "成都" }, NOON, "到家·洗漱", "她刚下班回到家").indexOf("她刚下班回到家") >= 0 && geoM.placeBlock({ place: "家" }, NOON, "到家·洗漱").indexOf("她刚下班") < 0, "位置块第四参收动线行；不带参行为原样（向后兼容）");
+  eq("schedule.as", schedM.actStartMin([{ f: 1080, t: 1320, a: "到家" }], NOON), 1080);
+  eq("schedule.as-empty", schedM.actStartMin([], NOON), null);
+  ok("ml.wire", cf.indexOf("geo.moveStamp(location, actNow, now0") >= 0 && cf.indexOf("if (moved.changed) location = geo.saveGeo(moved.geo);") >= 0 && cf.indexOf("geo.placeBlock(location, now0, actNow, moved.line)") >= 0, "chatFlow 接线：迁移记账落库 + 位置块带动线行（sp.wire/sp2.wire 字面量同步扩写）");
 });
 
 // ---- 4. config.js：接口三元组强制内置值 + 用户可调项保留 ----

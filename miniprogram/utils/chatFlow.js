@@ -405,12 +405,16 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
   // 补位（vecstore，无 key/失败静默落回轮换，ST 原文：向量只是关键词的附加路径）
   const recentUsers = recentUserMessages(history);
   const triggerText = recentUsers.map((m) => m.content).join(" ");
-  const location = geo.loadGeo(now0);
+  let location = geo.loadGeo(now0);
   // spot 推断（v1.307.0）：日程活动 × geo 状态推出她此刻具体在哪——v1.308.0 起一份
   // 推断两处同账：位置块后缀（上班时段不再挂「·家」）、检索兜底场景卷（在家聊家）。
   // herloc 位置卡的 spot 在 chat.js 调用点单独算（hl.wire 字面量不动）。
   const actNow = schedule.currentAct(schedule.linesForNow(now0), now0);
   const spot = geo.spotOf(location, actNow, now0);
+  // 动线事件（v1.314.0，Generative Agents movement event 同构）：她的 spot 迁移
+  // 记账 + 刚迁到（新一段日程开头）才轻锚「她刚下班回到家」，久了静默换挡。
+  const moved = geo.moveStamp(location, actNow, now0, schedule.actStartMin(schedule.linesForNow(now0), now0));
+  if (moved.changed) location = geo.saveGeo(moved.geo);
   const sel = persona.selectVolumes(triggerText, now0, spot);
   let loreBlock;
   if (sel.source === "rotate" && triggerText && !persona.isTrivial(triggerText)) {
@@ -448,7 +452,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     mood.vibeBlock(cur, new Date(now0)) +
     mood.echoBlock(cur, now0) +
     trending.block(now0) +
-    geo.placeBlock(location, now0, actNow) +
+    geo.placeBlock(location, now0, actNow, moved.line) +
     geo.cityBlock(location, lastUserMsg && lastUserMsg.content, now0) +
     geo.weatherBlock(now0) +
     nowBlock(new Date(now0)) +

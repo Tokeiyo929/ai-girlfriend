@@ -23,6 +23,8 @@ function defaultGeo() {
     sameCity: secret.sameCity !== false, // 默认同城（异地恋显式配 false）
     place: "家",
     mode: "settled",
+    herSpot: "", // v1.314.0 动线事件：她上次记账所在 spot（家/公司/外面/路上）
+    herSpotTs: 0,
     since: 0,
     trip: null,
     wishes: []
@@ -41,6 +43,8 @@ function normalizeGeo(raw, now) {
     sameCity: g.sameCity !== false,
     place: PLACES.indexOf(g.place) >= 0 ? g.place : "家",
     mode: MODES.indexOf(g.mode) >= 0 ? g.mode : "settled",
+    herSpot: PLACES.indexOf(g.herSpot) >= 0 ? g.herSpot : "",
+    herSpotTs: Number(g.herSpotTs) || 0,
     since: Number(g.since) || 0,
     trip: g.trip && g.trip.dest ? { dest: city(g.trip.dest), arriveAt: Number(g.trip.arriveAt) || 0 } : null,
     wishes: Array.isArray(g.wishes)
@@ -145,17 +149,52 @@ function spotOf(geo, act, now) {
   return g.place; // 认不出的活动交给静态 place 兜底
 }
 
+// ---- 她的动线事件（v1.314.0，Generative Agents movement event 同构）----
+// 一期 spot 让她「此刻在哪」，但「上一轮在公司、这一轮到家了」是静默换挡——她永远
+// 不会说「刚到家」。Generative Agents 里 agent 移动会产生事件被旁人感知：这里 spot
+// 迁移记账（herSpot 持久化）+ 刚迁到才轻锚（新一段日程开头 ≤45 分钟才说「刚」，
+// 久了静默记账不播报——早就在那了，说了反而假）。路上本身就是动态，不播报。
+const MOVE_FRESH = 45; // 分钟：进当前日程段多久内算「刚迁到」
+
+const MOVE_WORDS = {
+  "公司>家": "她刚下班回到家",
+  "家>公司": "她刚到公司",
+  "家>外面": "她刚出门",
+  "公司>外面": "她刚出门",
+  "外面>家": "她刚回到家",
+  "外面>公司": "她刚到公司"
+};
+
+// spot 迁移记账：返回 {line, changed, geo}（geo 已盖好 herSpot/herSpotTs，调用方
+// changed 时自行 saveGeo）。line 是第三人称轻锚（与位置块同口吻），空串=不播报。
+// actFromMin：当前日程段开始于今天第几分钟（schedule.actStartMin），null=不知道就不播报。
+function moveStamp(geo, act, now, actFromMin) {
+  const g = normalizeGeo(geo, now);
+  const curr = spotOf(g, act, now);
+  const prev = g.herSpot;
+  g.herSpot = curr;
+  g.herSpotTs = now || Date.now();
+  if (!prev || prev === curr) return { line: "", changed: false, geo: g };
+  if (curr === "路上") return { line: "", changed: true, geo: g };
+  if (typeof actFromMin !== "number") return { line: "", changed: true, geo: g };
+  const d = new Date(now || Date.now());
+  const elapsed = d.getHours() * 60 + d.getMinutes() - actFromMin;
+  if (elapsed < 0 || elapsed > MOVE_FRESH) return { line: "", changed: true, geo: g };
+  return { line: MOVE_WORDS[prev + ">" + curr] || ("她刚到了" + curr), changed: true, geo: g };
+}
+
 // 常驻注入块（SillyTavern constant 位）：她的位置 + 他的位置 + 关系 + 体验谓词合法性铁律。
 // 核心反穿帮：没设置的城市绝不许她自创——这正是「她凭空说在 B 城吃 A 城特产」的病根。
 // act（v1.307.0）：可选日程活动文本——带了就把「·地方」后缀换成 spot 推断（上班时段不再
 // 挂「·家」）；不带（旧调用/测试）行为原样，向后兼容。
-function placeBlock(geo, now, act) {
+function placeBlock(geo, now, act, moveNote) {
   const g = normalizeGeo(geo, now);
   const spot = act ? spotOf(g, act, now) : g.place;
   const lines = [];
   if (g.herCity) {
     lines.push("她现在在" + g.herCity + (g.mode === "settled" ? "（长居）" : g.mode === "traveling" ? "（正在去" + g.trip.dest + "的路上）" : "（在外地玩）") + "·" + spot + (sinceFuzzy(g.since, now) ? "，" + sinceFuzzy(g.since, now) : ""));
   }
+  if (moveNote) lines.push(moveNote); // v1.314.0 动线事件轻锚（moveStamp 产出）
   if (g.userCity) {
     lines.push("他现在在" + g.userCity);
   }
@@ -398,8 +437,9 @@ function openTopic(geo, weather, now) {
 
 module.exports = {
   GEO_KEY, MODES, PLACES, CITY_TABLE, TRAVEL_HOURS, WISH_INTENT, WEATHER_KEY, WEATHER_TTL,
+  MOVE_FRESH, MOVE_WORDS,
   defaultGeo, normalizeGeo, loadGeo, saveGeo, resetGeo,
-  sameRelation, sinceFuzzy, spotOf, placeBlock, pickCityHits, cityBlock,
+  sameRelation, sinceFuzzy, spotOf, placeBlock, moveStamp, pickCityHits, cityBlock,
   userCityFromText, applyUserCity, startTrip, tickTravel, settleHome,
   wishFromText, addWish, weatherFromRes, loadWeather, weatherBlock, refreshWeather,
   geoMoodDelta, openTopic
