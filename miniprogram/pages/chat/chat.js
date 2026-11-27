@@ -17,7 +17,7 @@ const meStore = require("../../utils/me");
 const { EMOJI_GROUPS, EMOJIS } = require("../../utils/emoji");
 const herpin = require("../../utils/herpin"); // 置顶预览共用一个口径（v1.414.0）
 const reminder = require("../../utils/reminder"); // 消息提醒（v1.415.0，微信长按消息→提醒 同构）
-const redexp = require("../../utils/redexp"); // 红包过期退回（v1.420.0，微信 24h 未领取自动退回 同构）
+const redexp = require("../../utils/redexp"); // 红包/转账过期退回（v1.420.0 红包起步，v1.421.0 收口转账，微信 24h 未领取自动退回 同构）
 const strong = require("../../utils/strong"); // 强提醒（v1.418.0，微信聊天详情→强提醒 同构）
 const REM_TICK_MS = 30 * 1000; // 提醒到点扫描步长（v1.415.0）：前台 30s 扫一次，离开页面 onShow 补扫
 
@@ -552,33 +552,37 @@ Page({
     this.setData({ [path]: "got" });
   },
 
-  // 红包过期退回（v1.420.0，微信「红包 24 小时未领取自动退回」同构）：扫 state==="sent"
-  // 且超 24h 的红包翻成 "expired"（卡片状态字「已过期」，点开浮层「已过期 · 金额已退回」）。
-  // 两侧都收口：我发的她没拆（unloaded 守卫拦下的）退回我，她发的我没拆退回她——纯账本
-  // 翻转零注入零打扰（钱是我发她收的模拟账，退回各回各家，她无感同置顶窗口私有态先例）。
+  // 红包/转账过期退回（v1.420.0 红包起步，v1.421.0 收口转账，微信「24 小时未领取自动退回」
+  // 同构）：扫 state==="sent" 且超 24h 的红包/转账卡翻成 "expired"（红包卡状态字「已过期」
+  // 点开浮层「已过期 · 金额已退回」，转账卡状态字「已过期」）。两侧都收口：红包我发的她没
+  // 拆退回我，她发的我没拆退回她；转账我发的她没收（unloaded 守卫拦下的）退回我，她发的我
+  // 没收退回她——纯账本翻转零注入零打扰（钱是我发她收的模拟账，退回各回各家，她无感同置顶
+  // 窗口私有态先例；手动退还不同，那是他当面拒收要让她知道，见 onPayReturn）。
   // silent=true（onLoad 场景）：纯数据翻转返回新数组，装配时零微更新成本；
   // silent=false（onShow 补扫场景）：原地翻 this.messages + 落库 + 微更新 renderList 路径
   //（窗口外消息由 _renderIndex 守卫自然跳过，重进页面从全量账本带出）
   sweepExpired(list, silent) {
     const hits = redexp.scan(list, Date.now());
     if (!hits.length) return silent ? list : hits.length;
+    const flipped = new Map(hits.map((h) => [h.id, h.field]));
     if (silent) {
-      const flipped = new Set(hits.map((h) => h.id));
-      const out = (list || []).map((m) =>
-        m && m.red && m.red.state === "sent" && flipped.has(m.id)
-          ? Object.assign({}, m, { red: Object.assign({}, m.red, { state: "expired" }) })
-          : m
-      );
+      const out = (list || []).map((m) => {
+        if (!m || !flipped.has(m.id)) return m;
+        const field = flipped.get(m.id);
+        const card = m[field];
+        if (!card || card.state !== "sent") return m;
+        return Object.assign({}, m, { [field]: Object.assign({}, card, { state: "expired" }) });
+      });
       store.saveHistory(out);
       return out;
     }
     for (const h of hits) {
       const msg = this.messages.find((x) => x.id === h.id);
-      if (!msg) continue;
-      msg.red.state = "expired";
+      if (!msg || !msg[h.field] || msg[h.field].state !== "sent") continue;
+      msg[h.field].state = "expired";
       const ri = this._renderIndex[h.id];
       if (ri == null) continue;
-      const path = "renderList[" + ri + "].msg.red.state";
+      const path = "renderList[" + ri + "].msg." + h.field + ".state";
       this.setData({ [path]: "expired" });
     }
     store.saveHistory(this.messages);
@@ -732,17 +736,46 @@ Page({
   },
 
   // 她的转账卡收钱（v1.271.0，微信转账点「收钱」同构）：未收才落 state=got（唯一写入
-  // 门 saveHistory），状态字变「已收钱」；已收过再点只是确认不重复落账。点卡收钱不弹层
-  // （转账收钱就是点确认，卡上状态字变化已是完整反馈，同红包浮层区分——红包有留言和
-  // 感谢语才值得一层）
+  // 门 saveHistory），状态字变「已收钱」；已收过/已退还/已过期再点只是确认不重复落账
+  //（守卫收紧成 sent-only，v1.421.0——expired/returned 卡不该再被拆开，同红包过期守卫）。
+  // 点卡收钱不弹层（转账收钱就是点确认，卡上状态字变化已是完整反馈，同红包浮层区分——
+  // 红包有留言和感谢语才值得一层）
   onPayTap(e) {
     const m = this.messages.find((x) => x.id === e.currentTarget.dataset.id);
-    if (!m || !m.pay || m.pay.state === "got") return;
+    if (!m || !m.pay || m.pay.state !== "sent") return;
     m.pay.state = "got";
     store.saveHistory(this.messages);
     const path = "renderList[" + (this._renderIndex[m.id] != null ? this._renderIndex[m.id] : -1) + "].msg.pay.state";
     this.setData({ [path]: "got" });
     wx.showToast({ title: "已收下 ¥" + Number(m.pay.amount).toFixed(2), icon: "none" });
+  },
+
+  // 退还她的转账（v1.421.0，微信转账「立即退还」同构）：她转来的钱长按卡出「退还转账」
+  //（onAiMsgLongPress 菜单项，点卡仍直收不动 v1.271 手感），弹确认后翻 state=returned，
+  // 卡状态字「已退还」。退还和过期不同：过期是没人碰的自动收尾（她无感，见 sweepExpired），
+  // 退还是他当面拒收——真实微信她会收到「对方退还了你的转账」通知，这里用 _payReturn 一次性
+  // 轻锚并进下一轮 sysExtra 让她自然接住（愣一下/嘴硬一句，不追问到底），同 _patPending
+  // 用后即清管道。守卫 sent-only（收过/退过/过期都退不动）；退还只翻卡零其它打扰，不触发请求。
+  onPayReturn(m) {
+    if (!m || !m.pay || m.pay.state !== "sent") return;
+    wx.showModal({
+      title: "退还转账",
+      content: "确定退还 ¥" + Number(m.pay.amount).toFixed(2) + " 吗？",
+      success: (res) => {
+        if (!res.confirm) return;
+        m.pay.state = "returned";
+        store.saveHistory(this.messages);
+        const path = "renderList[" + (this._renderIndex[m.id] != null ? this._renderIndex[m.id] : -1) + "].msg.pay.state";
+        this.setData({ [path]: "returned" });
+        wx.showToast({ title: "已退还 ¥" + Number(m.pay.amount).toFixed(2), icon: "none" });
+        // 退还轻锚（用后即清，同 _patPending）：她下一轮自然接住，不写台词只给方向
+        this._payReturn = (this._payReturn || "") +
+          "\n\n【他退还了你的转账】你转的 " + Number(m.pay.amount).toFixed(2) +
+          " 元刚被他点了退还（微信上你会收到退还通知）。钱被退回来你会愣一下：不是客气就是" +
+          "他真不想收。轻描淡写接住就好——嘴硬一句「不要拉倒」或者嘀咕一句为什么，别追问" +
+          "到底，想给的东西下次换个由头再给。";
+      }
+    });
   },
 
   goProfile() {
@@ -1750,8 +1783,9 @@ Page({
     // 滚动摘要（v1.257.0，SillyTavern Summarize 同构）：窗口外旧对话的脉络每轮常驻注入，
     // 账本有摘要才拼（pickDigest 空串零影响），补上「今天聊了一天的整体线索」
     const digestBlock = chatFlow.pickDigest(store.loadDigestState());
-    const extra = (sysExtra || "") + (this._patPending || "") + (this._cityShift || "") + (this._spanHint || "") + (this._dayArc || "") + (this._futureHint || "") + (this._visitHint || "") + unsayNote + redSys + patSys + diceSys + contactSys + locSys + songSys + paySys + fileSys + linkSys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + herQuoteSys + lore + digestBlock;
+    const extra = (sysExtra || "") + (this._patPending || "") + (this._payReturn || "") + (this._cityShift || "") + (this._spanHint || "") + (this._dayArc || "") + (this._futureHint || "") + (this._visitHint || "") + unsayNote + redSys + patSys + diceSys + contactSys + locSys + songSys + paySys + fileSys + linkSys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + herQuoteSys + lore + digestBlock;
     this._patPending = "";
+    this._payReturn = ""; // 退还轻锚用后即清（v1.421.0，同 _patPending 管道）
     this._cityShift = "";
     this._spanHint = "";
     this._dayArc = "";
@@ -1977,6 +2011,9 @@ Page({
     const m = this.messages.find((x) => x.id === id);
     if (!m || m.role !== "ai" || m.failed || !m.content) return;
     const items = ["复制", "收藏"];
+    // 退还转账（v1.421.0，微信转账「立即退还」同构）：她转来的钱未收时出项，挂在收藏后
+    // 不挪既有位次（微信转账详情就是收钱/退还两钮并列，这里点卡直收、长按退还在菜单）
+    if (m.pay && m.pay.state === "sent") items.push("退还转账");
     const last = this.messages[this.messages.length - 1];
     if (!this.data.streaming) {
       items.push("引用");
@@ -2010,6 +2047,7 @@ Page({
         const pick = items[res.tapIndex];
         if (pick === "重新生成") this.regenerateReply(m);
         else if (pick === "继续") this.continueReply(m);
+        else if (pick === "退还转账") this.onPayReturn(m);
         else if (pick === "引用") this.setQuote(m);
         else if (pick === "翻译") this.translateMsg(m);
         else if (pick === "不翻译") this.untranslateMsg(m);

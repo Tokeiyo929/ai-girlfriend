@@ -5728,7 +5728,7 @@ asyncTests.push(async function testUnsay() {
   const usStoreSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/store.js", "utf-8");
   const usChatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   const usCfSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
-  ok("unsay.wire", usCfSrc.indexOf("const unsay = require(\"./unsay\")") >= 0 && usCfSrc.indexOf("mood.moodTier(m).key") >= 0 && usCfSrc.indexOf("pat, maybeUnsay,") >= 0 && usStoreSrc.indexOf("aigf_chat_unsay") >= 0 && usStoreSrc.indexOf("loadUnsayAt, saveUnsayAt") >= 0 && usChatSrc.indexOf("chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length })") >= 0 && usChatSrc.indexOf('role: "pat", content: "她撤回了一条消息"') >= 0 && usChatSrc.indexOf("store.saveUnsayAt(u.at)") >= 0 && usChatSrc.indexOf("(this._patPending || \"\") + (this._cityShift || \"\") + (this._spanHint || \"\") + (this._dayArc || \"\") + (this._futureHint || \"\") + (this._visitHint || \"\") + unsayNote +") >= 0 && usChatSrc.indexOf("!this._variantsPending") >= 0, "接线：chatFlow.maybeUnsay 档位取她当前心情；chat 回复前小概率落灰字行（pat 家族不进 LLM 历史）+note 并进本轮 sysExtra；重答/续写/自动重试不演；4h 冷却账 aigf_chat_unsay 独立键跨开关页有效");
+  ok("unsay.wire", usCfSrc.indexOf("const unsay = require(\"./unsay\")") >= 0 && usCfSrc.indexOf("mood.moodTier(m).key") >= 0 && usCfSrc.indexOf("pat, maybeUnsay,") >= 0 && usStoreSrc.indexOf("aigf_chat_unsay") >= 0 && usStoreSrc.indexOf("loadUnsayAt, saveUnsayAt") >= 0 && usChatSrc.indexOf("chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length })") >= 0 && usChatSrc.indexOf('role: "pat", content: "她撤回了一条消息"') >= 0 && usChatSrc.indexOf("store.saveUnsayAt(u.at)") >= 0 && usChatSrc.indexOf("(this._patPending || \"\") + (this._payReturn || \"\") + (this._cityShift || \"\") + (this._spanHint || \"\") + (this._dayArc || \"\") + (this._futureHint || \"\") + (this._visitHint || \"\") + unsayNote +") >= 0 && usChatSrc.indexOf("!this._variantsPending") >= 0, "接线：chatFlow.maybeUnsay 档位取她当前心情；chat 回复前小概率落灰字行（pat 家族不进 LLM 历史）+note 并进本轮 sysExtra；重答/续写/自动重试不演；4h 冷却账 aigf_chat_unsay 独立键跨开关页有效");
   // 她发红包（v1.264.0，微信 对方发红包 同构）：小概率回复前先落她发的红包卡（role:"ai"
   // 进 LLM 历史），sysExtra 轻锚「发了、等拆、别把钱挂嘴边」；72h 冷却账独立键
   const rp = require("../miniprogram/utils/redpacket.js");
@@ -5977,7 +5977,7 @@ asyncTests.push(async function testHerpay() {
   const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
   ok("tp.wxml", wxml.indexOf('class="pay-card {{item.msg.pay.state === \'got\' ? \'pay-got\' : \'\'}}"') >= 0 && wxml.indexOf("pay-label") >= 0 && wxml.indexOf("pay-amount") >= 0 && wxml.indexOf("已收钱") >= 0 && wxml.indexOf('bindtap="onPayTap"') >= 0 && wxml.indexOf("item.msg.pay && !item.msg.recalled") >= 0 && wxml.indexOf("&& !item.msg.pay") >= 0, "转账卡 wxml：pay-card 橙卡同构红包卡（微信转账+金额+底部收钱状态行），点卡 onPayTap 收钱 state=got 状态字变已收钱，撤回灰字不渲染卡；content 文字层避让 && !item.msg.pay 防 [转账] 占位双份出");
   ok("tp.wxss", wxss.indexOf(".pay-card") >= 0 && wxss.indexOf(".pay-amount") >= 0 && wxss.indexOf(".pay-foot") >= 0 && wxss.indexOf(".pay-got") >= 0, "转账卡 wxss：pay-card 全套样式落位（橙卡/金额/收钱行/已收钱态）");
-  ok("tp.tap", chatjs.indexOf('m.pay.state === "got") return;') >= 0 && chatjs.indexOf('m.pay.state = "got";') >= 0 && chatjs.indexOf("store.saveHistory(this.messages)") >= 0 && chatjs.indexOf("已收下 ¥") >= 0, "onPayTap 收钱：已收钱态幂等 return，点卡落 state=got 立即 saveHistory 落账+renderList 定点 setData（不整页刷）+已收下 toast，同 receiveRed 领取翻转先例");
+  ok("tp.tap", chatjs.indexOf('m.pay.state !== "sent") return;') >= 0 && chatjs.indexOf('m.pay.state = "got";') >= 0 && chatjs.indexOf("store.saveHistory(this.messages)") >= 0 && chatjs.indexOf("已收下 ¥") >= 0, "onPayTap 收钱：sent-only 守卫（v1.421.0 收紧——收过/退过/过期都点不动），点卡落 state=got 立即 saveHistory 落账+renderList 定点 setData（不整页刷）+已收下 toast，同 receiveRed 领取翻转先例");
   const storejs = require("fs").readFileSync(__dirname + "/../miniprogram/utils/store.js", "utf-8");
   ok("tp.store", storejs.indexOf('aigf_chat_herpay') >= 0 && storejs.indexOf("function loadHerpayAt()") >= 0 && storejs.indexOf("function saveHerpayAt(") >= 0 && storejs.indexOf("loadHerpayAt, saveHerpayAt,") >= 0, "冷却账 store 独立键 aigf_chat_herpay：loadHerpayAt/saveHerpayAt 落位并导出（72h 冷却，钱的事不能频繁）");
   const chatpage = require("fs").readFileSync(__dirname + "/chat-page.js", "utf-8");
@@ -6076,7 +6076,7 @@ asyncTests.push(async function testTransfer() {
   ok("tf.wire", src.indexOf("onPlusTransfer() {") >= 0 && src.indexOf("plusOpen: false, transferOpen: true") >= 0 && src.indexOf("redOpen: false });") >= 0 && src.indexOf("onTransferCancel() {") >= 0 && src.indexOf("onTransferAmount(e)") >= 0 && src.indexOf("onTransferNote(e)") >= 0, "⊕ 第七格 onPlusTransfer 开面板（plus/表情/笑脸/贴表情/红包五面板互斥清场）+取消/金额/说明三输入接线");
   ok("tf.send", /onTransferSend\(\) \{\n    const amt = parseFloat\(this\.data\.transferAmount\);\n    if \(!\(amt > 0\) \|\| amt > 888\) \{\n      wx\.showToast\(\{ title: "金额要 0-888 元", icon: "none" \}\);\n      return;\n    \}\n    if \(this\.data\.streaming\) \{\n      wx\.showToast\(\{ title: "她正在回复，稍等", icon: "none" \}\);/.test(src) && /role: "user",\n      transfer: \{ amount: Math\.round\(amt \* 100\) \/ 100, note: note, state: "sent" \},\n      content: "\[转账\] ¥" \+ \(Math\.round\(amt \* 100\) \/ 100\)\.toFixed\(2\)/.test(src) && /onTransferSend[\s\S]{0,700}store\.saveHistory\(messages\);[\s\S]{0,120}this\.requestAi\(messages\);/.test(src) && src.indexOf("this._transferTimers.push(setTimeout(() => this.receiveTransfer(mid), 2000 + Math.floor(Math.random() * 3000)));") >= 0, "onTransferSend：守卫四路（金额 0-888 拒/流式中拒）→落 user 卡 transfer {amount,note,state:sent}+content [转账] ¥xx.toFixed(2)（herpay 文字层同款格式）→saveHistory+requestAi（模型照常回应她收了钱自然会说）→2-5s 延时收钱（同红包 _redTimers 手法）");
   ok("tf.receive", /receiveTransfer\(mid\) \{\n    if \(this\.unloaded\) return;\n    const msg = this\.messages\.find\(\(x\) => x\.id === mid\);\n    if \(!msg \|\| !msg\.transfer \|\| msg\.transfer\.state !== "sent"\) return;\n    msg\.transfer\.state = "got";\n    store\.saveHistory\(this\.messages\);\n    const path = "renderList\[" \+ this\._renderIndex\[mid\] \+ "\]\.msg\.transfer\.state";/.test(src), "receiveTransfer 延时回调：unloaded 守卫（页面已卸不写）+state sent 守卫（重复回调不翻转）→state 翻 got 落库→微更新该气泡状态字（同她拆红包收口，只改卡零打扰不触发请求）");
-  ok("tf.card", wxml.indexOf("item.msg.transfer && !item.msg.recalled") >= 0 && wxml.indexOf('class="pay-label">微信转账</view>') >= 0 && wxml.indexOf("¥{{item.msg.transfer.amount}}") >= 0 && wxml.indexOf('item.msg.transfer.state === \'got\' ? "已收钱" : "待收钱"') >= 0 && wxml.indexOf('class="pay-card {{item.msg.transfer.state') >= 0 && wxml.indexOf("item.msg.transfer}}\"") >= 0 && wxml.indexOf("'pay-got' : ''}}\">") >= 0, "transfer 卡：复用她侧 pay-card 橙卡样式（label 微信转账+金额+底部状态行），状态字 待收钱→她收钱后 已收钱，卡标签 class 后即闭合不绑 bindtap（收钱是她的动作我的卡点不动，微信同款；面板按钮照绑 onTransferSend/Cancel）+content 文字层避让 && !item.msg.transfer 防 [转账] 占位双份出");
+  ok("tf.card", wxml.indexOf("item.msg.transfer && !item.msg.recalled") >= 0 && wxml.indexOf('class="pay-label">微信转账</view>') >= 0 && wxml.indexOf("¥{{item.msg.transfer.amount}}") >= 0 && wxml.indexOf('item.msg.transfer.state === \'got\' ? "已收钱" : item.msg.transfer.state === \'expired\' ? "已过期" : "待收钱"') >= 0 && wxml.indexOf('class="pay-card {{item.msg.transfer.state') >= 0 && wxml.indexOf("item.msg.transfer}}\"") >= 0 && wxml.indexOf("'pay-got' : ''}}\">") >= 0, "transfer 卡：复用她侧 pay-card 橙卡样式（label 微信转账+金额+底部状态行），状态字 待收钱→她收钱后 已收钱→24h 未收过期 已过期（v1.421.0 钱退回我），卡标签 class 后即闭合不绑 bindtap（收钱是她的动作我的卡点不动，微信同款；面板按钮照绑 onTransferSend/Cancel）+content 文字层避让 && !item.msg.transfer 防 [转账] 占位双份出");
   ok("tf.panel", wxml.indexOf('bindtap="onPlusTransfer"') >= 0 && wxml.indexOf("💳</view>") >= 0 && wxml.indexOf('wx:if="{{transferOpen}}"') >= 0 && wxml.indexOf("class=\"plus-panel red-panel {{transferOpen ? 'open' : ''}}\"") >= 0 && wxml.indexOf('bindtap="onTransferSend"') >= 0 && wxml.indexOf("确认转账（模拟）") >= 0 && wxml.indexOf("个人自用模拟转账 · 不动真钱") >= 0, "转账面板 wxml：⊕ 面板第七格 💳 转账 cell + 半屏面板（复用红包面板样式类 red-panel/red-amount/red-note/red-send 零新增 wxss，金额+说明+确认钮+豁免说明写死 hint）");
 });
 
@@ -8309,20 +8309,23 @@ asyncTests.push(async function testWallet() {
   // 金额守卫：正数两位小数收口，非法归零（0/负/NaN/非数不进账——零钱明细没有 0 元一笔）
   ok("wl.pick", wallet.pick(88.885) === 88.89 && wallet.pick(0) === 0 && wallet.pick(-5) === 0 && wallet.pick("x") === 0 && wallet.pick(NaN) === 0 && wallet.pick(10) === 10);
   // 三账本流水：red/transfer（role user）=我的支出，pay（role ai）=她的支出=我的收入；
-  // role 串位不收（ai 带 red / user 带 pay 都跳过），0 元不进账；ts 倒序最新在上（微信明细同款）
+  // role 串位不收（ai 带 red / user 带 pay 都跳过），0 元不进账；pay got-only（v1.421.0——
+  // sent 未收不计收入，同红包口径）；ts 倒序最新在上（微信明细同款）
   const T0 = new Date(2026, 10, 27, 20, 0).getTime();
   const msgs = [
     { id: "a", role: "user", red: { amount: 8.88, note: "晚安", state: "sent" }, ts: T0 },
-    { id: "b", role: "ai", pay: { amount: 52.00, note: "给你加鸡腿", state: "sent" }, ts: T0 + 60000 },
+    { id: "b", role: "ai", pay: { amount: 52.00, note: "给你加鸡腿", state: "got" }, ts: T0 + 60000 },
     { id: "c", role: "user", transfer: { amount: 88, note: "请你吃火锅", state: "sent" }, ts: T0 + 120000 },
     { id: "d", role: "ai", red: { amount: 66, note: "串位不收", state: "sent" }, ts: T0 + 130000 },
     { id: "e", role: "user", pay: { amount: 77, note: "串位不收", state: "sent" }, ts: T0 + 140000 },
-    { id: "f", role: "user", transfer: { amount: 0, note: "零元不进", state: "sent" }, ts: T0 + 150000 }
+    { id: "f", role: "user", transfer: { amount: 0, note: "零元不进", state: "sent" }, ts: T0 + 150000 },
+    { id: "g", role: "ai", pay: { amount: 9.99, note: "未收不计", state: "sent" }, ts: T0 + 160000 }
   ];
   const rs = wallet.rows(msgs);
   ok("wl.rows", rs.length === 3 && rs[0].key === "tc" && rs[0].kind === "out" && rs[0].title === "转账" && rs[0].note === "请你吃火锅" && rs[1].key === "pb" && rs[1].kind === "in" && rs[1].title === "小雅的转账" && rs[2].key === "ra" && rs[2].kind === "out" && rs[2].title === "红包" && rs.every((r, i) => i === 0 || rs[i - 1].ts >= r.ts));
   ok("wl.rows-empty", wallet.rows([]).length === 0 && wallet.rows(null).length === 0);
-  // 汇总：收入 52 - 支出 8.88+88 = -44.88（负余额照实显示，模拟账允许透支）；收支分开计
+  // 汇总：收入 52 - 支出 8.88+88 = -44.88（负余额照实显示，模拟账允许透支）；收支分开计；
+  // g（sent 未收）不计收入——pay got-only 与红包同口径
   const sm = wallet.summarize(msgs);
   ok("wl.summarize", sm.balance === -44.88 && sm.income === 52 && sm.spend === 96.88 && sm.rows.length === 3);
   // 日期行「11月27日 20:01」（微信明细同款格式）；非法 ts 空串
@@ -8359,8 +8362,9 @@ asyncTests.push(async function testRedExpire() {
   ok("rx.scan", hits.length === 1 && hits[0].id === "a");
   ok("rx.scan-window", redexp.scan([{ id: "x", red: { amount: 1, state: "sent" }, ts: now - 24 * H }], now).length === 1 && redexp.scan([{ id: "y", red: { amount: 1, state: "sent" }, ts: now - 24 * H + 1 }], now).length === 0); // 24h 整点翻，差 1ms 不翻
   ok("rx.scan-empty", redexp.scan([], now).length === 0 && redexp.scan(null, now).length === 0 && redexp.scan(undefined, now).length === 0);
-  // wallet 过期对齐：我发的 expired 零支出；她发的只有 got 计收入（sent/expired 都不计）；
-  // sent 口径不变（发出即计支出）。四路齐跑：user red out + user transfer out + ai red in + ai pay in
+  // wallet 过期/退还对齐（v1.421.0 转账同款）：我发的 expired 零支出；她发的只有 got 计
+  // 收入（sent/expired/returned 都不计）；我转出的 expired 零支出；她转来的 returned（我退还）
+  // 零收入。sent 口径不变（发出即计支出）。四路齐跑：user red out + user transfer out + ai red in + ai pay in
   const wallet = require("../miniprogram/utils/wallet");
   const msgs2 = [
     { id: "a", role: "user", red: { amount: 8.88, note: "退回不计", state: "expired" }, ts: T0 },
@@ -8369,21 +8373,51 @@ asyncTests.push(async function testRedExpire() {
     { id: "d", role: "ai", red: { amount: 77, note: "没领不计", state: "sent" }, ts: T0 + 3 * H },
     { id: "e", role: "ai", red: { amount: 88, note: "退回不计", state: "expired" }, ts: T0 + 4 * H },
     { id: "f", role: "user", transfer: { amount: 20, note: "转账照计", state: "sent" }, ts: T0 + 5 * H },
-    { id: "g", role: "ai", pay: { amount: 33, note: "她转照计", state: "sent" }, ts: T0 + 6 * H }
+    { id: "g", role: "ai", pay: { amount: 33, note: "她转我收了", state: "got" }, ts: T0 + 6 * H },
+    { id: "h", role: "user", transfer: { amount: 15, note: "转账过期不计", state: "expired" }, ts: T0 + 7 * H },
+    { id: "i", role: "ai", pay: { amount: 25, note: "退还了不计", state: "returned" }, ts: T0 + 8 * H }
   ];
   const rs = wallet.rows(msgs2);
   ok("rx.wallet", rs.length === 4 && rs[0].key === "pg" && rs[0].kind === "in" && rs[1].key === "tf" && rs[1].kind === "out" && rs[2].key === "rc" && rs[2].kind === "in" && rs[2].title === "红包" && rs[3].key === "rb" && rs[3].kind === "out");
   const sm = wallet.summarize(msgs2);
-  ok("rx.wallet-sum", sm.income === 85 && sm.spend === 26.66 && sm.balance === 58.34); // 收 52+33=85，支 6.66+20=26.66，expired/未领全不计
+  ok("rx.wallet-sum", sm.income === 85 && sm.spend === 26.66 && sm.balance === 58.34); // 收 52+33=85，支 6.66+20=26.66，expired/未领/退还全不计（h/i 被排除数字不变即证明）
   // chat 页接线：sweepExpired 收口 onLoad（silent 装配）/onShow（补扫微更新）+ 浮层三态文案
   const cjs = require("fs").readFileSync("miniprogram/pages/chat/chat.js", "utf8");
   const cwxml = require("fs").readFileSync("miniprogram/pages/chat/chat.wxml", "utf8");
-  ok("rx.chat-wire", cjs.indexOf('require("../../utils/redexp")') >= 0 && cjs.indexOf("sweepExpired(history, true)") >= 0 && cjs.indexOf("this.sweepExpired(this.messages || [])") >= 0 && cjs.indexOf('msg.red.state = "expired"') >= 0);
+  ok("rx.chat-wire", cjs.indexOf('require("../../utils/redexp")') >= 0 && cjs.indexOf("sweepExpired(history, true)") >= 0 && cjs.indexOf("this.sweepExpired(this.messages || [])") >= 0 && cjs.indexOf('msg[h.field].state = "expired"') >= 0);
   ok("rx.chat-overlay", cjs.indexOf("已过期 · 金额已退回") >= 0);
   ok("rx.chat-wxml", (cwxml.match(/state === 'expired' \? "已过期" : "待领取"/g) || []).length === 2); // 两侧状态字都三态
-  // wallet.js 注释钉住 v1.420 口径（她发红包 got 才计 + expired 跳过）
+  // wallet.js 注释钉住 v1.420/v1.421 口径（got 才计 + expired/returned/transfer expired 跳过）
   const wjs = require("fs").readFileSync("miniprogram/utils/wallet.js", "utf8");
-  ok("rx.wallet-note", wjs.indexOf('m.red.state === "expired"') >= 0 && wjs.indexOf('m.red.state !== "got"') >= 0);
+  ok("rx.wallet-note", wjs.indexOf('m.red.state === "expired"') >= 0 && wjs.indexOf('m.red.state !== "got"') >= 0 && wjs.indexOf('m.transfer.state === "expired"') >= 0 && wjs.indexOf('m.pay.state !== "got"') >= 0);
+});
+
+// ---- v1.421.0 转账退还与过期（redexp 收口转账 + 长按退还 + 账本三态对齐）----
+asyncTests.push(async function testPayReturn() {
+  const redexp = require("../miniprogram/utils/redexp");
+  const H = 3600e3;
+  const T0 = new Date(2026, 10, 27, 20, 0).getTime();
+  const now = T0 + 25 * H;
+  // scan 覆盖转账两侧：pay（她转来的）超窗翻 field="pay"，transfer（我转出的）超窗翻
+  // field="transfer"；got/expired/returned/撤回/无卡全不翻（与红包同规则，role 不参与判定）
+  const txmsgs = [
+    { id: "a", role: "ai", pay: { amount: 52, note: "超窗该翻", state: "sent" }, ts: T0 },
+    { id: "b", role: "user", transfer: { amount: 88, note: "超窗该翻", state: "sent" }, ts: T0 },
+    { id: "c", role: "ai", pay: { amount: 1, note: "已收不翻", state: "got" }, ts: T0 },
+    { id: "d", role: "user", transfer: { amount: 1, note: "已退不翻", state: "expired" }, ts: T0 },
+    { id: "e", role: "ai", pay: { amount: 1, note: "退过不翻", state: "returned" }, ts: T0 },
+    { id: "f", role: "ai", pay: { amount: 1, note: "撤回不翻", state: "sent" }, ts: T0, recalled: true },
+    { id: "g", role: "user", content: "没有转账", ts: T0 }
+  ];
+  const hits = redexp.scan(txmsgs, now);
+  ok("py.scan", hits.length === 2 && hits.some((h) => h.id === "a" && h.field === "pay") && hits.some((h) => h.id === "b" && h.field === "transfer"));
+  ok("py.scan-window", redexp.scan([{ id: "x", pay: { amount: 1, state: "sent" }, ts: now - 24 * H }], now).length === 1 && redexp.scan([{ id: "y", transfer: { amount: 1, state: "sent" }, ts: now - 24 * H + 1 }], now).length === 0); // 24h 整点翻，差 1ms 不翻
+  // chat 页接线：长按菜单「退还转账」→onPayReturn 确认后翻 returned+轻锚并进 extra 用后即清
+  const cjs = require("fs").readFileSync("miniprogram/pages/chat/chat.js", "utf8");
+  ok("py.chat-wire", cjs.indexOf('if (m.pay && m.pay.state === "sent") items.push("退还转账");') >= 0 && cjs.indexOf('pick === "退还转账") this.onPayReturn(m);') >= 0 && cjs.indexOf("onPayReturn(m)") >= 0 && cjs.indexOf('m.pay.state = "returned";') >= 0 && cjs.indexOf("确定退还 ¥") >= 0 && cjs.indexOf("已退还 ¥") >= 0 && cjs.indexOf("(this._payReturn || \"\")") >= 0 && cjs.indexOf('this._payReturn = "";') >= 0 && cjs.indexOf("【他退还了你的转账】") >= 0, "退还接线：长按她转账卡出「退还转账」项（sent-only）→onPayReturn 弹确认→翻 state=returned 落库+微更新+toast；_payReturn 轻锚（她收到退还通知会愣一下/嘴硬，不追问到底）并进 extra 用后即清，同 _patPending 管道；过期是自动收尾她无感，退还是当面拒收她要知道——两路分开");
+  // wxml：她侧转账卡四态（已收钱/已过期/已退还/收钱）
+  const cwxml = require("fs").readFileSync("miniprogram/pages/chat/chat.wxml", "utf8");
+  ok("py.chat-wxml", cwxml.indexOf('item.msg.pay.state === \'expired\' ? "已过期" : item.msg.pay.state === \'returned\' ? "已退还" : "收钱"') >= 0, "她侧转账卡状态字四态：已收钱/已过期（24h 未收钱退回她）/已退还（长按退还）/收钱——微信转账详情收钱/立即退还两钮同构，点卡直收保 v1.271 手感退还走长按菜单");
 });
 
 (async () => {

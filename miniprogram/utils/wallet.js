@@ -1,12 +1,12 @@
 // 钱包·零钱（v1.419.0，微信 我→服务→钱包→零钱 同构；v1.420.0 补她发红包入账+红包过期
-// 对齐）：红包（v1.232 我发/v1.236 她发）/我的转账（v1.417）/她的转账（v1.271 herpay）四路
-// 钱消息落账即真话，一直散在聊天记录里没有汇总处——微信里转了钱有零钱明细可查，钱包把
-// 这些账本扫成余额+收支流水。纯函数只读 messages 数组。
+// 对齐；v1.421.0 转账过期/退还全对齐）：红包（v1.232 我发/v1.236 她发）/我的转账（v1.417）/
+// 她的转账（v1.271 herpay）四路钱消息落账即真话，一直散在聊天记录里没有汇总处——微信里
+// 转了钱有零钱明细可查，钱包把这些账本扫成余额+收支流水。纯函数只读 messages 数组。
 // 豁免说明写死在源码：个人自用模拟账本不动真钱（个人小程序拿不到支付能力，
-// wx.requestPayment 要商户号）。口径「发出即计」：我发红包/我转账发出那刻就出账（微信
-// 同款，红包发出去钱已离手；v1.420.0 起过期退回的红包钱回来了不计支出）；她转来的
-// pay 落卡即收、她发的红包我领了（got）才计收入（herpay 无收款确认流程，落卡即真话
-// 同口径，模拟账不过未收款中间态）。
+// wx.requestPayment 要商户号）。口径「发出即计、落定才算」：我发红包/我转账发出那刻就出
+// 账（微信同款，钱已离手；v1.420.0 红包/v1.421.0 转账起过期退回的钱回来了不计支出）；
+// 她发的只有我领了/收了（got）才计收入（v1.421.0 起 pay 同红包 got-only 口径——sent 未收
+// 没进我账、expired 退回她/returned 我退还都不计）。
 "use strict";
 
 // 金额守卫：正数两位小数，非法归零（零钱明细没有 0 元一笔，负数/NaN 不进账）
@@ -16,8 +16,9 @@ function pick(n) {
 }
 
 // 扫消息产流水：red/transfer（role user）是我的支出，pay/red（role ai）是她的支出=我的收入；
-// role 双判防历史数据串位。红包过期退回（v1.420.0）对齐实际：我发的 expired（她没领退回我）
-// 零支出跳过，她发的只有 got（我领了）才计收入——sent 未领没进我账、expired 退回她都不计。
+// role 双判防历史数据串位。过期退回（v1.420.0 红包/v1.421.0 转账）与退还（v1.421.0）对齐
+// 实际：我发的 expired（对方没收退回我）零支出跳过，她发的只有 got（我领了/收了）才计收入
+// ——sent 未收没进我账、expired 退回她/returned 我退还都不计。
 // ts 倒序最新在上（微信零钱明细同款）。
 function rows(msgs) {
   const list = [];
@@ -29,6 +30,7 @@ function rows(msgs) {
       if (amt) list.push({ key: "r" + m.id, kind: "out", title: "红包", note: (m.red.note || "").trim(), amount: amt, ts: m.ts });
     }
     if (m.role === "user" && m.transfer) {
+      if (m.transfer.state === "expired") continue; // 过期退回：钱回来了不计支出（v1.421.0）
       const amt = pick(m.transfer.amount);
       if (amt) list.push({ key: "t" + m.id, kind: "out", title: "转账", note: (m.transfer.note || "").trim(), amount: amt, ts: m.ts });
     }
@@ -38,6 +40,7 @@ function rows(msgs) {
       if (amt) list.push({ key: "r" + m.id, kind: "in", title: "红包", note: (m.red.note || "").trim(), amount: amt, ts: m.ts });
     }
     if (m.role === "ai" && m.pay) {
+      if (m.pay.state !== "got") continue; // 她转来的钱：我收了才计收入（v1.421.0 got-only，sent 未收/expired 退回她/returned 我退还都不计）
       const amt = pick(m.pay.amount);
       if (amt) list.push({ key: "p" + m.id, kind: "in", title: "小雅的转账", note: (m.pay.note || "").trim(), amount: amt, ts: m.ts });
     }

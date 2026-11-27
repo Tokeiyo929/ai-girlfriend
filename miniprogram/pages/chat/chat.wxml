@@ -101,12 +101,13 @@
               </view>
             </view>
             <!-- 我发起的转账（v1.417.0，微信 ⊕→转账 同构）：橙卡镜像她侧 herpay 卡（共用 pay-card
-                 样式），底部状态行「待收钱」→她 2-5 秒收钱后「已收钱」；收钱是她的动作我的卡不绑
-                 点击（微信我发出的转账卡我也点不动收款钮）；content "[转账] ¥xx" 文字层避让 -->
+                 样式），底部状态行「待收钱」→她 2-5 秒收钱后「已收钱」，24h 未收过期「已过期」
+                （v1.421.0，钱退回我）；收钱是她的动作我的卡不绑点击（微信我发出的转账卡我也
+                 点不动收款钮）；content "[转账] ¥xx" 文字层避让 -->
             <view wx:if="{{item.msg.transfer && !item.msg.recalled}}" class="pay-card {{item.msg.transfer.state === 'got' ? 'pay-got' : ''}}">
               <view class="pay-label">微信转账</view>
               <view class="pay-amount">¥{{item.msg.transfer.amount}}</view>
-              <view class="pay-foot">{{item.msg.transfer.state === 'got' ? "已收钱" : "待收钱"}}</view>
+              <view class="pay-foot">{{item.msg.transfer.state === 'got' ? "已收钱" : item.msg.transfer.state === 'expired' ? "已过期" : "待收钱"}}</view>
             </view>
             <view wx:if="{{item.msg.quote}}" class="quote-chip" data-id="{{item.msg.quoteId}}" bindtap="onQuoteJump">回应 {{item.msg.quote}}</view>
             <!-- 语音消息（v1.206.0）：chip 点按回放（微信点语音条同款），播放中变停止；
@@ -203,12 +204,14 @@
               </view>
             </view>
             <!-- 她发起的转账（v1.271.0，微信「对方发起转账」同构）：橙卡「微信转账」+金额+
-                 底部收钱状态行，点卡收钱（onPayTap 落 state=got，状态字变「已收钱」）；
+                 底部收钱状态行，点卡收钱（onPayTap 落 state=got，状态字变「已收钱」），
+                 24h 未收「已过期」钱退回她、长按菜单可「退还转账」退回后「已退还」（v1.421.0，
+                 微信转账详情收钱/立即退还两钮同构——点卡直收保 v1.271 手感，退还走长按菜单）；
                  content "[转账] ¥52.00" 是给模型/搜索看的文字层，卡在就不渲染防双份 -->
             <view wx:if="{{item.msg.pay && !item.msg.recalled}}" class="pay-card {{item.msg.pay.state === 'got' ? 'pay-got' : ''}}" data-id="{{item.msg.id}}" bindtap="onPayTap">
               <view class="pay-label">微信转账</view>
               <view class="pay-amount">¥{{item.msg.pay.amount}}</view>
-              <view class="pay-foot">{{item.msg.pay.state === 'got' ? "已收钱" : "收钱"}}</view>
+              <view class="pay-foot">{{item.msg.pay.state === 'got' ? "已收钱" : item.msg.pay.state === 'expired' ? "已过期" : item.msg.pay.state === 'returned' ? "已退还" : "收钱"}}</view>
             </view>
             <block wx:if="{{item.msg.content !== '' && !item.msg.voicePath && !item.msg.red && !item.msg.type && !item.msg.contact && !item.msg.song && !item.msg.pay && !item.msg.file && !item.msg.link}}">
               <!-- 思考过程折叠块（v1.246.0，SillyTavern reasoning 同构）：流式思考中实时展开可看，
