@@ -524,6 +524,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     schedule.rushNote(now0), // 她的大促备战账（v1.355.0）：persona:293/301/744 旺季连轴转，6/15-19 与 10/25-31 双窗口激活
     schedule.meatNote(now0), // 她的周三红烧肉账（v1.356.0）：persona:293 食堂信仰，周三 12:00-13:29 激活
     schedule.weekendFormNote(now0), // 她的周末形态账（v1.357.0）：persona:931 充电型/出走型按电量定调，周六上午激活
+    schedule.brunchNote(now0), // 她的周末早午饭账（v1.372.0）：persona:346 包子豆浆标配+肠粉店试金石，周六午间激活
     schedule.closeNote(now0), // 她的小雅闭关账（v1.358.0）：persona:293 十点到十二点黄金创作戴上耳机谁都不理，工作日上午激活
     schedule.restNote(now0), // 她的工位装死账（v1.359.0）：persona:293 下午两点装死十分钟自嘲，工作日下午激活
     schedule.teaBreakNote(now0), // 她的茶水间账（v1.368.0）：persona:285 下午三点和老周同时抬头叹气去接水的摸鱼默契，工作日下午激活

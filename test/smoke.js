@@ -6885,6 +6885,16 @@ asyncTests.push(async function testV1303() {
   eq("ev.sun", schedule.eveningNote(new Date(2026, 10, 29, 19, 10, 0).getTime()), ""); // 周日是 dinnerNote 地盘
   ok("audit.ev-wired", cfDn.indexOf("schedule.eveningNote(now0)") >= 0);
 
+  // ---- v1.372.0 周末早午饭账：schedule.brunchNote 周六 12:00-13:59，包子豆浆标配+肠粉店试金石 ----
+  ok("bl.in", schedule.brunchNote(new Date(2026, 10, 28, 12, 10, 0).getTime()).indexOf("豆浆") >= 0); // 周六午间
+  ok("bl.fen", schedule.brunchNote(new Date(2026, 11, 5, 12, 30, 0).getTime()).indexOf("肠粉") >= 0); // 下周六
+  ok("bl.sharp", schedule.brunchNote(new Date(2026, 10, 28, 13, 59, 0).getTime()).indexOf("饭点本来就野") >= 0);
+  eq("bl.early", schedule.brunchNote(new Date(2026, 10, 28, 11, 59, 0).getTime()), ""); // weekendFormNote 尾
+  eq("bl.late", schedule.brunchNote(new Date(2026, 10, 28, 14, 0, 0).getTime()), ""); // dramaNote 起
+  eq("bl.sun", schedule.brunchNote(new Date(2026, 10, 29, 12, 10, 0).getTime()), ""); // 周日 idleNote 前哨
+  eq("bl.wed", schedule.brunchNote(new Date(2026, 10, 25, 12, 10, 0).getTime()), ""); // 工作日 lunchNote 地盘
+  ok("audit.bl-wired", cfDn.indexOf("schedule.brunchNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);

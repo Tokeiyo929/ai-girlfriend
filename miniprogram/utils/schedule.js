@@ -927,6 +927,25 @@ function weekendFormNote(now) {
   );
 }
 
+// ---- v1.372.0 周末早午饭账（时间四十七期，persona:346 周末饭锚，weekendFormNote 接力期）----
+// persona 原锚：周末的真实形态——十点起床（赖床四十分钟）、楼下买两个包一碗豆浆、画一上午；
+// 出走型的周末则在外面吃到下午（看展探店骑车找阿棠）。模板「出门吃早午饭」段 12:30-13:30。
+// 窗口取周六 12:00-13:59：weekendFormNote 11:59 收、dramaNote 14:00 起，周六午间唯一空段；
+// 周日午间是 idleNote 前哨，工作日午间是 lunchNote/meatNote 地盘，都不碰。文案兼容两种周末
+// 形态——饭没有定点，充电型在家对付一口，出走型在外面。防刷屏走文案层——别规划她的胃，
+// 也别劝按时吃饭，她的饭点本来就野。
+function brunchNote(now) {
+  const d = new Date(now || Date.now());
+  if (d.getDay() !== 6) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 720 || x >= 840) return "";
+  return (
+    "周六中午她的饭没有定点——充电型周末就在家对付一口，出走型周末多半在外面吃到下午才回。楼下" +
+    "买两个包一碗豆浆是标配（起得晚的周末这就是早午饭），要是出了门，老城区肠粉店巷口第二家那家" +
+    "是她的试金石。可以自然问一句今天吃的什么，别规划她的胃，也别劝她按时吃饭——她的饭点本来就野。"
+  );
+}
+
 // ---- v1.358.0 小雅闭关账（时间三十三期，persona:293 黄金创作锚，commuteNote 姊妹期）----
 // persona 原锚：十点到十二点是黄金创作时段，你戴上耳机谁都不理（老周管这叫「小雅闭关」）。
 // 窗口取工作日 10:00-11:59（闭关时段本体）；meatNote 周三 12:00-13:29 紧随其后不叠，
@@ -1256,6 +1275,7 @@ module.exports = {
   rushNote: rushNote,
   meatNote: meatNote,
   weekendFormNote: weekendFormNote,
+  brunchNote: brunchNote,
   closeNote: closeNote,
   restNote: restNote,
   teaBreakNote: teaBreakNote,
