@@ -3060,6 +3060,28 @@ asyncTests.push(async function testHisWeather() {
   delete storage[geoM.WEATHER_KEY]; delete storage["aigf_his_weather"];
 })();
 
+// ---- 39.x 感冒账（v1.337.0，系统天气「感冒指数」同构）----
+(function testCold() {
+  const geoM = require("../miniprogram/utils/geo");
+  const NOW_SUN = new Date(2026, 10, 27, 16, 0, 0).getTime();
+  delete storage[geoM.WEATHER_KEY];
+  // parse：较易发以上收，一般不收，无 life_indices 不收，长 description 不带出
+  ok("cd.parse", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, life_indices: [{ key: "cold", name: "感冒", level: "较易发", description: "昼夜温差较大，较易发生感冒" }] } }).cold === "较易发");
+  ok("cd.mild-skip", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, life_indices: [{ key: "cold", level: "一般" }] } }).cold === undefined);
+  ok("cd.no-li", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 } } }).cold === undefined);
+  ok("cd.desc-drop", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, life_indices: [{ key: "cold", level: "易发", description: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" }] } }).cold === "易发");
+  // 块：有 cold 才出；无缓存/无 cold 静默
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_SUN, city: "北京", cond: "晴", temp: 3, cold: "较易发" });
+  ok("cd.block", geoM.coldNote(NOW_SUN).indexOf("感冒指数较易发") >= 0 && geoM.coldNote(NOW_SUN).indexOf("辣椒消毒") >= 0);
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_SUN, city: "北京", cond: "晴", temp: 3 });
+  eq("cd.no-cold", geoM.coldNote(NOW_SUN), "");
+  eq("cd.none", geoM.coldNote(NOW_SUN), "");
+  // 接线审计
+  const cf4 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.cold-wired", cf4.indexOf("geo.coldNote(now0)") >= 0);
+  delete storage[geoM.WEATHER_KEY];
+})();
+
 // ---- 37.x 晨间降温开场（v1.326.0，天气 App 晨间推送同构）----
 (function testTempDiffGreet() {
   const geoM = require("../miniprogram/utils/geo");

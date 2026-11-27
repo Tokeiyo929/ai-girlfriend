@@ -506,6 +506,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     schedule.weekNote(now0), // 她的工作周节奏（v1.327.0）：今天周几她有账，persona 的周仪式感到日子才激活
     schedule.monthNote(now0), // 她的月锚账（v1.328.0）：月初买花/月末收尾，persona 的月仪式感到日子才激活
     schedule.seasonNote(now0), // 她的换季账（v1.335.0）：每季首月前 7 天激活 persona 的季节性原锚，其余静默
+    geo.coldNote(now0), // 她的感冒账（v1.337.0）：忽冷忽热容易感冒她有账，指数较易发以上才激活
     birthday.note(now0), // 他的生日账（v1.321.0）：今天/临近的日历触发常驻软块
     festivals.block(now0),
     (sysExtra || "")

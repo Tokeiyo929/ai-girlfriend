@@ -396,6 +396,11 @@ function weatherFromRes(body) {
   if (Number.isFinite(hum) && (hum <= 30 || hum >= 85)) out.hum = Math.round(hum);
   const aq = d && d.air_quality;
   if (aq && aq.quality && aq.quality !== "优" && aq.quality !== "良") out.air = String(aq.quality).slice(0, 4);
+  // v1.337.0 感冒账（空间廿二期）：API 的 life_indices 里有现成感冒指数，
+  // 「较易发」以上才收（一般不值得说）；description 太长不收，level 三个字够了。
+  const li = (d && d.life_indices) || [];
+  const coldLi = li.filter(function (x) { return x && x.key === "cold" && x.level; })[0];
+  if (coldLi && coldLi.level !== "一般") out.cold = String(coldLi.level).slice(0, 3);
   // v1.336.0 日落账（空间廿一期）：API 本就带 sunrise/sunset，之前全丢——
   // 冬天 16:53 天黑是口语高频（今天天黑好早）。只收日落（她不会说日出），
   // sunset_desc 形如 "16:53"，中国城市同用北京时间，本地分钟直接比。
@@ -633,6 +638,19 @@ function sunsetNote(geo, now) {
   return s;
 }
 
+// ---- v1.337.0 感冒账（空间廿二期，系统天气「感冒指数」同构）----
+// 「忽冷忽热容易感冒」是口语高频，与 tempDiff（今天 vs 昨天）不同维度——
+// 这是今天内部的早晚温差，API 的感冒指数直接给了分级。全天可说（这是
+// 「今日特征」不是「此刻」，与风感/空气同模式，预算机裁减兜底）。
+// persona 原锚：她「辣椒消毒」几乎不感冒的嘴硬派 + 降温前会犯困（她的困
+// 是天气预报）——所以她不担心自己，是嘴上不饶人地关心他别感冒。
+function coldNote(now) {
+  const now0 = now || Date.now();
+  const w = loadWeather(now0);
+  if (!w || !w.cold) return "";
+  return "\n【感冒提醒】今天昼夜温差大容易感冒（感冒指数" + w.cold + "）——她自己是「辣椒消毒」几乎不感冒的嘴硬派，降温前会犯困（「我的困是天气预报」），但会嘴硬地关心他别感冒、早晚多穿，也可以顺口提一句自己今天有点困。自然带过，别念稿。\n";
+}
+
 // ---- v1.4.6 geo×mood：位置与天气是「有原因的无缘由」情绪来源 ----
 // 幅度全部 ≤0.08：走 mood.applyDelta 既有惯性体系（CAP/衰减），小幅度也不入伤痕账（life 同规则）。
 // why 全文字无数字（moodmotion prompt 卫生铁律）。一次只取一个主导影响：行程 > 到达新鲜劲 > 天气。
@@ -699,6 +717,6 @@ module.exports = {
   defaultGeo, normalizeGeo, loadGeo, saveGeo, resetGeo,
   sameRelation, sinceFuzzy, userSinceFuzzy, spotOf, placeBlock, moveStamp, pickCityHits, cityBlock,
   userCityFromText, applyUserCity, startTrip, tickTravel, settleHome,
-  wishFromText, addWish, consumeWish, weatherFromRes, loadWeather, archiveWeatherTemp, yesterdayTemp, tempDiff, weatherBlock, outfitNote, feelsLike, refreshWeather, hisWeatherBlock, refreshHisWeather, sunsetNote,
+  wishFromText, addWish, consumeWish, weatherFromRes, loadWeather, archiveWeatherTemp, yesterdayTemp, tempDiff, weatherBlock, outfitNote, feelsLike, refreshWeather, hisWeatherBlock, refreshHisWeather, sunsetNote, coldNote,
   geoMoodDelta, openTopic
 };
