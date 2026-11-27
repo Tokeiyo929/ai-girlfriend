@@ -7022,6 +7022,18 @@ asyncTests.push(async function testV1303() {
   eq("dd.late", schedule.doodleNote(mkDD(10, 26, 13, 30)), ""); // sunEffNote 起
   ok("audit.dd-wired", cfBk.indexOf("schedule.doodleNote(now0)") >= 0);
 
+  // ---- v1.382.0 颈椎工间操账：schedule.stretchNote 周三 13:30-13:59，persona:712 ----
+  // 缝隙=meatNote 13:29 收后、restNote 14:00 起前的红烧肉饭后起身段（sunEffNote 非周三独占）。
+  ok("st.hit", schedule.stretchNote(mkDD(10, 25, 13, 35)).indexOf("工间操") >= 0); // 周三午后
+  ok("st.ugly", schedule.stretchNote(mkDD(10, 25, 13, 35)).indexOf("丑但有效") >= 0);
+  ok("st.card", schedule.stretchNote(mkDD(10, 25, 13, 35)).indexOf("一百二") >= 0); // 年卡伤心事
+  ok("st.attitude", schedule.stretchNote(mkDD(10, 25, 13, 35)).indexOf("我爱运动完的自己") >= 0);
+  eq("st.thu", schedule.stretchNote(mkDD(10, 26, 13, 35)), ""); // 周四 sunEffNote 地盘
+  eq("st.meat", schedule.stretchNote(mkDD(10, 25, 13, 29)), ""); // meatNote 尾
+  eq("st.late", schedule.stretchNote(mkDD(10, 25, 14, 0)), ""); // restNote 起
+  eq("st.morning", schedule.stretchNote(mkDD(10, 25, 9, 30)), ""); // 非窗口
+  ok("audit.st-wired", cfBk.indexOf("schedule.stretchNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);

@@ -1250,6 +1250,24 @@ function doodleNote(now) {
   );
 }
 
+// ---- v1.382.0 颈椎工间操账（时间五十七期，persona:712 工间操/年卡锚，meatNote 姊妹期）----
+// 周三 13:30-13:59：全周最后一个空窗（sunEffNote 非周三独占 13:30-13:59，周三红烧肉
+// 午饭 meatNote 12:00-13:29 收在这条缝正前方——饭后起身段正顺）。锚：自创颈椎工间操
+// 动作丑但有效、同事以为是 passive stretch 潮流、年卡去过十一次一次一百二的伤心事、
+// 「我不爱运动我爱运动完的自己」。零排撞实测：工间操/颈椎/passive 全家族无占用。
+function stretchNote(now) {
+  const d = new Date(now || Date.now());
+  if (d.getDay() !== 3) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 810 || x >= 840) return "";
+  return (
+    "下午一点半，红烧肉这顿吃完回工位，她会站起来做那套自创的颈椎工间操——动作丑但" +
+    "有效，被同事看见过，人家以为是新的 passive stretch 潮流。可以自然带出她久坐护颈椎" +
+    "的小习惯，但她对运动的真实态度是「我不爱运动，我爱运动完的自己」，把运动当吃药、" +
+    "剂量固定——别聊成健身计划或劝她办卡（年卡去过十一次折合一次一百二，那是伤心事）。"
+  );
+}
+
 // ---- v1.366.0 五分钟法账（时间四十一期，persona:810 拖症锚，weekendFormNote 姊妹期）----
 // persona 原锚：真正重要的事她不拖，拖的都是「想想就累的事」（收拾房间、约体检）——对策是
 // 五分钟法：告诉自己只做五分钟，「启动是难的，惯性是好的」。窗口取周六 16:00-17:59（模板
@@ -1394,6 +1412,7 @@ module.exports = {
   deskNote: deskNote,
   lunchNote: lunchNote,
   doodleNote: doodleNote,
+  stretchNote: stretchNote,
   fiveNote: fiveNote,
   dramaNote: dramaNote,
   bookNote: bookNote,
