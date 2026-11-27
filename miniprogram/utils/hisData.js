@@ -11,6 +11,8 @@
 // 只增不改，同 key 多条并存是时间线，注入时每 key 取最新一条当现状。
 
 const SYNC_KEY = "aigf_his_facts";
+const storage = require("../platform/storage");
+const http = require("../platform/http");
 const SYNC_TS_KEY = "aigf_his_sync_ts"; // 增量同步水位（v1.180.0）：本次返回 facts 的最大 ts
 const BRIDGE_KEY = "aigf_bridge_base";
 const PIN_KEY = "aigf_bridge_pin";
@@ -24,13 +26,13 @@ const DEFAULT_BRIDGE_PIN = "47f10d24ea07808cbf9d6e588ba0efe1";
 
 // bridge 地址存取（默认公网，真机开箱可同步、需配 PIN；本地 server 地址在设置页手填）
 function loadBridgeBase() {
-  const v = wx.getStorageSync(BRIDGE_KEY);
+  const v = storage.get(BRIDGE_KEY);
   return typeof v === "string" && v ? v : DEFAULT_BRIDGE;
 }
 
 function saveBridgeBase(v) {
   try {
-    wx.setStorageSync(BRIDGE_KEY, String(v || "").trim() || DEFAULT_BRIDGE);
+    storage.set(BRIDGE_KEY, String(v || "").trim() || DEFAULT_BRIDGE);
   } catch (e) {
     // storage 异常静默
   }
@@ -39,13 +41,13 @@ function saveBridgeBase(v) {
 // X-Pin 鉴权存取（v1.425.0 零配置化）：没配/配空一律落内置默认（同上，与 Worker AIGF_PIN
 // 同值）——设置页存空也不会把聊天掐死；本地 server 免鉴权，多发的头它不看。
 function loadBridgePin() {
-  const v = wx.getStorageSync(PIN_KEY);
+  const v = storage.get(PIN_KEY);
   return typeof v === "string" && v ? v : DEFAULT_BRIDGE_PIN;
 }
 
 function saveBridgePin(v) {
   try {
-    wx.setStorageSync(PIN_KEY, String(v || "").trim());
+    storage.set(PIN_KEY, String(v || "").trim());
   } catch (e) {
     // storage 异常静默
   }
@@ -55,13 +57,13 @@ function saveBridgePin(v) {
 // 水位必须存「返回数据里的最大 ts」而不是客户端时刻——客户端时钟可能漂移，
 // 且请求处理期间新推数据的 ts 可能小于客户端 now，用 now 当水位会漏拉。
 function loadSyncTs() {
-  const v = wx.getStorageSync(SYNC_TS_KEY);
+  const v = storage.get(SYNC_TS_KEY);
   return Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
 }
 
 function saveSyncTs(ts) {
   try {
-    wx.setStorageSync(SYNC_TS_KEY, Math.floor(ts) || 0);
+    storage.set(SYNC_TS_KEY, Math.floor(ts) || 0);
   } catch (e) {
     // storage 异常静默
   }
@@ -87,7 +89,7 @@ const CATALOG = {
 };
 
 function loadFacts() {
-  const v = wx.getStorageSync(SYNC_KEY);
+  const v = storage.get(SYNC_KEY);
   return Array.isArray(v) ? v : [];
 }
 
@@ -109,7 +111,7 @@ function applyProfile(json) {
     .slice(0, STORAGE_CAP);
   if (!clean.length) return false;
   try {
-    wx.setStorageSync(SYNC_KEY, clean);
+    storage.set(SYNC_KEY, clean);
     return true;
   } catch (e) {
     return false;
@@ -117,10 +119,10 @@ function applyProfile(json) {
 }
 
 function clearFacts() {
-  wx.removeStorageSync(SYNC_KEY);
+  storage.remove(SYNC_KEY);
   // 水位必须一起清：本地空了还带着旧水位，增量同步永远拉不回全量
-  wx.removeStorageSync(SYNC_TS_KEY);
-  wx.removeStorageSync(AUTO_KEY);
+  storage.remove(SYNC_TS_KEY);
+  storage.remove(AUTO_KEY);
 }
 
 // 增量合并（v1.180.0）：全量/增量统一入口——本地空时等价全量替换，有数据时按
@@ -161,7 +163,7 @@ function mergeProfile(json) {
     .sort((a, b) => b.ts - a.ts)
     .slice(0, STORAGE_CAP);
   try {
-    wx.setStorageSync(SYNC_KEY, merged);
+    storage.set(SYNC_KEY, merged);
     return { ok: true, added, total: merged.length, maxTs };
   } catch (e) {
     return { ok: false, added: 0, total: 0, maxTs: 0 };
@@ -184,7 +186,7 @@ function autoSync() {
   const pin = loadBridgePin();
   const sinceTs = loadSyncTs();
   return new Promise((resolve) => {
-    wx.request({
+    http.request({
       url: base + "/profile" + (sinceTs ? "?since=" + sinceTs : ""),
       method: "GET",
       header: pin ? { "X-Pin": pin } : {},
@@ -205,13 +207,13 @@ function autoSync() {
 }
 
 function loadAutoTs() {
-  const v = wx.getStorageSync(AUTO_KEY);
+  const v = storage.get(AUTO_KEY);
   return Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
 }
 
 function saveAutoTs(ts) {
   try {
-    wx.setStorageSync(AUTO_KEY, Math.floor(ts) || 0);
+    storage.set(AUTO_KEY, Math.floor(ts) || 0);
   } catch (e) {
     // storage 异常静默
   }

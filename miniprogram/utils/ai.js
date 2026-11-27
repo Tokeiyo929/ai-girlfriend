@@ -5,6 +5,7 @@
 // 刷新）仍打 settings.apiBase（/chat 纯转发，客户端拼好的完整 messages 原样送）。
 
 const { createUtf8Decoder } = require("./utf8");
+const http = require("../platform/http");
 
 function chatStream(opts) {
   const { settings, ingredients, onDelta, onFinish, onError, onThink } = opts;
@@ -60,7 +61,7 @@ function chatStream(opts) {
   // 整段请求兜底：某些环境不支持 enableChunked 时也能聊
   function fallbackWhole(reason) {
     usingFallback = true;
-    fallbackTask = wx.request({
+    fallbackTask = http.request({
       url: settings.chatV2,
       method: "POST",
       // 深度思考放宽超时（v1.247.0）：reasoner CoT 可能超 2 分钟，think 模式给 5 分钟
@@ -135,7 +136,7 @@ function chatStream(opts) {
   }
 
   try {
-    task = wx.request({
+    task = http.request({
       url: settings.chatV2,
       method: "POST",
       enableChunked: true,
@@ -181,7 +182,7 @@ function chatStream(opts) {
 // 一句话描述照片（vision 调用，用于把照片沉成文字进记忆）；失败返回 null
 function describePhoto(settings, base64) {
   return new Promise((resolve) => {
-    wx.request({
+    http.request({
       url: settings.apiBase,
       method: "POST",
       timeout: 60000,
@@ -225,7 +226,7 @@ function describePhoto(settings, base64) {
 // 失败返回 null 零打扰（与 describePhoto 同款容错）
 function translateText(settings, text) {
   return new Promise((resolve) => {
-    wx.request({
+    http.request({
       url: settings.apiBase,
       method: "POST",
       timeout: 60000,

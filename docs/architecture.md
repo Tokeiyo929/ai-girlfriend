@@ -1,0 +1,138 @@
+# AI 女友架构
+
+## 设计目标
+
+项目同时承载微信小程序、Node 本地 bridge、Cloudflare Worker 和多个事实推送脚本。功能迭代速度很快，当前代码已经出现三个明显的耦合中心：
+
+- `miniprogram/pages/chat/chat.js` 同时负责页面状态、文件系统、消息编排和业务动作，当前约 2,500 行。
+- `miniprogram/utils/chatFlow.js` 依赖几十个领域模块，任何聊天规则改动都可能触碰整条链路。
+- `bridge/server.js` 和 `bridge/worker/src/worker.js` 各自实现请求校验、聊天转发和事实协议，修复容易只落在一条运行时。
+
+目标是让新功能只需要进入一个明确的领域模块，让平台差异停在适配器，让本地 bridge 与 Worker 共享同一份协议行为。
+
+## 目标分层
+
+```mermaid
+flowchart LR
+  UI[微信页面] --> APP[应用用例]
+  APP --> DOMAIN[领域模块]
+  APP --> PORTS[端口 interfaces]
+  PORTS --> WX[微信适配器]
+  PORTS --> HTTP[Bridge HTTP 适配器]
+  DOMAIN --> STATE[状态仓储端口]
+  STATE --> WX
+  STATE --> D1[Bridge / D1]
+```
+
+### 1. 页面层
+
+`pages/**` 只做四件事：读取事件、调用应用用例、把结果映射到 `setData`、管理微信生命周期。页面不直接调用 `wx.getStorageSync`，也不直接组合情绪、记忆、地理和提示词。
+
+### 2. 应用层
+
+新增 `miniprogram/application/`，按用户动作组织用例，而不是按技术细节组织函数。第一批用例为：
+
+- `chatSession`：打开会话、发送消息、重试、重新生成、结束流式请求。
+- `messageComposer`：位置、照片、语音、红包、转账等消息统一转成领域消息。
+- `chatLifecycle`：缺席结算、主动问候、过期账本和后台整理。
+
+用例接收依赖对象，返回明确结果。微信页面只关心 `viewPatch`、`message`、`effects` 和 `error`。
+
+### 3. 领域层
+
+`miniprogram/utils/` 中的规则模块继续保留，但按领域归组迁移：
+
+```text
+domain/
+  conversation/   chatPayload, historySearch, digest, lorebook
+  relationship/   mood, tact, repair, followup, pledge, promises
+  world/          geo, schedule, weather, trending, festivals
+  memory/         memory, persona, photoMemory, diary
+  social/         feed, friends, momentsMine, visits
+  message/        redpacket, herpay, herfile, herlink, callin, dice
+```
+
+迁移期间原路径保留薄代理，避免一次性改掉现有调用方。领域函数不读写页面状态，不调用 `setData`，不依赖具体页面实例。
+
+### 4. 基础设施层
+
+`miniprogram/platform/` 只放平台适配：
+
+```text
+platform/
+  storage.js      同步键值存储
+  http.js         wx.request 与流式分片
+  files.js        用户目录、复制、删除、读取
+  clock.js        Date.now 与定时器
+```
+
+目前已先落地 `miniprogram/platform/storage.js` 和 `miniprogram/platform/http.js`，`utils/storage.js` 只作为旧路径兼容代理。`store`、`config`、`hisData`、记忆和聊天请求已通过这些适配器访问平台能力。后续迁移其余模块时只替换适配器调用，不再修改业务规则。
+
+## 聊天请求边界
+
+小程序和 bridge 之间只保留两个公开聊天契约：
+
+```json
+{
+  "model": "deepseek-chat",
+  "stream": true,
+  "temperature": 0.8,
+  "effort": "high",
+  "sysBudget": 16000,
+  "ingredients": {
+    "core": "永不裁剪的系统块",
+    "softs": ["按优先级排列的软块"],
+    "messages": [{"role": "user", "content": "你好"}]
+  }
+}
+```
+
+`ingredients` 是客户端生成的唯一原料形态。token 预算裁剪和 `messages` 包装只在 bridge 侧完成。`/chat` 继续作为小请求的原样转发口。两个端点都通过同一份契约测试验证状态码、鉴权、上游请求和 SSE 透传。
+
+事实协议保持追加式和幂等：`POST /facts` 只接受清洗后的事实，`GET /profile` 支持 `since` 增量。Node bridge 和 Worker 的 HTTP 外壳可以不同，校验、字段上限、事实 ID 和响应形状必须一致。
+
+## 状态边界
+
+聊天状态分三类保存：
+
+1. **会话状态**：消息、草稿、分页游标、流式请求句柄，只由 `chatSession` 管理。
+2. **领域账本**：情绪、记忆、承诺、红包、地理和日程，由对应领域模块管理。
+3. **展示偏好**：字号、背景、表情和语音开关，由设置用例管理。
+
+跨类别写入必须通过应用用例完成。例如发送红包需要同时追加消息和更新红包账本，页面不能自行先写一份再调用另一份逻辑。
+
+## 迁移顺序
+
+### 阶段一：建立端口
+
+- [x] 抽出同步存储适配器，并接入 `store`、`config`、`hisData`。
+- [x] 抽出 HTTP 适配器。
+- [ ] 抽出文件、时钟适配器。
+- [ ] 给适配器补 Node mock，领域测试不再依赖全局 `wx`。
+
+### 阶段二：收拢聊天用例
+
+- [ ] 将 `chat.js` 中的发送、重试、重新生成、流式收尾迁移到 `application/chatSession.js`。
+- [ ] 将照片、语音、位置和卡片消息迁移到 `application/messageComposer.js`。
+- [ ] 页面保留渲染索引、弹层状态和微信事件处理。
+
+### 阶段三：统一 bridge 协议
+
+- [x] 让本地 bridge 与 Worker 复用同一份纯提示词拼装函数。
+- [ ] 建立 `bridge/shared/` 的无运行时依赖协议模块，统一事实协议和聊天校验。
+- [ ] Node bridge 与 Worker 只实现 HTTP、文件/D1 和上游网络适配。
+- [ ] 用同一组契约测试覆盖两条运行时。
+
+### 阶段四：按领域迁移
+
+- [ ] 先迁移聊天上下文和记忆，再迁移关系、世界和社交模块。
+- [ ] 每迁移一个领域保留旧路径代理，并运行现有 `smoke`、`chat-page` 和 bridge 链路测试。
+- [ ] 所有调用方切换完成后删除旧聚合入口。
+
+## 约束
+
+- 页面不得新增业务规则。
+- 领域模块不得直接访问 `wx`、文件系统或网络。
+- bridge 不保存模型密钥到小程序包，不把事实协议逻辑复制到 watcher。
+- 任何跨端协议变更必须同时更新 Node bridge、Worker、契约测试和文档。
+- 先通过现有入口验证，再删除旧入口，保证历史数据和旧版本存储键可继续读取。

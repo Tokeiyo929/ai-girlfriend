@@ -10,6 +10,8 @@
 //（过敏/家人/生日）不再被后到的琐事挤掉。淘汰=淡忘无痕（真消失）；封存=事实变了
 //（落过去账本留痕），两者语义分开。未打分的旧条目按默认 3 参与比较。
 const budget = require("./budget");
+const storage = require("../platform/storage");
+const http = require("../platform/http");
 const historySearch = require("./historySearch");
 const MEMORY_KEY = "aigf_memory";
 const PAST_KEY = "aigf_memory_past";
@@ -38,18 +40,18 @@ function wOf(m) {
 }
 
 function loadMemory() {
-  const v = wx.getStorageSync(MEMORY_KEY) || [];
+  const v = storage.get(MEMORY_KEY) || [];
   return v.filter((m) => !isPast(m));
 }
 
 function loadPast() {
-  const v = wx.getStorageSync(PAST_KEY);
+  const v = storage.get(PAST_KEY);
   return Array.isArray(v) ? v : [];
 }
 
 function savePast(past) {
   try {
-    wx.setStorageSync(PAST_KEY, (past || []).filter((m) => m && m.text).slice(-PAST_CAP));
+    storage.set(PAST_KEY, (past || []).filter((m) => m && m.text).slice(-PAST_CAP));
   } catch (e) {
     // storage 异常静默
   }
@@ -64,7 +66,7 @@ function saveMemory(list) {
   const allActive = norm.filter((m) => !isPast(m));
   const active = capByImportance(allActive, MAX_ITEMS);
   try {
-    wx.setStorageSync(MEMORY_KEY, active);
+    storage.set(MEMORY_KEY, active);
   } catch (e) {
     // storage 异常静默
   }
@@ -79,8 +81,8 @@ function saveMemory(list) {
 }
 
 function clearMemory() {
-  wx.removeStorageSync(MEMORY_KEY);
-  wx.removeStorageSync(PAST_KEY);
+  storage.remove(MEMORY_KEY);
+  storage.remove(PAST_KEY);
 }
 
 // 满仓淘汰（v1.20.0，GA poignancy 精神）：超容量时保 (w, ts) 最高的一批——先挤最琐碎，
@@ -196,7 +198,7 @@ function consolidate(settings, memoryList, exchange) {
       "{\"add\":[{\"text\":\"新事实\",\"w\":3}],\"del\":[\"旧事实原文\"]}，不要任何解释或多余文字。";
     let retried = false;
     const ask = (msgs) => {
-      wx.request({
+      http.request({
         url: settings.apiBase,
         method: "POST",
         timeout: 60000,
@@ -281,7 +283,7 @@ function tidy(settings, memoryList) {
       "如 [\"他在杭州做程序员\",\"他对花生过敏\"]，不要任何解释或多余文字。";
     let retried = false;
     const ask = (msgs) => {
-      wx.request({
+      http.request({
         url: settings.apiBase,
         method: "POST",
         timeout: 60000,
@@ -382,12 +384,12 @@ function applyTidy(existing, tidied, now) {
 const PROFILE_KEY = "aigf_user_profile";
 
 function loadProfile() {
-  return wx.getStorageSync(PROFILE_KEY) || "";
+  return storage.get(PROFILE_KEY) || "";
 }
 
 function saveProfile(profile) {
   try {
-    wx.setStorageSync(PROFILE_KEY, String(profile || "").slice(0, 300));
+    storage.set(PROFILE_KEY, String(profile || "").slice(0, 300));
   } catch (e) {
     // storage 异常静默
   }
@@ -401,7 +403,7 @@ function refreshProfile(settings, profile, memoryList) {
       "你是「小雅」的内心。根据长期记忆更新你对他这个人的理解画像：120 字内、第三人称「他」，" +
       "写性格脾气、相处方式、在意的事、雷点、最近的状况。只输出画像正文，不要任何解释。\n" +
       "当前画像：" + (profile || "（空）") + "\n长期记忆：\n" + lines;
-    wx.request({
+    http.request({
       url: settings.apiBase,
       method: "POST",
       timeout: 60000,

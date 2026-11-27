@@ -1,6 +1,8 @@
 "use strict";
 
 const config = require("./config"); // v1.422.0 聊天上云：聊天可用判定统一走 config.chatReady
+const storage = require("../platform/storage");
+const http = require("../platform/http");
 
 // 她的照片记忆（v1.24.0，mem0 两段式 + GA/ai-town recency 精神）：他给她发照片，
 // vision 描述完成后提炼成一条第三人称短记忆（mem0 的 parse_vision_messages 同构——
@@ -24,7 +26,7 @@ const MENTION_CAP = 3; // 一张图最多提 3 次，之后闭嘴
 
 function load() {
   try {
-    const v = wx.getStorageSync(KEY);
+    const v = storage.get(KEY);
     return Array.isArray(v) ? v : [];
   } catch (e) {
     return [];
@@ -33,7 +35,7 @@ function load() {
 
 function save(list) {
   try {
-    wx.setStorageSync(KEY, list);
+    storage.set(KEY, list);
   } catch (e) {}
 }
 
@@ -50,7 +52,7 @@ function llmPrompt(desc) {
 
 function llmAsk(settings, prompt) {
   return new Promise((resolve) => {
-    wx.request({
+    http.request({
       url: settings.apiBase,
       method: "POST",
       timeout: 60000,

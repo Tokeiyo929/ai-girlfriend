@@ -1,11 +1,12 @@
 // 聊天记录持久化（本地 storage）。
+const storage = require("../platform/storage");
 
 const HISTORY_KEY = "aigf_history";
 const MAX_KEEP = 500;
 const clearListeners = new Set();
 
 function loadHistory() {
-  return wx.getStorageSync(HISTORY_KEY) || [];
+  return storage.get(HISTORY_KEY) || [];
 }
 
 // 照片即使尚无描述也要保留路径，开屏清理会以账本判断文件是否仍在使用。
@@ -14,14 +15,14 @@ function saveHistory(messages) {
     .filter((m) => m && !m.failed && (m.content || (m.role === "user" && m.imgPath)))
     .slice(-MAX_KEEP);
   try {
-    wx.setStorageSync(HISTORY_KEY, keep);
+    storage.set(HISTORY_KEY, keep);
   } catch (e) {
     // storage 满/异常时静默，不影响聊天
   }
 }
 
 function clearHistory() {
-  wx.removeStorageSync(HISTORY_KEY);
+  storage.remove(HISTORY_KEY);
   clearListeners.forEach((listener) => listener());
 }
 
@@ -35,12 +36,12 @@ function onHistoryCleared(listener) {
 const GALLERY_KEY = "aigf_gallery";
 
 function loadGallery() {
-  return wx.getStorageSync(GALLERY_KEY) || [];
+  return storage.get(GALLERY_KEY) || [];
 }
 
 function saveGallery(list) {
   try {
-    wx.setStorageSync(GALLERY_KEY, list);
+    storage.set(GALLERY_KEY, list);
   } catch (e) {
     // storage 异常静默，照片文件仍在用户目录
   }
@@ -52,12 +53,12 @@ const FAV_KEY = "aigf_favorites";
 const MAX_FAVS = 200;
 
 function loadFavorites() {
-  return wx.getStorageSync(FAV_KEY) || [];
+  return storage.get(FAV_KEY) || [];
 }
 
 function saveFavorites(list) {
   try {
-    wx.setStorageSync(FAV_KEY, (list || []).slice(-MAX_FAVS));
+    storage.set(FAV_KEY, (list || []).slice(-MAX_FAVS));
   } catch (e) {
     // storage 异常静默
   }
@@ -68,12 +69,12 @@ function saveFavorites(list) {
 const BG_KEY = "aigf_chatbg";
 
 function loadChatBg() {
-  return wx.getStorageSync(BG_KEY) || "";
+  return storage.get(BG_KEY) || "";
 }
 
 function saveChatBg(path) {
   try {
-    wx.setStorageSync(BG_KEY, path || "");
+    storage.set(BG_KEY, path || "");
   } catch (e) {
     // storage 异常静默
   }
@@ -84,12 +85,12 @@ function saveChatBg(path) {
 const PAT_KEY = "aigf_pat_suffix";
 
 function loadPatSuffix() {
-  return wx.getStorageSync(PAT_KEY) || "";
+  return storage.get(PAT_KEY) || "";
 }
 
 function savePatSuffix(text) {
   try {
-    wx.setStorageSync(PAT_KEY, String(text || "").trim());
+    storage.set(PAT_KEY, String(text || "").trim());
   } catch (e) {
     // storage 异常静默
   }
@@ -101,7 +102,7 @@ const UNSAY_KEY = "aigf_chat_unsay";
 
 function loadUnsayAt() {
   try {
-    const v = wx.getStorageSync(UNSAY_KEY);
+    const v = storage.get(UNSAY_KEY);
     return typeof v === "number" && v > 0 ? v : 0;
   } catch (e) {
     return 0;
@@ -110,7 +111,7 @@ function loadUnsayAt() {
 
 function saveUnsayAt(ts) {
   try {
-    wx.setStorageSync(UNSAY_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
+    storage.set(UNSAY_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
   } catch (e) {
     // storage 异常静默
   }
@@ -121,7 +122,7 @@ const REDPACKET_KEY = "aigf_chat_redpacket";
 
 function loadRedpacketAt() {
   try {
-    const v = wx.getStorageSync(REDPACKET_KEY);
+    const v = storage.get(REDPACKET_KEY);
     return typeof v === "number" && v > 0 ? v : 0;
   } catch (e) {
     return 0;
@@ -130,7 +131,7 @@ function loadRedpacketAt() {
 
 function saveRedpacketAt(ts) {
   try {
-    wx.setStorageSync(REDPACKET_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
+    storage.set(REDPACKET_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
   } catch (e) {
     // storage 异常静默
   }
@@ -141,7 +142,7 @@ const HERPAT_KEY = "aigf_chat_herpat";
 
 function loadHerpatAt() {
   try {
-    const v = wx.getStorageSync(HERPAT_KEY);
+    const v = storage.get(HERPAT_KEY);
     return typeof v === "number" && v > 0 ? v : 0;
   } catch (e) {
     return 0;
@@ -150,7 +151,7 @@ function loadHerpatAt() {
 
 function saveHerpatAt(ts) {
   try {
-    wx.setStorageSync(HERPAT_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
+    storage.set(HERPAT_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
   } catch (e) {
     // storage 异常静默
   }
@@ -161,7 +162,7 @@ const HERFILE_KEY = "aigf_chat_herfile";
 
 function loadHerFileAt() {
   try {
-    const v = wx.getStorageSync(HERFILE_KEY);
+    const v = storage.get(HERFILE_KEY);
     return typeof v === "number" && v > 0 ? v : 0;
   } catch (e) {
     return 0;
@@ -170,7 +171,7 @@ function loadHerFileAt() {
 
 function saveHerFileAt(ts) {
   try {
-    wx.setStorageSync(HERFILE_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
+    storage.set(HERFILE_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
   } catch (e) {
     // storage 异常静默
   }
@@ -181,7 +182,7 @@ const HERLINK_KEY = "aigf_chat_herlink";
 
 function loadHerlinkAt() {
   try {
-    const v = wx.getStorageSync(HERLINK_KEY);
+    const v = storage.get(HERLINK_KEY);
     return typeof v === "number" && v > 0 ? v : 0;
   } catch (e) {
     return 0;
@@ -190,7 +191,7 @@ function loadHerlinkAt() {
 
 function saveHerlinkAt(ts) {
   try {
-    wx.setStorageSync(HERLINK_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
+    storage.set(HERLINK_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
   } catch (e) {
     // storage 异常静默
   }
@@ -202,7 +203,7 @@ const SLEEP_PENDING_KEY = "aigf_sleep_pending";
 
 function loadSleepPending() {
   try {
-    const v = wx.getStorageSync(SLEEP_PENDING_KEY);
+    const v = storage.get(SLEEP_PENDING_KEY);
     if (v && typeof v === "object" && typeof v.count === "number" && v.count > 0) {
       return { ts: typeof v.ts === "number" ? v.ts : 0, count: v.count };
     }
@@ -215,9 +216,9 @@ function loadSleepPending() {
 function saveSleepPending(p) {
   try {
     if (p && typeof p.count === "number" && p.count > 0) {
-      wx.setStorageSync(SLEEP_PENDING_KEY, { ts: p.ts || 0, count: p.count });
+      storage.set(SLEEP_PENDING_KEY, { ts: p.ts || 0, count: p.count });
     } else {
-      wx.removeStorageSync(SLEEP_PENDING_KEY);
+      storage.remove(SLEEP_PENDING_KEY);
     }
   } catch (e) {
     // storage 异常静默
@@ -229,7 +230,7 @@ const CALLIN_KEY = "aigf_chat_callin";
 
 function loadCallinAt() {
   try {
-    const v = wx.getStorageSync(CALLIN_KEY);
+    const v = storage.get(CALLIN_KEY);
     return typeof v === "number" && v > 0 ? v : 0;
   } catch (e) {
     return 0;
@@ -238,7 +239,7 @@ function loadCallinAt() {
 
 function saveCallinAt(ts) {
   try {
-    wx.setStorageSync(CALLIN_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
+    storage.set(CALLIN_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
   } catch (e) {
     // storage 异常静默
   }
@@ -249,7 +250,7 @@ const CONTACT_KEY = "aigf_chat_contact";
 
 function loadContactAt() {
   try {
-    const v = wx.getStorageSync(CONTACT_KEY);
+    const v = storage.get(CONTACT_KEY);
     return typeof v === "number" && v > 0 ? v : 0;
   } catch (e) {
     return 0;
@@ -258,7 +259,7 @@ function loadContactAt() {
 
 function saveContactAt(ts) {
   try {
-    wx.setStorageSync(CONTACT_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
+    storage.set(CONTACT_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
   } catch (e) {
     // storage 异常静默
   }
@@ -269,7 +270,7 @@ const HERLOC_KEY = "aigf_chat_herloc";
 
 function loadHerlocAt() {
   try {
-    const v = wx.getStorageSync(HERLOC_KEY);
+    const v = storage.get(HERLOC_KEY);
     return typeof v === "number" && v > 0 ? v : 0;
   } catch (e) {
     return 0;
@@ -278,7 +279,7 @@ function loadHerlocAt() {
 
 function saveHerlocAt(ts) {
   try {
-    wx.setStorageSync(HERLOC_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
+    storage.set(HERLOC_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
   } catch (e) {
     // storage 异常静默
   }
@@ -289,7 +290,7 @@ const SONG_KEY = "aigf_chat_song";
 
 function loadSongAt() {
   try {
-    const v = wx.getStorageSync(SONG_KEY);
+    const v = storage.get(SONG_KEY);
     return typeof v === "number" && v > 0 ? v : 0;
   } catch (e) {
     return 0;
@@ -298,7 +299,7 @@ function loadSongAt() {
 
 function saveSongAt(ts) {
   try {
-    wx.setStorageSync(SONG_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
+    storage.set(SONG_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
   } catch (e) {
     // storage 异常静默
   }
@@ -309,7 +310,7 @@ const HERPAY_KEY = "aigf_chat_herpay";
 
 function loadHerpayAt() {
   try {
-    const v = wx.getStorageSync(HERPAY_KEY);
+    const v = storage.get(HERPAY_KEY);
     return typeof v === "number" && v > 0 ? v : 0;
   } catch (e) {
     return 0;
@@ -318,7 +319,7 @@ function loadHerpayAt() {
 
 function saveHerpayAt(ts) {
   try {
-    wx.setStorageSync(HERPAY_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
+    storage.set(HERPAY_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
   } catch (e) {
     // storage 异常静默
   }
@@ -328,12 +329,12 @@ function saveHerpayAt(ts) {
 const NOTE_KEY = "aigf_author_note";
 
 function loadAuthorNote() {
-  return wx.getStorageSync(NOTE_KEY) || "";
+  return storage.get(NOTE_KEY) || "";
 }
 
 function saveAuthorNote(text) {
   try {
-    wx.setStorageSync(NOTE_KEY, String(text || "").trim());
+    storage.set(NOTE_KEY, String(text || "").trim());
   } catch (e) {
     // storage 异常静默
   }
@@ -343,12 +344,12 @@ function saveAuthorNote(text) {
 const LORE_KEY = "aigf_lorebook";
 
 function loadLorebook() {
-  return wx.getStorageSync(LORE_KEY) || "";
+  return storage.get(LORE_KEY) || "";
 }
 
 function saveLorebook(text) {
   try {
-    wx.setStorageSync(LORE_KEY, String(text || ""));
+    storage.set(LORE_KEY, String(text || ""));
   } catch (e) {
     // storage 异常静默
   }
@@ -360,7 +361,7 @@ const LORE_STICKY_KEY = "aigf_lore_sticky";
 
 function loadLoreSticky() {
   try {
-    const v = wx.getStorageSync(LORE_STICKY_KEY);
+    const v = storage.get(LORE_STICKY_KEY);
     return v && typeof v === "object" && !Array.isArray(v) ? v : {};
   } catch (e) {
     return {};
@@ -369,7 +370,7 @@ function loadLoreSticky() {
 
 function saveLoreSticky(map) {
   try {
-    wx.setStorageSync(LORE_STICKY_KEY, map && typeof map === "object" && !Array.isArray(map) ? map : {});
+    storage.set(LORE_STICKY_KEY, map && typeof map === "object" && !Array.isArray(map) ? map : {});
   } catch (e) {
     // storage 异常静默
   }
@@ -381,7 +382,7 @@ const DIGEST_STATE_KEY = "aigf_chat_digest";
 
 function loadDigestState() {
   try {
-    const v = wx.getStorageSync(DIGEST_STATE_KEY);
+    const v = storage.get(DIGEST_STATE_KEY);
     return v && typeof v === "object" && !Array.isArray(v) ? v : {};
   } catch (e) {
     return {};
@@ -390,7 +391,7 @@ function loadDigestState() {
 
 function saveDigestState(state) {
   try {
-    wx.setStorageSync(DIGEST_STATE_KEY, state && typeof state === "object" && !Array.isArray(state) ? state : {});
+    storage.set(DIGEST_STATE_KEY, state && typeof state === "object" && !Array.isArray(state) ? state : {});
   } catch (e) {
     // storage 异常静默
   }
@@ -400,12 +401,12 @@ function saveDigestState(state) {
 const AI_VOICE_KEY = "aigf_ai_voice";
 
 function loadAiVoice() {
-  return wx.getStorageSync(AI_VOICE_KEY) === true;
+  return storage.get(AI_VOICE_KEY) === true;
 }
 
 function saveAiVoice(on) {
   try {
-    wx.setStorageSync(AI_VOICE_KEY, on === true);
+    storage.set(AI_VOICE_KEY, on === true);
   } catch (e) {
     // storage 异常静默
   }
@@ -417,12 +418,12 @@ function saveAiVoice(on) {
 const EARPIECE_KEY = "aigf_earpiece";
 
 function loadEarpiece() {
-  return wx.getStorageSync(EARPIECE_KEY) === true;
+  return storage.get(EARPIECE_KEY) === true;
 }
 
 function saveEarpiece(on) {
   try {
-    wx.setStorageSync(EARPIECE_KEY, on === true);
+    storage.set(EARPIECE_KEY, on === true);
   } catch (e) {
     // storage 异常静默
   }
@@ -435,7 +436,7 @@ const MY_STATUS_KEY = "aigf_mystatus";
 
 function loadMyStatus() {
   try {
-    const raw = wx.getStorageSync(MY_STATUS_KEY);
+    const raw = storage.get(MY_STATUS_KEY);
     if (!raw || typeof raw !== "object" || !raw.emoji || !raw.label || typeof raw.ts !== "number") return null;
     if (Date.now() - raw.ts > 24 * 60 * 60 * 1000) return null;
     return { emoji: raw.emoji, label: raw.label, ts: raw.ts };
@@ -447,11 +448,11 @@ function loadMyStatus() {
 function saveMyStatus(status) {
   try {
     if (!status || !status.emoji || !status.label) {
-      wx.removeStorageSync(MY_STATUS_KEY);
+      storage.remove(MY_STATUS_KEY);
       return null;
     }
     const rec = { emoji: String(status.emoji), label: String(status.label), ts: Date.now() };
-    wx.setStorageSync(MY_STATUS_KEY, rec);
+    storage.set(MY_STATUS_KEY, rec);
     return rec;
   } catch (e) {
     return null;
@@ -462,12 +463,12 @@ function saveMyStatus(status) {
 const VOICE_FAST_KEY = "aigf_voice_fast";
 
 function loadVoiceFast() {
-  return wx.getStorageSync(VOICE_FAST_KEY) === true;
+  return storage.get(VOICE_FAST_KEY) === true;
 }
 
 function saveVoiceFast(on) {
   try {
-    wx.setStorageSync(VOICE_FAST_KEY, on === true);
+    storage.set(VOICE_FAST_KEY, on === true);
   } catch (e) {
     // storage 异常静默
   }
@@ -478,13 +479,13 @@ function saveVoiceFast(on) {
 const DRAFT_KEY = "aigf_draft";
 
 function loadDraft() {
-  const v = wx.getStorageSync(DRAFT_KEY);
+  const v = storage.get(DRAFT_KEY);
   return typeof v === "string" ? v : "";
 }
 
 function saveDraft(text) {
   try {
-    wx.setStorageSync(DRAFT_KEY, typeof text === "string" ? text : "");
+    storage.set(DRAFT_KEY, typeof text === "string" ? text : "");
   } catch (e) {
     // storage 异常静默
   }
@@ -492,7 +493,7 @@ function saveDraft(text) {
 
 function clearDraft() {
   try {
-    wx.removeStorageSync(DRAFT_KEY);
+    storage.remove(DRAFT_KEY);
   } catch (e) {
     // storage 异常静默
   }
@@ -504,12 +505,12 @@ const STICKER_KEY = "aigf_stickers";
 const MAX_STICKERS = 100;
 
 function loadStickers() {
-  return wx.getStorageSync(STICKER_KEY) || [];
+  return storage.get(STICKER_KEY) || [];
 }
 
 function saveStickers(list) {
   try {
-    wx.setStorageSync(STICKER_KEY, (list || []).slice(-MAX_STICKERS));
+    storage.set(STICKER_KEY, (list || []).slice(-MAX_STICKERS));
   } catch (e) {
     // storage 异常静默
   }
@@ -521,7 +522,7 @@ const RECENT_EMOJI_KEY = "aigf_recent_emoji";
 const MAX_RECENT_EMOJIS = 24;
 
 function loadRecentEmojis() {
-  const list = wx.getStorageSync(RECENT_EMOJI_KEY) || [];
+  const list = storage.get(RECENT_EMOJI_KEY) || [];
   return list.filter((x) => typeof x === "string");
 }
 
@@ -530,7 +531,7 @@ function saveRecentEmoji(emoji) {
   if (typeof emoji !== "string" || !emoji) return loadRecentEmojis();
   const list = [emoji].concat(loadRecentEmojis().filter((x) => x !== emoji)).slice(0, MAX_RECENT_EMOJIS);
   try {
-    wx.setStorageSync(RECENT_EMOJI_KEY, list);
+    storage.set(RECENT_EMOJI_KEY, list);
   } catch (e) {
     // storage 异常静默
   }
@@ -545,14 +546,14 @@ const FONT_SIZES = [26, 30, 34, 38, 42];
 const FONT_LABELS = ["小", "标准", "大", "超大", "特大"];
 
 function loadFontSize() {
-  const v = wx.getStorageSync(FONT_KEY);
+  const v = storage.get(FONT_KEY);
   return (typeof v === "number" && v >= 0 && v <= 4) ? v : 1;
 }
 
 function saveFontSize(level) {
   try {
     const n = Number(level);
-    wx.setStorageSync(FONT_KEY, (n >= 0 && n <= 4) ? Math.round(n) : 1);
+    storage.set(FONT_KEY, (n >= 0 && n <= 4) ? Math.round(n) : 1);
   } catch (e) {
     // storage 异常静默
   }
@@ -566,7 +567,7 @@ const PIN_KEY = "aigf_chat_pin";
 
 function loadPin() {
   try {
-    const v = wx.getStorageSync(PIN_KEY);
+    const v = storage.get(PIN_KEY);
     return typeof v === "number" && v > 0 ? v : 0;
   } catch (e) {
     return 0;
@@ -576,7 +577,7 @@ function loadPin() {
 function savePin(ts) {
   const v = typeof ts === "number" && ts > 0 ? ts : 0;
   try {
-    wx.setStorageSync(PIN_KEY, v);
+    storage.set(PIN_KEY, v);
   } catch (e) {
     // storage 异常静默
   }

@@ -51,6 +51,7 @@ const herfile = require("./herfile");
 const herlink = require("./herlink");
 const { buildApiMessages } = require("./chatPayload");
 const { nowBlock, shouldGreet } = require("./timeGroup");
+const http = require("../platform/http");
 
 // 回到聊天页（从设置页等）：也算她过了一段自己的时间
 function reenter(now) {
@@ -662,7 +663,7 @@ async function consolidateRound(settings, messages, llmAppraiseCount, consolidat
 // 账本 aigf_chat_digest；失败静默（下次攒批再摘，最坏晚一轮）。非阻塞：页面不等它。
 function digestAsk(settings, messages) {
   return new Promise((resolve) => {
-    wx.request({
+    http.request({
       url: settings.apiBase,
       method: "POST",
       timeout: 60000,

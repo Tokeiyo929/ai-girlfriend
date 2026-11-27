@@ -7,6 +7,7 @@
 // 设置页「他的档案」里配（与档案同步同一把 X-Pin），无 secret.js 也不影响聊天。
 
 const hisData = require("./hisData"); // 零依赖，直接复用 bridge 地址/PIN 的存取口径
+const storage = require("../platform/storage");
 
 const SETTINGS_KEY = "aigf_settings";
 
@@ -41,7 +42,7 @@ const BASE_DEFAULTS = {
 const DEFAULTS = Object.assign({}, BASE_DEFAULTS, secret);
 
 function loadSettings() {
-  const saved = wx.getStorageSync(SETTINGS_KEY) || {};
+  const saved = storage.get(SETTINGS_KEY, {}) || {};
   const s = Object.assign({}, DEFAULTS, saved);
   // 聊天上云（v1.422.0 / v1.423.0）：apiBase 指 bridge /chat 纯转发端点（小口用），chatV2
   // 指同桥 /chatv2 拼装端点（主聊天用）——bridge 地址在设置页「他的档案」配，默认公网
@@ -69,12 +70,12 @@ function chatReady(s) {
 
 function saveSettings(settings) {
   const merged = Object.assign({}, DEFAULTS, settings);
-  wx.setStorageSync(SETTINGS_KEY, merged);
+  storage.set(SETTINGS_KEY, merged);
   return merged;
 }
 
 function resetSettings() {
-  wx.removeStorageSync(SETTINGS_KEY);
+  storage.remove(SETTINGS_KEY);
   return Object.assign({}, DEFAULTS);
 }
 

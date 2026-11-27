@@ -3,6 +3,7 @@
 // 差异：数据存 D1（facts 表，只增不改）；/facts 与 /profile 需 X-Pin 鉴权（env.AIGF_PIN）。
 // 幂等 id = sha1(source\0key\0fact).slice(0,20)，与本地账本同算法——两端互推不重复。
 import { createHash } from "node:crypto";
+import { assemble } from "../../assemble.js";
 
 const VERSION = "1.423.0";
 const DEEPSEEK_CHAT = "https://api.deepseek.com/chat/completions";
@@ -130,11 +131,8 @@ export default {
     // 与本地 bridge/assemble.js + server.js /chatv2 同构：小程序只发原料
     // {model,stream,temperature,effort,sysBudget,ingredients:{core,softs,messages}}，
     // 这里按 token 预算拼出 system 再转发 DeepSeek——块合成上云，改拼装口径只动这里
-    // （+本地 assemble.js），不再需要重传小程序包。沿袭 v1.182.0（SillyTavern World Info
-    // budget 对齐）：core 永不裁，softs 按传入顺序（=buildPayload 既定优先级）累加，装不下
-    // 整块放弃绝不截半块。token 估算不求精确（CJK 0.7/字、其余 0.3/字符），与小程序
-    // utils/budget.js 的 estimateTokens 同口径——Worker 自包含单文件，以下为内联同款，
-    // 改 bridge/assemble.js 必须同步改这里。
+    // （+本地 assemble.js），不再需要重传小程序包。拼装规则直接复用本地 bridge 的纯函数，
+    // 避免 Node 与 Worker 两条运行时各自维护一份预算逻辑。
     if (url.pathname === "/chatv2" && request.method === "POST") {
       const { err } = checkPin(request, env);
       if (err) return err;
@@ -146,27 +144,6 @@ export default {
       if (!ing || !Array.isArray(ing.softs) || !Array.isArray(ing.messages)) {
         return json({ error: "需要 {ingredients:{core,softs,messages}}" }, 400);
       }
-      const estimateTokens = (text) => {
-        const s = String(text || "");
-        const cjk = (s.match(/[\u4e00-\u9fff\u3040-\u30ff\u31f0-\u31ff\uac00-\ud7af]/g) || []).length;
-        return Math.ceil(cjk * 0.7 + (s.length - cjk) * 0.3);
-      };
-      const DEFAULT_SYS_BUDGET = 16000;
-      const assemble = (core, softs, tokenBudget) => {
-        const c = String(core || "");
-        const list = Array.isArray(softs) ? softs.filter((b) => typeof b === "string" && b) : [];
-        let budget = Number(tokenBudget);
-        if (!isFinite(budget) || budget <= 0) budget = DEFAULT_SYS_BUDGET;
-        const room = budget - estimateTokens(c);
-        const kept = [];
-        let used = 0;
-        let dropped = 0;
-        for (let i = 0; i < list.length; i += 1) {
-          const t = estimateTokens(list[i]);
-          if (used + t <= room) { kept.push(list[i]); used += t; } else { dropped += 1; }
-        }
-        return { sys: c + kept.join(""), kept, dropped };
-      };
       const assembled = assemble(ing.core, ing.softs, body.sysBudget);
       const out = Object.assign({}, body, {
         messages: [{ role: "system", content: assembled.sys }].concat(ing.messages)
