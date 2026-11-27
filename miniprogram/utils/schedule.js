@@ -209,6 +209,7 @@ function llmAsk(settings, prompt) {
 async function refresh(settings, now) {
   const now0 = now || Date.now();
   if (hasToday(loadSchedule(), now0)) return false;
+  archiveYesterday(now0); // v1.323.0 换天归档昨天的 lines（先归档再覆盖）
   let lines = null;
   try {
     if (settings && settings.apiBase && settings.apiKey) {
@@ -291,6 +292,51 @@ function progress(lines, now) {
     }
   }
   return null;
+}
+
+// 昨天账（v1.323.0，GA memory stream 同构）：schedule 只存今天 lines，dayArc 只管
+// 今天——他问「昨天干嘛了」她没有账只能编。refresh() 每天第一次打开生成新大纲时，
+// 把旧账里完整的 lines 轮转归档进 HIST_KEY（≤3 条去重按日期）；他问昨天时列昨天
+// 全段模糊叙述（昨天已经过完，全段都算完成的）。无昨账宁缺勿错。
+const HIST_KEY = "aigf_schedule_hist";
+const HIST_MAX = 3;
+
+function loadHist() {
+  try {
+    const v = wx.getStorageSync(HIST_KEY);
+    return Array.isArray(v) ? v : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveHist(h) {
+  try {
+    wx.setStorageSync(HIST_KEY, h);
+  } catch (e) {}
+}
+
+// 昨天 0 点的 dayKey
+function yesterdayKey(now) {
+  return dayKey((now || Date.now()) - 24 * 3600 * 1000);
+}
+
+// refresh 落新账前归档旧账：旧账存在、合法、且不是今天（今天重生成不重复归档）才入列。
+function archiveYesterday(now) {
+  const old = loadSchedule();
+  if (!old || !validateLines(old.lines)) return;
+  if (old.date === dayKey(now)) return;
+  const h = loadHist();
+  const rest = h.filter((e) => e && e.date !== old.date);
+  rest.unshift({ date: old.date, lines: old.lines });
+  saveHist(rest.slice(0, HIST_MAX));
+}
+
+// 昨天的 lines：归档里按 dayKey 找；没有返回 null（宁缺勿错，不拿今天顶）。
+function yesterdayLines(now) {
+  const yk = yesterdayKey(now);
+  const hit = loadHist().find((e) => e && e.date === yk && validateLines(e.lines));
+  return hit ? hit.lines : null;
 }
 
 // 时点感知（v1.12.0）：刚换段 ≤20 分钟的开口素材。日程段连续无缝，「刚进当前段」
@@ -416,10 +462,23 @@ function dayArc(lines, now) {
 }
 
 // 他问起她今天怎么过的，给轻锚：「今天到现在你：……。像随口讲，别报钟点。」
+// 他问起昨天怎么过的（v1.323.0 昨天账）：列昨天全部段的模糊叙述。没归档宁缺勿错。
+const DAY_Y_Q = [
+  "昨天干嘛", "昨天做啥", "昨天干了啥", "昨天做了啥", "昨天忙什么", "昨天忙啥",
+  "昨天累不累", "昨天过", "昨天怎么样", "昨天如何", "昨天经历", "昨天有什么事", "昨天有啥事"
+];
+
 function dayArcHint(text, now) {
   const s = String(text || "");
-  if (!DAY_Q.some((q) => s.indexOf(q) >= 0)) return null;
+  if (!DAY_Q.some((q) => s.indexOf(q) >= 0) && !DAY_Y_Q.some((q) => s.indexOf(q) >= 0)) return null;
   if (DAY_VETO.some((v) => s.indexOf(v) >= 0)) return null;
+  if (DAY_Y_Q.some((q) => s.indexOf(q) >= 0)) {
+    const yl = yesterdayLines(now);
+    if (!yl) return null; // 没归档宁缺勿错
+    const yArc = yl.map((l) => dayPart(l.f) + l.a).join("、");
+    return "【昨天叙旧】他问起你昨天过得怎么样。你昨天：" + yArc +
+      "。像随口讲讲那一天，别报钟点，别背时刻表。";
+  }
   const arc = dayArc(linesForNow(now), now);
   if (!arc.length) return null;
   return "【今天叙旧】他问起你今天过得怎么样。今天到现在你：" + arc.join("、") +
@@ -549,6 +608,7 @@ function isAsleepAt(now) {
 
 module.exports = {
   KEY: KEY,
+  HIST_KEY: HIST_KEY,
   isAsleepAt: isAsleepAt,
   dayKey: dayKey,
   isWeekend: isWeekend,
@@ -558,6 +618,10 @@ module.exports = {
   validateLines: validateLines,
   loadSchedule: loadSchedule,
   saveSchedule: saveSchedule,
+  loadHist: loadHist,
+  saveHist: saveHist,
+  archiveYesterday: archiveYesterday,
+  yesterdayLines: yesterdayLines,
   refresh: refresh,
   linesForNow: linesForNow,
   currentAct: currentAct,

@@ -2729,6 +2729,41 @@ asyncTests.push(async function testMilestone() {
   ok("f.wired", cj.indexOf("schedule.futureHint(userMsg.content)") >= 0 && cj.indexOf("this._futureHint") >= 0);
 })();
 
+// ---- 37.z 昨天账（v1.323.0，GA memory stream 同构）----
+(function testYesterdaySchedule() {
+  const schedM = require("../miniprogram/utils/schedule");
+  const THU = new Date(2026, 10, 26, 10, 0, 0).getTime(); // 周四上午（今天）
+  const WED = THU - 24 * 3600 * 1000; // 昨天
+  const wd = schedM.templateLines(THU); // 工作日线
+  // 手工归档昨天：直接 saveHist 造档（refresh 走 wx mock 异步，纯函数覆盖逻辑面）
+  schedM.saveHist([{ date: schedM.dayKey(WED), lines: wd }]);
+  // 昨天问法命中：全段模糊叙述
+  const yh = schedM.dayArcHint("你昨天干嘛了呀", THU);
+  ok("yh.hit", yh !== null && yh.indexOf("【昨天叙旧】") >= 0 && yh.indexOf("凌晨睡着") >= 0 && yh.indexOf("别报钟点") >= 0);
+  ok("yh.hit-mang", schedM.dayArcHint("昨天忙什么呢", THU) !== null);
+  ok("yh.hit-lei", schedM.dayArcHint("昨天累不累", THU) !== null);
+  eq("yh.veto", schedM.dayArcHint("昨天天气怎么样", THU), null);
+  // 今天问法不受影响
+  const th = schedM.dayArcHint("你今天干嘛了", THU);
+  ok("yh.today-kept", th !== null && th.indexOf("【今天叙旧】") >= 0);
+  // 昨天叙述无数字（模板活动名无数字铁律）
+  ok("yh.no-digit", !/\d/.test(yh));
+  // 没归档宁缺勿错：清档后昨天问法 null（今天问法照常）
+  schedM.saveHist([]);
+  eq("yh.no-hist", schedM.dayArcHint("你昨天干嘛了", THU), null);
+  ok("yh.today-after-clear", schedM.dayArcHint("你今天干嘛了", THU) !== null);
+  // archiveYesterday：旧账非今天才归档、去重、截 3 条
+  schedM.saveSchedule({ date: schedM.dayKey(WED), lines: wd, src: "tpl" });
+  schedM.archiveYesterday(THU);
+  ok("yh.archive", schedM.loadHist().length === 1 && schedM.loadHist()[0].date === schedM.dayKey(WED));
+  schedM.archiveYesterday(THU); // 重复归档同一天去重
+  ok("yh.archive-dedupe", schedM.loadHist().length === 1);
+  schedM.saveSchedule({ date: schedM.dayKey(THU), lines: wd, src: "tpl" }); // 今天账不归档
+  schedM.archiveYesterday(THU);
+  ok("yh.archive-skip-today", schedM.loadHist().length === 1);
+  schedM.saveHist([]); // 清场
+})();
+
 // ---- 38.x 关系时距问答（v1.313.0，duration humanize 同构：他问多久了，锚点算模糊档）----
 (function testSpanHint() {
   const milestone = require("../miniprogram/utils/milestone");
