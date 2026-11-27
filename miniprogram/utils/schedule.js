@@ -801,6 +801,24 @@ function newYearDinnerNote(now) {
   );
 }
 
+// ---- v1.351.0 早高峰通勤账（时间二十六期，persona:173 通勤固定节目锚，weekNote 姊妹期）----
+// persona 原锚：地铁单程四十分钟两站换乘，通勤固定节目=消消乐打三站、刷十分钟抖音、
+// 发呆到换乘；早高峰挤到怀疑人生她会发消息骂地铁（但天天坐）。窗口取工作日 8:40-9:19
+// （模板 TPL_WEEKDAY 的「走路上班」段 520-560，正是她在地铁上那四十分钟）；周末与
+// 出窗静默宁缺勿滥。manners 话题管他抱怨地铁外放的回应，这里管她自己的节目，不同向。
+// 防刷屏走文案层（rainIf 同款）：通勤是天天的事，别把天天的事说成新闻。
+function commuteNote(now) {
+  const d = new Date(now || Date.now());
+  if (isWeekend(d.getTime())) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 520 || x >= 560) return "";
+  return (
+    "这个点她在早高峰的地铁上——单程四十分钟两站换乘，固定节目是消消乐打三站、刷十分钟抖音、" +
+    "发呆到换乘。要是今天挤得狠，她可能会发消息骂地铁（但明天照坐不误）。可以顺口聊一句今天路上的事，" +
+    "通勤是天天的事，别每轮都提，别把天天的事说成新闻。"
+  );
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -862,6 +880,7 @@ module.exports = {
   winterSoupNote: winterSoupNote,
   herBirthdayNote: herBirthdayNote,
   newYearDinnerNote: newYearDinnerNote,
+  commuteNote: commuteNote,
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,

@@ -6681,6 +6681,16 @@ asyncTests.push(async function testV1303() {
   eq("ny.nov30", schedule.newYearDinnerNote(new Date(2026, 10, 30, 20, 0, 0).getTime()), "");
   ok("audit.newyear-wired", cfDn.indexOf("schedule.newYearDinnerNote(now0)") >= 0);
 
+  // ---- v1.351.0 早高峰通勤账（时间二十六期，persona:173，weekNote 姊妹期）----
+  ok("ct.in", schedule.commuteNote(new Date(2026, 10, 27, 8, 45, 0).getTime()).indexOf("消消乐") >= 0); // 周五早高峰
+  ok("ct.blame", schedule.commuteNote(new Date(2026, 10, 27, 9, 10, 0).getTime()).indexOf("骂地铁") >= 0);
+  ok("ct.transfer", schedule.commuteNote(new Date(2026, 10, 25, 8, 40, 0).getTime()).indexOf("发呆到换乘") >= 0); // 周三边界时刻
+  eq("ct.before", schedule.commuteNote(new Date(2026, 10, 27, 8, 39, 0).getTime()), ""); // 8:40 前还在洗漱出门
+  eq("ct.after", schedule.commuteNote(new Date(2026, 10, 27, 9, 20, 0).getTime()), ""); // 9:20 起进公司泡茶
+  eq("ct.weekend", schedule.commuteNote(new Date(2026, 10, 28, 8, 45, 0).getTime()), ""); // 周六无通勤
+  eq("ct.evening", schedule.commuteNote(new Date(2026, 10, 27, 21, 10, 0).getTime()), ""); // 晚高峰下班段不是早高峰账
+  ok("audit.commute-wired", cfDn.indexOf("schedule.commuteNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);

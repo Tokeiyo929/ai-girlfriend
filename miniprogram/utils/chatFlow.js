@@ -517,6 +517,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     schedule.winterSoupNote(now0), // 她的立冬汤账（v1.348.0）：外婆的家族传统，11 月 6-8 立冬前几天激活
     schedule.herBirthdayNote(now0), // 她生日账（v1.349.0）：persona:27 十月十七，当天小蛋糕许愿锚
     schedule.newYearDinnerNote(now0), // 她的跨年饭账（v1.350.0）：persona:450③ 跨年吃好饭铁规矩，12/31 当天激活
+    schedule.commuteNote(now0), // 她的早高峰通勤账（v1.351.0）：persona:173 地铁固定节目，工作日 8:40-9:19 激活
     geo.coldNote(now0), // 她的感冒账（v1.337.0）：忽冷忽热容易感冒她有账，指数较易发以上才激活
     geo.sportNote(now0), // 她的运动账（v1.340.0）：指数适宜她想跑河边两公里，不宜=有限自律的借口来了
     geo.dryNote(now0), // 她的晾晒账（v1.341.0）：太阳好+指数适宜她想起晒被子（每两周的规矩）
