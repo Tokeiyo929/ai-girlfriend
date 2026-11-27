@@ -62,6 +62,50 @@
   line-height: 1.5;
 }
 
+/* 心跳图（v1.400.0）：30 根柱子 flex 均铺，柱高百分比驱动；最高那根换主题色高亮 */
+.hb-title {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: var(--txt, #333);
+}
+
+.hb-chart {
+  margin-top: 20rpx;
+  height: 150rpx;
+  display: flex;
+  align-items: flex-end;
+}
+
+.hb-col {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 2rpx;
+  box-sizing: border-box;
+}
+
+.hb-bar {
+  width: 100%;
+  min-height: 0;
+  background: var(--txt-sub, #999);
+  border-radius: 4rpx 4rpx 0 0;
+  opacity: 0.55;
+}
+
+.hb-best .hb-bar {
+  background: var(--wx-brand, #07c160);
+  opacity: 1;
+}
+
+.hb-sub {
+  margin-top: 16rpx;
+  font-size: 24rpx;
+  color: var(--txt-sub, #999);
+  line-height: 1.5;
+}
+
 .moments-title {
   margin: 10rpx 8rpx 18rpx;
   font-size: 26rpx;

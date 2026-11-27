@@ -9,6 +9,7 @@ Page({
     stats: null, // analyzeStory 结果直接喂模板
     rows: [], // 统计卡片行 [{icon,label,value,sub}]
     moments: [], // 时刻卡（v1.399.0）：最长的一段话/最晚的深夜/第一张照片
+    beat: null, // 心跳图（v1.400.0）：最近 30 天每日条数柱状数据
     closing: ""
   },
 
@@ -35,6 +36,7 @@ Page({
           sub: stats.hotText ? "那天一口气 " + stats.hotCount + " 条" : ""
         }
       ],
+      beat: report.heartbeat(history, now),
       closing: report.pickClosing(stats),
       moments: report.pickMoments(history)
     });

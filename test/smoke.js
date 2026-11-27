@@ -6535,6 +6535,42 @@ asyncTests.push(async function testReportMoments() {
   ok("rm.tour", tour.indexOf("title: \"最长的一段话\"") >= 0 && tour.indexOf("moments: [") >= 0, "巡访器成型视图补时刻卡");
 });
 
+asyncTests.push(async function testReportHeartbeat() {
+  // v1.400.0 心跳图：最近 30 天每日条数 → 30 根固定柱子（空洞补零占位，节奏感）
+  const report = require("../miniprogram/utils/report");
+  ok("rh.empty", report.heartbeat([], Date.now()) === null && report.heartbeat(null, Date.now()) === null, "空账没有心跳");
+  // 本地零点锚（同 rp/rm 段：UTC 锚点在东八区把日历日漂偏的坑不重踩）
+  const H = 3600000, DAY = 86400000;
+  const today0 = new Date(); today0.setHours(0, 0, 0, 0);
+  const T0 = today0.getTime();
+  const mk = (role, content, ts, extra) => Object.assign({ id: "h" + ts + role + content, role, content, ts }, extra || {});
+  // 近三天有账：今天 5 条（最热）、昨天 2 条、前天 1 条，再往前空洞
+  const hist = [
+    mk("user", "t0", T0 + 9 * H), mk("ai", "t1", T0 + 10 * H), mk("user", "t2", T0 + 11 * H),
+    mk("ai", "t3", T0 + 12 * H), mk("user", "t4", T0 + 13 * H),
+    mk("ai", "y1", T0 - DAY + 9 * H), mk("ai", "y2", T0 - DAY + 10 * H),
+    mk("user", "b1", T0 - 2 * DAY + 9 * H)
+  ];
+  const hb = report.heartbeat(hist, T0 + 12 * H);
+  ok("rh.bars", !!hb && hb.bars.length === 30, "30 根固定柱");
+  ok("rh.keys", hb.bars[29].key === report.dayKey(T0) && hb.bars[0].key === report.dayKey(T0 - 29 * DAY), "尾桶=今天、头桶=29 天前");
+  ok("rh.counts", hb.bars[29].count === 5 && hb.bars[28].count === 2 && hb.bars[27].count === 1, "近三天条数对账");
+  ok("rh.holes", hb.bars[26].count === 0 && hb.bars[26].h === 0, "空白天补零占位 h=0");
+  ok("rh.total", hb.total === 8, "30 天总条数");
+  ok("rh.h-top", hb.bars[29].h === 100 && hb.bars[28].h >= 8 && hb.bars[28].h < 100, "最热柱 100%，小值柱保底 8%");
+  ok("rh.best", hb.bestKey === hb.bars[29].key && hb.bestCount === 5 && hb.bars[29].best === true && hb.bars[28].best === false && hb.bestText === report.monthDayOfKey(hb.bestKey), "最热柱标记 + 中文日期派生");
+  const stale = [mk("user", "old", T0 - 40 * DAY + 9 * H)];
+  ok("rh.stale", report.heartbeat(stale, T0 + 12 * H) === null, "全是 30 天外的旧账不放区块");
+  ok("rh.failed", report.heartbeat([mk("user", "x", T0 + 9 * H, { failed: true })], T0 + 12 * H) === null, "failed 消息不算心跳");
+  // 页面消费链 + 巡访器成型视图
+  const pjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.js", "utf-8");
+  ok("rh.page", pjs.indexOf("beat: report.heartbeat(history, now)") >= 0, "页面现场算心跳");
+  const pwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.wxml", "utf-8");
+  ok("rh.wxml", pwxml.indexOf('wx:if="{{beat && beat.bars.length}}"') >= 0 && pwxml.indexOf("hb-bar") >= 0 && pwxml.indexOf("最近 30 天的心跳") >= 0, "心跳图节点");
+  const tour = require("fs").readFileSync(__dirname + "/pages-tour.js", "utf-8");
+  ok("rh.tour", tour.indexOf("fakeBeat()") >= 0 && tour.indexOf("beat: fakeBeat()") >= 0, "巡访器成型视图带心跳图");
+});
+
 asyncTests.push(async function testVariant() {
   // v1.195.0 回复变体切换（SillyTavern swipe 同构）：重新生成不丢旧答案
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");

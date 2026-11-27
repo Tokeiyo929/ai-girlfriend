@@ -21,6 +21,15 @@
         </view>
       </view>
     </view>
+    <view class="card hb" wx:if="{{beat && beat.bars.length}}">
+      <view class="hb-title">最近 30 天的心跳</view>
+      <view class="hb-chart">
+        <view class="hb-col {{item.best ? 'hb-best' : ''}}" wx:for="{{beat.bars}}" wx:key="key">
+          <view class="hb-bar" style="height: {{item.h}}%"></view>
+        </view>
+      </view>
+      <view class="hb-sub">这 30 天一共 {{beat.total}} 条{{beat.bestText ? "，最忙的是 " + beat.bestText + "（" + beat.bestCount + " 条）" : ""}}</view>
+    </view>
     <view class="moments" wx:if="{{moments.length}}">
       <view class="moments-title">几个值得记住的时刻</view>
       <view class="card moment" wx:for="{{moments}}" wx:key="title">

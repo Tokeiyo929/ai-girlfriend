@@ -111,6 +111,59 @@ function pickMoments(history) {
   return moments;
 }
 
+// 心跳图（v1.400.0，年报深化）：最近 30 个日历日，每天聊了几条——30 根固定柱子，
+// 没聊的天也占位补零（柱距均匀才有「节奏感」，空隙本身就是故事）。
+// 返回 {bars,total,bestKey,bestText,bestCount}；空账或最近 30 天一条都没有返回 null（页面不放区块）。
+const HEARTBEAT_DAYS = 30;
+const HB_MIN_H = 8; // 有货的柱子最低 8% 高度，小值也肉眼可见
+
+function heartbeat(history, now) {
+  const list = (history || []).filter(
+    (m) => m && m.ts && !m.failed && ((m.role === "user" && (m.content || m.imgPath)) || (m.role === "ai" && m.content))
+  );
+  if (!list.length) return null;
+  const today0 = new Date(now); today0.setHours(0, 0, 0, 0);
+  const counts = {}; // key → 条数（只统计 30 天窗内的）
+  for (const m of list) {
+    const off = Math.round((today0.getTime() - zeroOfTs(m.ts)) / DAY_MS);
+    if (off >= 0 && off < HEARTBEAT_DAYS) {
+      const k = dayKey(m.ts);
+      counts[k] = (counts[k] || 0) + 1;
+    }
+  }
+  const bars = [];
+  let total = 0, bestKey = "", bestCount = 0;
+  for (let i = HEARTBEAT_DAYS - 1; i >= 0; i -= 1) {
+    const t = new Date(today0.getTime() - i * DAY_MS);
+    const k = dayKey(t.getTime());
+    const c = counts[k] || 0;
+    total += c;
+    if (c > bestCount) { bestCount = c; bestKey = k; }
+    bars.push({ key: k, count: c, best: false });
+  }
+  if (!total) return null;
+  let max = 0;
+  for (const b of bars) if (b.count > max) max = b.count;
+  for (const b of bars) {
+    b.h = b.count ? Math.max(HB_MIN_H, Math.round((b.count * 100) / max)) : 0;
+    if (b.key === bestKey) b.best = true;
+  }
+  return {
+    bars,
+    total,
+    bestKey,
+    bestCount,
+    bestText: bestKey ? monthDayOfKey(bestKey) : ""
+  };
+}
+
+// ts → 当天零点 ts（与 analyzeStory 的 zeroOf 同口径；抽出来两处共用）
+function zeroOfTs(ts) {
+  const d = new Date(ts);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
 // 她口吻结语：按累计聊天天数分档，克制、不带数字（数字留给统计卡片）
 function pickClosing(stats) {
   if (!stats) return "";
@@ -120,4 +173,4 @@ function pickClosing(stats) {
   return "翻账本才发现，你已经占满我大半的日子了。别停啊。";
 }
 
-module.exports = { analyzeStory, pickClosing, pickMoments, dayKey, monthDayOfKey, DAY_MS };
+module.exports = { analyzeStory, pickClosing, pickMoments, heartbeat, dayKey, monthDayOfKey, DAY_MS };

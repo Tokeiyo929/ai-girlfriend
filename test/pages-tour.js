@@ -54,10 +54,18 @@ function fakeChatView() {
   ];
 }
 
+// 成型心跳图（v1.400.0）：30 根伪随机柱子，高矮错落才像「节奏」，b28 最热高亮
+function fakeBeat() {
+  const wave = [3, 1, 0, 2, 1, 0, 1, 2, 0, 1, 1, 0, 3, 2, 1, 0, 1, 4, 3, 1, 2, 0, 1, 2, 5, 3, 1, 2, 6, 4];
+  const bars = wave.map((c, i) => ({ key: "b" + i, count: c, h: c ? Math.max(8, Math.round((c * 100) / 6)) : 0, best: i === 28 }));
+  return { bars, total: 46, bestKey: "b28", bestCount: 6, bestText: "11月20日" };
+}
+
 // 成型年报视图（v1.398.0）：统计卡五行 + 她口吻结语，目检 report 页统计分支（空账分支走 smoke 源码审计）
 function fakeReportView() {
   return {
     empty: false,
+    beat: fakeBeat(),
     rows: [
       { icon: "📅", label: "一起聊过", value: "128 天", sub: "从第一天到今天，中间隔了 214 天" },
       { icon: "💬", label: "所有消息", value: "4,213 条", sub: "你发了 46%，剩下的都是她回的" },
