@@ -7226,11 +7226,16 @@ asyncTests.push(async function testV1303() {
   eq("aw.roster-clean", [ro.missing.length, ro.ghost.length, ro.dup.length].join("/"), "0/0/0"); // 名册守门：每个 *Note 导出必收编、无幽灵无重复（v1.391.0）
   eq("aw.excluded-helper", aw.EXCLUDED.join(","), "outfitNote"); // 豁免单只收 weatherBlock 内联 helper
   ok("aw.roster-fresh", aw.ALLDAY.includes("museumNote") && aw.ALLDAY.includes("rushNote") && aw.CLOCK.includes("restNote") && aw.GEO_ALL.includes("sunsetNote")); // 五漏网账已归位（v1.394.0 sunset 归环境层）
-  // awb.* 预算自饿审计（v1.392.0 预算对账期）：账本族按 sysSofts 接线序模拟 assemble，永不自饿
+  // awb.* 预算自饿审计（v1.392.0 预算对账期，v1.395.0 预算补层期）：三层口径——sysSofts
+  // 直挂账（会被裁，drop 模拟主对象）+ sysCore 直挂账（sunsetNote）+ schedule.block 聚合体
+  // （META 五账载体），后两层随 core 不裁但计入总占比；第 68 期接线守门暴露这两层不在
+  // 预算视野（sunset 35 tok、block 最坏 226 tok 从没被模拟过），补层后 worst 633 tok/16K。
   const awb = aw.runBudgetAudit();
   eq("awb.zero-drop", awb.dropSlots, 0); // 全周×三天气逐刻模拟：账本族内部零整块丢弃
-  ok("awb.worst-under-pin", awb.worstTotal < 1200); // 最坏 500 tok/16K：破 1200 钉子=新账体量/窗口要复核
-  eq("awb.order-covered", aw.extractSoftsOrder().order.length + aw.extractSoftsOrder().geoOrder.length, 47); // 接线序提取=41 S+6 geo，漏提即报警
+  ok("awb.worst-under-pin", awb.worstTotal < 1200); // 补层后最坏 633 tok/16K：破 1200 钉子=新账体量/窗口要复核
+  eq("awb.order-covered", aw.extractSoftsOrder().order.length + aw.extractSoftsOrder().geoOrder.length + aw.extractSoftsOrder().coreOrder.length, 48); // 接线序提取=41 S+6 geo+1 sysCore 直挂（sunsetNote），漏提即报警
+  eq("awb.core-covered", aw.extractSoftsOrder().coreOrder.join(","), "sunsetNote"); // sysCore 直挂账提取=仅日落账（v1.395.0 补层）
+  ok("awb.block-covered", awb.blockWorst > 0 && awb.blockWorst < 400); // block 聚合层实测被扫（最坏 226 tok）：0=漏扫、破 400=META 巨账复核
   // ay.* 全年对账（v1.393.0 同缝单声三期）：周扫描只看 11/23 那周，月份窗跨月撞车由全年层兜底
   const ay = aw.runYearAudit();
   eq("ay.year-zero", ay.conflicts.length, 0); // 365 天×三天气 0 冲突（首跑逮住 tang+revisit/museum+rush 两对，裁决后归零）

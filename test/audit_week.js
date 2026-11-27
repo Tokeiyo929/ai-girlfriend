@@ -106,12 +106,17 @@ function checkRoster() {
   return { missing: missing, ghost: ghost, dup: dup, total: classified.size };
 }
 
-// 预算自饿审计（v1.392.0 预算对账期）：全周×三天气逐刻把「账本族全体开口的软块」按
-// chatFlow sysSofts 接线序（从源码正则提取，geo.* 行单列）模拟 budget.assemble(core="",
-// budget=16000)——验证账本族永不自饿：任一刻账本族合计 token 远小于预算（实测最坏
-// 500 tok / 16K，峰值 7 账/刻），预算机的整块丢弃只该发生在人设/记忆/检索块这类
-// 真重量级上，账本族内部谁也不该裁谁。接线序变了或有人写出全天窗口巨账，worst 会
-// 涨破 1200 钉子，smoke 就报警。返回 { worstTotal, worstSlot, peakConcurrent, dropSlots }。
+// 预算自饿审计（v1.392.0 预算对账期，v1.395.0 预算补层期扩三层）：全周×三天气逐刻把
+// 「账本族全体开口的软块」按 chatFlow 接线序（从源码正则提取）模拟 budget.assemble——
+// v1.392 只扫 sysSofts；第 68 期接线守门暴露 sysCore 表达式与 schedule.block 聚合两个
+// 消费点不在预算视野（sunsetNote 直挂 sysCore 35 tok、META 五账经 block 聚合最坏 226
+// tok，全都没被模拟过）。补层后三层口径：
+//   softs 层 = sysSofts 直挂账（会被预算机整块裁，drop 模拟的主对象）；
+//   core  账 = sysCore 表达式直挂的 *Note（sunsetNote，随 core 不裁但吃总占比）；
+//   block 层 = schedule.block() 聚合体（META 五账载体，同上不裁但吃占比）。
+// worstTotal = 三层合计（账本族真实总占比，实测 ~761 tok / 16K）；drop 模拟只对会被裁的
+// softs 层（core 区语义不裁）。接线序变了或有人写出巨账，worst 破 1200 钉子 smoke 报警。
+// 返回 { worstTotal, worstSlot, peakConcurrent, dropSlots, coreWorst, blockWorst }。
 function extractSoftsOrder() {
   const src = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
   const m = src.match(/const sysSofts = \[([\s\S]*?)\n  \];/);
@@ -121,7 +126,14 @@ function extractSoftsOrder() {
     const tgt = line.includes("geo.") ? geoOrder : order;
     for (const mm of line.matchAll(/([a-zA-Z]+Note)\(/g)) if (!tgt.includes(mm[1])) tgt.push(mm[1]);
   }
-  return { order: order, geoOrder: geoOrder };
+  // v1.395.0 补层：sysCore 是表达式（persona+各块拼接），直挂的 *Note 从表达式块提取；
+  // schedule.block(now0) 行不含 *Note( 不入提取——block 聚合层由 runBudgetAudit 直接实测。
+  const core = src.match(/const sysCore =([\s\S]*?)\n  const sysSofts/);
+  if (!core) throw new Error("sysCore 块没找到");
+  const coreOrder = [];
+  for (const line of core[1].split("\n"))
+    for (const mm of line.matchAll(/([a-zA-Z]+Note)\(/g)) if (!coreOrder.includes(mm[1])) coreOrder.push(mm[1]);
+  return { order: order, geoOrder: geoOrder, coreOrder: coreOrder };
 }
 
 function runBudgetAudit() {
@@ -134,8 +146,8 @@ function runBudgetAudit() {
   };
   try {
     const B = require("../miniprogram/utils/budget.js");
-    const { order, geoOrder } = extractSoftsOrder();
-    let worstTotal = 0, worstSlot = "", peakConcurrent = 0, dropSlots = 0;
+    const { order, geoOrder, coreOrder } = extractSoftsOrder();
+    let worstTotal = 0, worstSlot = "", peakConcurrent = 0, dropSlots = 0, coreWorst = 0, blockWorst = 0;
     for (const c of CONDS) {
       for (let d = 0; d < 7; d++) {
         for (let x = 0; x < 1440; x += 10) {
@@ -144,9 +156,18 @@ function runBudgetAudit() {
           const blocks = [];
           for (const n of order) { const s = String(S[n](t) || ""); if (s) blocks.push(s); }
           for (const n of geoOrder) { const s = geoNoteVal(n, t); if (s) blocks.push(s); }
+          // core 账（sysCore 直挂，sunsetNote 两参）：随 core 不裁，但计入总占比口径
+          const coreBlocks = [];
+          for (const n of coreOrder) { const s = n === "sunsetNote" ? geoNoteVal(n, t) : String(geo[n] ? geo[n](t) : S[n](t) || ""); if (s.trim()) coreBlocks.push(s); }
+          const coreTok = coreBlocks.reduce((a, s) => a + B.estimateTokens(s), 0);
+          if (coreTok > coreWorst) coreWorst = coreTok;
+          // block 聚合层（META 五账载体，schedule.block 整块）：同 core 区不裁，计入总占比
+          const blk = String(S.block(t) || "");
+          const blkTok = blk ? B.estimateTokens(blk) : 0;
+          if (blkTok > blockWorst) blockWorst = blkTok;
           if (!blocks.length) continue;
           if (blocks.length > peakConcurrent) peakConcurrent = blocks.length;
-          const total = blocks.reduce((a, s) => a + B.estimateTokens(s), 0);
+          const total = blocks.reduce((a, s) => a + B.estimateTokens(s), 0) + coreTok + blkTok;
           if (total > worstTotal) {
             worstTotal = total;
             worstSlot = c.tag + " 周" + WD[d] + " " + Math.floor(x / 60) + ":" + (x % 60 < 10 ? "0" + x % 60 : "" + x % 60);
@@ -155,7 +176,7 @@ function runBudgetAudit() {
         }
       }
     }
-    return { worstTotal: worstTotal, worstSlot: worstSlot, peakConcurrent: peakConcurrent, dropSlots: dropSlots };
+    return { worstTotal: worstTotal, worstSlot: worstSlot, peakConcurrent: peakConcurrent, dropSlots: dropSlots, coreWorst: coreWorst, blockWorst: blockWorst };
   } finally {
     global.wx = prev;
   }
