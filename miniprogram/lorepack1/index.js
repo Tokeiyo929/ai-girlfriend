@@ -72,6 +72,8 @@ const entries = [].concat(
   require("./textbook.js").entries,   // 包书皮课本/插图教科书/涂鸦油墨/卖书旧课本（v1.302）
   require("./stove.js").entries,      // 灶膛火钳/掏灰灶灰/煨红薯/炊烟改灶（v1.302）
   require("./scale.js").entries,      // 公秤杆秤/定盘星秤星/过秤压秤/电子秤斤两（v1.304）
-  require("./haircut.js").entries     // 张爷爷推子/剃胎发/围布嚓嚓/电动推子刘海（v1.304）
+  require("./haircut.js").entries,    // 张爷爷推子/剃胎发/围布嚓嚓/电动推子刘海（v1.304）
+  require("./smith.js").entries,      // 铁匠打铁/铁砧淬火/锄头镰刀/白铁不锈钢（v1.305）
+  require("./cotton.js").entries      // 弹棉花棉絮/被胎纱线/旧棉翻新/羽绒被喜被（v1.305）
 );
 module.exports = { entries: entries };

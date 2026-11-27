@@ -48,6 +48,7 @@ const entries = [].concat(
   require("./keyring.js").entries,    // 挂钥匙红绳/钥匙串配钥匙/门锁开锁/密码指纹（v1.300）
   require("./headphone.js").entries,  // 耳机降噪/单曲循环/外放音量/耳机线缠线（v1.301）
   require("./fridge.js").entries,     // 冰箱冰格/冷冻化霜/冰箱贴剩菜/保鲜膜保鲜（v1.302）
-  require("./piggybank.js").entries   // 存钱罐硬币/开罐摔罐/三罐子储蓄罐/余额零钱（v1.304）
+  require("./piggybank.js").entries,  // 存钱罐硬币/开罐摔罐/三罐子储蓄罐/余额零钱（v1.304）
+  require("./power.js").entries       // 充电宝数据线/电量省电/插线板/共享充电宝（v1.305）
 );
 module.exports = { entries: entries };
