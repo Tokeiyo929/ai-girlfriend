@@ -64,6 +64,10 @@ Page({
     // 空=封面「開」钮态，opened=金额落袋态
     openRed: null,
     openRedSt: "",
+    // 文件预览浮层（v1.409.0，微信文件预览页 同构）：openFileCard 指她发的文件卡快照
+    //（name/kind/sizeKB/ts），点卡开浮层看详情，点遮罩收起；不真开文档（个人小程序
+    // openDocument 要真文件），浮层即完整反馈
+    openFileCard: null,
     // 表情包面板（v1.191.0）：贴纸路径清单，面板打开时从 storage 刷新；与加号面板互斥
     stickers: [],
     stickerOpen: false,
@@ -561,6 +565,22 @@ Page({
 
   onRedClose() {
     this.setData({ openRed: null, openRedSt: "" });
+  },
+
+  // 点她发的文件卡（v1.409.0，微信文件预览页 同构）：浮层看类型角标+文件名+大小+时间，
+  // 点遮罩收起。不真开文档（个人小程序 openDocument 需要真文件，本地造文件虚），
+  // 浮层即完整反馈（微信里点开文件也是全屏预览页，这里是同构的收窄版）
+  onFileTap(e) {
+    const m = this.messages.find((x) => x.id === e.currentTarget.dataset.id);
+    if (!m || !m.file) return;
+    wx.vibrateShort({ type: "light", fail() {} });
+    const d = new Date(m.ts);
+    const pad = (n) => (n < 10 ? "0" + n : "" + n);
+    this.setData({ openFileCard: { name: m.file.name, kind: m.file.kind, sizeKB: m.file.sizeKB, ts: m.ts, timeText: (d.getMonth() + 1) + "月" + d.getDate() + "日 " + pad(d.getHours()) + ":" + pad(d.getMinutes()) } });
+  },
+
+  onFileClose() {
+    this.setData({ openFileCard: null });
   },
 
   // 她的转账卡收钱（v1.271.0，微信转账点「收钱」同构）：未收才落 state=got（唯一写入
@@ -1395,6 +1415,27 @@ Page({
       paySys = py.note;
     }
   }
+  // 她发文件卡（v1.409.0，微信「对方发送文件」同构）：小概率在这轮回复前先落一张她发的
+  // 文件卡（role:"ai" 带 file，进 LLM 历史——她真实发过的文件要被记住），content
+  // "[文件] 名字" 是给模型/搜索看的文字层。工作/画稿语境（他先提了画稿/合同/作业）命中
+  // 概率翻倍，没聊低频自发。落卡立即 saveHistory（流式失败文件卡也在账），24h 冷却账在
+  // store；守卫排她发红包同轮双卡（同为 ai 卡片，文件和红包同条挂是两种语言）。
+  let fileSys = "";
+  if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys && !paySys && !redSys) {
+    const f = chatFlow.maybeHerFile({ rand: Math.random(), pick: Math.random(), lastAt: store.loadHerFileAt(), rounds: hist.length, content: (tailMsg && tailMsg.content) || "" });
+    if (f) {
+      hist = hist.concat({
+        id: "m" + this.msgSeq++,
+        role: "ai",
+        file: f.file,
+        content: f.text,
+        ts: Date.now()
+      });
+      store.saveHistory(hist); // 文件卡先入账：她真的发了，后面说什么都不影响这张卡存在
+      store.saveHerFileAt(f.at);
+      fileSys = f.note;
+    }
+  }
   // 她主动打来语音电话（v1.267.0，微信「对方邀请你语音通话」同构）：有些时刻她不想打字，
   // 直接打了个电话过来——气头上想当面说清楚，难过时想听听声音。来电是「这轮回复的替代」：
   // 弹来电浮条（接听/挂断），本轮她不再发文字消息（话在电话里说），直接 return。守卫同
@@ -1463,7 +1504,7 @@ Page({
     // 挂 aiMsg 在流式开笔之前，首帧气泡就先出引用块再打字（微信观感：引用块先于正文）；
     // 轻锚 herQuoteSys 告诉她内容对准被引用的那句说，随 extra 注入本轮
     let herQuoteSys = "";
-    const familyRound = unsayNote || redSys || patSys || diceSys || contactSys || locSys || songSys || paySys; // 家族戏码任一在演，这轮就不是纯文本轮
+    const familyRound = unsayNote || redSys || patSys || diceSys || contactSys || locSys || songSys || paySys || fileSys; // 家族戏码任一在演，这轮就不是纯文本轮
     if (!cont && attempt0 === 0 && !this._variantsPending && !familyRound) {
       let lastUser = null;
       for (let i = hist.length - 1; i >= 0; i -= 1) {
@@ -1520,7 +1561,7 @@ Page({
     // 滚动摘要（v1.257.0，SillyTavern Summarize 同构）：窗口外旧对话的脉络每轮常驻注入，
     // 账本有摘要才拼（pickDigest 空串零影响），补上「今天聊了一天的整体线索」
     const digestBlock = chatFlow.pickDigest(store.loadDigestState());
-    const extra = (sysExtra || "") + (this._patPending || "") + (this._cityShift || "") + (this._spanHint || "") + (this._dayArc || "") + (this._futureHint || "") + (this._visitHint || "") + unsayNote + redSys + patSys + diceSys + contactSys + locSys + songSys + paySys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + herQuoteSys + lore + digestBlock;
+    const extra = (sysExtra || "") + (this._patPending || "") + (this._cityShift || "") + (this._spanHint || "") + (this._dayArc || "") + (this._futureHint || "") + (this._visitHint || "") + unsayNote + redSys + patSys + diceSys + contactSys + locSys + songSys + paySys + fileSys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + herQuoteSys + lore + digestBlock;
     this._patPending = "";
     this._cityShift = "";
     this._spanHint = "";

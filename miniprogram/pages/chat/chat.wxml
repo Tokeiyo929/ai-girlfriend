@@ -161,6 +161,17 @@
               </view>
               <view class="sg-badge">音乐</view>
             </view>
+            <!-- 她发的文件卡（v1.409.0，微信「对方发送文件」同构）：白卡+彩色后缀角标块+文件名/大小行，
+                 点卡进文件预览浮层（onFileTap，微信点开文件是全屏预览页，这里同构收窄成浮层）；
+                 content "[文件] 名字" 是给模型/搜索看的文字层，卡在就不渲染防双份 -->
+            <view wx:if="{{item.msg.file && !item.msg.recalled}}" class="file-card" data-id="{{item.msg.id}}" bindtap="onFileTap">
+              <view class="file-ico fi-{{item.msg.file.kind}}">{{item.msg.file.kind}}</view>
+              <view class="file-main">
+                <view class="file-name">{{item.msg.file.name}}</view>
+                <view class="file-size">{{item.msg.file.sizeKB}} KB</view>
+              </view>
+              <view class="file-badge">文件</view>
+            </view>
             <!-- 她发起的转账（v1.271.0，微信「对方发起转账」同构）：橙卡「微信转账」+金额+
                  底部收钱状态行，点卡收钱（onPayTap 落 state=got，状态字变「已收钱」）；
                  content "[转账] ¥52.00" 是给模型/搜索看的文字层，卡在就不渲染防双份 -->
@@ -169,7 +180,7 @@
               <view class="pay-amount">¥{{item.msg.pay.amount}}</view>
               <view class="pay-foot">{{item.msg.pay.state === 'got' ? "已收钱" : "收钱"}}</view>
             </view>
-            <block wx:if="{{item.msg.content !== '' && !item.msg.red && !item.msg.type && !item.msg.contact && !item.msg.song && !item.msg.pay}}">
+            <block wx:if="{{item.msg.content !== '' && !item.msg.red && !item.msg.type && !item.msg.contact && !item.msg.song && !item.msg.pay && !item.msg.file}}">
               <!-- 思考过程折叠块（v1.246.0，SillyTavern reasoning 同构）：流式思考中实时展开可看，
                    落定收成折叠条（字数自计），点条翻转展开收起；think 全文挂 msg.think 纯文本显示 -->
               <view wx:if="{{item.msg.think || item.thinking}}" class="md-think" catchtap="onThinkTap" data-idx="{{index}}">
@@ -377,6 +388,21 @@
         <view class="rp-tip">已存入零钱（个人自用模拟，不动真钱）</view>
       </view>
       <view class="rp-close" catchtap="onRedClose">关闭</view>
+    </view>
+  </view>
+  <!-- 文件预览浮层（v1.409.0，微信文件预览页 同构收窄）：彩色后缀角标+文件名+大小行+发送时间，
+       点遮罩或关闭收起；不真开文档（个人小程序 openDocument 要真文件），浮层即完整反馈 -->
+  <view wx:if="{{openFileCard}}" class="rp-mask" bindtap="onFileClose">
+    <view class="rp-card fo-card" catchtap="">
+      <view class="fo-head">
+        <view class="file-ico fo-ico fi-{{openFileCard.kind}}">{{openFileCard.kind}}</view>
+        <view class="fo-main">
+          <view class="fo-name">{{openFileCard.name}}</view>
+          <view class="fo-sub">{{openFileCard.sizeKB}} KB</view>
+        </view>
+      </view>
+      <view class="fo-time">发送于 {{openFileCard.timeText}}</view>
+      <view class="rp-close" catchtap="onFileClose">关闭</view>
     </view>
   </view>
 </view>

@@ -444,6 +444,92 @@
   color: var(--wx-fg-sub);
 }
 
+/* 她发文件卡（v1.409.0，微信「对方发送文件」同构）：白卡+彩色后缀角标（微信按后缀
+   分色同款：pdf 红/docx 蓝/xlsx 绿）+文件名+大小行+「微信文件」角标，宽度对齐
+   红包/名片/歌卡 320rpx 家族 */
+.file-card {
+  display: flex;
+  align-items: center;
+  width: 320rpx;
+  padding: 22rpx 24rpx;
+  background: var(--wx-card, #f7f7f7);
+  border-radius: 14rpx;
+}
+.file-ico {
+  flex: none;
+  width: 76rpx;
+  height: 76rpx;
+  border-radius: 10rpx;
+  color: #fff;
+  font-size: 22rpx;
+  text-align: center;
+  line-height: 76rpx;
+  text-transform: uppercase;
+}
+.fi-pdf { background: #e2574c; }
+.fi-docx { background: #2b579a; }
+.fi-xlsx { background: #217346; }
+.file-main {
+  flex: 1;
+  min-width: 0;
+  margin-left: 18rpx;
+}
+.file-name {
+  font-size: 30rpx;
+  color: var(--wx-fg);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.file-size {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: var(--wx-fg-sub);
+}
+.file-badge {
+  margin-left: 12rpx;
+  font-size: 20rpx;
+  color: var(--wx-fg-sub);
+}
+
+/* 文件预览浮层（v1.409.0，微信文件预览页 同构收窄）：复用 rp-mask/rp-card 底座，
+   头部彩色角标+文件名+大小行，底部发送时间行；点遮罩或关闭收起 */
+.fo-card { padding: 30rpx 32rpx 24rpx; }
+.fo-head { display: flex; align-items: center; }
+.fo-ico {
+  width: 88rpx;
+  height: 88rpx;
+  border-radius: 12rpx;
+  font-size: 26rpx;
+  line-height: 88rpx;
+}
+.fo-main {
+  flex: 1;
+  min-width: 0;
+  margin-left: 20rpx;
+}
+.fo-name {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: var(--wx-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fo-sub {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: var(--wx-fg-sub);
+}
+.fo-time {
+  margin-top: 20rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx solid var(--wx-line);
+  font-size: 22rpx;
+  color: var(--wx-fg-sub);
+}
+
 /* 她发起的转账卡（v1.271.0，微信「对方发起转账」同构）：橙卡（微信转账同款暖橙底白字，
    与红包卡 🧧 实体图标区分——转账卡是文字排版卡）+「微信转账」小字+大金额+底部收钱状态
    行，点卡收钱状态字变「已收钱」；宽度对齐红包/名片/歌卡 320rpx 家族 */
