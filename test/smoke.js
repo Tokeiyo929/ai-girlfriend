@@ -6700,6 +6700,15 @@ asyncTests.push(async function testV1303() {
   eq("gy.oct", schedule.shoppingNote(new Date(2026, 9, 11, 20, 0, 0).getTime()), ""); // 10 月 11 不算
   ok("audit.gy-wired", cfDn.indexOf("schedule.shoppingNote(now0)") >= 0);
 
+  // ---- v1.353.0 美术馆月度账（时间二十八期，persona:381，shoppingNote 姊妹期）----
+  ok("mu.in", schedule.museumNote(new Date(2026, 10, 19, 20, 0, 0).getTime()).indexOf("画册") >= 0); // 11 月 19 入界
+  ok("mu.habit", schedule.museumNote(new Date(2026, 10, 18, 10, 0, 0).getTime()).indexOf("保安") >= 0);
+  ok("mu.invite", schedule.museumNote(new Date(2026, 10, 20, 15, 0, 0).getTime()).indexOf("行动力从来不打折") >= 0);
+  eq("mu.d17", schedule.museumNote(new Date(2026, 10, 17, 20, 0, 0).getTime()), "");
+  eq("mu.d21", schedule.museumNote(new Date(2026, 10, 21, 20, 0, 0).getTime()), "");
+  ok("mu.monthly", schedule.museumNote(new Date(2027, 2, 19, 20, 0, 0).getTime()).indexOf("美术馆") >= 0); // 月月生效，不挑月份
+  ok("audit.mu-wired", cfDn.indexOf("schedule.museumNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);

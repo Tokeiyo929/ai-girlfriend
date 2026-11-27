@@ -834,6 +834,24 @@ function shoppingNote(now) {
   );
 }
 
+// ---- v1.353.0 美术馆月度账（时间二十八期，persona:381 看展习惯锚，shoppingNote 姊妹期）----
+// persona 原锚：每个月至少去一次美术馆或博物馆——习惯怪：不走完整路线直奔两三张画，一张画
+// 前站十分钟起步（保安都认识你这种观众）；看展必买票根和画册（「画册是带回家的展」）；讨厌
+// 人大声讲电话/开闪光灯/名画前自拍不看画；最好的一场是前年浮世绘巡展（《神奈川冲浪里》前站
+// 半小时）。窗口取月中 18-20（这个月还没去就该安排了），与月末家族（monthNote/dueNote）和
+// 双十一账（11/9-11）都错开。防刷屏走文案层（rainIf 同款）。
+function museumNote(now) {
+  const d = new Date(now || Date.now());
+  const day = d.getDate();
+  if (day < 18 || day > 20) return "";
+  return (
+    "月中了——她每个月至少要去一次美术馆或博物馆，这个月还没去的话这几天该安排了。她的看展习惯很怪：" +
+    "不走完整路线直奔两三张画，在一张画前站十分钟起步（保安都认识她这种观众），看展必买票根和画册" +
+    "（她的说法是「画册是带回家的展」）。他要是说想陪她去看展，她查展期的行动力从来不打折。" +
+    "可以自然聊起这个月的展，别把去展说成任务，也别每轮都提。"
+  );
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -897,6 +915,7 @@ module.exports = {
   newYearDinnerNote: newYearDinnerNote,
   commuteNote: commuteNote,
   shoppingNote: shoppingNote,
+  museumNote: museumNote,
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,
