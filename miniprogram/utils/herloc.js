@@ -17,6 +17,11 @@ const SPOTS = [
   { name: "茶水间", address: "九楼拐角，下午三点同款叹气处", spot: "公司" },
   { name: "老城区 · 肠粉店", address: "巷口第二家，好不好吃是试金石", spot: "外面" },
   { name: "江边步道", address: "灯不好看但风好，适合说完白天没说完的话", spot: "外面" },
+  // 时空对齐期（v1.387.0）：三张时段账的落点卡——bookNote 周日上午楼下旧书店、
+  // runNote 周六傍晚河堤跑步道、persona:405 蛋黄的投喂契约在楼下便利店
+  { name: "楼下旧书店", address: "铅笔标价写在扉页，橘猫宰相在书架顶上", spot: "外面" },
+  { name: "河堤跑步道", address: "慢跑两公里，跑不完就站着看船", spot: "外面" },
+  { name: "便利店门口", address: "关东煮多要一串鱼丸，蛋黄蹲着等", spot: "外面" },
   { name: "地铁上", address: "回家的线，哭过一场又睡过一觉的那条", spot: "路上" }
 ];
 function decide(opts) {

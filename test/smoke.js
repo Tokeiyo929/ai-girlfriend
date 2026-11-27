@@ -448,7 +448,7 @@ asyncTests.push(async function testSpot() {
   eq("sp.work2", geo2.spotOf(gHome, "加班赶活儿", NOW), "公司");
   // 裸「午饭」按星期几分账：工作日食堂（公司）、周末家
   eq("sp.lunch-wd", geo2.spotOf(gHome, "午饭", NOW), "公司");
-  const SUN = new Date(2026, 10, 29, 12, 0, 0).getTime(); // 周日
+  const SUN = new Date(2026, 10, 29, 13, 30, 0).getTime(); // 周日 13:30（cityWalk 窗口 12:59 已收）
   eq("sp.lunch-we", geo2.spotOf(gHome, "午饭", SUN), "家");
   // 在途最高优先；认不出的活动落回静态 place
   const gTrip = { herCity: "成都", mode: "traveling", place: "路上", trip: { dest: "北京", arriveAt: NOW + 3600 * 1000 }, since: NOW };
@@ -456,6 +456,31 @@ asyncTests.push(async function testSpot() {
   eq("sp.fallback", geo2.spotOf(gHome, "不知道在干嘛", NOW), "家");
   // 无活动文本 → 静态 place（旧路径原样，geo.b-her 兼容）
   eq("sp.no-act", geo2.spotOf(gHome, "", NOW), "家");
+
+  // 时空对齐期（v1.387.0）：时段账窗口覆盖——runNote 周六 18:00-19:59 河堤跑步、
+  // bookNote 周日 9:00-11:59 楼下旧书店、cityWalkNote 周日 12:00-12:59 老城区抽卡，
+  // 模板居家词（睡回笼觉/赖床刷手机/饭后瘫着/看剧）在这三段不再把 spotOf 推成「家」
+  const SAT_PM = new Date(2026, 10, 28, 18, 30, 0).getTime(); // 周六 18:30（runNote 窗口内）
+  const SAT_LATE = new Date(2026, 10, 28, 19, 30, 0).getTime(); // 周六 19:30（窗口内尾段）
+  const SAT_PRE = new Date(2026, 10, 28, 17, 30, 0).getTime(); // 周六 17:30（窗口外）
+  const SUN_AM = new Date(2026, 10, 29, 10, 0, 0).getTime(); // 周日 10:00（bookNote 窗口内）
+  const SUN_NOON = new Date(2026, 10, 29, 12, 30, 0).getTime(); // 周日 12:30（cityWalk 窗口内）
+  const SUN_EARLY = new Date(2026, 10, 29, 8, 30, 0).getTime(); // 周日 8:30（窗口外）
+  eq("pa.run-sat", geo2.spotOf(gHome, "饭后瘫着", SAT_PM), "外面");
+  eq("pa.run-sat-late", geo2.spotOf(gHome, "看剧", SAT_LATE), "外面");
+  eq("pa.book-sun", geo2.spotOf(gHome, "赖床刷手机", SUN_AM), "外面");
+  eq("pa.walk-sun", geo2.spotOf(gHome, "起床洗漱", SUN_NOON), "外面");
+  eq("pa.win-off-sat", geo2.spotOf(gHome, "饭后瘫着", SAT_PRE), "家");
+  eq("pa.win-off-sun", geo2.spotOf(gHome, "睡回笼觉", SUN_EARLY), "家");
+  // herloc 位置卡池：外面池含三张时段账落点卡（bookNote 书店/runNote 河堤/persona:405 便利店）
+  const hlP = require("../miniprogram/utils/herloc.js");
+  const outPool = hlP.SPOTS.filter(function (x) { return x.spot === "外面"; }).map(function (x) { return x.name; }).join("|");
+  ok("pa.pool", outPool.indexOf("楼下旧书店") >= 0 && outPool.indexOf("河堤跑步道") >= 0 && outPool.indexOf("便利店门口") >= 0 && outPool.indexOf("老城区 · 肠粉店") >= 0, "外面位置卡池含三张时段账落点卡+原有肠粉店（hl.SPOTS）");
+  // 源码审计：geo 窗口覆盖锚注 schedule 三账，herloc 卡注锚三账名
+  const fsP = require("fs");
+  const srcGeoP = fsP.readFileSync("miniprogram/utils/geo.js", "utf8");
+  const srcHlP = fsP.readFileSync("miniprogram/utils/herloc.js", "utf8");
+  ok("pa.wired", srcGeoP.indexOf("时段账窗口覆盖") >= 0 && srcGeoP.indexOf("runNote 周六") >= 0 && srcGeoP.indexOf("cityWalkNote 周日") >= 0 && srcGeoP.indexOf("d.getDay() === 6 && x >= 1080 && x < 1200") >= 0 && srcGeoP.indexOf("d.getDay() === 0 && x >= 540 && x < 780") >= 0 && srcHlP.indexOf("楼下旧书店") >= 0 && srcHlP.indexOf("河堤跑步道") >= 0 && srcHlP.indexOf("便利店门口") >= 0 && srcHlP.indexOf("时空对齐期") >= 0, "接线：geo.spotOf 两窗口硬推外面+herloc 三卡（schedule 三账是地点权威）");
 
   // placeBlock 第三参：带活动时后缀换 spot 推断（上班时段不再挂「·家」）
   const wb = geo2.placeBlock(gHome, NOW, "上午的活儿");
