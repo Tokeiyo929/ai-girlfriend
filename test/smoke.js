@@ -7211,6 +7211,19 @@ asyncTests.push(async function testV1303() {
   ok("pm.key-audit", mmSrc.indexOf("aigf_moments_mine") >= 0 && mJs.indexOf("momentsMine.load()") >= 0); // key 常量在 util 里，页面经 util 读写
 });
 
+// ═══ aw.* 全周对账守门（v1.390.0，时间感知六十四期）：第 63 期手工探针固化成 test/audit_week.js
+// ——三种天气态 × 7 天 × 10 分钟步进扫钟点层×钟点层同刻双声，0 冲突才算账本干净（v1.374
+// 砂糖橘季 × v1.383 咖啡止痛药就是这份裁决逮住的）。
+(function () {
+  const aw = require("./audit_week");
+  eq("aw.tools", [aw.META.length, aw.ALLDAY.length, aw.CLOCK.length, aw.GEO_CLOCK.length, aw.GEO_ALL.length].join("/"), "11/8/25/1/5"); // 三层账本盘点：meta/全天/钟点/geo钟点/geo全天
+  eq("aw.clock-covered", ["coffeeNote", "orangeNote", "fateNote", "eveningNote", "momNote"].every((n) => aw.CLOCK.indexOf(n) >= 0), true); // 续命缝双声当事账必在钟点层名册
+  const r = aw.runAudit();
+  eq("aw.zero-conflict", r.conflicts.length, 0); // 裁决：钟点层×钟点层全周全天气 0 冲突（v1.389.0 同缝单声后出生即绿）
+  ok("aw.solo-peak", r.maxConcurrency <= 1); // 峰值单声：任一刻钟点层至多一账开口
+  ok("aw.active-baseline", r.activeSlots > 1000); // 扫描是活的：钟点层激活槽位不至于归零（防全家名单被清空仍假绿）
+})();
+
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，
