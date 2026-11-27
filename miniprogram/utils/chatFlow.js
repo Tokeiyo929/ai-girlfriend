@@ -544,6 +544,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     schedule.lunchNote(now0), // 她的食堂午饭账（v1.365.0）：persona:185 两荤一素十二块，工作日非周三午饭点激活
     schedule.fiveNote(now0), // 她的五分钟法账（v1.366.0）：persona:810 拖的是想想就累的事启动难惯性好，周六下午激活
     schedule.dramaNote(now0), // 她的周末追剧账（v1.367.0）：persona:346/336 下午看剧或打游戏口味挑剔，周六午后激活
+    schedule.bookNote(now0), // 她的旧书店账（v1.378.0）：persona:560/504 楼下秘密据点退休语文老师铅笔标价+绝版插画集抢劫合法书店+买书不心疼家训，周日上午激活
     geo.coldNote(now0), // 她的感冒账（v1.337.0）：忽冷忽热容易感冒她有账，指数较易发以上才激活
     geo.sportNote(now0), // 她的运动账（v1.340.0）：指数适宜她想跑河边两公里，不宜=有限自律的借口来了
     geo.dryNote(now0), // 她的晾晒账（v1.341.0）：太阳好+指数适宜她想起晒被子（每两周的规矩）

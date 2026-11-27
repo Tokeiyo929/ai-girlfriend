@@ -6967,6 +6967,18 @@ asyncTests.push(async function testV1303() {
   delete storage[geoM.WEATHER_KEY];
 })();
 
+  // ---- v1.378.0 旧书店账：schedule.bookNote 周日 9:00-11:59，秘密据点+铅笔标价+绝版插画集+买书不心疼 ----
+  ok("bk.sun-morning", schedule.bookNote(new Date(2026, 10, 29, 10, 0, 0).getTime()).indexOf("旧书店") >= 0 && schedule.bookNote(new Date(2026, 10, 29, 10, 0, 0).getTime()).indexOf("宰相") >= 0); // 11-29 是周日
+  ok("bk.pen-price", schedule.bookNote(new Date(2026, 10, 29, 9, 30, 0).getTime()).indexOf("铅笔写在扉页") >= 0);
+  ok("bk.heist", schedule.bookNote(new Date(2026, 10, 29, 11, 15, 0).getTime()).indexOf("抢劫了合法的书店") >= 0);
+  ok("bk.family", schedule.bookNote(new Date(2026, 10, 29, 11, 58, 0).getTime()).indexOf("买书不心疼") >= 0);
+  eq("bk.early", schedule.bookNote(new Date(2026, 10, 29, 8, 59, 0).getTime()), ""); // 睡醒前
+  eq("bk.late", schedule.bookNote(new Date(2026, 10, 29, 12, 0, 0).getTime()), ""); // idleNote 13:00 起前还有午餐缝，但书店上午场收
+  eq("bk.sat", schedule.bookNote(new Date(2026, 10, 28, 10, 0, 0).getTime()), ""); // 周六是 dramaNote 地盘
+  eq("bk.wed", schedule.bookNote(new Date(2026, 11, 2, 10, 0, 0).getTime()), ""); // 工作日不聊
+  const cfBk = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.bk-wired", cfBk.indexOf("schedule.bookNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);
