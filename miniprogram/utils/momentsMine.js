@@ -12,8 +12,11 @@ function fsm() {
   return wx.getFileSystemManager();
 }
 
-// 她的互动账白名单化（v1.411.0，hermoments.react 落的 hr）：ts/like/comments 收紧，
-// 防手改 storage 带进脏字段；评论文案截 80、最多 3 条（她不会刷屏）
+// 她的互动账白名单化（v1.411.0，hermoments.react 落的 hr；v1.412.0 收楼中楼 reply/ans）：
+// ts/like/comments 收紧，防手改 storage 带进脏字段；评论文案截 80、最多 5 条（楼中楼
+// 会比单层评论长一点，但仍不会刷屏）。条目形状：无 reply=她的评论；reply:1=我的回复
+// （决策标记 ans 只在 reply:1 上出现——缺着=未决策，herAnswer 要靠它过账，白名单绝不能
+// 把它补成 0，否则未决策被误判成墓碑、她永远不回回）；reply:2=她的回回。
 function sanitizeHr(v) {
   if (!v || typeof v !== "object") return null;
   // 三字段全缺 = 手改垃圾（真墓碑 {ts:0,like:0,comments:[]} 的 ts 是有定义的 0）→ 整体弃掉，
@@ -23,13 +26,18 @@ function sanitizeHr(v) {
   const like = v.like ? 1 : 0;
   let comments = Array.isArray(v.comments) ? v.comments : [];
   comments = comments
-    .map((c) =>
-      c && typeof c.text === "string" && c.text.trim()
-        ? { text: c.text.trim().slice(0, 80), ts: typeof c.ts === "number" && c.ts >= 0 ? c.ts : ts }
-        : null
-    )
+    .map((c) => {
+      if (!c || typeof c.text !== "string" || !c.text.trim()) return null;
+      const o = {
+        text: c.text.trim().slice(0, 80),
+        ts: typeof c.ts === "number" && c.ts >= 0 ? c.ts : ts
+      };
+      if (c.reply === 1 || c.reply === 2) o.reply = c.reply;
+      if (o.reply === 1 && c.ans === 1) o.ans = 1;
+      return o;
+    })
     .filter(Boolean)
-    .slice(0, 3);
+    .slice(0, 5);
   return { ts: ts, like: like, comments: comments };
 }
 
@@ -126,6 +134,23 @@ function remove(id) {
   return true;
 }
 
+// 我在楼中楼回复她的评论（v1.412.0，微信长按评论→回复 同构）：落 {text, ts, reply: 1}
+// 追到 hr.comments 尾部（决策标记 ans 缺着=未决策，下次刷新由 herreply.herAnswer 过账）。
+// 没有她的评论就没楼可回（hr.comments 空=她看过没互动或还没决策），拒发；楼已满 5 条
+//（sanitizeHr 同款上限）也拒发——push 第 6 条会在下次 load 被 sanitize 静默截掉，宁可不发。
+// 返回 1 成功 / 0 没发出去。
+function addReply(id, text, now) {
+  const t = String(text || "").trim().slice(0, 100);
+  if (!t) return 0;
+  const list = load();
+  const p = list.find((x) => x.id === id);
+  if (!p || !p.hr || !Array.isArray(p.hr.comments) || !p.hr.comments.length) return 0;
+  if (p.hr.comments.length >= 5) return 0;
+  p.hr.comments.push({ text: t, ts: now || Date.now(), reply: 1 });
+  save(list);
+  return 1;
+}
+
 module.exports = {
   KEY: KEY,
   DIR: DIR,
@@ -133,5 +158,6 @@ module.exports = {
   load: load,
   save: save,
   add: add,
-  remove: remove
+  remove: remove,
+  addReply: addReply
 };

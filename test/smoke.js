@@ -7742,7 +7742,9 @@ asyncTests.push(async function testV1303() {
   ok("pm.camera-node", mWxml.indexOf("bindtap=\"onCamera\"") >= 0);
   ok("pm.grid-node", mWxml.indexOf("class=\"imgs") >= 0 && mWxml.indexOf("wx:for=\"{{item.images}}\"") >= 0);
   ok("pm.longpress-del", mWxml.indexOf("bindlongpress=\"onDelMine\"") >= 0);
-  ok("pm.me-attrib", mWxml.indexOf("{{meName}}觉得赞") >= 0 && mWxml.indexOf("{{meName}}：") >= 0 && mWxml.indexOf("{{meName}}</view>") >= 0);
+  // v1.412.0 评论名换预拼 label（refresh 里用 meName/name 拼「我：/她：/xx 回复 xx：」），
+  // wxml 只渲染 {{c.label}}——昵称正确性的钉改到 moments.js 的 label 拼接上
+  ok("pm.me-attrib", mWxml.indexOf("{{meName}}觉得赞") >= 0 && mWxml.indexOf("{{c.label}}") >= 0 && mJs.indexOf('label: c.reply ? this.data.name + " 回复 " + this.data.meName + "：" : this.data.meName + "："') >= 0 && mWxml.indexOf("{{meName}}</view>") >= 0);
   const mmSrc = fsV.readFileSync("miniprogram/utils/momentsMine.js", "utf8");
   ok("pm.key-audit", mmSrc.indexOf("aigf_moments_mine") >= 0 && mJs.indexOf("momentsMine.load()") >= 0); // key 常量在 util 里，页面经 util 读写
 });
@@ -7865,7 +7867,7 @@ asyncTests.push(async function testHerMoments() {
   const dr = hm.react([{ id: "d1", at: at10, text: "hi", images: [] }], { now: NOW, tier: "flat" });
   ok("hr.defaultrng", dr.list[0].hr !== undefined);
 
-  // momentsMine 白名单：hr 三字段收紧（评论截 80/最多 3 条/墓碑保留/垃圾整体弃/缺 ts 补 0）
+  // momentsMine 白名单：hr 三字段收紧（评论截 80/最多 5 条/墓碑保留/垃圾整体弃/缺 ts 补 0）
   const prevWx = global.wx;
   const storage = {};
   global.wx = { getStorageSync(k) { return k in storage ? storage[k] : ""; }, setStorageSync(k, v) { storage[k] = v; }, removeStorageSync(k) { delete storage[k]; } };
@@ -7875,19 +7877,97 @@ asyncTests.push(async function testHerMoments() {
       { id: "s1", at: 1, text: "hi", images: [], hr: { ts: 5, like: 1, comments: [{ text: "  不错  ", ts: 6 }, { text: "" }, null] } },
       { id: "s2", at: 2, text: "hi", images: [], hr: {} },
       { id: "s3", at: 3, text: "hi", images: [], hr: { ts: 0, like: 0, comments: [] } },
-      { id: "s4", at: 4, text: "hi", images: [], hr: { ts: 1, like: 0, comments: [{ text: long, ts: 2 }, { text: "b" }, { text: "c" }, { text: "d" }, { text: "e" }] } },
+      { id: "s4", at: 4, text: "hi", images: [], hr: { ts: 1, like: 0, comments: [{ text: long, ts: 2 }, { text: "b" }, { text: "c" }, { text: "d" }, { text: "e" }, { text: "f" }] } },
       { id: "s5", at: 5, text: "hi", images: [], hr: "junk" },
       { id: "s6", at: 6, text: "hi", images: [], hr: { like: 1 } }
     ];
     const loaded = mm.load();
-    ok("hr.sanitize", loaded.length === 6 && loaded[0].hr.like === 1 && loaded[0].hr.comments.length === 1 && loaded[0].hr.comments[0].text === "不错" && loaded[0].hr.comments[0].ts === 6 && loaded[1].hr === undefined && loaded[2].hr.ts === 0 && loaded[3].hr.comments.length === 3 && loaded[3].hr.comments[0].text.length === 80 && loaded[4].hr === undefined && loaded[5].hr.like === 1 && loaded[5].hr.comments.length === 0);
+    ok("hr.sanitize", loaded.length === 6 && loaded[0].hr.like === 1 && loaded[0].hr.comments.length === 1 && loaded[0].hr.comments[0].text === "不错" && loaded[0].hr.comments[0].ts === 6 && loaded[1].hr === undefined && loaded[2].hr.ts === 0 && loaded[3].hr.comments.length === 5 && loaded[3].hr.comments[0].text.length === 80 && loaded[4].hr === undefined && loaded[5].hr.like === 1 && loaded[5].hr.comments.length === 0);
   } finally { global.wx = prevWx; }
 
   // 编排层接线：决策过账+落账+toast 三态文案；wxml 她侧互动块与她的动态同款灰块（like/cmt 各两处）
   const mjs = fsV.readFileSync("miniprogram/pages/moments/moments.js", "utf8");
-  ok("hr.wire", mjs.indexOf("hermoments.react(momentsMine.load()") >= 0 && mjs.indexOf("tier: mood.moodTier(mood.loadMood()).key") >= 0 && mjs.indexOf("momentsMine.save(reacted.list)") >= 0 && mjs.indexOf("她给你的动态有了新互动") >= 0 && mjs.indexOf("她评论了你的动态") >= 0 && mjs.indexOf("她赞了你的动态") >= 0);
+  ok("hr.wire", mjs.indexOf("hermoments.react(momentsMine.load()") >= 0 && mjs.indexOf("const tier = mood.moodTier(mood.loadMood()).key") >= 0 && mjs.indexOf("momentsMine.save(reacted.list)") >= 0 && mjs.indexOf("她给你的动态有了新互动") >= 0 && mjs.indexOf("她评论了你的动态") >= 0 && mjs.indexOf("她赞了你的动态") >= 0);
   const mwxml = fsV.readFileSync("miniprogram/pages/moments/moments.wxml", "utf8");
   ok("hr.wxml", mwxml.indexOf("item.kind === 'mine' && (item.herLike || item.herComments.length)") >= 0 && mwxml.indexOf("{{name}}觉得赞") >= 0 && mwxml.indexOf('wx:for="{{item.herComments}}"') >= 0 && (mwxml.match(/class="like-line"/g) || []).length === 2 && (mwxml.match(/class="cmt-line"/g) || []).length === 2);
+
+  // ---- v1.412.0 朋友圈楼中楼回复（utils/herreply 双向，决策终身一次同 hermoments 一把尺）----
+  const hrep = require("../miniprogram/utils/herreply");
+  const reply = (list, tier, rng) => hrep.herReply(list, { now: NOW, tier: tier, rng: rng });
+  const ans = (list, tier, rng) => hrep.herAnswer(list, { now: NOW, tier: tier, rng: rng });
+  ok("hrep.export", typeof hrep.herReply === "function" && typeof hrep.herAnswer === "function" && typeof hrep.pickReply === "function" && hrep.REPLY_CAP === 0.7 && hrep.BOOST_PRAISE === 0.15 && hrep.POOLS.praise.length === 3 && hrep.POOLS.plan.length === 3 && hrep.POOLS.generic.length === 4 && hrep.ACK_POOL.length === 4);
+  ok("hrep.tier", hrep.REPLY_CHANCE.flat === 0.4 && hrep.REPLY_CHANCE.low === 0.3 && hrep.REPLY_CHANCE.good === 0.55 && hrep.REPLY_CHANCE.happy === 0.6 && hrep.REPLY_CHANCE.upset === 0.1 && hrep.ANSWER_CHANCE.flat === 0.5 && hrep.ANSWER_CHANCE.low === 0.4 && hrep.ANSWER_CHANCE.good === 0.65 && hrep.ANSWER_CHANCE.happy === 0.7 && hrep.ANSWER_CHANCE.upset === 0.1);
+  // 池优先级：被夸→谦虚池 > 被邀→约定池 > 共鸣池；窄词表不误中（普通问候落共鸣池）
+  ok("hrep.pool", hrep.pickReply("画得真好看，绝了", seq([0])) === hrep.POOLS.praise[0] && hrep.pickReply("下次带我去海边呀", seq([0])) === hrep.POOLS.plan[0] && hrep.pickReply("今天好累", seq([0])) === hrep.POOLS.generic[0] && hrep.pickReply("早上好", seq([0])) === hrep.POOLS.generic[0]);
+  // ①herReply 窗门：10min 内她还没刷到不动账（随机一次不该被调）；恰好 10min 命中，回复
+  // 紧跟被回复那条（楼中楼贴着楼），原评论落 replied 墓碑，反应时刻 clamp 在当前时刻前
+  const rPre = reply([{ id: "f1", at: NOW, text: "hi", comments: [{ text: "不错", at: NOW - hm.MIN_AGE_MS + 1 }] }], "flat", cnt);
+  ok("hrep.reply-win", rPre.changed === false && rPre.replyCount === 0 && rPre.list[0].comments[0].replied === undefined && calls === 0);
+  calls = 0;
+  const rHit = reply([{ id: "f2", at: NOW - 3600000, text: "hi", comments: [{ text: "晚上想吃什么", at: NOW - hm.MIN_AGE_MS }] }], "flat", seq([0.1, 0, 0]));
+  ok("hrep.reply-hit", rHit.changed === true && rHit.replyCount === 1 && rHit.list[0].comments.length === 2 && rHit.list[0].comments[0].text === "晚上想吃什么" && rHit.list[0].comments[0].replied === 1 && rHit.list[0].comments[1].reply === 1 && rHit.list[0].comments[1].text === "哈哈是的" && rHit.list[0].comments[1].at === NOW);
+  // 超 72h 旧评论落墓碑（replied:1 不补回复）；恰好 72h 概率落空同样墓碑
+  const rMaxOut = reply([{ id: "f3", at: NOW - 100000000, text: "hi", comments: [{ text: "早", at: NOW - hm.MAX_AGE_MS - 1 }] }], "flat", seq([0.99]));
+  const rMaxIn = reply([{ id: "f4", at: NOW - 100000000, text: "hi", comments: [{ text: "早", at: NOW - hm.MAX_AGE_MS }] }], "flat", seq([0.99]));
+  ok("hrep.reply-max", rMaxOut.changed === false && rMaxOut.list[0].comments[0].replied === 1 && rMaxOut.list[0].comments.length === 1 && rMaxIn.list[0].comments[0].replied === 1 && rMaxIn.list[0].comments.length === 1);
+  // 终身一次：已决策（replied:1）/她的回复（reply:1）原样带过，随机零调用不重掷
+  calls = 0;
+  const rOnce = reply([{ id: "f5", at: NOW, text: "hi", comments: [{ text: "不错", at: NOW - 3600000, served: 1, replied: 1 }, { text: "好呀", at: NOW - 3600000, reply: 1 }] }], "flat", cnt);
+  ok("hrep.reply-once", calls === 0 && rOnce.changed === false && rOnce.list[0].comments[0].served === 1 && rOnce.list[0].comments[0].replied === 1 && rOnce.list[0].comments[1].reply === 1);
+  // 加成实证：0.54 读数基线 flat 0.4 不中（落墓碑），夸奖 0.4+0.15=0.55 中（谦虚池）；
+  // 楼龄取 1h（span>0，时刻建模必耗一个 rng），rv 序列 chance/池/时刻 对齐三次调用
+  const rPr = reply([
+    { id: "f6", at: NOW - 3600000, text: "hi", comments: [{ text: "画得真厉害", at: NOW - 3600000 }] },
+    { id: "f7", at: NOW - 3600000, text: "hi", comments: [{ text: "今天加班", at: NOW - 3600000 }] }
+  ], "flat", seq([0.54, 0, 0, 0.54]));
+  ok("hrep.reply-praise", rPr.replyCount === 1 && rPr.list[0].comments[1].text === "过奖啦" && rPr.list[0].comments[1].reply === 1 && rPr.list[0].comments[1].at === NOW - 3600000 + hm.MIN_AGE_MS && rPr.list[1].comments[0].replied === 1 && rPr.list[1].comments.length === 1);
+  // 封顶：happy+夸奖 0.6+0.15=0.75 → 压到 0.7，0.71 读数不中（不封顶就会中）
+  const rCap = reply([{ id: "f8", at: NOW - 3600000, text: "hi", comments: [{ text: "太强了", at: NOW - hm.MIN_AGE_MS }] }], "happy", seq([0.71]));
+  ok("hrep.reply-cap", rCap.changed === false && rCap.list[0].comments[0].replied === 1 && rCap.list[0].comments.length === 1);
+  // ②herAnswer 命中：我的回复（reply:1 无 ans）窗内掷中 → 落她的回回 reply:2 紧跟其后，
+  // 我的回复落 ans 墓碑，重建保留 images/hr.like，她的普通评论原样带过
+  const aHit = ans([{ id: "m1", at: NOW - 86400000, text: "hi", images: ["a.jpg"], hr: { ts: 5, like: 1, comments: [{ text: "不错嘛", ts: 3 }, { text: "必须的", ts: NOW - hm.MIN_AGE_MS, reply: 1 }] } }], "flat", seq([0.1, 0, 0]));
+  ok("hrep.answer-hit", aHit.changed === true && aHit.answerCount === 1 && aHit.list[0].images.length === 1 && aHit.list[0].hr.like === 1 && aHit.list[0].hr.comments.length === 3 && aHit.list[0].hr.comments[0].reply === undefined && aHit.list[0].hr.comments[1].reply === 1 && aHit.list[0].hr.comments[1].ans === 1 && aHit.list[0].hr.comments[2].reply === 2 && aHit.list[0].hr.comments[2].text === "嘿嘿" && aHit.list[0].hr.comments[2].ts === NOW);
+  // 终身一次：ans 墓碑/她的回回（reply:2）/她的普通评论/无 hr 的动态全零调用原样过
+  calls = 0;
+  const aOnce = ans([{ id: "m2", at: 1, text: "hi", images: [], hr: { ts: 0, like: 0, comments: [{ text: "s", ts: 1, reply: 1, ans: 1 }, { text: "h", ts: 2, reply: 2 }, { text: "plain", ts: 3 }] } }, { id: "m3", at: 1, text: "hi", images: [] }], "flat", cnt);
+  ok("hrep.answer-once", calls === 0 && aOnce.changed === false && aOnce.list[0].hr.comments[2].ans === undefined && aOnce.list[1].hr === undefined);
+  // 窗门：10min 内未决策不落账；超 72h 落 ans 墓碑不补回回
+  const aPre = ans([{ id: "m4", at: 1, text: "hi", images: [], hr: { ts: 0, like: 0, comments: [{ text: "y", ts: NOW - hm.MIN_AGE_MS + 1, reply: 1 }] } }], "flat", seq([]));
+  const aMax = ans([{ id: "m5", at: 1, text: "hi", images: [], hr: { ts: 0, like: 0, comments: [{ text: "y", ts: NOW - hm.MAX_AGE_MS - 1, reply: 1 }] } }], "flat", seq([0.99]));
+  ok("hrep.answer-window", aPre.changed === false && aPre.list[0].hr.comments[0].ans === undefined && aMax.changed === false && aMax.list[0].hr.comments[0].ans === 1 && aMax.list[0].hr.comments.length === 1);
+  // sanitizeHr 白名单收楼中楼：reply:1+ans 保留、光 ans 弃、reply:2 保留、非法 reply 弃、
+  // 未决策我的回复（reply:1 无 ans）保留
+  const prevWx2 = global.wx;
+  const storage2 = {};
+  global.wx = { getStorageSync(k) { return k in storage2 ? storage2[k] : ""; }, setStorageSync(k, v) { storage2[k] = v; }, removeStorageSync(k) { delete storage2[k]; } };
+  try {
+    storage2[mm.KEY] = [
+      { id: "z1", at: 1, text: "hi", images: [], hr: { ts: 1, like: 0, comments: [
+        { text: "a", ts: 1, reply: 1, ans: 1 },
+        { text: "b", ts: 1, ans: 1 },
+        { text: "c", ts: 1, reply: 2 },
+        { text: "d", ts: 1, reply: 3 },
+        { text: "e", ts: 1, reply: 1 }
+      ] } }
+    ];
+    const zl = mm.load();
+    ok("hrep.sanitize-reply", zl.length === 1 && zl[0].hr.comments.length === 5 && zl[0].hr.comments[0].reply === 1 && zl[0].hr.comments[0].ans === 1 && zl[0].hr.comments[1].reply === undefined && zl[0].hr.comments[1].ans === undefined && zl[0].hr.comments[2].reply === 2 && zl[0].hr.comments[3].reply === undefined && zl[0].hr.comments[4].reply === 1 && zl[0].hr.comments[4].ans === undefined);
+    // addReply：没楼（无 hr/空 comments/没这条动态）/空文案拒发；成功落 reply:1 追尾部；
+    // 楼满 5 拒发（push 第 6 条会被 sanitize 截掉，宁可不发）
+    storage2[mm.KEY] = [
+      { id: "ar1", at: 1, text: "hi", images: [], hr: { ts: 1, like: 0, comments: [{ text: "s1", ts: 1 }, { text: "s2", ts: 2 }, { text: "s3", ts: 3 }, { text: "s4", ts: 4 }] } },
+      { id: "ar2", at: 1, text: "hi", images: [] },
+      { id: "ar3", at: 1, text: "hi", images: [], hr: { ts: 1, like: 0, comments: [] } }
+    ];
+    ok("hrep.addreply", mm.addReply("nope", "x") === 0 && mm.addReply("ar2", "x") === 0 && mm.addReply("ar3", "x") === 0 && mm.addReply("ar1", "") === 0 && mm.addReply("ar1", "  回复啦  ") === 1 && mm.addReply("ar1", "挤") === 0);
+    const after = mm.load().find((p) => p.id === "ar1");
+    ok("hrep.addreply-land", after.hr.comments.length === 5 && after.hr.comments[4].text === "回复啦" && after.hr.comments[4].reply === 1 && after.hr.comments[4].ans === undefined && after.hr.comments[0].reply === undefined);
+  } finally { global.wx = prevWx2; }
+  // 编排层接线：双决策过账+落账+回回 toast+长按菜单/回复发送 handlers+tier 抽出换新
+  ok("hrep.wire", mjs.indexOf("herreply.herReply(feed.load()") >= 0 && mjs.indexOf("herreply.herAnswer(reacted.list") >= 0 && mjs.indexOf("momentsMine.save(answered.list)") >= 0 && mjs.indexOf("momentsMine.addReply(id, t)") >= 0 && mjs.indexOf("她回复了你的评论") >= 0 && mjs.indexOf("onHerCmtPress") >= 0 && mjs.indexOf("onReplySend") >= 0);
+  // wxml 楼中楼：她的行长按热区（data-hers）+ 两侧 label 行 + 我的动态回复框（comment-box 两处）
+  ok("hrep.wxml", mwxml.indexOf('bindlongpress="onHerCmtPress"') >= 0 && mwxml.indexOf('data-hers="{{c.hers}}"') >= 0 && (mwxml.match(/\{\{c\.label\}\}/g) || []).length === 2 && mwxml.indexOf('bindconfirm="onReplySend"') >= 0 && (mwxml.match(/class="comment-box"/g) || []).length === 2);
 });
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：

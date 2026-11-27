@@ -79,7 +79,7 @@
         <view class="interact" wx:if="{{item.liked || item.comments.length}}">
           <view class="like-line" wx:if="{{item.liked}}">{{meName}}觉得赞</view>
           <view class="cmt-line" wx:for="{{item.comments}}" wx:for-item="c" wx:key="index">
-            <text class="cmt-name">{{meName}}：</text><text class="cmt-text">{{c.text}}</text>
+            <text class="cmt-name">{{c.label}}</text><text class="cmt-text">{{c.text}}</text>
           </view>
         </view>
       </block>
@@ -88,9 +88,33 @@
            与她的动态互动块同款 like-line/cmt-line 样式，名字用她的昵称 -->
       <view class="interact" wx:if="{{item.kind === 'mine' && (item.herLike || item.herComments.length)}}">
         <view class="like-line" wx:if="{{item.herLike}}">{{name}}觉得赞</view>
-        <view class="cmt-line" wx:for="{{item.herComments}}" wx:for-item="c" wx:key="index">
-          <text class="cmt-name">{{name}}：</text><text class="cmt-text">{{c.text}}</text>
+        <!-- 楼中楼（v1.412.0）：她的评论行/她的回回行长按可回复（hers 标记），我的回复行不可回自己 -->
+        <view
+          class="cmt-line"
+          wx:for="{{item.herComments}}"
+          wx:for-item="c"
+          wx:key="index"
+          data-id="{{item.key}}"
+          data-cidx="{{index}}"
+          data-hers="{{c.hers}}"
+          bindlongpress="onHerCmtPress"
+        >
+          <text class="cmt-name">{{c.label}}</text><text class="cmt-text">{{c.text}}</text>
         </view>
+      </view>
+
+      <!-- 我的动态楼中楼回复框（v1.412.0，长按评论→回复 展开同款，输入框与她的动态评论框同款样式） -->
+      <view class="comment-box" wx:if="{{item.kind === 'mine' && commentKey === item.key}}">
+        <input
+          class="comment-input"
+          value="{{draft}}"
+          placeholder="回复"
+          confirm-type="send"
+          bindinput="onDraft"
+          bindconfirm="onReplySend"
+          data-id="{{item.key}}"
+        />
+        <view class="comment-send" data-id="{{item.key}}" bindtap="onReplySend">发送</view>
       </view>
 
       <!-- 我的动态：长按删除（微信同款长按弹确认） -->

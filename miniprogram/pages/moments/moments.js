@@ -1,10 +1,15 @@
 // 她的朋友圈（v1.8.0 日记存档动态源 → v1.17.0 她发朋友圈 → v1.303.0 朋友圈原生化 →
-// v1.411.0 双向互动）：三方混排倒序——她的动态（feed.load）、她的心里话（diary.loadArchive，
-// 只读）、我的动态（momentsMine.load，自己发的图文，长按可删）。她的动态可点赞/评论
-// （微信同款「…」浮层），互动经 utils/feed 入账，她下次聊天由 chatFlow 注入块「看到」。
-// v1.411.0 她给我动态点赞评论：每次刷新先过 utils/hermoments 决策（时间窗+情绪档位+词表池，
-// 决策终身一次落 hr 账），有新互动落账 toast（微信「朋友赞了你的动态」通知同构），她侧
-// 互动块渲染在她的动态互动块同款灰块里（like-line/cmt-line 复用）。
+// v1.411.0 双向互动 → v1.412.0 楼中楼回复）：三方混排倒序——她的动态（feed.load）、她的
+// 心里话（diary.loadArchive，只读）、我的动态（momentsMine.load，自己发的图文，长按可删）。
+// 她的动态可点赞/评论（微信同款「…」浮层），互动经 utils/feed 入账，她下次聊天由 chatFlow
+// 注入块「看到」。v1.411.0 她给我动态点赞评论：每次刷新先过 utils/hermoments 决策（时间窗+
+// 情绪档位+词表池，决策终身一次落 hr 账），有新互动落账 toast（微信「朋友赞了你的动态」
+// 通知同构），她侧互动块渲染在她的动态互动块同款灰块里（like-line/cmt-line 复用）。
+// v1.412.0 楼中楼回复：评论不再是单层——①她回复我在她动态下的评论（herreply.herReply，
+// 落 feed 账 comments 尾部 reply:1）；②我长按她的评论「回复」我的动态楼中楼（momentsMine.
+// addReply 落 reply:1），她可能回回一句（herreply.herAnswer 落 reply:2）。决策同终身一次，
+// 刷新时过账；评论/回回行拼 label（「我 回复 小雅：」微信同款句式），她的行长按弹
+// 回复/复制菜单（微信同款）。
 // v1.9.0 微信化：透明导航压封面、滚过封面后「朋友圈」标题浮现、头像图/emoji 兜底。
 // v1.303.0：封面右下改本人（真微信封面署名是查看者）、右上相机发图文（最多 9 图）、
 // 下拉刷新、评论名/点赞名用「我的资料」昵称（不再写死「他」）。
@@ -15,6 +20,7 @@ const momentsMine = require("../../utils/momentsMine");
 const me = require("../../utils/me");
 const mood = require("../../utils/mood");
 const hermoments = require("../../utils/hermoments");
+const herreply = require("../../utils/herreply");
 
 const PUB_MAX = 9; // 一次最多 9 图（微信同款）
 
@@ -78,23 +84,35 @@ Page({
   },
 
   refresh() {
+    const now = Date.now();
+    const tier = mood.moodTier(mood.loadMood()).key;
     // 她的动态（storage 顺序即时间序，只取最近 N 条）+ 心里话存档 + 我的动态，混排倒序
-    const posts = feed.load().slice(-feed.RENDER_N).reverse();
+    // v1.412.0 楼中楼①：她回复我在她动态下的评论（决策终身一次，中了落 reply:1 贴我评论后）
+    const replied = herreply.herReply(feed.load(), { now: now, tier: tier });
+    if (replied.changed) feed.save(replied.list);
+    const posts = replied.list.slice(-feed.RENDER_N).reverse();
     const arc = diary.loadArchive();
     // v1.411.0 她给我动态点赞评论：先过决策账（时间窗+情绪档位，终身一次），有新互动
     // 落账持久化并 toast（微信「朋友赞了你的动态」通知同构）
     const reacted = hermoments.react(momentsMine.load(), {
-      now: Date.now(),
-      tier: mood.moodTier(mood.loadMood()).key
+      now: now,
+      tier: tier
     });
-    if (reacted.changed) {
-      momentsMine.save(reacted.list);
+    // v1.412.0 楼中楼②：她回回我的回复（我的回复无 ans 标记才决策，中了落 reply:2）
+    const answered = herreply.herAnswer(reacted.list, { now: now, tier: tier });
+    if (reacted.changed) momentsMine.save(reacted.list);
+    if (answered.changed) momentsMine.save(answered.list);
+    // toast 三态 + 楼中楼（v1.412.0）：只有回复没别的互动→「她回复了你的评论」，
+    // 其他混着来走通用文案
+    const repCount = replied.replyCount + answered.answerCount;
+    if (reacted.changed || repCount > 0) {
       let msg = "她给你的动态有了新互动";
-      if (reacted.cmtCount && !reacted.likeCount) msg = "她评论了你的动态";
-      else if (reacted.likeCount && !reacted.cmtCount) msg = "她赞了你的动态";
+      if (repCount > 0 && !reacted.changed) msg = "她回复了你的评论";
+      else if (reacted.cmtCount && !reacted.likeCount && !repCount) msg = "她评论了你的动态";
+      else if (reacted.likeCount && !reacted.cmtCount && !repCount) msg = "她赞了你的动态";
       wx.showToast({ title: msg, icon: "none" });
     }
-    const mine = reacted.list.slice(-feed.RENDER_N).reverse();
+    const mine = answered.list.slice(-feed.RENDER_N).reverse();
     const items = [];
     posts.forEach((p) => {
       items.push({
@@ -103,7 +121,11 @@ Page({
         at: p.at,
         text: p.text,
         liked: p.liked ? 1 : 0,
-        comments: (p.comments || []).map((c) => ({ text: c.text }))
+        // 楼中楼 label（v1.412.0）：她的回复行是「她 回复 我：」，普通评论行「我：」
+        comments: (p.comments || []).map((c) => ({
+          text: c.text,
+          label: c.reply ? this.data.name + " 回复 " + this.data.meName + "：" : this.data.meName + "："
+        }))
       });
     });
     mine.forEach((p) => {
@@ -114,7 +136,18 @@ Page({
         text: p.text,
         images: p.images || [],
         herLike: (p.hr && p.hr.like) || 0,
-        herComments: (p.hr && p.hr.comments) || []
+        // 楼中楼 label（v1.412.0）：我的回复行「我 回复 她：」、她的回回行「她 回复 我：」、
+        // 她的评论行「她：」；hers=她的行才可长按回复
+        herComments: ((p.hr && p.hr.comments) || []).map((c) => ({
+          text: c.text,
+          label:
+            c.reply === 1
+              ? this.data.meName + " 回复 " + this.data.name + "："
+              : c.reply === 2
+                ? this.data.name + " 回复 " + this.data.meName + "："
+                : this.data.name + "：",
+          hers: c.reply !== 1 ? 1 : 0
+        }))
       });
     });
     arc.forEach((d) => {
@@ -176,6 +209,38 @@ Page({
     const id = (e && e.currentTarget && e.currentTarget.dataset.id) || this.data.commentKey;
     const t = (this.data.draft || "").trim();
     if (id && t) feed.comment(id, t);
+    this.setData({ commentKey: "", draft: "" });
+    this.refresh();
+  },
+
+  // 长按她的评论行（我的动态楼中楼，v1.412.0，微信长按评论同款菜单）：回复/复制。
+  // 只有她的行可回（hers 标记），我的回复行不可回自己。
+  onHerCmtPress(e) {
+    if (!e.currentTarget.dataset.hers) return;
+    const id = e.currentTarget.dataset.id;
+    const idx = e.currentTarget.dataset.cidx;
+    const post = this.data.items.find((x) => x.kind === "mine" && x.key === id);
+    const c = post && post.herComments ? post.herComments[idx] : null;
+    if (!c) return;
+    wx.showActionSheet({
+      itemList: ["回复", "复制"],
+      success: (res) => {
+        if (res.tapIndex === 0) {
+          this.setData({ commentKey: id, draft: "", menuKey: "" });
+        } else if (res.tapIndex === 1 && c.text) {
+          wx.setClipboardData({ data: c.text });
+        }
+      }
+    });
+  },
+
+  // 发送楼中楼回复（回车或点发送都走这里，v1.412.0）；空串不入账，没楼可回拒发
+  onReplySend(e) {
+    const id = (e && e.currentTarget && e.currentTarget.dataset.id) || this.data.commentKey;
+    const t = (this.data.draft || "").trim();
+    if (id && t && !momentsMine.addReply(id, t)) {
+      wx.showToast({ title: "没发出去", icon: "none" });
+    }
     this.setData({ commentKey: "", draft: "" });
     this.refresh();
   },
