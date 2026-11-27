@@ -1,10 +1,13 @@
 // LLM 对话请求（OpenAI 兼容 /chat/completions）。
 // 主路：enableChunked SSE 流式输出（打字机效果）；不支持分块或首段到达前请求失败时回退整段请求。
+// v1.423.0 拼装上云：主聊天发原料 {ingredients:{core,softs,messages}} + sysBudget 到
+// bridge /chatv2，服务端拼出 system 再转发上游；小口（翻译/照片描述/记忆提炼/精评/日程
+// 刷新）仍打 settings.apiBase（/chat 纯转发，客户端拼好的完整 messages 原样送）。
 
 const { createUtf8Decoder } = require("./utf8");
 
 function chatStream(opts) {
-  const { settings, messages, onDelta, onFinish, onError, onThink } = opts;
+  const { settings, ingredients, onDelta, onFinish, onError, onThink } = opts;
 
   let finished = false;      // 已走完成功/失败收尾
   let gotAny = false;        // 是否已收到过流式增量（决定能否回退）
@@ -17,6 +20,17 @@ function chatStream(opts) {
   // 深度思考开关（v1.246.0）：settings.think 为真切 deepseek-reasoner——reasoning_content
   // 先于 content 到达，思考文本经 onThink 透出与回复流并行；非 reasoner 模型无该字段零影响
   const model = settings.think ? "deepseek-reasoner" : settings.model;
+
+  // 原料包（v1.423.0）：ingredients = buildPayload 产的 {core,softs,messages}，sysBudget
+  // 缺省时服务端默认 16K。流式/整段兜底两个请求口共用同一份。
+  const chatData = (stream) => ({
+    model,
+    stream,
+    temperature: settings.temperature,
+    effort: settings.effort,
+    sysBudget: settings.sysBudget,
+    ingredients
+  });
 
   function done() {
     if (finished) return;
@@ -47,7 +61,7 @@ function chatStream(opts) {
   function fallbackWhole(reason) {
     usingFallback = true;
     fallbackTask = wx.request({
-      url: settings.apiBase,
+      url: settings.chatV2,
       method: "POST",
       // 深度思考放宽超时（v1.247.0）：reasoner CoT 可能超 2 分钟，think 模式给 5 分钟
       timeout: settings.think ? 300000 : 120000,
@@ -55,13 +69,7 @@ function chatStream(opts) {
         "content-type": "application/json",
         "X-Pin": settings.bridgePin || ""
       },
-      data: {
-        model,
-        messages,
-        stream: false,
-        temperature: settings.temperature,
-        effort: settings.effort
-      },
+      data: chatData(false),
       success(res) {
         if (finished) return;
         const body = res && res.data;
@@ -128,7 +136,7 @@ function chatStream(opts) {
 
   try {
     task = wx.request({
-      url: settings.apiBase,
+      url: settings.chatV2,
       method: "POST",
       enableChunked: true,
       // 深度思考放宽超时（v1.247.0）：reasoner CoT 可能超 2 分钟，think 模式给 5 分钟
@@ -137,13 +145,7 @@ function chatStream(opts) {
         "content-type": "application/json",
         "X-Pin": settings.bridgePin || ""
       },
-      data: {
-        model,
-        messages,
-        stream: true,
-        temperature: settings.temperature,
-        effort: settings.effort
-      },
+      data: chatData(true),
       success() {
         // 流正常结束（或 [DONE] 后）也会走 success
         if (!usingFallback) done();

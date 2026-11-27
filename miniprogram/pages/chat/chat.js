@@ -1892,7 +1892,7 @@ Page({
       const thinkPath = () => "renderList[" + this._renderIndex[aiMsg.id] + "].msg.think";
       const handle = ai.chatStream({
         settings: this.settings,
-        messages: payload,
+        ingredients: payload, // v1.423.0 拼装上云：buildPayload 产的原料，服务端拼 system
         // 深度思考（v1.246.0，SillyTavern reasoning 同构）：reasoner 的思考流经 onThink
         // 透出，全文挂 msg.think 随消息落库（重装/变体/重进都在），thinking 瞬态挂 item 层
         // 驱动「思考中…」与折叠条；120ms 节流同主 content 流式同构

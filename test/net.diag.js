@@ -1,5 +1,6 @@
 // 网络层诊断（一次性排查工具）：在模拟器页面上下文里直接测 148 vLLM——
-// 1) 读页面 settings 确认注入生效；2) 非流式 wx.request；3) enableChunked 流式 chunk 回调。
+// 1) 读页面 settings 确认注入生效；2) 非流式 wx.request（/chat 小口）；3) enableChunked 流式
+// chunk 回调（v1.423.0 主聊天改打 /chatv2 原料形：core+softs+messages，服务端拼 system）。
 // 前置：cli auto 已开（node test/automator.run.js 的前置相同）；secret 由 with-test-secret.js 注入。
 "use strict";
 
@@ -41,11 +42,11 @@ async function main() {
     const page = await mp.currentPage();
     await page.waitFor(1000);
 
-    // 1. settings 注入确认
+    // 1. settings 注入确认（v1.423.0：chatV2 同桥 /chatv2 拼装口一并确认）
     const cfg = await mp.evaluate(() => {
       const p = getCurrentPages()[getCurrentPages().length - 1];
       const s = p.settings || {};
-      return { apiBase: s.apiBase, model: s.model, pinLen: (s.bridgePin || "").length };
+      return { apiBase: s.apiBase, chatV2: s.chatV2, model: s.model, sysBudget: s.sysBudget, pinLen: (s.bridgePin || "").length };
     });
     console.log("CFG", JSON.stringify(cfg));
 
@@ -64,17 +65,25 @@ async function main() {
     }));
     console.log("PLAIN", JSON.stringify(plain));
 
-    // 3. enableChunked 流式（settle 幂等：请求完成/超时谁先到谁落，防 resolve 后还写）
+    // 3. enableChunked 流式（v1.423.0 主聊天改打 /chatv2 原料形：ai.js chatStream 同款 body——
+    // core+softs+messages 由服务端拼 system 再转发上游。settle 幂等：请求完成/超时谁先到谁落，防 resolve 后还写）
     const stream = await mp.evaluate(() => new Promise((resolve) => {
       const p = getCurrentPages()[getCurrentPages().length - 1];
       let settled = false;
       const settle = (v) => { if (!settled) { settled = true; resolve(v); } };
       const req = wx.request({
-        url: p.settings.apiBase,
+        url: p.settings.chatV2,
         method: "POST",
         timeout: 30000,
         enableChunked: true,
-        data: { model: p.settings.model, messages: [{ role: "user", content: "hi" }], max_tokens: 8, stream: true },
+        data: {
+          model: p.settings.model,
+          stream: true,
+          temperature: p.settings.temperature,
+          sysBudget: p.settings.sysBudget,
+          ingredients: { core: "你是小雅。", softs: ["\n【话题】测试软块"], messages: [{ role: "user", content: "hi" }] },
+          max_tokens: 8
+        },
         header: { "content-type": "application/json", "X-Pin": p.settings.bridgePin || "" },
         success: () => settle({ finished: "success", chunks: n, first: first.slice(0, 120) }),
         fail: (e) => settle({ fail: e.errMsg, chunks: 0, first: "" })

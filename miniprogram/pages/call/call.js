@@ -108,7 +108,7 @@ Page({
     }
     const handle = ai.chatStream({
       settings: this.settings,
-      messages: payload,
+      ingredients: payload, // v1.423.0 拼装上云：buildPayload 产的原料，服务端拼 system
       onDelta: (piece, full) => {
         if (!this.destroyed) this.setData({ curText: full });
       },

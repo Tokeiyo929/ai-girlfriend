@@ -37,7 +37,6 @@ const historySearch = require("./historySearch");
 const promises = require("./promises");
 const { buildTopicNotes } = require("./topics/index");
 const { recentUserMessages } = require("./topics/recentMessages");
-const budget = require("./budget");
 const digest = require("./digest");
 const unsay = require("./unsay");
 const redpacket = require("./redpacket");
@@ -451,7 +450,8 @@ function maybeHerLink(opts) {
   });
 }
 
-// 组装请求 payload：系统提示词（人设+情绪+热点+地理+天气+时间+记忆+sysExtra）+ 最近 N 条（带图转 vision）
+// 组装请求原料（v1.423.0 拼装上云后只产不下厨）：core+softs 系统块 + 最近 N 条（带图转
+// vision）；返回 {core, softs, messages} 交给 ai.chatStream 发 bridge /chatv2 服务端拼装。
 async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
   const now0 = now || Date.now();
   const limit = Math.max(2, settings.contextLimit || 20);
@@ -503,9 +503,10 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
   const fuBlock = followup.block(now0);
   const pmBlock = fuBlock ? "" : photoMemory.block(now0, spot);
   const jkBlock = (fuBlock || pmBlock || down || cold || rp) ? "" : jokes.block(now0);
-  // 系统块分两层装配（v1.182.0，SillyTavern world info budget 同构）：core 是她的
-  // 存在基础（人设/情绪/日程/时刻）绝不裁；其余块按现有拼接顺序（既定优先级）装进
-  // token 预算，装不下的整块放弃、绝不截半块。默认 16K，settings.sysBudget 可调。
+  // 系统块分两层（v1.182.0，SillyTavern world info budget 同构；v1.423.0 拼装上云）：
+  // core 是她的存在基础（人设/情绪/日程/时刻）绝不裁；其余块按现有拼接顺序（既定
+  // 优先级）排进 softs，由 bridge /chatv2 服务端装 token 预算、装不下的整块放弃
+  // 绝不截半块（bridge/assemble.js）。默认 16K，settings.sysBudget 透传可调。
   const sysCore =
     settings.personaPrompt +
     mood.moodBlock(cur, now0) +
@@ -601,9 +602,11 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     festivals.block(now0),
     (sysExtra || "")
   ];
-  const budgeted = budget.assemble(sysCore, sysSofts, settings.sysBudget);
-  if (budgeted.dropped) console.log("[budget] 系统块超预算，已放弃", budgeted.dropped, "块");
-  return [{ role: "system", content: budgeted.sys }].concat(apiRecent);
+  // 拼装上云（v1.423.0，聊天上云第二步）：本函数只产原料——core（永不裁的系统块拼接）
+  // + softs（有序软块）+ 已成形 history（vision 图消息已转好），token 预算裁块与 system
+  // 包装配在 bridge /chatv2 服务端做（bridge/assemble.js，Worker 内联同款）——改拼装口径
+  // 只动 bridge，不再重传小程序包。ai.chatStream 把 ingredients 原样发上去。
+  return { core: sysCore, softs: sysSofts, messages: apiRecent };
 }
 
 // 每轮成功回复后的后台结算：LLM 精评（每 6 轮）+ 记忆提炼 + 画像刷新（每 8 轮）。全部失败静默。

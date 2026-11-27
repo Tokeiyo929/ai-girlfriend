@@ -1,6 +1,6 @@
-# bridge：他的档案·真实数据接入 + 聊天纯转发
+# bridge：他的档案·真实数据接入 + 聊天纯转发/拼装
 
-把其他个人项目产生的「关于他的真实事实」推送进 AI 女友小程序。那边更新数据就自动流过来（SDK 推送式，不是一次性导入，也不是定时拉取）。v1.422.0 起兼**聊天转发轨**：小程序包里不再带 DeepSeek key，聊天请求经 bridge `/chat` 原样转发上游、响应（含 SSE 流）原样回传，bridge 不理解不改写——拼装逻辑仍在小程序端。
+把其他个人项目产生的「关于他的真实事实」推送进 AI 女友小程序。那边更新数据就自动流过来（SDK 推送式，不是一次性导入，也不是定时拉取）。v1.422.0 起兼**聊天转发轨**：小程序包里不再带 DeepSeek key，聊天请求经 bridge `/chat` 原样转发上游、响应（含 SSE 流）原样回传。v1.423.0 起兼**拼装口 `/chatv2`**：主聊天只发原料（core+softs+messages），bridge 按 token 预算拼出 system 再转发上游——拼装口径上云，改了只动 `assemble.js`（+Worker 内联同款），不再需要重传小程序包。
 
 铁律：**零虚构**——只存 SDK 推来的事实，一个字不编；**只增不改**——同 key 的新事实追加并存（mem0 新算法语义），小程序端注入时每 key 取最新；**本地私有**——数据文件 `data/`（已 gitignore）只在本机，server 只绑 `127.0.0.1`；**key 不落包**——模型 key 只住 Worker secret / 本地 env。
 
@@ -32,7 +32,8 @@ API（两端同构）：
 
 - `POST /facts` body `{"facts":[{source,category,key,fact,ts}]}` → `{ok,added,total,rejected}`；同一 `(source,key,fact)` 重复推送幂等
 - `GET /profile?since=` → `{ok,count,facts}`（首次不传 since 全量）
-- `POST /chat`（v1.422.0）body 为 DeepSeek/OpenAI `chat/completions` 请求原样转发，响应原样回传（`stream:true` 走 SSE 增量）
+- `POST /chat`（v1.422.0）body 为 DeepSeek/OpenAI `chat/completions` 请求原样转发，响应原样回传（`stream:true` 走 SSE 增量）——翻译/照片描述/记忆提炼等小口用
+- `POST /chatv2`（v1.423.0）body `{model,stream,temperature,effort,sysBudget,ingredients:{core,softs,messages}}` → 服务端 `assemble.js` 按 token 预算拼 system（core 永不裁、softs 整块装不下就整块放弃）后转发上游，响应原样回传（含 SSE）——主聊天用；`ingredients/sysBudget` 拼装完即弃不透传上游
 - `GET /health` → `{ok,version}`
 
 公网 `/facts`、`/profile`、`/chat` 需请求头 `X-Pin: <AIGF_PIN>`；`/health` 免鉴权；本地 server 全部免鉴权。

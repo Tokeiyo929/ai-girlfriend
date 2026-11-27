@@ -4,7 +4,7 @@
 // 幂等 id = sha1(source\0key\0fact).slice(0,20)，与本地账本同算法——两端互推不重复。
 import { createHash } from "node:crypto";
 
-const VERSION = "1.422.0";
+const VERSION = "1.423.0";
 const DEEPSEEK_CHAT = "https://api.deepseek.com/chat/completions";
 const CATEGORIES = ["body", "food", "travel", "work", "social", "blog", "style", "contact", "misc"];
 const MAX_FACT_LEN = 500;
@@ -102,7 +102,8 @@ export default {
     // ---------- 聊天纯转发（v1.422.0） ----------
     // 小程序包里不再带 DeepSeek key（secret.js 的 apiKey 撤走）——key 住 Worker secret
     // （DEEPSEEK_KEY，wrangler secret put），请求体原样转发、响应体（含 SSE 流）原样
-    // 回传，Worker 不理解不改写：拼装逻辑仍在小程序端（v1.423 再上云）。X-Pin 同档案同步。
+    // 回传，Worker 不理解不改写。X-Pin 同档案同步。翻译/照片描述/记忆提炼/精评/日程
+    // 刷新等小口仍走 /chat（客户端拼好固定提示词，与拼装上云无关）。
     if (url.pathname === "/chat" && request.method === "POST") {
       const { err } = checkPin(request, env);
       if (err) return err;
@@ -119,6 +120,67 @@ export default {
         body
       });
       // 流式透传：Response(upstream.body) 直接把上游可读流挂到响应上，SSE 增量边收边发
+      return new Response(upstream.body, {
+        status: upstream.status,
+        headers: { "Content-Type": upstream.headers.get("Content-Type") || "application/json; charset=utf-8" }
+      });
+    }
+
+    // ---------- 聊天拼装转发（v1.423.0 拼装上云） ----------
+    // 与本地 bridge/assemble.js + server.js /chatv2 同构：小程序只发原料
+    // {model,stream,temperature,effort,sysBudget,ingredients:{core,softs,messages}}，
+    // 这里按 token 预算拼出 system 再转发 DeepSeek——块合成上云，改拼装口径只动这里
+    // （+本地 assemble.js），不再需要重传小程序包。沿袭 v1.182.0（SillyTavern World Info
+    // budget 对齐）：core 永不裁，softs 按传入顺序（=buildPayload 既定优先级）累加，装不下
+    // 整块放弃绝不截半块。token 估算不求精确（CJK 0.7/字、其余 0.3/字符），与小程序
+    // utils/budget.js 的 estimateTokens 同口径——Worker 自包含单文件，以下为内联同款，
+    // 改 bridge/assemble.js 必须同步改这里。
+    if (url.pathname === "/chatv2" && request.method === "POST") {
+      const { err } = checkPin(request, env);
+      if (err) return err;
+      if (typeof env.DEEPSEEK_KEY !== "string" || !env.DEEPSEEK_KEY) {
+        return json({ error: "DEEPSEEK_KEY missing" }, 500);
+      }
+      const body = await request.json().catch(() => null);
+      const ing = body && body.ingredients;
+      if (!ing || !Array.isArray(ing.softs) || !Array.isArray(ing.messages)) {
+        return json({ error: "需要 {ingredients:{core,softs,messages}}" }, 400);
+      }
+      const estimateTokens = (text) => {
+        const s = String(text || "");
+        const cjk = (s.match(/[\u4e00-\u9fff\u3040-\u30ff\u31f0-\u31ff\uac00-\ud7af]/g) || []).length;
+        return Math.ceil(cjk * 0.7 + (s.length - cjk) * 0.3);
+      };
+      const DEFAULT_SYS_BUDGET = 16000;
+      const assemble = (core, softs, tokenBudget) => {
+        const c = String(core || "");
+        const list = Array.isArray(softs) ? softs.filter((b) => typeof b === "string" && b) : [];
+        let budget = Number(tokenBudget);
+        if (!isFinite(budget) || budget <= 0) budget = DEFAULT_SYS_BUDGET;
+        const room = budget - estimateTokens(c);
+        const kept = [];
+        let used = 0;
+        let dropped = 0;
+        for (let i = 0; i < list.length; i += 1) {
+          const t = estimateTokens(list[i]);
+          if (used + t <= room) { kept.push(list[i]); used += t; } else { dropped += 1; }
+        }
+        return { sys: c + kept.join(""), kept, dropped };
+      };
+      const assembled = assemble(ing.core, ing.softs, body.sysBudget);
+      const out = Object.assign({}, body, {
+        messages: [{ role: "system", content: assembled.sys }].concat(ing.messages)
+      });
+      delete out.ingredients;
+      delete out.sysBudget;
+      const upstream = await fetch(DEEPSEEK_CHAT, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          Authorization: "Bearer " + env.DEEPSEEK_KEY
+        },
+        body: JSON.stringify(out)
+      });
       return new Response(upstream.body, {
         status: upstream.status,
         headers: { "Content-Type": upstream.headers.get("Content-Type") || "application/json; charset=utf-8" }

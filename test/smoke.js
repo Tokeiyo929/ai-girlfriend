@@ -55,6 +55,12 @@ const config = require("../miniprogram/utils/config");
 const hisData = require("../miniprogram/utils/hisData");
 const store = require("../miniprogram/utils/store");
 
+// v1.423.0 拼装上云：buildPayload 只产原料（core/softs/messages），系统块装配在 bridge
+// /chatv2 服务端做——smoke 用同一份 bridge/assemble 在本地复现服务端行为，全部「系统块
+// 注入」断言口径不变（块仍在拼好的 sys 里）。Worker 是内联同款（smoke 源码钉见 asm.wire）。
+const asm = require("../bridge/assemble");
+const sysOf = (ing) => asm.assemble(ing && ing.core, ing && ing.softs).sys;
+
 (function testFallbackCancellation() {
   const { chatStream } = require("../miniprogram/utils/ai");
   const requests = [];
@@ -67,11 +73,17 @@ const store = require("../miniprogram/utils/store");
   };
   try {
     const start = () => chatStream({
-      settings: {}, messages: [],
+      settings: { chatV2: "http://b/chatv2", bridgePin: "p", model: "deepseek-chat", sysBudget: 9000, temperature: 0.8, effort: "high" },
+      ingredients: { core: "人设", softs: ["软块一"], messages: [{ role: "user", content: "嗨" }] },
       onDelta: () => events.push("delta"), onFinish: () => events.push("finish"),
       onError: (reason) => events.push(reason)
     });
     const handle = start();
+    // v1.423.0 拼装上云：流式/整段兜底两口都打 /chatv2 带 X-Pin，body 是原料形 + sysBudget 透传
+    eq("ai.v2-wire", [requests[0].options.url, requests[0].options.header["X-Pin"], requests[0].options.data.model, requests[0].options.data.stream, requests[0].options.data.sysBudget, requests[0].options.data.ingredients.core, requests[0].options.data.ingredients.softs, requests[0].options.data.ingredients.messages.length],
+      ["http://b/chatv2", "p", "deepseek-chat", true, 9000, "人设", ["软块一"], 1]);
+    eq("ai.v2-fallback-wire", [requests[1].options.url, requests[1].options.data.stream, requests[1].options.data.ingredients.core],
+      ["http://b/chatv2", false, "人设"]);
     eq("ai.fallback-requests", requests.length, 2);
     ok("ai.fallback-close-stream", requests[0].task.aborted);
     handle.abort();
@@ -644,14 +656,15 @@ asyncTests.push(async function testSpot() {
   ok("ml.wire", cf.indexOf("geo.moveStamp(location, actNow, now0") >= 0 && cf.indexOf("if (moved.changed) location = geo.saveGeo(moved.geo);") >= 0 && cf.indexOf("geo.placeBlock(location, now0, actNow, moved.line)") >= 0, "chatFlow 接线：迁移记账落库 + 位置块带动线行（sp.wire/sp2.wire 字面量同步扩写）");
 });
 
-// ---- 4. config.js：v1.422.0 聊天上云——apiBase 恒指桥 /chat、PIN 跟档案，storage 旧值不顶 + 用户可调项保留 ----
+// ---- 4. config.js：v1.422.0 聊天上云 + v1.423.0 拼装上云双口——apiBase 恒指桥 /chat（小口）、chatV2 恒指 /chatv2（主聊天），PIN 跟档案，storage 旧值不顶 + 用户可调项保留 ----
 (function testConfig() {
-  storage.aigf_settings = { apiKey: "", apiBase: "https://old.example.com", bridgePin: "old-pin", model: "old-model", temperature: 0.5 };
+  storage.aigf_settings = { apiKey: "", apiBase: "https://old.example.com", chatV2: "https://old.example.com/v1", bridgePin: "old-pin", model: "old-model", temperature: 0.5 };
   const s = config.loadSettings();
   eq("cfg.model-forced", s.model, config.DEFAULTS.model);
-  eq("cfg.base-forced", s.apiBase, hisData.loadBridgeBase().replace(/\/+$/, "") + "/chat"); // 聊天接口永远指桥
+  eq("cfg.base-forced", s.apiBase, hisData.loadBridgeBase().replace(/\/+$/, "") + "/chat"); // 聊天接口永远指桥（小口）
+  eq("cfg.chatv2-forced", s.chatV2, hisData.loadBridgeBase().replace(/\/+$/, "") + "/chatv2"); // 拼装端点同桥（主聊天）
   eq("cfg.pin-from-his", s.bridgePin, hisData.loadBridgePin()); // 鉴权与档案同步同一把
-  ok("cfg.old-base-dropped", s.apiBase.indexOf("old.example.com") < 0, "storage 旧接口地址不顶——防换桥后残留");
+  ok("cfg.old-base-dropped", s.apiBase.indexOf("old.example.com") < 0 && s.chatV2.indexOf("old.example.com") < 0, "storage 旧接口地址不顶——防换桥后残留");
   eq("cfg.saved-temp-kept", s.temperature, 0.5);
   eq("cfg.effort-default", config.DEFAULTS.effort, "high");
   // chatReady：公网需 PIN，本地免鉴权，缺地址不行
@@ -1536,11 +1549,11 @@ asyncTests.push(async function testTact() {
   const downHist = [mk("昨天还好", now - 2 * H), { role: "ai", content: "怎么了" }, mk("有点难过，想看点测试的东西", now - H)];
   wx.setStorageSync(jokes.KEY, [{ phrase: "测试梗", k: ["测试"], at: now - 3 * 24 * H, m: 0 }]);
   const pd = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, downHist, async () => "", "", now);
-  ok("tc.gate-down", pd[0].content.indexOf("【他的状态】") >= 0 && pd[0].content.indexOf("【你们的梗】") < 0);
+  ok("tc.gate-down", sysOf(pd).indexOf("【他的状态】") >= 0 && sysOf(pd).indexOf("【你们的梗】") < 0);
   // 控制组：没低落时同一条梗正常递出（block 点亮）
   wx.setStorageSync(jokes.KEY, [{ phrase: "测试梗", k: ["测试"], at: now - 3 * 24 * H, m: 0 }]);
   const ph = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, [mk("今天吃了火锅", now - H)], async () => "", "", now);
-  ok("tc.gate-ok", ph[0].content.indexOf("【你们的梗】") >= 0 && ph[0].content.indexOf("测试梗") >= 0 && ph[0].content.indexOf("【他的状态】") < 0);
+  ok("tc.gate-ok", sysOf(ph).indexOf("【你们的梗】") >= 0 && sysOf(ph).indexOf("测试梗") >= 0 && sysOf(ph).indexOf("【他的状态】") < 0);
   delete storage[jokes.KEY];
 
   // 接线审计：greetCheck 低落不开场分享热搜；buildPayload 玩梗双路门控 + 软提示注入
@@ -1592,11 +1605,11 @@ asyncTests.push(async function testWill() {
   const coldHist = [mk("嗯", now - 2 * H), { role: "ai", content: "怎么了" }, mk("哦", now - H)];
   wx.setStorageSync(jokes.KEY, [{ phrase: "测试梗", k: ["测试"], at: now - 3 * 24 * H, m: 0 }]);
   const pc = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, coldHist, async () => "", "", now);
-  ok("wl.gate-cold", pc[0].content.indexOf("【他的兴致】") >= 0 && pc[0].content.indexOf("【你们的梗】") < 0);
+  ok("wl.gate-cold", sysOf(pc).indexOf("【他的兴致】") >= 0 && sysOf(pc).indexOf("【你们的梗】") < 0);
   // 控制组：他正经说话时同一条梗正常递出
   wx.setStorageSync(jokes.KEY, [{ phrase: "测试梗", k: ["测试"], at: now - 3 * 24 * H, m: 0 }]);
   const ph2 = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, [mk("今天吃了火锅", now - H)], async () => "", "", now);
-  ok("wl.gate-ok", ph2[0].content.indexOf("【你们的梗】") >= 0 && ph2[0].content.indexOf("【他的兴致】") < 0);
+  ok("wl.gate-ok", sysOf(ph2).indexOf("【你们的梗】") >= 0 && sysOf(ph2).indexOf("【他的兴致】") < 0);
   delete storage[jokes.KEY];
 
   // 接线审计：buildPayload 连击判定 + 玩梗门控扩 cold + 软提示注入
@@ -1658,11 +1671,11 @@ asyncTests.push(async function testRepair() {
   const rpHist = [mk("你真烦", now - 2 * H), { role: "ai", content: "好了好了" }, mk("今天吃了火锅", now - H)];
   wx.setStorageSync(jokes.KEY, [{ phrase: "测试梗", k: ["测试"], at: now - 3 * 24 * H, m: 0 }]);
   const pr = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, rpHist, async () => "", "", now);
-  ok("rp.gate-rupture", pr[0].content.indexOf("【他的火气】") >= 0 && pr[0].content.indexOf("【你们的梗】") < 0);
+  ok("rp.gate-rupture", sysOf(pr).indexOf("【他的火气】") >= 0 && sysOf(pr).indexOf("【你们的梗】") < 0);
   // 控制组：他正常说话时同一条梗正常递出
   wx.setStorageSync(jokes.KEY, [{ phrase: "测试梗", k: ["测试"], at: now - 3 * 24 * H, m: 0 }]);
   const ph3 = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, [mk("今天吃了火锅", now - H)], async () => "", "", now);
-  ok("rp.gate-ok", ph3[0].content.indexOf("【你们的梗】") >= 0 && ph3[0].content.indexOf("【他的火气】") < 0);
+  ok("rp.gate-ok", sysOf(ph3).indexOf("【你们的梗】") >= 0 && sysOf(ph3).indexOf("【他的火气】") < 0);
   delete storage[jokes.KEY];
 
   // 接线审计：greetCheck 裂痕不开场分享热搜；buildPayload 玩梗双路门控扩 rp + 软提示注入
@@ -1743,8 +1756,8 @@ asyncTests.push(async function testJealousy() {
   eq("jz.win-empty", jealousy.jealousWindow([], now), false);
   const history = [mk("跟女同事吃饭去了", now - H)];
   const nj = jealousy.note(history, now);
-  const [system] = await require("../miniprogram/utils/chatFlow").buildPayload({ personaPrompt: "" }, history, null, "", now);
-  ok("payload.topic-jealousy", nj.length > 0 && system.content.includes(nj));
+  const system = sysOf(await require("../miniprogram/utils/chatFlow").buildPayload({ personaPrompt: "" }, history, null, "", now)); // v1.423.0 原料经服务端拼装
+  ok("payload.topic-jealousy", nj.length > 0 && system.includes(nj));
   ok("jz.note-hit", nj.indexOf("【小情绪】") >= 0 && nj.indexOf("吃个醋") >= 0 && nj.indexOf("别查岗") >= 0 && nj.indexOf("别审问") >= 0);
   eq("jz.note-none", jealousy.note([mk("今天吃了火锅", now - H)], now), "");
 });
@@ -2246,20 +2259,21 @@ asyncTests.push(async function testChatFlow() {
     "（测试注入）",
     now
   );
-  eq("cf.payload-role", payload[0].role, "system");
-  ok("cf.payload-persona", payload[0].content.indexOf("人设正文") >= 0);
-  ok("cf.payload-geo", payload[0].content.indexOf("位置状态") >= 0 && payload[0].content.indexOf("北京") >= 0);
-  ok("cf.payload-city-silent", payload[0].content.indexOf("城市限定提示") < 0); // 「哪个城市」没命中注册城 → selective 块静默
-  ok("cf.payload-extra", payload[0].content.indexOf("（测试注入）") >= 0);
-  ok("cf.payload-time", payload[0].content.indexOf("【当前时间】") >= 0);
-  eq("cf.payload-len", payload.length, 3); // system + 2 条（失败那条被滤掉）
+  eq("cf.payload-role", payload.messages[0].role, "user"); // v1.423.0 原料形：system 由服务端拼，messages 只有对话史
+  ok("cf.payload-no-sys", payload.messages.every((m) => m.role !== "system"));
+  ok("cf.payload-persona", sysOf(payload).indexOf("人设正文") >= 0);
+  ok("cf.payload-geo", sysOf(payload).indexOf("位置状态") >= 0 && sysOf(payload).indexOf("北京") >= 0);
+  ok("cf.payload-city-silent", sysOf(payload).indexOf("城市限定提示") < 0); // 「哪个城市」没命中注册城 → selective 块静默
+  ok("cf.payload-extra", sysOf(payload).indexOf("（测试注入）") >= 0);
+  ok("cf.payload-time", sysOf(payload).indexOf("【当前时间】") >= 0);
+  eq("cf.payload-len", payload.messages.length, 2); // 失败那条被滤掉（system 不在消息里，服务端拼）
 
   // 后台结算：记忆提炼落库（LLM canned），计数器透传；失败消息/照片气泡不进 exchange
   const raw = [];
   wx.request = (opts) => raw.push(opts);
   storage[require("../miniprogram/utils/memory").MEMORY_KEY] = [];
   const settings = { apiBase: "https://x", bridgePin: "k", model: "m" };
-  const p1 = chatFlow.consolidateRound(settings, payload.slice(1), 0, 0, now);
+  const p1 = chatFlow.consolidateRound(settings, payload.messages, 0, 0, now); // v1.423.0 原料形：messages 即对话史，无 system 待跳
   raw[0].success({ data: { choices: [{ message: { content: "{\"add\":[\"他在上海上班\"],\"del\":[]}" } }] } });
   const r1 = await p1;
   eq("cf.round-counters", [r1.llmAppraiseCount, r1.consolidateCount], [1, 1]);
@@ -2462,8 +2476,8 @@ asyncTests.push(async function testSchedule() {
     "",
     payloadNow
   );
-  ok("cf.payload-life", p[0].content.indexOf("【你此刻的生活】") >= 0);
-  ok("cf.payload-life-act", p[0].content.indexOf(schedule.currentAct(schedule.templateLines(payloadNow), payloadNow)) >= 0);
+  ok("cf.payload-life", sysOf(p).indexOf("【你此刻的生活】") >= 0);
+  ok("cf.payload-life-act", sysOf(p).indexOf(schedule.currentAct(schedule.templateLines(payloadNow), payloadNow)) >= 0);
   wx.request = (opts) => opts.fail && opts.fail({ errMsg: "request:fail mock" }); // pageOpen 静默链路容错
   chatFlow.pageOpen(new Date("2026-11-27T22:00:00").getTime()); // 已有当天 → 不发请求；链路静默
   delete wx.request;
@@ -2566,7 +2580,7 @@ asyncTests.push(async function testFollowup() {
     "",
     t0 + 9 * H
   );
-  ok("fu.cf-payload", p1[0].content.indexOf("我下周要去体检") >= 0);
+  ok("fu.cf-payload", sysOf(p1).indexOf("我下周要去体检") >= 0);
   const p2 = await chatFlow.buildPayload(
     { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" },
     [{ role: "user", content: "在吗", ts: t0 + 10 * H }],
@@ -2574,7 +2588,7 @@ asyncTests.push(async function testFollowup() {
     "",
     t0 + 10 * H
   );
-  ok("fu.cf-payload-once", p2[0].content.indexOf("他在忙的事") < 0); // 下一轮不再注入
+  ok("fu.cf-payload-once", sysOf(p2).indexOf("他在忙的事") < 0); // 下一轮不再注入
   delete storage[followup.KEY];
   store.clearHistory();
 });
@@ -2614,7 +2628,7 @@ asyncTests.push(async function testStyle() {
     "",
     now
   );
-  ok("st.cf-payload", p1[0].content.indexOf("【他的语言习惯】") >= 0);
+  ok("st.cf-payload", sysOf(p1).indexOf("【他的语言习惯】") >= 0);
   const p2 = await chatFlow.buildPayload(
     { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" },
     [u("hi")],
@@ -2622,7 +2636,7 @@ asyncTests.push(async function testStyle() {
     "",
     now
   );
-  ok("st.cf-payload-silent", p2[0].content.indexOf("语言习惯") < 0);
+  ok("st.cf-payload-silent", sysOf(p2).indexOf("语言习惯") < 0);
   store.clearHistory();
 });
 
@@ -2696,7 +2710,7 @@ asyncTests.push(async function testResidue() {
   eq("rs.cf-recorded", storage[residue.KEY].tells, ["endsQuestion"]);
   const payload1 = await chatFlow.buildPayload(
     { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, msgs1, async () => "", "", now);
-  ok("rs.cf-payload", payload1[0].content.indexOf("回复卫生提醒") >= 0);
+  ok("rs.cf-payload", sysOf(payload1).indexOf("回复卫生提醒") >= 0);
   const msgs2 = msgs1.concat([
     { role: "user", content: "还好", ts: now - 10 * 60 * 1000 },
     { role: "ai", content: clean, ts: now - 5 * 60 * 1000 }
@@ -2707,7 +2721,7 @@ asyncTests.push(async function testResidue() {
   ok("rs.cf-cleared", !storage[residue.KEY]);
   const payload2 = await chatFlow.buildPayload(
     { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, msgs2, async () => "", "", now);
-  ok("rs.cf-payload-silent", payload2[0].content.indexOf("回复卫生提醒") < 0);
+  ok("rs.cf-payload-silent", sysOf(payload2).indexOf("回复卫生提醒") < 0);
   // 防复读闭环（v1.5.7）：同一句 AI 话说两遍 → 第二轮记 repeats → payload 带纠偏
   delete storage[residue.KEY];
   const rep = "那今天早点睡吧，晚安好梦";
@@ -2723,7 +2737,7 @@ asyncTests.push(async function testResidue() {
   eq("rs.repeat-recorded", storage[residue.KEY].tells, ["repeats"]);
   const payload3 = await chatFlow.buildPayload(
     { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, rm2, async () => "", "", now);
-  ok("rs.repeat-payload", payload3[0].content.indexOf("又说了一遍") >= 0);
+  ok("rs.repeat-payload", sysOf(payload3).indexOf("又说了一遍") >= 0);
   delete storage[residue.KEY];
   delete wx.request;
   delete storage[memory.MEMORY_KEY];
@@ -2807,7 +2821,7 @@ asyncTests.push(async function testEchoBlock() {
     [{ role: "user", content: "在吗", ts: now }],
     async () => "", "", now
   );
-  ok("eb.cf-payload", payload[0].content.indexOf("【心里的余温】") >= 0);
+  ok("eb.cf-payload", sysOf(payload).indexOf("【心里的余温】") >= 0);
   delete storage[mood.MOOD_KEY];
   store.clearHistory();
 });
@@ -2839,7 +2853,7 @@ asyncTests.push(async function testMilestone() {
     [u(now - 100 * D), u(now)],
     async () => "", "", now
   );
-  ok("ms.cf-payload", payload[0].content.indexOf("你们今天正好认识满") >= 0);
+  ok("ms.cf-payload", sysOf(payload).indexOf("你们今天正好认识满") >= 0);
   store.clearHistory();
 });
 
@@ -3613,8 +3627,8 @@ asyncTests.push(async function testDiary() {
     { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" },
     store.loadHistory(), async () => "", "", tOpen
   );
-  ok("di.cf-payload", p[0].content.indexOf("你今天的心里话") >= 0);
-  ok("di.cf-sched-tpl", p[0].content.indexOf("【你此刻的生活】") >= 0);
+  ok("di.cf-payload", sysOf(p).indexOf("你今天的心里话") >= 0);
+  ok("di.cf-sched-tpl", sysOf(p).indexOf("【你此刻的生活】") >= 0);
 
   delete wx.request;
   delete storage[diary.KEY];
@@ -3670,7 +3684,7 @@ asyncTests.push(async function testPersona() {
   const pay = await chatFlow.buildPayload(
     { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, [], async () => "", "", t1
   );
-  ok("ps.cf-wired", pay[0].content.indexOf("【她的世界】") >= 0);
+  ok("ps.cf-wired", sysOf(pay).indexOf("【她的世界】") >= 0);
 });
 
 // ---- 41. 检索升级（v1.7.0，对齐 SillyTavern vectorized / mem0 multi-signal）----
@@ -3751,7 +3765,7 @@ asyncTests.push(async function testRetrieval() {
   const pay1 = await chatFlow.buildPayload(
     { personaPrompt: "人设", contextLimit: 20, bridgePin: "k", siliconKey: "k" }, hist1, async () => "", "", t1
   );
-  ok("rt.cf-semantic-fired", apiCalls.length >= 8 && pay1[0].content.indexOf("【她的世界】") >= 0);
+  ok("rt.cf-semantic-fired", apiCalls.length >= 8 && sysOf(pay1).indexOf("【她的世界】") >= 0);
   const after2 = apiCalls.length;
   await chatFlow.buildPayload(
     { personaPrompt: "人设", contextLimit: 20, bridgePin: "k", siliconKey: "k" }, hist1, async () => "", "", t1
@@ -3777,7 +3791,7 @@ asyncTests.push(async function testRetrieval() {
   const pay4 = await chatFlow.buildPayload(
     { personaPrompt: "人设", contextLimit: 20, bridgePin: "k", siliconKey: "k" }, hist4, async () => "", "", t1
   );
-  ok("rt.cf-scan-depth", pay4[0].content.indexOf("【你的家庭】") >= 0);
+  ok("rt.cf-scan-depth", sysOf(pay4).indexOf("【你的家庭】") >= 0);
 });
 
 // 页面审计（v1.4.9 铁规）：chat.js 只许渲染+wx 胶水，引擎模块一律经 chatFlow——防逻辑又长回页面
@@ -4073,14 +4087,14 @@ asyncTests.push(async function testFestivalsPayload() {
     [u(now - 3600 * 1000), u(now)],
     async () => "", "", now
   );
-  ok("fv.cf-payload", payload[0].content.indexOf("【日历】今天是冬至（节气）") >= 0);
+  ok("fv.cf-payload", sysOf(payload).indexOf("【日历】今天是冬至（节气）") >= 0);
   // 普通日子 → payload 完全不带日历块（静默降级铁律）
   const plain = await chatFlow.buildPayload(
     { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" },
     [u(now), u(now + 1000)],
     async () => "", "", new Date("2026-11-25T20:00:00").getTime()
   );
-  ok("fv.cf-plain-silent", plain[0].content.indexOf("【日历】") < 0);
+  ok("fv.cf-plain-silent", sysOf(plain).indexOf("【日历】") < 0);
   store.clearHistory();
 });
 
@@ -4134,7 +4148,7 @@ asyncTests.push(async function testPetnamePayload() {
     { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" },
     hist, async () => "", "", now
   );
-  ok("pn.cf-payload", payload[0].content.indexOf("【你叫他什么】你们认识40天") >= 0 && payload[0].content.indexOf("恋人感") >= 0);
+  ok("pn.cf-payload", sysOf(payload).indexOf("【你叫他什么】你们认识40天") >= 0 && sysOf(payload).indexOf("恋人感") >= 0);
   store.clearHistory();
 });
 
@@ -4188,7 +4202,7 @@ asyncTests.push(async function testCorrectPayload() {
     [u(now - 7200 * 1000), u(now)],
     async () => "", "", now
   );
-  ok("co.cf-payload", payload[0].content.indexOf("【他纠正过你】") >= 0 && payload[0].content.indexOf("你记错了，是阳朔不是桂林") >= 0);
+  ok("co.cf-payload", sysOf(payload).indexOf("【他纠正过你】") >= 0 && sysOf(payload).indexOf("你记错了，是阳朔不是桂林") >= 0);
   wx.setStorageSync(co.KEY, []);
   store.clearHistory();
 });
@@ -4268,7 +4282,7 @@ asyncTests.push(async function testFeedPayload() {
     [u(now - 7200 * 1000), u(now)],
     async () => "", "", now
   );
-  ok("fd.cf-payload", payload[0].content.indexOf("【他看到你的朋友圈了】") >= 0 && payload[0].content.indexOf("下班了！") >= 0 && payload[0].content.indexOf("又吃好的") >= 0);
+  ok("fd.cf-payload", sysOf(payload).indexOf("【他看到你的朋友圈了】") >= 0 && sysOf(payload).indexOf("下班了！") >= 0 && sysOf(payload).indexOf("又吃好的") >= 0);
   wx.setStorageSync(fd.KEY, []);
   store.clearHistory();
 });
@@ -4368,7 +4382,7 @@ asyncTests.push(async function testFriendsPayload() {
     [{ role: "user", content: "老白最近怎么样", ts: now }],
     async () => "", "", now
   );
-  ok("fr.cf-payload", payload[0].content.indexOf("【你的朋友们】") >= 0 && payload[0].content.indexOf("【他提到了老白】") >= 0 && payload[0].content.indexOf("画圈网友") >= 0 && payload[0].content.indexOf("你跟老白互批图") >= 0);
+  ok("fr.cf-payload", sysOf(payload).indexOf("【你的朋友们】") >= 0 && sysOf(payload).indexOf("【他提到了老白】") >= 0 && sysOf(payload).indexOf("画圈网友") >= 0 && sysOf(payload).indexOf("你跟老白互批图") >= 0);
 
   // greetCheck 接线（v1.22.0 她先开口聊朋友）：开场带朋友动态（顶替 life 槽位）并
   // 消费 served；已带出的开场不再复读
@@ -4502,7 +4516,7 @@ asyncTests.push(async function testPhotoMemory() {
     [{ role: "user", content: "我家猫又疯了", ts: now }],
     async () => "", "", now
   );
-  ok("pm.cf-payload", payload[0].content.indexOf("【他提到了发过的照片】") >= 0 && payload[0].content.indexOf("他发了一张猫的照片") >= 0);
+  ok("pm.cf-payload", sysOf(payload).indexOf("【他提到了发过的照片】") >= 0 && sysOf(payload).indexOf("他发了一张猫的照片") >= 0);
   // followup 惦记到期时抢走主动槽位：照片主动路静默，关键词路照常
   wx.setStorageSync(fu.KEY, [{ text: "我明天要面试", at: now - 9 * H, asked: 0, k: ["面试"] }]);
   wx.setStorageSync(pm.KEY, [{ text: "他发了一张猫的照片", at: now - 13 * H, k: ["猫"], m: 0 }]);
@@ -4511,8 +4525,8 @@ asyncTests.push(async function testPhotoMemory() {
     [{ role: "user", content: "我家猫又疯了", ts: now }],
     async () => "", "", now
   );
-  ok("pm.slot-fu-wins", payload2[0].content.indexOf("【他在忙的事】") >= 0 && payload2[0].content.indexOf("【他发过的照片】") < 0);
-  ok("pm.slot-pm-passive", payload2[0].content.indexOf("【他提到了发过的照片】") >= 0);
+  ok("pm.slot-fu-wins", sysOf(payload2).indexOf("【他在忙的事】") >= 0 && sysOf(payload2).indexOf("【他发过的照片】") < 0);
+  ok("pm.slot-pm-passive", sysOf(payload2).indexOf("【他提到了发过的照片】") >= 0);
 
   // 静态接线审计：chatFlow 双块 + 互斥门 + 页面胶水
   const fsPm = require("fs");
@@ -4647,13 +4661,13 @@ asyncTests.push(async function testJokes() {
   wx.setStorageSync(jk.KEY, [{ phrase: "甲方是懂艺术的", at: now - 50 * H, k: ["甲方"], m: 0 }]);
   wx.setStorageSync(require("../miniprogram/utils/photoMemory").KEY, []);
   const p1 = await chatFlow.buildPayload(SET, store.loadHistory(), () => "", "", now + 1000);
-  ok("jk.cf-slot", p1[0].content.indexOf("很好笑的话：「甲方是懂艺术的」") >= 0); // 主动块（p1 无互斥赢家）
+  ok("jk.cf-slot", sysOf(p1).indexOf("很好笑的话：「甲方是懂艺术的」") >= 0); // 主动块（p1 无互斥赢家）
   wx.setStorageSync(require("../miniprogram/utils/followup").KEY, []);
   wx.setStorageSync(require("../miniprogram/utils/photoMemory").KEY, [{ text: "他发了一张猫趴键盘上的照片", at: now - 13 * H, k: ["猫"], m: 0 }]);
   wx.setStorageSync(jk.KEY, [{ phrase: "甲方是懂艺术的", at: now - 50 * H, k: ["甲方"], m: 0 }]);
   const p2 = await chatFlow.buildPayload(SET, store.loadHistory(), () => "", "", now + 2000);
-  ok("jk.slot-pm-wins", p2[0].content.indexOf("【他发过的照片】") >= 0 && p2[0].content.indexOf("很好笑的话") < 0); // 主动块让位
-  ok("jk.slot-jk-passive", p2[0].content.indexOf("【你们的梗】他之前说过一个梗") >= 0); // 语境路不受互斥限制
+  ok("jk.slot-pm-wins", sysOf(p2).indexOf("【他发过的照片】") >= 0 && sysOf(p2).indexOf("很好笑的话") < 0); // 主动块让位
+  ok("jk.slot-jk-passive", sysOf(p2).indexOf("【你们的梗】他之前说过一个梗") >= 0); // 语境路不受互斥限制
 
   // 静态接线审计：chatFlow 挖掘 + 双块 + 互斥门；页面不直接 require jokes（逻辑收编排层）
   const fsJk = require("fs");
@@ -4790,14 +4804,14 @@ asyncTests.push(async function testHisProfileWiring() {
   ]);
   store.saveHistory([{ role: "user", content: "最近腰又有点疼", ts: Date.now() }]);
   const p = await chatFlow.buildPayload(SET, store.loadHistory(), () => "", "", Date.now() + 10);
-  ok("his.cf-inject", p[0].content.indexOf("他的档案") >= 0 && p[0].content.indexOf("【他的身体】") >= 0 && p[0].content.indexOf("腰痛缓解了") >= 0);
+  ok("his.cf-inject", sysOf(p).indexOf("他的档案") >= 0 && sysOf(p).indexOf("【他的身体】") >= 0 && sysOf(p).indexOf("腰痛缓解了") >= 0);
   // 没聊作品时 blog 卷不进
-  eq("his.cf-skip-blog", p[0].content.indexOf("【他的作品】") >= 0, false);
+  eq("his.cf-skip-blog", sysOf(p).indexOf("【他的作品】") >= 0, false);
   // 零数据零注入：档案空串不出现在 sys
   wx.setStorageSync(hisData.SYNC_KEY, []);
   store.saveHistory([{ role: "user", content: "腰又疼了", ts: Date.now() }]);
   const p2 = await chatFlow.buildPayload(SET, store.loadHistory(), () => "", "", Date.now() + 20);
-  eq("his.cf-empty", p2[0].content.indexOf("他的档案"), -1);
+  eq("his.cf-empty", sysOf(p2).indexOf("他的档案"), -1);
   delete storage[hisData.SYNC_KEY];
   store.clearHistory();
 
@@ -5648,7 +5662,7 @@ asyncTests.push(async function testMarkdown() {
   const cfgSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/config.js", "utf-8");
   const setWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxml", "utf-8");
   const setSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
-  ok("think.ai", aiSrc.indexOf('const model = settings.think ? "deepseek-reasoner" : settings.model;') >= 0 && aiSrc.indexOf("data: {\n        model,") >= 0 && aiSrc.indexOf("data: {\n        model,") !== aiSrc.lastIndexOf("data: {\n        model,") && aiSrc.indexOf("delta.reasoning_content") >= 0 && aiSrc.indexOf("onThink(thinkPiece, fullThink)") >= 0 && aiSrc.indexOf("msg0.reasoning_content") >= 0, "ai 层按 settings.think 切 deepseek-reasoner（流式/整段兜底两处请求体共用 model 变量），reasoning_content 先于 content 收集经 onThink 透出，整段兜底一次性透出，非 reasoner 模型无该字段零影响");
+  ok("think.ai", aiSrc.indexOf('const model = settings.think ? "deepseek-reasoner" : settings.model;') >= 0 && aiSrc.indexOf("data: chatData(true)") >= 0 && aiSrc.indexOf("data: chatData(false)") >= 0 && aiSrc.indexOf("delta.reasoning_content") >= 0 && aiSrc.indexOf("onThink(thinkPiece, fullThink)") >= 0 && aiSrc.indexOf("msg0.reasoning_content") >= 0, "ai 层按 settings.think 切 deepseek-reasoner（流式/整段兜底两口共用 chatData 请求体，v1.423.0 原料形同款），reasoning_content 先于 content 收集经 onThink 透出，整段兜底一次性透出，非 reasoner 模型无该字段零影响");
   ok("think.chat", src.indexOf("onThink: (piece, full) =>") >= 0 && src.indexOf("aiMsg.think = thinkPending") >= 0 && src.indexOf('["renderList[" + ti + "].thinking"]: false, ["renderList[" + ti + "].thinkOpen"]: false') >= 0 && src.indexOf("onThinkTap(e)") >= 0, "chat 层思考流 120ms 节流挂 msg.think（随消息落库，重装/变体/重进都在，同 SillyTavern reasoning 语义），thinking/thinkOpen 瞬态挂 item 层；finish 落定思考中态与展开态一并收（重试轮不算，新 onThink 重新点亮）");
   ok("think.ui", wxml.indexOf('wx:if="{{item.msg.think || item.thinking}}"') >= 0 && wxml.indexOf("md-think-bar") >= 0 && wxml.indexOf("catchtap=\"onThinkTap\"") >= 0 && wxss.indexOf(".md-think") >= 0 && wxss.indexOf(".md-think-body") >= 0, "思考折叠块落 content 区首（md 渲染之前）：思考中默认展开实时流（DeepSeek 官网同构）落定收成「已深度思考 · N 字」折叠条，点条翻转展开收起；弱色左竖线淡底块亮暗双色收口");
   ok("think.cfg", cfgSrc.indexOf("think: false") >= 0 && setWxml.indexOf("深度思考") >= 0 && setSrc.indexOf("onThinkMode()") >= 0 && setSrc.indexOf("think: next") >= 0, "config 默认关；设置页「深度思考」开关行点击翻转写回 settings 本体（聊天页 onShow 刷新快照即生效，无需独立 storage 键）");
@@ -7112,37 +7126,40 @@ asyncTests.push(async function testMemBudget() {
 });
 
 asyncTests.push(async function testSysBudget() {
-  // v1.182.0 系统提示词 token 预算（ST world info budget 同构）
+  // v1.182.0 系统提示词 token 预算（ST world info budget 同构）；v1.423.0 拼装上云——
+  // 估算留在小程序（memory 注入上限用），装配搬进 bridge/assemble.js（服务端唯一拼装口）
   const budget = require("../miniprogram/utils/budget");
-  // 估算：中文偏高估、英文按 3.3 字符/token、空串零
+  // 估算：中文偏高估、英文按 3.3 字符/token、空串零（客户端只留 estimateTokens）
   eq("bud.estimate-empty", budget.estimateTokens(""), 0);
   ok("bud.estimate-cjk", budget.estimateTokens("他中午吃了牛肉面") > 0 && budget.estimateTokens("他中午吃了牛肉面") <= 7);
   ok("bud.estimate-en", budget.estimateTokens("hello world") >= 3 && budget.estimateTokens("hello world") <= 7);
   ok("bud.estimate-cjk-gt-en", budget.estimateTokens("你好") > budget.estimateTokens("hi"));
-  // 装配：小预算下低优先级块整块放弃、core 永在、块不截半
+  eq("bud.client-assemble-gone", budget.assemble, undefined); // 装配撤出小程序包
+  // 装配（bridge/assemble.js，/chatv2 服务端口径）：小预算下低优先级块整块放弃、core 永在、块不截半
   const core = "你是小雅。";
   const a = "\n【记忆】" + "很".repeat(200); // ~140 token
   const b = "\n【话题】今晚吃了火锅"; // ~9 token
-  const r1 = budget.assemble(core, [a, b], 100);
-  ok("bud.small-keeps-core", r1.sys.indexOf("你是小雅。") === 0);
-  ok("bud.small-drops-big", r1.sys.indexOf("【记忆】") < 0);
-  ok("bud.small-keeps-small", r1.sys.indexOf("【话题】") > 0);
-  eq("bud.small-dropped", r1.dropped, 1);
-  eq("bud.small-kept", r1.kept, 1);
+  const r1 = asm.assemble(core, [a, b], 100);
+  ok("asm.small-keeps-core", r1.sys.indexOf("你是小雅。") === 0);
+  ok("asm.small-drops-big", r1.sys.indexOf("【记忆】") < 0);
+  ok("asm.small-keeps-small", r1.sys.indexOf("【话题】") > 0);
+  eq("asm.small-dropped", r1.dropped, 1);
+  eq("asm.small-kept", r1.kept.length, 1);
   // 预算充裕：全保留
-  const r2 = budget.assemble(core, [a, b], 16000);
-  eq("bud.all-kept", r2.kept, 2);
-  eq("bud.none-dropped", r2.dropped, 0);
+  const r2 = asm.assemble(core, [a, b], 16000);
+  eq("asm.all-kept", r2.kept.length, 2);
+  eq("asm.none-dropped", r2.dropped, 0);
   // 大小与拼接一致：assemble 输出 = core + kept 原文（无截半）
-  ok("bud.roundtrip", r2.sys === core + a + b);
-  // 块为零/空块跳过
-  eq("bud.empty-softs", budget.assemble(core, ["", null, undefined], 16000).kept, 0);
+  ok("asm.roundtrip", r2.sys === core + a + b);
+  // 块为零/空块跳过（非字符串块直接滤掉）
+  eq("asm.empty-softs", asm.assemble(core, ["", null, undefined], 16000).kept.length, 0);
   // 无效预算回默认 16000：core 约 4 token，a 140 token 装得下
-  eq("bud.bad-budget", budget.assemble(core, [a], 0).kept, 1);
-  // chatFlow 接线锚点：assemble + sysBudget
+  eq("asm.bad-budget", asm.assemble(core, [a], 0).kept.length, 1);
+  ok("asm.default-const", asm.DEFAULT_SYS_BUDGET === 16000);
+  // chatFlow 接线锚点：buildPayload 产原料形（core/softs/messages）且不再引 budget 装配
   const cf = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
-  ok("bud.chatflow-wiring", cf.indexOf('require("./budget")') >= 0 && cf.indexOf("budget.assemble(sysCore, sysSofts, settings.sysBudget)") >= 0);
-  ok("bud.default-const", budget.DEFAULT_SYS_BUDGET === 16000);
+  ok("asm.chatflow-ingredients", cf.indexOf("return { core: sysCore, softs: sysSofts, messages: apiRecent };") >= 0);
+  ok("asm.chatflow-no-budget", cf.indexOf('require("./budget")') < 0);
 });
 
 asyncTests.push(async function testHisAutoSync() {

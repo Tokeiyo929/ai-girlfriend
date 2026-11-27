@@ -55,7 +55,8 @@ Object.assign(flow, {
   pageOpen: () => ({ mood: {} }), greetCheck: () => null, absenceSettle: () => null,
   onUserText: () => ({ mood: {} }), photoShare: () => ({ mood: {} }),
   pat: () => ({ mood: {}, note: "拍一拍" }), onAiReply() {}, onPhotoDescribed() {},
-  buildPayload: async (_, history) => structuredClone(history),
+  // v1.423.0 拼装上云：buildPayload 产原料形 {core,softs,messages}，chatStream 收 ingredients
+  buildPayload: async (_, history) => ({ core: "", softs: [], messages: structuredClone(history) }),
   consolidateRound: async () => ({}),
   // 概率门钉死（v1.261 unsay / v1.264 红包 / v1.265 她拍）：引擎走真实现但测试环境对话轮数
   // 已过语境门，随机命中会把灰字/红包卡顶进断言末位；接线锚点归 smoke 断言管，页面流程测试只要确定性
@@ -138,7 +139,7 @@ async function clearActiveChat(chat) {
   sendText(chat, "新聊天");
   await settle();
   const next = streams.at(-1);
-  assert.deepEqual(next.messages.map((msg) => msg.content), ["新聊天"]);
+  assert.deepEqual(next.ingredients.messages.map((msg) => msg.content), ["新聊天"]);
   next.onFinish("新回复");
   await settle();
   assert.deepEqual(store.loadHistory().map((msg) => msg.content), ["新聊天", "新回复"]);
@@ -167,7 +168,7 @@ async function run() {
   sendText(page, "你好");
   await settle();
   const first = streams.at(-1);
-  assert.equal(first.messages.at(-1).content, "你好");
+  assert.equal(first.ingredients.messages.at(-1).content, "你好");
   assert.equal(timers.size, 0);
   page.onChatScroll({ detail: { scrollTop: 100 } });
   page.onChatScroll({ detail: { scrollTop: 50 } });
@@ -197,7 +198,7 @@ async function run() {
   await settle();
   const retry = streams.at(-1);
   assert.notEqual(retry, first);
-  assert.deepEqual(retry.messages, first.messages);
+  assert.deepEqual(retry.ingredients.messages, first.ingredients.messages);
   assert.equal(store.loadHistory().at(-1).content, "你好");
   retry.onFinish("回来啦");
   await settle();
@@ -217,7 +218,7 @@ async function run() {
   await settle();
   const retry2 = streams.at(-1);
   assert.notEqual(retry2, second);
-  assert.deepEqual(retry2.messages, second.messages);
+  assert.deepEqual(retry2.ingredients.messages, second.ingredients.messages);
   retry2.onFinish("好啦");
   await settle();
   assert.equal(rows().at(-1).msg.content, "好啦");
@@ -229,7 +230,7 @@ async function run() {
   await settle();
   const regen = streams.at(-1);
   assert.notEqual(regen, retry2);
-  assert.equal(regen.messages.at(-1).content, "再问一次", "同一轮重答，不重发他的问题");
+  assert.equal(regen.ingredients.messages.at(-1).content, "再问一次", "同一轮重答，不重发他的问题");
   regen.onFinish("换个说法");
   await settle();
   assert.equal(rows().at(-1).msg.content, "换个说法");
@@ -244,14 +245,14 @@ async function run() {
   // v1.186.0 长按她的回复 → 引用（微信长按→引用同构）：气泡带引用块，sysExtra 有锚
   let capturedExtra = "";
   const realBuildPayload = flow.buildPayload;
-  flow.buildPayload = async (s, h, r, extra) => { capturedExtra = extra || ""; return structuredClone(h); };
+  flow.buildPayload = async (s, h, r, extra) => { capturedExtra = extra || ""; return { core: "", softs: [], messages: structuredClone(h) }; };
   actionSheetChoice = 2;
   page.onAiMsgLongPress({ currentTarget: { dataset: { id: rows().at(-1).msg.id } } });
   assert.equal(page.data.quote, "换个说法", "引用条挂在输入栏上方");
   sendText(page, "这句说得对");
   await settle();
   const quoteStream = streams.at(-1);
-  assert.equal(quoteStream.messages.at(-1).quote, "换个说法", "引用块随气泡进账本");
+  assert.equal(quoteStream.ingredients.messages.at(-1).quote, "换个说法", "引用块随气泡进账本");
   assert.ok(capturedExtra.indexOf("他引用了你说的「换个说法」") >= 0, "sysExtra 告诉她在回应哪句");
   assert.equal(page.data.quote, "", "发送后引用条清空");
   quoteStream.onFinish("谢谢你说");
@@ -292,7 +293,7 @@ async function run() {
   await settle();
   const contStream = streams.at(-1);
   assert.notEqual(contStream, streams.at(-2), "继续生成发起了新的流");
-  const contTail = contStream.messages.at(-1);
+  const contTail = contStream.ingredients.messages.at(-1);
   assert.equal(contTail.role, "user", "临时消息是 user 角色");
   assert.equal(contTail.content, "继续", "临时消息内容=继续");
   assert.ok(!store.loadHistory().some((m) => m.id === "__cont"), "临时消息不入账本");
@@ -356,7 +357,7 @@ async function run() {
   streams.at(-1).onFinish("嗯嗯");
   await settle();
   const realBuildPayload2 = flow.buildPayload;
-  flow.buildPayload = async (s, h, r, extra) => { capturedExtra = extra || ""; return structuredClone(h); };
+  flow.buildPayload = async (s, h, r, extra) => { capturedExtra = extra || ""; return { core: "", softs: [], messages: structuredClone(h) }; };
   const selfId = rows().at(-2).msg.id;
   actionSheetChoice = 2;
   page.onUserMsgLongPress({ currentTarget: { dataset: { id: selfId } } });
@@ -431,7 +432,7 @@ async function run() {
   page.onPlusPhoto({ currentTarget: { dataset: { src: "album" } } });
   await settle();
   const active = streams.at(-1);
-  const imagePath = active.messages.at(-1).imgPath;
+  const imagePath = active.ingredients.messages.at(-1).imgPath;
   assert.ok(imagePath);
   assert.equal(store.loadHistory().at(-1).imgPath, imagePath);
   active.onDelta("迟", "迟");
@@ -642,4 +643,4 @@ async function run() {
   console.log("chat-page: pass");
 }
 
-run().catch((error) => { console.error(error); process.exitCode = 1; });
+run().catch((error) => { console.error(error); process.exit(1); }); // 必须硬退：假定时器闭包不占事件循环，exitCode 挂法会拖死 smoke 的子进程 exec

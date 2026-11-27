@@ -145,7 +145,8 @@ function runBudgetAudit() {
     removeStorageSync(k) { delete store[k]; }
   };
   try {
-    const B = require("../miniprogram/utils/budget.js");
+    const B = require("../miniprogram/utils/budget.js"); // 估算留客户端（memory 注入上限用）
+    const asm = require("../bridge/assemble.js"); // v1.423.0 拼装上云：装配口径在 bridge /chatv2 服务端
     const { order, geoOrder, coreOrder } = extractSoftsOrder();
     let worstTotal = 0, worstSlot = "", peakConcurrent = 0, dropSlots = 0, coreWorst = 0, blockWorst = 0;
     for (const c of CONDS) {
@@ -172,7 +173,7 @@ function runBudgetAudit() {
             worstTotal = total;
             worstSlot = c.tag + " 周" + WD[d] + " " + Math.floor(x / 60) + ":" + (x % 60 < 10 ? "0" + x % 60 : "" + x % 60);
           }
-          if (B.assemble("", blocks, B.DEFAULT_SYS_BUDGET).dropped > 0) dropSlots += 1;
+          if (asm.assemble("", blocks).dropped > 0) dropSlots += 1;
         }
       }
     }
