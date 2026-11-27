@@ -6717,6 +6717,16 @@ asyncTests.push(async function testV1303() {
   eq("at.d15", schedule.tangNote(new Date(2026, 10, 15, 20, 0, 0).getTime()), "");
   ok("audit.at-wired", cfDn.indexOf("schedule.tangNote(now0)") >= 0);
 
+  // ---- v1.355.0 大促备战账（时间三十期，persona:293/301/744，shoppingNote 姊妹期）----
+  ok("ru.june", schedule.rushNote(new Date(2026, 5, 17, 21, 0, 0).getTime()).indexOf("断线的风筝") >= 0); // 618 预售爆发
+  ok("ru.oct", schedule.rushNote(new Date(2026, 9, 28, 10, 0, 0).getTime()).indexOf("咖啡两杯封顶") >= 0); // 双 11 预售备战
+  ok("ru.rule", schedule.rushNote(new Date(2026, 5, 19, 22, 0, 0).getTime()).indexOf("旺季是行业规律") >= 0);
+  eq("ru.june-gap", schedule.rushNote(new Date(2026, 5, 13, 21, 0, 0).getTime()), ""); // 6/14 前不算
+  eq("ru.june-late", schedule.rushNote(new Date(2026, 5, 20, 21, 0, 0).getTime()), "");
+  eq("ru.oct-early", schedule.rushNote(new Date(2026, 9, 24, 21, 0, 0).getTime()), "");
+  eq("ru.nov-guard", schedule.rushNote(new Date(2026, 10, 9, 21, 0, 0).getTime()), ""); // 11 月起交给双十一购物账
+  ok("audit.ru-wired", cfDn.indexOf("schedule.rushNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);

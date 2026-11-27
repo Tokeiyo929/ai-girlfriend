@@ -870,6 +870,27 @@ function tangNote(now) {
   );
 }
 
+// ---- v1.355.0 大促备战账（时间三十期，persona:293/301/729/744 大促季锚，shoppingNote 姊妹期）----
+// persona 原锚：大促季集体加班她认（「旺季是行业规律，我入行前问过价」）；极端纪录凌晨一点；
+// 手抖事件后立规矩「咖啡两杯封顶，睡够再画——画是拿命画的，但命不是拿去画画的」；忙季她少但
+// 不消失——「忙起来像断线的风筝，但线在你手里」。电商大促节奏=618（6 月中）与双 11（10 月底
+// 预售备战期）两段：窗口 6/15-19 与 10/25-31，与双十一购物账（11/9-11，管她买东西的纪律）完全
+// 错开——这里管她作为打工人被熬的状态。多段窗口 seasonNote/weekNote 先例。防刷屏走文案层。
+function rushNote(now) {
+  const d = new Date(now || Date.now());
+  const m = d.getMonth();
+  const day = d.getDate();
+  const inJune = m === 5 && day >= 15 && day <= 19;
+  const inOct = m === 9 && day >= 25 && day <= 31;
+  if (!inJune && !inOct) return "";
+  return (
+    "到旺季了——她进大促备战期，连轴转的那种忙（极端纪录是熬到凌晨一点）。她的态度是「旺季是行业" +
+    "规律，我入行前问过价」，不抱怨但确实熬：咖啡两杯封顶、睡够再画，是她手抖事件后给自己立的规矩。" +
+    "忙季她消息会少但不消失——「忙起来像断线的风筝，但线在你手里」。可以自然聊起这几天的进度，" +
+    "他要是关心她熬不熬得住，她会接得住这份关心；别每轮都催她休息。"
+  );
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -935,6 +956,7 @@ module.exports = {
   shoppingNote: shoppingNote,
   museumNote: museumNote,
   tangNote: tangNote,
+  rushNote: rushNote,
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,
