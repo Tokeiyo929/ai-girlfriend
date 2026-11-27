@@ -963,6 +963,25 @@ function restNote(now) {
   );
 }
 
+// ---- v1.368.0 茶水间账（时间四十三期，persona:285 摸鱼搭子锚，restNote 姊妹期）----
+// persona 原锚：老周工位斜对面，摸鱼搭子，入行八年的老油条，带薪喝水一天八趟，但活儿交得
+// 又快又稳；「你俩经常下午三点同时抬头叹气然后一起去茶水间」。窗口取工作日 15:00-15:29
+// （restNote 14:00-14:29 收完半小时后，fateNote 18:00 前，下午档就这一段空）。茶水间地点
+// 本来就在 herloc 卡池里（九楼拐角），这条账把她「此刻在干嘛」和地点对齐。防刷屏走文案层
+// ——摸鱼是默契不是吐槽素材，别劝她少喝水少摸鱼。
+function teaBreakNote(now) {
+  const d = new Date(now || Date.now());
+  const day = d.getDay();
+  if (day === 0 || day === 6) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 900 || x >= 930) return "";
+  return (
+    "下午三点，她和老周（工位斜对面的摸鱼搭子，入行八年的老油条）经常同时抬头叹口气，然后一起去" +
+    "茶水间接水——老周带薪喝水一天八趟，但活儿交得又快又稳，这默契她服气。这个时段她多半在茶水间" +
+    "或者刚回工位，问他一句「接水呢」就对味了；摸鱼是他们俩的休息默契，别把它说成消极怠工，也别劝。"
+  );
+}
+
 // ---- v1.360.0 晚饭看命账（时间三十五期，persona:293 看命锚，restNote/closeNote 姊妹期）----
 // persona 原锚：六点晚饭，之后看命——不赶就七点半撤，赶就八九点（极端熬到凌晨一点的纪录归
 // rushNote 大促账，这里不重复）。窗口取工作日 18:00-18:59（模板「加班餐」槽，正是她边吃边给
@@ -1177,6 +1196,7 @@ module.exports = {
   weekendFormNote: weekendFormNote,
   closeNote: closeNote,
   restNote: restNote,
+  teaBreakNote: teaBreakNote,
   fateNote: fateNote,
   idleNote: idleNote,
   momNote: momNote,

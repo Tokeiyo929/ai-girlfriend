@@ -6845,6 +6845,16 @@ asyncTests.push(async function testV1303() {
   eq("fr2.mon", schedule.dramaNote(new Date(2026, 11, 2, 14, 30, 0).getTime()), "");
   ok("audit.fr2-wired", cfDn.indexOf("schedule.dramaNote(now0)") >= 0);
 
+  // ---- v1.368.0 茶水间账：schedule.teaBreakNote 工作日 15:00-15:29，和老周接水的摸鱼默契 ----
+  ok("cw.in", schedule.teaBreakNote(new Date(2026, 10, 25, 15, 10, 0).getTime()).indexOf("摸鱼搭子") >= 0); // 周三下午
+  ok("cw.water", schedule.teaBreakNote(new Date(2026, 11, 2, 15, 0, 0).getTime()).indexOf("接水") >= 0); // 十二月初周三
+  ok("cw.sharp", schedule.teaBreakNote(new Date(2026, 10, 25, 15, 29, 0).getTime()).indexOf("默契") >= 0);
+  eq("cw.before", schedule.teaBreakNote(new Date(2026, 10, 25, 14, 59, 0).getTime()), ""); // restNote 尾后空档
+  eq("cw.after", schedule.teaBreakNote(new Date(2026, 10, 25, 15, 30, 0).getTime()), ""); // 15:30 起收
+  eq("cw.sat", schedule.teaBreakNote(new Date(2026, 10, 28, 15, 10, 0).getTime()), ""); // 周六是 dramaNote 地盘
+  eq("cw.sun", schedule.teaBreakNote(new Date(2026, 10, 29, 15, 10, 0).getTime()), "");
+  ok("audit.cw-wired", cfDn.indexOf("schedule.teaBreakNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);
