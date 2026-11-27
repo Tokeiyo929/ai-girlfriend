@@ -2729,6 +2729,28 @@ asyncTests.push(async function testMilestone() {
   ok("f.wired", cj.indexOf("schedule.futureHint(userMsg.content)") >= 0 && cj.indexOf("this._futureHint") >= 0);
 })();
 
+// ---- 37.y2 工作周节奏（v1.327.0，周几=真人节奏感）----
+(function testWeekNote() {
+  const schedM = require("../miniprogram/utils/schedule");
+  const mk = (y, mo, d) => new Date(y, mo - 1, d, 12, 0, 0).getTime(); // 中午避开睡着窗
+  const n1 = mk(2026, 11, 23), n2 = mk(2026, 11, 24), n3 = mk(2026, 11, 25), n4 = mk(2026, 11, 26), n5 = mk(2026, 11, 27), n6 = mk(2026, 11, 28), n0 = mk(2026, 11, 29);
+  ok("wk.mon", schedM.weekNote(n1).indexOf("今天周一") >= 0 && schedM.weekNote(n1).indexOf("改稿意见") >= 0);
+  eq("wk.tue-quiet", schedM.weekNote(n2), "");
+  ok("wk.wed", schedM.weekNote(n3).indexOf("一周过半") >= 0);
+  eq("wk.thu-quiet", schedM.weekNote(n4), "");
+  ok("wk.fri", schedM.weekNote(n5).indexOf("准点跑") >= 0 && schedM.weekNote(n5).indexOf("画饼不行") >= 0);
+  ok("wk.sat", schedM.weekNote(n6).indexOf("不用上班") >= 0);
+  ok("wk.sun", schedM.weekNote(n0).indexOf("列下周计划") >= 0 && schedM.weekNote(n0).indexOf("绿色本子") >= 0);
+  // 软指令卫生：有锚日都以「今天周」开头且带软措辞，不写死台词
+  [n1, n3, n5, n6, n0].forEach((t, i) => {
+    const w = schedM.weekNote(t);
+    ok("wk.soft-" + i, w.indexOf("今天周") === 0 && w.indexOf("可以") >= 0);
+  });
+  // 接线审计：chatFlow sysSofts 常驻软块（birthday/festivals 同槽）
+  const cfSrc = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.weeknote-wired", cfSrc.indexOf("schedule.weekNote(now0)") >= 0 && cfSrc.indexOf("schedule.weekNote(now0)") < cfSrc.indexOf("(sysExtra || \"\")"));
+})();
+
 // ---- 37.z 昨天账（v1.323.0，GA memory stream 同构）----
 (function testYesterdaySchedule() {
   const schedM = require("../miniprogram/utils/schedule");
