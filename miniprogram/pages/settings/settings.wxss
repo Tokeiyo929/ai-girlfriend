@@ -264,3 +264,31 @@
     color: #7a7080;
   }
 }
+
+/* 我的资料（v1.303.0，微信「头像昵称填写能力」同构）：头像按钮去掉 button 默认壳 */
+.me-avatar-btn {
+  padding: 0;
+  margin: 0;
+  width: 112rpx;
+  height: 112rpx;
+  background: transparent;
+  border-radius: 8rpx;
+  overflow: hidden;
+  line-height: normal;
+}
+.me-avatar-btn::after {
+  border: none;
+}
+.me-avatar {
+  display: block;
+  width: 112rpx;
+  height: 112rpx;
+  border-radius: 8rpx;
+}
+.me-avatar-ph {
+  background: var(--wx-bubble-me, #95ec69);
+  color: #fff;
+  font-size: 40rpx;
+  text-align: center;
+  line-height: 112rpx;
+}

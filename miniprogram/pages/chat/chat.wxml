@@ -101,7 +101,10 @@
           </view>
           <!-- 贴表情（v1.225.0，微信贴表情同构）：气泡右下角挂回执贴纸，点击撤销 -->
           <view wx:if="{{item.msg.reaction}}" class="react-tag" data-id="{{item.msg.id}}" catchtap="onReactRemove">{{item.msg.reaction}}</view>
-          <view class="avatar user-avatar">我</view>
+          <view class="avatar user-avatar">
+            <image wx:if="{{meAvatar}}" class="avatar-img" src="{{meAvatar}}" />
+            <block wx:else>我</block>
+          </view>
         </view>
         <view wx:else class="row ai-row">
           <!-- 多选（v1.226.0）：同款行首勾选圈 -->

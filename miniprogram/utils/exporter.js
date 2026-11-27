@@ -9,10 +9,10 @@ function fmtTime(ts) {
   return d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate()) + " " + two(d.getHours()) + ":" + two(d.getMinutes());
 }
 
-function buildChatMarkdown(list, nowTs) {
+function buildChatMarkdown(list, nowTs, meName) {
   const lines = ["# 和小雅的聊天记录", "", "导出时间：" + fmtTime(nowTs), ""];
   for (const m of list || []) {
-    const who = m.role === "user" ? "我" : "小雅";
+    const who = m.role === "user" ? (meName || "我") : "小雅";
     const t = m.ts ? " (" + fmtTime(m.ts) + ")" : "";
     lines.push("**" + who + "**" + t);
     lines.push(m.imgPath ? (m.content || "[照片]") + "（附照片）" : m.content);

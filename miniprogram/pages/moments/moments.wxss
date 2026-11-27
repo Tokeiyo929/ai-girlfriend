@@ -267,4 +267,194 @@
   .menu-pop::before {
     border-bottom-color: #2c2c2c;
   }
+
+  .pub-mask {
+    background: rgba(0, 0, 0, 0.6);
+  }
+}
+
+/* ---- v1.303.0 朋友圈原生化：右上相机 / 我的动态九宫格 / 长按删除 / 发动态面板 ---- */
+
+/* 右上相机（微信同款常驻）：压在封面上白色、滚过后深色；右缘让位系统胶囊（wxml 内联 cameraRight） */
+.camera {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+  height: 34px;
+  line-height: 34px;
+  text-align: center;
+  font-size: 40rpx;
+  filter: grayscale(1) brightness(1.8);
+}
+
+.camera.dark {
+  filter: grayscale(1) brightness(0.3);
+}
+
+/* 我的动态头像/署名：本人视角，未设头像回退绿底「我」（与聊天右气泡同款） */
+.post-avatar-me {
+  background: var(--wx-bubble-me, #95ec69);
+  color: #fff;
+  font-size: 40rpx;
+}
+
+/* 我的动态九宫格：三列 200rpx 方图；1 图放大 320rpx，4 图两列（微信同款微调） */
+.post {
+  position: relative; /* 长按删除热区铺满整行 */
+}
+
+.imgs {
+  display: grid;
+  grid-template-columns: repeat(3, 200rpx);
+  gap: 8rpx;
+  margin-top: 12rpx;
+}
+
+.imgs-item {
+  width: 200rpx;
+  height: 200rpx;
+  border-radius: 4rpx;
+}
+
+.imgs.one .imgs-item {
+  width: 320rpx;
+  height: 320rpx;
+}
+
+.imgs.four {
+  grid-template-columns: repeat(2, 200rpx);
+}
+
+/* 我的动态：时间下小灰提示 + 整行长按热区 */
+.del-hint {
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  color: var(--wx-fg-weak);
+}
+
+.del-zone {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+}
+
+/* 发动态面板：底部半屏（设置页状态面板同构），发表后 temp 图已落盘 */
+.pub-mask {
+  position: fixed;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.pub-panel {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 31;
+  background: var(--wx-bg);
+  border-radius: 20rpx 20rpx 0 0;
+  padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
+  transform: translateY(100%);
+  transition: transform 0.22s ease-out;
+}
+
+.pub-panel.open {
+  transform: translateY(0);
+}
+
+.pub-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 72rpx;
+}
+
+.pub-cancel {
+  font-size: 28rpx;
+  color: var(--wx-fg-sub);
+}
+
+.pub-title {
+  font-size: 30rpx;
+  font-weight: 500;
+  color: var(--wx-fg);
+}
+
+.pub-send {
+  font-size: 28rpx;
+  color: var(--wx-link);
+  font-weight: 500;
+}
+
+.pub-send.dim {
+  color: var(--wx-fg-weak);
+}
+
+.pub-text {
+  margin-top: 12rpx;
+  min-height: 180rpx;
+  width: 100%;
+  font-size: 30rpx;
+  line-height: 1.6;
+  color: var(--wx-fg);
+  box-sizing: border-box;
+}
+
+.pub-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 16rpx;
+}
+
+.pub-cell {
+  position: relative;
+  width: 160rpx;
+  height: 160rpx;
+}
+
+.pub-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 8rpx;
+}
+
+.pub-x {
+  position: absolute;
+  right: -12rpx;
+  top: -12rpx;
+  width: 36rpx;
+  height: 36rpx;
+  line-height: 32rpx;
+  text-align: center;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 26rpx;
+}
+
+.pub-add {
+  width: 160rpx;
+  height: 160rpx;
+  line-height: 150rpx;
+  text-align: center;
+  border: 2rpx dashed var(--wx-line, rgba(0, 0, 0, 0.15));
+  border-radius: 8rpx;
+  color: var(--wx-fg-weak);
+  font-size: 52rpx;
+  box-sizing: border-box;
+}
+
+.pub-hint {
+  margin-top: 16rpx;
+  font-size: 22rpx;
+  color: var(--wx-fg-weak);
+  text-align: center;
 }

@@ -1,34 +1,60 @@
-// 她的朋友圈（v1.8.0 日记存档动态源 → v1.17.0 她发朋友圈）：feed.load 的动态（她晒的
-// 生活）与 diary.loadArchive 的心里话混排倒序；动态可点赞/评论（微信同款「…」浮层），
-// 心里话保持只读。互动经 utils/feed 入账，她下次聊天时由 chatFlow 注入块「看到」。
-// 列表按时间倒序；下拉只做刷新视图，不做网络。
+// 她的朋友圈（v1.8.0 日记存档动态源 → v1.17.0 她发朋友圈 → v1.303.0 朋友圈原生化）：
+// 三方混排倒序——她的动态（feed.load）、她的心里话（diary.loadArchive，只读）、
+// 我的动态（momentsMine.load，自己发的图文，长按可删）。她的动态可点赞/评论
+// （微信同款「…」浮层），互动经 utils/feed 入账，她下次聊天由 chatFlow 注入块「看到」。
 // v1.9.0 微信化：透明导航压封面、滚过封面后「朋友圈」标题浮现、头像图/emoji 兜底。
+// v1.303.0：封面右下改本人（真微信封面署名是查看者）、右上相机发图文（最多 9 图）、
+// 下拉刷新、评论名/点赞名用「我的资料」昵称（不再写死「他」）。
 const persona = require("../../utils/persona");
 const diary = require("../../utils/diary");
 const feed = require("../../utils/feed");
+const momentsMine = require("../../utils/momentsMine");
+const me = require("../../utils/me");
+
+const PUB_MAX = 9; // 一次最多 9 图（微信同款）
 
 Page({
   data: {
     name: "",
+    meName: "我", // 本人昵称（我的资料；封面署名/评论名/点赞名用）
+    meAvatar: "",
     items: [],
     empty: false,
     statusBarH: 20,
+    cameraRight: 100, // 相机右缘距屏幕右缘（onLoad 按胶囊实测，兜底 100px 让开胶囊）
     navSolid: false,
     menuKey: "", // 当前展开「…」浮层的动态 id
     commentKey: "", // 当前显示评论输入框的动态 id
     draft: "",
     // 头像图源：assets/avatar.png 存在即启用，加载失败回退 🌸（换头像只需丢一张图进 assets）
-    avatarSrc: "/assets/avatar.png"
+    avatarSrc: "/assets/avatar.png",
+    // 发动态面板（相机入口）：文字 + 图片暂存 temp 路径预览，发表时才落盘
+    pubOpen: false,
+    pubText: "",
+    pubImages: [],
+    pubBusy: false
   },
 
   onLoad() {
     const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
-    this.setData({ statusBarH: win.statusBarHeight || 20 });
+    // 相机让位：右上角是系统胶囊（约 87px 宽），相机贴其左侧，按胶囊实测坐标算
+    const mb = wx.getMenuButtonBoundingClientRect ? wx.getMenuButtonBoundingClientRect() : null;
+    this.setData({
+      statusBarH: win.statusBarHeight || 20,
+      cameraRight: mb && mb.left && win.windowWidth ? Math.max(8, win.windowWidth - mb.left + 8) : 100
+    });
   },
 
   onShow() {
-    this.setData({ name: persona.PROFILE.name });
+    const meInfo = me.displayMe();
+    this.setData({ name: persona.PROFILE.name, meName: meInfo.nickname, meAvatar: meInfo.avatar });
     this.refresh();
+  },
+
+  // 下拉刷新（v1.303.0）：重排本地数据 + 惰性补做都在 refresh 里，无网络
+  onPullDownRefresh() {
+    this.refresh();
+    wx.stopPullDownRefresh();
   },
 
   // 透明导航压封面：封面快滚没时标题+灰底浮现（微信原生交互）
@@ -47,9 +73,10 @@ Page({
   },
 
   refresh() {
-    // 动态（storage 顺序即时间序，只取最近 N 条）+ 心里话存档，混排倒序
+    // 她的动态（storage 顺序即时间序，只取最近 N 条）+ 心里话存档 + 我的动态，混排倒序
     const posts = feed.load().slice(-feed.RENDER_N).reverse();
     const arc = diary.loadArchive();
+    const mine = momentsMine.load().slice(-feed.RENDER_N).reverse();
     const items = [];
     posts.forEach((p) => {
       items.push({
@@ -60,6 +87,9 @@ Page({
         liked: p.liked ? 1 : 0,
         comments: (p.comments || []).map((c) => ({ text: c.text }))
       });
+    });
+    mine.forEach((p) => {
+      items.push({ kind: "mine", key: p.id, at: p.at, text: p.text, images: p.images || [] });
     });
     arc.forEach((d) => {
       items.push({ kind: "diary", key: "d" + d.date, at: this.tsOfDay(d.date), text: d.text });
@@ -122,5 +152,76 @@ Page({
     if (id && t) feed.comment(id, t);
     this.setData({ commentKey: "", draft: "" });
     this.refresh();
+  },
+
+  // ---- 发我的动态（v1.303.0，微信相机同构）----
+  onCamera() {
+    this.setData({ pubOpen: true, pubText: "", pubImages: [] });
+  },
+
+  onPubCancel() {
+    this.setData({ pubOpen: false, pubText: "", pubImages: [] });
+  },
+
+  onPubText(e) {
+    this.setData({ pubText: e.detail.value });
+  },
+
+  // 选图（微信同款最多 9 张，压缩档；已有几张补几张）
+  onPickImages() {
+    if (this.data.pubBusy) return;
+    wx.chooseMedia({
+      count: PUB_MAX - this.data.pubImages.length,
+      mediaType: ["image"],
+      sizeType: ["compressed"],
+      sourceType: ["album", "camera"],
+      success: (res) => {
+        const paths = (res.tempFiles || []).map((f) => f.tempFilePath).filter(Boolean);
+        this.setData({ pubImages: this.data.pubImages.concat(paths).slice(0, PUB_MAX) });
+      }
+    });
+  },
+
+  onPubRemove(e) {
+    const i = e.currentTarget.dataset.index;
+    const imgs = this.data.pubImages.slice();
+    imgs.splice(i, 1);
+    this.setData({ pubImages: imgs });
+  },
+
+  // 发表：temp 图落盘到 USER_DATA_PATH/aigf_moment/ 再入库混排（空文字+空图不发）
+  onPubSend() {
+    if (this.data.pubBusy) return;
+    if (!this.data.pubText.trim() && !this.data.pubImages.length) {
+      wx.showToast({ title: "说点什么或配张图", icon: "none" });
+      return;
+    }
+    this.setData({ pubBusy: true });
+    momentsMine
+      .add(this.data.pubText, this.data.pubImages)
+      .then(() => {
+        this.setData({ pubOpen: false, pubText: "", pubImages: [], pubBusy: false });
+        this.refresh();
+      })
+      .catch(() => {
+        this.setData({ pubBusy: false });
+        wx.showToast({ title: "没发出去，再试一次", icon: "none" });
+      });
+  },
+
+  // 长按我的动态 → 删除（本地，图一并清）
+  onDelMine(e) {
+    const id = e.currentTarget.dataset.id;
+    wx.showModal({
+      title: "删除这条动态？",
+      content: "删除后不可恢复",
+      confirmText: "删除",
+      confirmColor: "#fa5151",
+      success: (res) => {
+        if (!res.confirm) return;
+        momentsMine.remove(id);
+        this.refresh();
+      }
+    });
   }
 });

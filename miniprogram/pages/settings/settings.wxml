@@ -1,4 +1,21 @@
 <view class="wrap">
+  <!-- 我的资料（v1.303.0，微信「头像昵称填写能力」同构）：头像昵称全 app 通用，纯本地 -->
+  <view class="group-title">我的资料</view>
+  <view class="card">
+    <view class="field">
+      <view class="label">头像（点选微信头像或相册）</view>
+      <button class="me-avatar-btn" open-type="chooseAvatar" bindchooseavatar="onMeAvatar">
+        <image wx:if="{{me.hasAvatar}}" class="me-avatar" src="{{me.avatar}}" mode="aspectFill" />
+        <view wx:else class="me-avatar me-avatar-ph">我</view>
+      </button>
+    </view>
+    <view class="field">
+      <view class="label">昵称（点输入框可直接选用微信昵称）</view>
+      <input class="value" type="nickname" value="{{me.nickname}}" bindinput="onMeNickname" placeholder="我" maxlength="12" />
+    </view>
+    <view class="hint">用在：聊天里你的气泡、朋友圈你的署名和评论；只存在这台手机，不上传。</view>
+  </view>
+
   <view class="group-title">运行状态</view>
   <view class="card">
     <view class="stat-row">

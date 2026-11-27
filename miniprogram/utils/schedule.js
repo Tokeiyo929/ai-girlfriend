@@ -396,8 +396,18 @@ function block(now) {
   return s;
 }
 
+// 硬睡觉窗（v1.303.0）：23:30–次日 8:00 她真的睡了。这是行为层的门（回复直接不产生，
+// 挂账等睡醒补回），区别于本文件上面全部内容层软提示——睡着段模型看了照样秒回，这里管的是回不回。
+// 窗口取固定 23:30–8:00：对齐模板睡着段（23:30–24:00 + 0:00 起床段，工作日 7:50 收、周末 9:30 收，取折中 8:00）。
+function isAsleepAt(now) {
+  const d = new Date(now || Date.now());
+  const x = d.getHours() * 60 + d.getMinutes();
+  return x >= 1410 || x < 480;
+}
+
 module.exports = {
   KEY: KEY,
+  isAsleepAt: isAsleepAt,
   dayKey: dayKey,
   isWeekend: isWeekend,
   templateLines: templateLines,

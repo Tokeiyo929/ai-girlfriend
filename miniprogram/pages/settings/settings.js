@@ -7,6 +7,7 @@ const geo = require("../../utils/geo");
 const hisData = require("../../utils/hisData");
 const { buildChatMarkdown } = require("../../utils/exporter");
 const { buildBackup, parseBackup } = require("../../utils/backup");
+const me = require("../../utils/me");
 const { cleanDir } = require("../../utils/cleanup");
 
 const EFFORTS = ["low", "high", "max"];
@@ -42,6 +43,7 @@ Page({
     earpieceOn: false,
     statusOpen: false,
     myStatus: null,
+    me: { nickname: me.DEFAULT_NICK, avatar: "", hasAvatar: false },
     statusPresets: STATUS_PRESETS,
     stats: { historyCount: 0, memoryCount: 0, profileLen: 0, galleryCount: 0 }
   },
@@ -88,6 +90,7 @@ Page({
       aiVoiceOn: store.loadAiVoice(),
       earpieceOn: store.loadEarpiece(),
       myStatus: store.loadMyStatus(),
+      me: me.displayMe(), // 我的资料（v1.303.0）：头像昵称回页即刷新
       moodData: {
         tierName: tier.name,
         energyName: m.energy >= 0.55 ? "有精神" : m.energy >= 0.3 ? "状态一般" : "有点累",
@@ -260,7 +263,7 @@ Page({
       wx.showToast({ title: "还没有聊天记录", icon: "none" });
       return;
     }
-    const md = buildChatMarkdown(list, Date.now());
+    const md = buildChatMarkdown(list, Date.now(), me.displayMe().nickname);
     const d = new Date();
     const two = (n) => (n < 10 ? "0" : "") + n;
     const name =
@@ -435,6 +438,22 @@ Page({
 
   // 拍一拍后缀（v1.204.0，微信 我→头像→拍一拍 同构）：输入即存（微信也是即时保存），
   // 拍她时灰字「你拍了拍『小雅』+ 后缀」直接跟在名字后
+  // ---- 我的资料（v1.303.0，微信「头像昵称填写能力」同构）：头像 chooseAvatar 临时文件落盘，
+  // 昵称 type="nickname" 输入即存；空串落成默认「我」，输入框不回写防打断打字 ----
+  onMeAvatar(e) {
+    const temp = e.detail.avatarUrl;
+    me.saveMe(this.data.me.nickname, temp).then((next) => {
+      this.setData({ me: { nickname: next.nickname, avatar: next.avatar, hasAvatar: !!next.avatar } });
+      wx.showToast({ title: "头像已更新", icon: "none" });
+    });
+  },
+
+  onMeNickname(e) {
+    const v = e.detail.value;
+    this.setData({ "me.nickname": v });
+    me.saveMe(v).then(() => {});
+  },
+
   onPatSuffix(e) {
     const v = e.detail.value;
     this.setData({ patSuffix: v });

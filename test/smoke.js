@@ -42,7 +42,8 @@ global.wx = {
       if (dirPath === "D:/u/aigf_chat") success({ files: ["a.jpg", "b.jpg"] });
       else fail({});
     },
-    unlink: ({ filePath }) => { fsmCalls.unlinked.push(filePath); }
+    unlink: ({ filePath, complete }) => { fsmCalls.unlinked.push(filePath); if (complete) complete(); }, // complete 必须回调：me.js/momentsMine 落盘链依赖它推进，不回调=挂起（v1.303.0 踩过）
+    copyFile: ({ success }) => success({}) // me.js 头像落盘 / momentsMine 图落盘用（Node mock 直通）
   })
 };
 
@@ -2664,7 +2665,7 @@ asyncTests.push(async function testRetrieval() {
   ok("audit.moments-name-src", mj.indexOf("persona.PROFILE.name") >= 0);
 
   const mw = read("miniprogram/pages/moments/moments.wxml");
-  ok("audit.moments-wxml-bind", mw.indexOf("{{name}}") >= 0 && mw.indexOf("{{item.text}}") >= 0);
+  ok("audit.moments-wxml-bind", mw.indexOf("? meName : name}}") >= 0 && mw.indexOf("{{item.text}}") >= 0); // v1.303.0 署名三元：她的动态仍用她名，封面/我的动态用本人
 
   const cw = read("miniprogram/pages/chat/chat.wxml");
   ok("audit.chat-avatar-entry", cw.indexOf("bindtap=\"onAvatarTap\"") >= 0);
@@ -5472,6 +5473,114 @@ asyncTests.push(async function testTourPages() {
   eq("tour.json-ok", missing.join(","), ""); // 每页 .json 存在且可 parse，缺失页列在期望串位置
   const storageCfg = JSON.parse(fsT.readFileSync("miniprogram/pages/storage/storage.json", "utf8"));
   ok("tour.storage-title", !!storageCfg.navigationBarTitleText); // 这次抓的真 bug 单独点名钉死
+});
+
+// v1.303.0 三件套：她会睡觉（行为层作息门）+ 我的资料（头像昵称实体化）+ 朋友圈原生化
+// （相机发图文/九宫格/下拉刷新/长按删除）。isAsleepAt 纯函数边界直测；页面接线走源码审计。
+asyncTests.push(async function testV1303() {
+  const schedule = require("../miniprogram/utils/schedule");
+  const me = require("../miniprogram/utils/me");
+  const momentsMine = require("../miniprogram/utils/momentsMine");
+  const fsV = require("fs");
+
+  // ---- slp.*：isAsleepAt 边界（23:30–次日 8:00，含两端）----
+  ok("slp.before-2330", schedule.isAsleepAt(new Date(2026, 10, 27, 23, 29, 59).getTime()) === false);
+  ok("slp.at-2330", schedule.isAsleepAt(new Date(2026, 10, 27, 23, 30, 0).getTime()) === true);
+  ok("slp.late-night", schedule.isAsleepAt(new Date(2026, 10, 28, 0, 30, 0).getTime()) === true);
+  ok("slp.before-8", schedule.isAsleepAt(new Date(2026, 10, 28, 7, 59, 59).getTime()) === true);
+  ok("slp.at-8", schedule.isAsleepAt(new Date(2026, 10, 28, 8, 0, 0).getTime()) === false);
+  ok("slp.midday", schedule.isAsleepAt(new Date(2026, 10, 28, 12, 30, 0).getTime()) === false);
+
+  // store 挂账 roundtrip
+  delete storage.aigf_sleep_pending;
+  eq("slp.pending-empty", store.loadSleepPending(), null);
+  store.saveSleepPending({ ts: 1700000000000, count: 3 });
+  eq("slp.pending-roundtrip", store.loadSleepPending(), { ts: 1700000000000, count: 3 });
+  store.saveSleepPending(null);
+  eq("slp.pending-clear", store.loadSleepPending(), null);
+  store.saveSleepPending({ count: 0 }); // count<=0 视为清账
+  eq("slp.pending-zero", store.loadSleepPending(), null);
+
+  // chat.js 审计：门在 requestAi 里（attempt0 之后、aiMsg 之前），挂账写读+白天清账+睡醒补回
+  const chatSrc = fsV.readFileSync("miniprogram/pages/chat/chat.js", "utf8");
+  ok("slp.gate-present", chatSrc.indexOf("schedule.isAsleepAt(Date.now())") >= 0 && chatSrc.indexOf("store.saveSleepPending(pend)") >= 0);
+  ok(
+    "slp.gate-position",
+    chatSrc.indexOf("attempt0 === 0 && !cont && !this._variantsPending && schedule.isAsleepAt(Date.now())") >= 0 &&
+      chatSrc.indexOf("attempt0 === 0 && !cont && !this._variantsPending && schedule.isAsleepAt(Date.now())") <
+        chatSrc.indexOf("const aiMsg = cont ? cont.msg")
+  ); // 门在 aiMsg 创建之前（回复轮整体不产生文字），且只挡 attempt0===0 的新消息轮
+  ok("slp.gate-day-clear", chatSrc.indexOf("store.saveSleepPending(null); // 白天正常回复") >= 0);
+  ok("slp.catchup-onshow", chatSrc.indexOf("【睡醒补看】") >= 0 && chatSrc.indexOf("this.requestAi(this.messages, extra)") >= 0);
+  ok("slp.catchup-gate", chatSrc.indexOf("this.messages[this.messages.length - 1].role === \"user\"") >= 0); // 账只在尾条是他时才补
+  ok("slp.catchup-not-asleep", chatSrc.indexOf("!schedule.isAsleepAt(Date.now())") >= 0); // 还在窗内不提前补
+  ok("slp.catchup-no-greet", chatSrc.indexOf("if (!doCatchup) this.maybeGreet()") >= 0); // 补回即招呼，不叠加问候
+  // 门挡新消息不挡收尾：续写轮/重答轮/自动重试放行（字面钉死）
+  ok("slp.gate-skip-cont", chatSrc.indexOf("attempt0 === 0 && !cont && !this._variantsPending && schedule.isAsleepAt(Date.now())") >= 0);
+
+  // ---- me.*：我的资料（头像昵称）----
+  delete storage.aigf_me;
+  eq("me.default", me.displayMe(), { nickname: "我", avatar: "", hasAvatar: false });
+  me.saveMe("阿图").then((next) => eq("me.nick-save", next.nickname, "阿图"));
+  await new Promise((r) => setTimeout(r, 0)); // saveMe 是 Promise（头像分支），让微任务跑完
+  eq("me.display-nick", me.displayMe().nickname, "阿图");
+  me.saveMe("").then((next) => eq("me.nick-empty-default", next.nickname, "我"));
+  await new Promise((r) => setTimeout(r, 0));
+  eq("me.display-fallback", me.displayMe().nickname, "我");
+  const avatarSaved = await me.saveMe("阿图", "D:/tmp/x.png");
+  eq("me.avatar-disk", avatarSaved.avatar, "D:/u/aigf_avatar.png"); // temp 落盘 USER_DATA_PATH
+  eq("me.avatar-display", me.displayMe(), { nickname: "阿图", avatar: "D:/u/aigf_avatar.png", hasAvatar: true });
+  delete storage.aigf_me;
+
+  // settings.wxml 审计：微信「头像昵称填写能力」原生节点
+  const setWxml = fsV.readFileSync("miniprogram/pages/settings/settings.wxml", "utf8");
+  ok("me.settings-nodes", setWxml.indexOf('open-type="chooseAvatar"') >= 0 && setWxml.indexOf("bindchooseavatar=\"onMeAvatar\"") >= 0 && setWxml.indexOf('type="nickname"') >= 0);
+  // chat.wxml 审计：右侧头像跟随（有图用图，无图回退灰底「我」）
+  const chatWxml = fsV.readFileSync("miniprogram/pages/chat/chat.wxml", "utf8");
+  ok("me.chat-avatar", chatWxml.indexOf("{{meAvatar}}") >= 0 && chatWxml.indexOf("wx:else>我") >= 0); // 有图用图、无图回退灰底「我」（me-avatar-ph 占位类在 settings 页）
+  // exporter：导出署名用昵称（缺省回退「我」）
+  const { buildChatMarkdown } = require("../miniprogram/utils/exporter");
+  ok("me.export-nick", buildChatMarkdown([{ role: "user", content: "hi" }], 0, "阿图").indexOf("**阿图**") >= 0);
+  ok("me.export-fallback", buildChatMarkdown([{ role: "user", content: "hi" }], 0).indexOf("**我**") >= 0);
+
+  // ---- mm.*：我的动态（朋友圈图文）----
+  delete storage.aigf_moments_mine;
+  fsmCalls.unlinked.length = 0;
+  eq("mm.empty", momentsMine.load(), []);
+  const p1 = await momentsMine.add("今天天气好", [], 1700000000000);
+  eq("mm.add-text", p1 && p1.id, "me1700000000000");
+  const p2 = await momentsMine.add("配图", ["D:/tmp/a.JPEG", "D:/tmp/b.png"], 1700000001000);
+  eq("mm.add-images", p2.images, ["D:/u/aigf_moment/me1700000001000-0.jpeg", "D:/u/aigf_moment/me1700000001000-1.png"]); // temp 落盘+小写扩展名
+  eq("mm.add-empty", await momentsMine.add("   ", []), null); // 无字无图不发
+  eq("mm.load-count", momentsMine.load().length, 2);
+  ok("mm.remove", momentsMine.remove("me1700000001000") === true && momentsMine.load().length === 1);
+  ok("mm.remove-unlink", fsmCalls.unlinked.indexOf("D:/u/aigf_moment/me1700000001000-0.jpeg") >= 0); // 图文件一并清
+  ok("mm.remove-miss", momentsMine.remove("me999") === false);
+  // 脏数据白名单化：无 id 丢弃、空条目丢弃、图数组截 9
+  storage.aigf_moments_mine = [
+    { at: 1 },
+    { id: "x", at: "s", text: "t" },
+    { id: "y", at: 3, text: "", images: [] },
+    { id: "z", at: 4, text: "", images: ["a", "b"] }
+  ];
+  const dirty = momentsMine.load();
+  eq("mm.sanitize", dirty.map((x) => x.id), ["x", "z"]);
+  eq("mm.sanitize-images", dirty[1].images, ["a", "b"]);
+
+  // 朋友圈页审计：下拉刷新 / 相机 / 九宫格 / 长按删除 / 署名换人
+  const mJson = JSON.parse(fsV.readFileSync("miniprogram/pages/moments/moments.json", "utf8"));
+  ok("pm.pull-refresh", mJson.enablePullDownRefresh === true);
+  const mJs = fsV.readFileSync("miniprogram/pages/moments/moments.js", "utf8");
+  ok("pm.refresh-handler", mJs.indexOf("onPullDownRefresh()") >= 0 && mJs.indexOf("wx.stopPullDownRefresh()") >= 0);
+  ok("pm.pick-media", mJs.indexOf("wx.chooseMedia") >= 0 && mJs.indexOf("sizeType: [\"compressed\"]") >= 0);
+  ok("pm.mix-mine", mJs.indexOf("momentsMine.load()") >= 0 && mJs.indexOf("kind: \"mine\"") >= 0);
+  const mWxml = fsV.readFileSync("miniprogram/pages/moments/moments.wxml", "utf8");
+  ok("pm.camera-node", mWxml.indexOf("bindtap=\"onCamera\"") >= 0);
+  ok("pm.grid-node", mWxml.indexOf("class=\"imgs") >= 0 && mWxml.indexOf("wx:for=\"{{item.images}}\"") >= 0);
+  ok("pm.longpress-del", mWxml.indexOf("bindlongpress=\"onDelMine\"") >= 0);
+  ok("pm.me-attrib", mWxml.indexOf("{{meName}}觉得赞") >= 0 && mWxml.indexOf("{{meName}}：") >= 0 && mWxml.indexOf("{{meName}}</view>") >= 0);
+  const mmSrc = fsV.readFileSync("miniprogram/utils/momentsMine.js", "utf8");
+  ok("pm.key-audit", mmSrc.indexOf("aigf_moments_mine") >= 0 && mJs.indexOf("momentsMine.load()") >= 0); // key 常量在 util 里，页面经 util 读写
 });
 
 (async () => {

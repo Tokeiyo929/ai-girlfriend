@@ -5,11 +5,13 @@ const { buildChatView } = require("../../utils/timeGroup");
 const mdParse = require("../../utils/markdown");
 const { cleanDir } = require("../../utils/cleanup");
 const chatFlow = require("../../utils/chatFlow");
+const schedule = require("../../utils/schedule");
 const rp = require("../../utils/redpacket");
 const game = require("../../utils/dice");
 const lorebook = require("../../utils/lorebook");
 const hisData = require("../../utils/hisData");
 const tts = require("../../utils/tts");
+const meStore = require("../../utils/me");
 const { EMOJI_GROUPS, EMOJIS } = require("../../utils/emoji");
 
 // 聊天照片持久化目录：压缩后拷进来（temp 路径会失效），气泡显示与发给模型同一份
@@ -99,7 +101,10 @@ Page({
     // 聊天背景（v1.190.0）：设置页选图后的路径，空串=默认底色
     chatBg: "",
     // 聊天字号（v1.196.0，微信 设置→聊天→字体大小 同构）：气泡/输入框文字 rpx，经 CSS 变量下发
-    chatFs: 30
+    chatFs: 30,
+    // 我的资料（v1.303.0）：右侧头像跟随设置页；未设头像回退灰底「我」占位
+    meAvatar: "",
+    meName: "我"
   },
 
   onLoad() {
@@ -231,8 +236,27 @@ Page({
     // 聊天字号（v1.196.0）：onShow 读档位换 rpx，变了才 setData（字号页拖完返回即生效）
     const fs = store.FONT_SIZES[store.loadFontSize()];
     if (fs !== this.data.chatFs) this.setData({ chatFs: fs });
+    // 我的资料（v1.303.0）：设置页改完头像昵称返回即生效
+    const meInfo = meStore.displayMe();
+    if (meInfo.avatar !== this.data.meAvatar || meInfo.nickname !== this.data.meName) {
+      this.setData({ meAvatar: meInfo.avatar, meName: meInfo.nickname });
+    }
     hisData.autoSync(); // 静默增量同步他的档案（限流 6h，失败零打扰，v1.181.0）
-    this.maybeGreet();
+    // 夜间挂账补回（v1.303.0）：睡着时收的消息她没回，睡醒回到聊天页才看到，补回一次。
+    // 账还在说明睡醒后没有正常回复接过它；账本尾条是他=确实有他睡前的消息等着她看。
+    const sleepPend = store.loadSleepPending();
+    const doCatchup = !!(sleepPend && !schedule.isAsleepAt(Date.now()) &&
+      Array.isArray(this.messages) && this.messages.length &&
+      this.messages[this.messages.length - 1].role === "user");
+    if (doCatchup) {
+      store.saveSleepPending(null);
+      const d = new Date(sleepPend.ts || Date.now());
+      const extra = "【睡醒补看】你在我睡着的时候（" +
+        schedule.clockText(d.getHours() * 60 + d.getMinutes()) +
+        "）发来的消息，我睡醒才看到。";
+      this.requestAi(this.messages, extra);
+    }
+    if (!doCatchup) this.maybeGreet(); // 补回这轮就是她的招呼，不再叠加主动问候
     this.consumeSearchJump();
     this.consumeFavResend();
     this.consumeCallTranscript();
@@ -1188,6 +1212,18 @@ Page({
     // （渲染窗口可见如他敲了继续，但落库前滤除不入账本；自动重试递归走这里自动重带）
     const cont = this._continuePending || null;
     let hist = cont ? history.concat({ id: "__cont", role: "user", content: "继续", ts: Date.now() }) : history;
+    // 夜间睡觉门（v1.303.0）：23:30–8:00 她真的睡了——新消息不产生回复，挂账等睡醒补回。
+    // 行为层的门（仿 maybeCallin「回复轮整体不发文字」先例）。续写轮/重答轮/自动重试不挡：
+    // 那些是已开局对话的收尾，挡了会留挂起态孤儿。睡醒后第一次正常回复顺手清掉挂账。
+    if (attempt0 === 0 && !cont && !this._variantsPending && schedule.isAsleepAt(Date.now())) {
+      const pend = store.loadSleepPending() || { ts: Date.now(), count: 0 };
+      pend.count += 1;
+      store.saveSleepPending(pend);
+      return;
+    }
+    if (attempt0 === 0 && !cont && !this._variantsPending) {
+      store.saveSleepPending(null); // 白天正常回复=睡前的挂账已被这次回复接住
+    }
     const aiMsg = cont ? cont.msg : { id: "m" + this.msgSeq++, role: "ai", content: "", ts: Date.now() };
     // 她陪你玩骰子/猜拳（v1.266.0，微信表情面板骰子/猜拳彩蛋同构）：他刚甩了一个（账本尾
     // 条是他的骰子/猜拳），回复前她也甩一个回来——role:"ai" 带 type 进 LLM 历史（她真实

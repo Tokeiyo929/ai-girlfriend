@@ -156,6 +156,34 @@ function saveHerpatAt(ts) {
   }
 }
 
+// 夜间挂账（v1.303.0）：她在睡觉窗（schedule.isAsleepAt）收到消息不回，挂个账，
+// 睡醒后下次打开补回一次。只记 {ts, count}——消息正文已在 aigf_history 里，账只是触发器。
+const SLEEP_PENDING_KEY = "aigf_sleep_pending";
+
+function loadSleepPending() {
+  try {
+    const v = wx.getStorageSync(SLEEP_PENDING_KEY);
+    if (v && typeof v === "object" && typeof v.count === "number" && v.count > 0) {
+      return { ts: typeof v.ts === "number" ? v.ts : 0, count: v.count };
+    }
+  } catch (e) {
+    // storage 异常静默
+  }
+  return null;
+}
+
+function saveSleepPending(p) {
+  try {
+    if (p && typeof p.count === "number" && p.count > 0) {
+      wx.setStorageSync(SLEEP_PENDING_KEY, { ts: p.ts || 0, count: p.count });
+    } else {
+      wx.removeStorageSync(SLEEP_PENDING_KEY);
+    }
+  } catch (e) {
+    // storage 异常静默
+  }
+}
+
 // 她主动来电冷却账（v1.267.0）：独立键跨开关页仍有效，24h 内最多一次
 const CALLIN_KEY = "aigf_chat_callin";
 
@@ -502,6 +530,7 @@ module.exports = {
   loadRedpacketAt, saveRedpacketAt,
   loadHerpatAt, saveHerpatAt,
   loadCallinAt, saveCallinAt,
+  loadSleepPending, saveSleepPending,
   loadContactAt, saveContactAt,
   loadHerlocAt, saveHerlocAt,
   loadSongAt, saveSongAt,
