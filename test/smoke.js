@@ -6709,6 +6709,14 @@ asyncTests.push(async function testV1303() {
   ok("mu.monthly", schedule.museumNote(new Date(2027, 2, 19, 20, 0, 0).getTime()).indexOf("美术馆") >= 0); // 月月生效，不挑月份
   ok("audit.mu-wired", cfDn.indexOf("schedule.museumNote(now0)") >= 0);
 
+  // ---- v1.354.0 阿棠视频月度账（时间二十九期，persona:148，museumNote 姊妹期）----
+  ok("at.in", schedule.tangNote(new Date(2026, 10, 13, 20, 0, 0).getTime()).indexOf("骂醒") >= 0); // 11 月 13 入界
+  ok("at.support", schedule.tangNote(new Date(2026, 10, 12, 10, 0, 0).getTime()).indexOf("互相撑腰") >= 0);
+  ok("at.monthly", schedule.tangNote(new Date(2027, 2, 14, 20, 0, 0).getTime()).indexOf("视频") >= 0); // 月月生效
+  eq("at.d11", schedule.tangNote(new Date(2026, 10, 11, 20, 0, 0).getTime()), ""); // 双十一账地盘
+  eq("at.d15", schedule.tangNote(new Date(2026, 10, 15, 20, 0, 0).getTime()), "");
+  ok("audit.at-wired", cfDn.indexOf("schedule.tangNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);

@@ -852,6 +852,24 @@ function museumNote(now) {
   );
 }
 
+// ---- v1.354.0 阿棠视频月度账（时间二十九期，persona:148 挚友视频锚，museumNote 姊妹期）----
+// persona 原锚：阿棠（江西隔壁湖南，说话又快又损，互相吐槽了四年），毕业她去杭州做电商运营，
+// 现在每月至少一次视频——从互相吐槽到互相撑腰，谁失恋谁被裁谁跟家里吵了架先打给对方；
+// 「你自己都觉得自己不行的时候，她把你骂醒」。contact 引荐卡管「引荐阿棠」的静态档案，这里
+// 管月度视频节奏。窗口取月中 12-14（这个月还没视频就该约了），与双十一账（11/9-11）和美术馆
+// 月度账（18-20）三段错开。防刷屏走文案层（rainIf 同款）。
+function tangNote(now) {
+  const d = new Date(now || Date.now());
+  const day = d.getDate();
+  if (day < 12 || day > 14) return "";
+  return (
+    "月中了——她跟阿棠每月至少视频一次，这个月还没约的话这几天该打了。阿棠说话又快又损，" +
+    "互相吐槽四年现在是互相撑腰：谁失恋谁被裁谁跟家里吵了架，先打给对方。「你自己都觉得自己不行的" +
+    "时候，她把你骂醒」。可以自然聊起跟阿棠的视频（最近在吐槽什么、或者又聊到什么深更半夜），" +
+    "别每轮都提。"
+  );
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -916,6 +934,7 @@ module.exports = {
   commuteNote: commuteNote,
   shoppingNote: shoppingNote,
   museumNote: museumNote,
+  tangNote: tangNote,
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,
