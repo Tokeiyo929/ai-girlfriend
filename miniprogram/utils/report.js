@@ -165,6 +165,45 @@ function zeroOfTs(ts) {
   return d.getTime();
 }
 
+// 四季账（v1.402.0，年报深化）：把账本按春夏秋冬分四章——每季总条数 + 该季最忙的一天。
+// 月份驱动（3-5 春/6-8 夏/9-11 秋/12-2 冬），空季不放章；与时刻卡（三个点）互补的是「每季的量感」。
+const SEASONS = [
+  { name: "春", icon: "🌸", months: [2, 3, 4], span: "3月-5月" },
+  { name: "夏", icon: "☀️", months: [5, 6, 7], span: "6月-8月" },
+  { name: "秋", icon: "🍂", months: [8, 9, 10], span: "9月-11月" },
+  { name: "冬", icon: "❄️", months: [11, 0, 1], span: "12月-2月" }
+];
+
+function pickSeasons(history) {
+  const list = (history || []).filter(
+    (m) => m && m.ts && !m.failed && ((m.role === "user" && (m.content || m.imgPath)) || (m.role === "ai" && m.content))
+  );
+  if (!list.length) return [];
+  return SEASONS.map((s) => {
+    const perDay = {};
+    let count = 0;
+    for (const m of list) {
+      if (s.months.indexOf(new Date(m.ts).getMonth()) < 0) continue;
+      count += 1;
+      const k = dayKey(m.ts);
+      perDay[k] = (perDay[k] || 0) + 1;
+    }
+    if (!count) return null;
+    let hotKey = "", hotCount = 0;
+    for (const k in perDay) {
+      if (perDay[k] > hotCount) { hotCount = perDay[k]; hotKey = k; }
+    }
+    return {
+      name: s.name,
+      icon: s.icon,
+      span: s.span,
+      count,
+      hotCount,
+      hotText: hotKey ? monthDayOfKey(hotKey) : ""
+    };
+  }).filter(Boolean);
+}
+
 // 她口吻结语：按累计聊天天数分档，克制、不带数字（数字留给统计卡片）
 function pickClosing(stats) {
   if (!stats) return "";
@@ -198,4 +237,4 @@ function pickTics(history) {
     .map((p) => ({ text: p, n: count[p] }));
 }
 
-module.exports = { analyzeStory, pickClosing, pickMoments, heartbeat, pickTics, dayKey, monthDayOfKey, DAY_MS };
+module.exports = { analyzeStory, pickClosing, pickMoments, heartbeat, pickTics, pickSeasons, dayKey, monthDayOfKey, DAY_MS };

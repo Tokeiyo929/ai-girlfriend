@@ -6606,6 +6606,43 @@ asyncTests.push(async function testReportTics() {
   ok("hx.tour", tour.indexOf('tics: [{ text: "真的假的"') >= 0, "巡访器成型视图带口头禅行");
 });
 
+asyncTests.push(async function testReportSeasons() {
+  // v1.402.0 四季账：账本按春夏秋冬分章，每季总条数+该季最忙的一天
+  const report = require("../miniprogram/utils/report");
+  const at = (y, mo, d) => new Date(y, mo, d, 10, 0, 0).getTime(); // 本地上午 10 点锚防时区漂
+  const mk = (role, content, ts) => ({ id: role + ts, role, content, ts });
+  ok("se.empty", report.pickSeasons([]).length === 0 && report.pickSeasons(null).length === 0, "空账没有四季");
+  // 3 月→春、7 月→夏、10 月→秋、12 月与 1 月→冬（跨年 [11,0,1]）
+  const all = [
+    mk("ai", "春天真好", at(2026, 2, 15)),
+    mk("ai", "夏天最好", at(2026, 6, 15)),
+    mk("ai", "秋天也行", at(2026, 9, 15)),
+    mk("ai", "冬天的雪", at(2026, 11, 15)),
+    mk("ai", "一月还在聊", at(2027, 0, 15))
+  ];
+  const four = report.pickSeasons(all);
+  ok("se.four", four.length === 4 && four[0].name === "春" && four[1].name === "夏" && four[2].name === "秋" && four[3].name === "冬", "3/7/10/12 月分四章，顺序固定春夏秋冬");
+  ok("se.winter-wrap", four[3].count === 2 && four[3].span === "12月-2月", "12 月与 1 月同归冬章（months [11,0,1] 跨年映射）");
+  // 最忙一天派生：春章两天（3/15 一条、3/20 三条）→ hotCount 3 hotText "3月20日"
+  const spring = [
+    mk("ai", "春天的一条", at(2026, 2, 15)),
+    mk("ai", "忙的一天一", at(2026, 2, 20)),
+    mk("ai", "忙的一天二", at(2026, 2, 20)),
+    mk("ai", "忙的一天三", at(2026, 2, 20))
+  ];
+  const s1 = report.pickSeasons(spring);
+  ok("se.hot", s1.length === 1 && s1[0].count === 4 && s1[0].hotCount === 3 && s1[0].hotText === "3月20日", "最忙一天按日历日聚合，中文日期派生");
+  ok("se.empty-season", report.pickSeasons([mk("ai", "只有春天", at(2026, 2, 15))]).length === 1, "空季不放章");
+  ok("se.failed", report.pickSeasons([{ id: "x", role: "ai", content: "发失败的", ts: at(2026, 2, 15), failed: true }]).length === 0, "failed 不算四季账");
+  // 页面消费链 + 巡访器成型视图
+  const pjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.js", "utf-8");
+  ok("se.page", pjs.indexOf("seasons: report.pickSeasons(history)") >= 0, "页面现场算四季");
+  const pwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.wxml", "utf-8");
+  ok("se.wxml", pwxml.indexOf('wx:if="{{seasons.length}}"') >= 0 && pwxml.indexOf("一年四季") >= 0 && pwxml.indexOf('wx:for="{{seasons}}"') >= 0, "四季区块节点");
+  const tour = require("fs").readFileSync(__dirname + "/pages-tour.js", "utf-8");
+  ok("se.tour", tour.indexOf("seasons: [") >= 0, "巡访器成型视图带四季行");
+});
+
 asyncTests.push(async function testVariant() {
   // v1.195.0 回复变体切换（SillyTavern swipe 同构）：重新生成不丢旧答案
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");

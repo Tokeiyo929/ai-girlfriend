@@ -39,6 +39,16 @@
         </view>
       </view>
     </view>
+    <view class="card" wx:if="{{seasons.length}}">
+      <view class="season-title">一年四季</view>
+      <view class="season-row" wx:for="{{seasons}}" wx:key="name">
+        <text class="season-icon">{{item.icon}}</text>
+        <view class="body">
+          <view class="season-name">{{item.name}} · {{item.span}}</view>
+          <view class="sub">{{item.count}} 条消息{{item.hotText ? "，最忙的是 " + item.hotText + "（" + item.hotCount + " 条）" : ""}}</view>
+        </view>
+      </view>
+    </view>
     <view class="moments" wx:if="{{moments.length}}">
       <view class="moments-title">几个值得记住的时刻</view>
       <view class="card moment" wx:for="{{moments}}" wx:key="title">

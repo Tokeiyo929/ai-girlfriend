@@ -11,6 +11,7 @@ Page({
     moments: [], // 时刻卡（v1.399.0）：最长的一段话/最晚的深夜/第一张照片
     beat: null, // 心跳图（v1.400.0）：最近 30 天每日条数柱状数据
     tics: [], // 口头禅卡（v1.401.0）：[{text,n}] top3，短语单元整块换行不拆次数
+    seasons: [], // 四季账（v1.402.0）：[{name,icon,span,count,hotText,hotCount}] 春夏秋冬四章
     closing: ""
   },
 
@@ -39,6 +40,7 @@ Page({
       ],
       beat: report.heartbeat(history, now),
       tics: report.pickTics(history),
+      seasons: report.pickSeasons(history),
       closing: report.pickClosing(stats),
       moments: report.pickMoments(history)
     });

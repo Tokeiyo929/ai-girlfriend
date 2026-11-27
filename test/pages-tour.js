@@ -67,6 +67,12 @@ function fakeReportView() {
     empty: false,
     beat: fakeBeat(),
     tics: [{ text: "真的假的", n: 5 }, { text: "画完了", n: 3 }, { text: "给你看", n: 3 }],
+    seasons: [
+      { name: "春", icon: "🌸", span: "3月-5月", count: 1210, hotText: "4月18日", hotCount: 58 },
+      { name: "夏", icon: "☀️", span: "6月-8月", count: 1436, hotText: "7月2日", hotCount: 66 },
+      { name: "秋", icon: "🍂", span: "9月-11月", count: 1189, hotText: "10月24日", hotCount: 54 },
+      { name: "冬", icon: "❄️", span: "12月-2月", count: 378, hotText: "12月31日", hotCount: 71 }
+    ],
     rows: [
       { icon: "📅", label: "一起聊过", value: "128 天", sub: "从第一天到今天，中间隔了 214 天" },
       { icon: "💬", label: "所有消息", value: "4,213 条", sub: "你发了 46%，剩下的都是她回的" },
