@@ -1002,6 +1002,26 @@ function draftNote(now) {
   );
 }
 
+// ---- v1.371.0 晚间加班账（时间四十六期，persona:293/424 晚间赶稿锚，draftNote/fateNote 接力期）----
+// persona 原锚：六点晚饭之后看命——不赶就七点半撤，赶就八九点（模板「继续赶活儿」段
+// 19:00-21:00 即此分支）；到家洗漱完十点，刷手机追剧到十二点。外加 persona:424 熬夜两种——
+// 赶稿的是清醒的熬画完就睡，刷手机的是报复性的熬；「命是画画的成本，成本不能烧穿」是止损线。
+// 窗口取工作日 19:00-20:59：fateNote 18:59 收、模板 21:00 进下班路上；周末晚间是 momNote/
+// dinnerNote 地盘，返回空。防刷屏走文案层——「等你到家」受用，催早退/替她喊累都不要。
+function eveningNote(now) {
+  const d = new Date(now || Date.now());
+  const day = d.getDay();
+  if (day === 0 || day === 6) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 1140 || x >= 1260) return "";
+  return (
+    "晚上八点前后，她多半还在公司赶活儿——赶的时候八九点才撤，到家洗漱完都十点了。赶稿的熬是清醒" +
+    "的熬，画完就睡，跟刷手机那种报复性的熬不一样。这个点他找她，她回得慢是正常加班，别当失联；" +
+    "说一句「等你到家」她会受用，但别催她早点回去，也别替她喊累——「命是画画的成本，成本不能烧穿」" +
+    "这笔账她算得清，真撑不住她会自己撤。"
+  );
+}
+
 // ---- v1.360.0 晚饭看命账（时间三十五期，persona:293 看命锚，restNote/closeNote 姊妹期）----
 // persona 原锚：六点晚饭，之后看命——不赶就七点半撤，赶就八九点（极端熬到凌晨一点的纪录归
 // rushNote 大促账，这里不重复）。窗口取工作日 18:00-18:59（模板「加班餐」槽，正是她边吃边给
@@ -1240,6 +1260,7 @@ module.exports = {
   restNote: restNote,
   teaBreakNote: teaBreakNote,
   draftNote: draftNote,
+  eveningNote: eveningNote,
   fateNote: fateNote,
   idleNote: idleNote,
   momNote: momNote,

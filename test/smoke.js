@@ -6875,6 +6875,16 @@ asyncTests.push(async function testV1303() {
   eq("df.sun", schedule.draftNote(new Date(2026, 10, 29, 16, 10, 0).getTime()), "");
   ok("audit.df-wired", cfDn.indexOf("schedule.draftNote(now0)") >= 0);
 
+  // ---- v1.371.0 晚间加班账：schedule.eveningNote 工作日 19:00-20:59，赶就八九点+清醒的熬 ----
+  ok("ev.in", schedule.eveningNote(new Date(2026, 10, 25, 19, 10, 0).getTime()).indexOf("赶活儿") >= 0); // 周三晚
+  ok("ev.cheng", schedule.eveningNote(new Date(2026, 10, 26, 19, 30, 0).getTime()).indexOf("成本不能烧穿") >= 0); // 周四
+  ok("ev.sharp", schedule.eveningNote(new Date(2026, 10, 25, 20, 59, 0).getTime()).indexOf("报复性") >= 0);
+  eq("ev.early", schedule.eveningNote(new Date(2026, 10, 25, 18, 59, 0).getTime()), ""); // fateNote 尾后空档
+  eq("ev.late", schedule.eveningNote(new Date(2026, 10, 25, 21, 0, 0).getTime()), ""); // 21 点进下班路上
+  eq("ev.sat", schedule.eveningNote(new Date(2026, 10, 28, 19, 10, 0).getTime()), ""); // 周六是 momNote 地盘
+  eq("ev.sun", schedule.eveningNote(new Date(2026, 10, 29, 19, 10, 0).getTime()), ""); // 周日是 dinnerNote 地盘
+  ok("audit.ev-wired", cfDn.indexOf("schedule.eveningNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);
