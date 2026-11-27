@@ -6946,6 +6946,27 @@ asyncTests.push(async function testV1303() {
   delete storage[geoM.WEATHER_KEY];
 })();
 
+// ---- 51.x 初雪限量款账（v1.377.0，persona:1018 限量款同构，dryNote 天气家族）----
+(function testSnow() {
+  const geoM = require("../miniprogram/utils/geo");
+  const NOW_XS = new Date(2026, 11, 15, 10, 0, 0).getTime();
+  delete storage[geoM.WEATHER_KEY];
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_XS, city: "南昌", cond: "小雪", temp: 0, hum: 80 });
+  const xb = geoM.snowNote(NOW_XS);
+  ok("xs.block", xb.indexOf("限量款") >= 0 && xb.indexOf("浅尝辄止") >= 0 && xb.indexOf("拍天空") >= 0);
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_XS, city: "南昌", cond: "雨夹雪", temp: 1, hum: 85 });
+  ok("xs.mix", geoM.snowNote(NOW_XS).indexOf("限量款") >= 0); // 雨夹雪也算她的雪
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_XS, city: "南昌", cond: "小雨", temp: 8, hum: 90 });
+  eq("xs.rain-skip", geoM.snowNote(NOW_XS), ""); // 雨不聊雪
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_XS, city: "南昌", cond: "多云", temp: 5, hum: 40 });
+  eq("xs.cloud-skip", geoM.snowNote(NOW_XS), "");
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_XS, city: "南昌", cond: "晴", temp: -2, hum: 30 });
+  eq("xs.clear-skip", geoM.snowNote(NOW_XS), ""); // 冷但晴也不算
+  const cfa = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.xs-wired", cfa.indexOf("geo.snowNote(now0)") >= 0);
+  delete storage[geoM.WEATHER_KEY];
+})();
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);

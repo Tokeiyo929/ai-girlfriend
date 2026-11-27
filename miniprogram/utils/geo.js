@@ -703,6 +703,18 @@ function sunEffNote(now) {
   return "\n【晴天效率】今天大晴天——她翻过自己的记录验证过：画得又快又好的稿子好几张是晴天画的（「大晴天效率莫名高」不是玄学，她拿记录验的），这种下午她多半能推进不少，可以顺口问一句下午进度。别把效率聊成打鸡血，也别替她总结「果然晴天效率高」——她自己心里有本账。\n";
 }
 
+// ---- v1.377.0 初雪限量款账（空间廿七期，persona:1018 初雪锚，dryNote/sunEffNote 天气家族）----
+// persona:1018 原锚：初雪她会兴奋——没见过几次雪，江西的雪浅尝辄止，「每场雪对我来说都是
+// 限量款」。全天可说（今日特征，同 sportNote/dryNote 模式）：cond 含雪才开口，南昌本来雪少，
+// 出一次就是当天大事。她相册拍天空三百多张，雪天更会拍个不停。防刷屏走文案层：别泼冷水说
+// 「这雪都不积」，她的限量款论不需要验证。
+function snowNote(now) {
+  const now0 = now || Date.now();
+  const w = loadWeather(now0);
+  if (!w || !w.cond || w.cond.indexOf("雪") < 0) return "";
+  return "\n【初雪限量款】外面在下雪——她没见过几次雪（江西的雪浅尝辄止），每场雪对她来说都是限量款，这种天她多半兴奋，已经拍了好几张天（她相册里拍天空三百多张，雪天更疯）。可以陪她聊两句雪，别泼冷水说「这雪都不积」——她的限量款论不需要验证。\n";
+}
+
 // ---- v1.344.0 雨天纪念账（空间廿五期，persona:887 固定节目②，dryNote 姊妹期）----
 // persona 原锚：她的固定节目愿望清单②「雨天纪念」——每次下雨聊一个「如果」问题
 // （收集这种问题的本子已经记了半页），「下雨天适合瞎想，这是天气给的」。这是她
@@ -804,6 +816,6 @@ module.exports = {
   defaultGeo, normalizeGeo, loadGeo, saveGeo, resetGeo,
   sameRelation, sinceFuzzy, userSinceFuzzy, spotOf, placeBlock, moveStamp, pickCityHits, cityBlock,
   userCityFromText, applyUserCity, startTrip, tickTravel, settleHome,
-  wishFromText, addWish, consumeWish, weatherFromRes, loadWeather, archiveWeatherTemp, yesterdayTemp, tempDiff, weatherBlock, outfitNote, feelsLike, refreshWeather, hisWeatherBlock, refreshHisWeather, sunsetNote, coldNote, sportNote, dryNote, sunEffNote, rainIfNote,
+  wishFromText, addWish, consumeWish, weatherFromRes, loadWeather, archiveWeatherTemp, yesterdayTemp, tempDiff, weatherBlock, outfitNote, feelsLike, refreshWeather, hisWeatherBlock, refreshHisWeather, sunsetNote, coldNote, sportNote, dryNote, sunEffNote, snowNote, rainIfNote,
   geoMoodDelta, openTopic, greetServed, markGreetServed
 };
