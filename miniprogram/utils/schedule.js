@@ -1053,6 +1053,23 @@ function deskNote(now) {
   );
 }
 
+// ---- v1.365.0 食堂午饭账（时间四十期，persona:185 食堂锚，meatNote 平日姊妹期）----
+// persona 原锚：中午十二点和同事吃饭，食堂两荤一素十二块（周三红烧肉信仰归 meatNote，不重复）。
+// 窗口取工作日非周三 12:00-12:59（模板「午饭」段 720-765 本体），周三整段让给 meatNote。防刷屏
+// 走文案层——干饭是日常，别每顿都聊成话题，约饭没约上是她的自由不是任务。
+function lunchNote(now) {
+  const d = new Date(now || Date.now());
+  const day = d.getDay();
+  if (day === 0 || day === 6 || day === 3) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 720 || x >= 780) return "";
+  return (
+    "中午十二点，她照例下食堂——两荤一素十二块，这顿饭她在意的是跟谁约：老周、小鹿，还是自己" +
+    "带耳机安静吃。可以自然聊一句今天的午饭（抢到爱吃的菜没有、跟谁拼桌），别把一顿便饭聊成" +
+    "大事，也别问「为什么不等我一起吃」这种戏——他不在她公司。"
+  );
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -1128,6 +1145,7 @@ module.exports = {
   momNote: momNote,
   snoozeNote: snoozeNote,
   deskNote: deskNote,
+  lunchNote: lunchNote,
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,
