@@ -2886,6 +2886,52 @@ asyncTests.push(async function testRetrieval() {
   const cf = read("miniprogram/utils/chatFlow.js");
   ok("audit.chatflow-history-search", cf.indexOf("historySearch.searchHistory(history, triggerText") >= 0 && cf.indexOf("excludeCount: limit") >= 0);
   ok("audit.chatflow-history-block", cf.indexOf("historySearch.historyBlock(found.hits)") >= 0 && cf.indexOf("histBlock,") >= 0);
+
+  // ── v1.309.0 时间参照召回：parseTimeRef 区间 + inRange 压词频 + 时段扫描兜底 ──
+  const NOW = new Date(2026, 10, 27, 15, 0, 0).getTime(); // 周五 15:00，固定钟测区间
+  const T0 = new Date(2026, 10, 27).getTime();
+  const RD = 86400000;
+  const tr = (q) => hs.parseTimeRef(q, NOW);
+  ok("hs.tr-today", tr("今天好累") && tr("今天好累").lo === T0 && tr("今天好累").hi === T0 + RD);
+  ok("hs.tr-yesterday", tr("昨天说的那家店").lo === T0 - RD && tr("昨天说的那家店").hi === T0);
+  ok("hs.tr-days", tr("前天").lo === T0 - 2 * RD && tr("前天").hi === T0 - RD && tr("大前天").lo === T0 - 3 * RD);
+  const MON0 = T0 - 4 * RD; // 周五→本周一 0 点（周一为一周起点）
+  ok("hs.tr-week", tr("上周聊的").lo === MON0 - 7 * RD && tr("上周聊的").hi === MON0 && tr("本周").lo === MON0 && tr("本周").hi === MON0 + 7 * RD);
+  ok("hs.tr-month", tr("上个月").lo === new Date(2026, 9, 1).getTime() && tr("上个月").hi === new Date(2026, 10, 1).getTime() && tr("这个月").hi === new Date(2026, 11, 1).getTime());
+  ok("hs.tr-year", tr("去年").hi === new Date(2026, 0, 1).getTime() && tr("今年").lo === new Date(2026, 0, 1).getTime() && tr("今年").hi === new Date(2027, 0, 1).getTime());
+  ok("hs.tr-just", tr("刚才说什么了").lo === NOW - 2 * 3600000 && tr("刚才说什么了").hi === NOW + 60000 && tr("刚刚").lo === NOW - 2 * 3600000);
+  ok("hs.tr-none", tr("桂林好玩吗") === null && tr("") === null && tr("上次之前以前") === null);
+  // 过去向时间参照也是问历史意图；今天/今年太日常不收
+  ok("hs.hints-past", hs.isHistoryQuery("昨天聊的") && hs.isHistoryQuery("刚才说什么了") && !hs.isHistoryQuery("今天天气怎么样"));
+  // inRange 压词频（优先序管选集、展示仍回时间正序）：10 条旧强命中 vs 1 条昨日弱命中，
+  // 默认上限 8——时间锚在场时昨日弱命中必进选集；无锚时被词频+序挤出
+  const HT = [{ role: "ai", content: "甜品店门口排队排到门外", ts: T0 - RD + 12 * 3600000 }];
+  for (let k = 0; k < 10; k += 1) {
+    HT.push({ role: "user", content: "那家店的甜品真不错第" + k + "次", ts: NOW - 90 * RD - k * RD });
+  }
+  const rq = hs.searchHistory(HT, "昨天 那家店 甜品", { excludeCount: 0, now: NOW });
+  ok("hs.time-boost", rq && rq.hits.length === 8 && rq.hits.some((h) => h.index === 0) && rq.hits.every((h, j) => j === 0 || rq.hits[j - 1].index < h.index));
+  const rn = hs.searchHistory(HT, "那家店 甜品", { excludeCount: 0, now: NOW });
+  ok("hs.time-off-keeps", rn && rn.hits.length === 8 && rn.hits.every((h) => h.index !== 0)); // 无锚保持词频序
+  // 时段扫描兜底：内容词零命中 + 像历史提问 + scan → 注入该时段有话的消息（mode time）
+  const HS1 = [
+    { role: "user", content: "嗯嗯", ts: T0 - RD + 3600000 },
+    { role: "ai", content: "跟你聊完心里踏实多了", ts: T0 - RD + 10 * 3600000 },
+    { role: "user", content: "那家店不错", ts: NOW - 90 * RD }
+  ];
+  const rs = hs.searchHistory(HS1, "昨天聊的", { excludeCount: 0, now: NOW, scan: true });
+  ok("hs.time-scan", rs && rs.mode === "time" && rs.hits.length === 1 && rs.hits[0].index === 1 && rs.hits[0].ts >= T0 - RD && rs.hits[0].ts < T0);
+  // 时段里只有废话 → 收短消息（宁给不给空白）
+  const HS2 = [{ role: "user", content: "哦", ts: T0 - RD + 3600000 }];
+  const rs2 = hs.searchHistory(HS2, "昨天聊的", { excludeCount: 0, now: NOW, scan: true });
+  ok("hs.time-scan-trivial", rs2 && rs2.mode === "time" && rs2.hits.length === 1 && rs2.hits[0].index === 0);
+  // 时段空 → null，不供陈旧内容命中
+  const HS3 = [{ role: "user", content: "那家店不错", ts: NOW - 90 * RD }];
+  ok("hs.time-scan-empty", hs.searchHistory(HS3, "昨天聊的", { excludeCount: 0, now: NOW, scan: true }) === null);
+  // 不开 scan（UI 纯查找）：零命中维持 null，不做时段扫描
+  ok("hs.time-noscan", hs.searchHistory(HS1, "昨天聊的", { excludeCount: 0, now: NOW }) === null);
+  // 注入路接线：scan 开关在场（UI 查找路不带）
+  ok("audit.chatflow-history-scan", cf.indexOf("scan: true") >= 0);
 })();
 
 // ── v1.11.0 她的承诺账本：promises（Mirrai openLoops 反向）+ chatFlow.onAiReply 接线 ──

@@ -3,6 +3,10 @@
 // 都退化为子串全扫（Hermes FTS5 对 <3 字 CJK 退 LIKE，ST chats/search 就是
 // includes 扫描）——几百~几千条消息里索引层是负资产，JS 遍历即可。
 // 返回原始消息不摘要不截断（Hermes 铁律：防编造），只做保护性上限。
+// 时间参照召回（v1.309.0，mem0 temporal boost 同构）：查询里的时间锚（昨天/上周/
+// 上个月…）解析成 ts 区间参与检索——inRange 命中优先于词频（mem0 把显式时间过滤
+// 当硬约束），内容词零命中且像历史提问时整段扫描该时段兜底（「昨天聊的」）。
+// ST/Hermes 都没有这层，纯 JS 可负担。
 
 const MAX_HITS = 8;        // 最多注入条数（超取最新）
 const MAX_TEXT = 1200;     // 单条保护性截断（Hermes bookend 同款 1200）
@@ -20,7 +24,9 @@ const STOPWORDS = [
 // 问历史意图词表：命中则放宽检索门槛（OR 收 1 词）
 const HISTORY_HINTS = [
   "还记得", "你说过", "我说过", "我们说", "聊过", "提到", "问过",
-  "上次", "之前", "以前", "那天", "那次", "忘了", "记不清", "回头看看"
+  "上次", "之前", "以前", "那天", "那次", "忘了", "记不清", "回头看看",
+  // 过去向时间参照也是问历史意图（v1.309.0）；今天/今年/这周太日常，不收
+  "昨天", "前天", "上周", "上个月", "去年", "刚才", "刚刚"
 ];
 
 function isStopword(seg) {
@@ -76,15 +82,56 @@ function isHistoryQuery(text) {
   return false;
 }
 
+// 查询时间参照 → ts 区间 [lo, hi)（v1.309.0）。取文本里最靠前的一个锚；
+// 周（上周/本周）以周一为起点，月/年以自然月/自然年切片。解析不出返回 null。
+const DAY = 86400000;
+function day0Of(n) {
+  const d = new Date(n);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+function parseTimeRef(text, now) {
+  const t = String(text || "");
+  if (!t) return null;
+  const n = now == null ? Date.now() : Number(now);
+  const re = /今天|昨天|前天|大前天|上周|上个星期|上个礼拜|这周|本周|这星期|这个星期|上个月|上月|这个月|本月|这月|去年|今年|刚才|刚刚/g;
+  const m = re.exec(t);
+  if (!m) return null;
+  const label = m[0];
+  const t0 = day0Of(n);
+  if (label === "今天") return { lo: t0, hi: t0 + DAY, label };
+  if (label === "昨天") return { lo: t0 - DAY, hi: t0, label };
+  if (label === "前天") return { lo: t0 - 2 * DAY, hi: t0 - DAY, label };
+  if (label === "大前天") return { lo: t0 - 3 * DAY, hi: t0 - 2 * DAY, label };
+  const d = new Date(n);
+  const mon0 = t0 - ((d.getDay() + 6) % 7) * DAY; // 本周一 0 点（周一为一周起点）
+  if (label === "上周" || label === "上个星期" || label === "上个礼拜") {
+    return { lo: mon0 - 7 * DAY, hi: mon0, label };
+  }
+  if (label === "这周" || label === "本周" || label === "这星期" || label === "这个星期") {
+    return { lo: mon0, hi: mon0 + 7 * DAY, label };
+  }
+  const m0 = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+  const m1 = new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime();
+  if (label === "上个月" || label === "上月") {
+    return { lo: new Date(d.getFullYear(), d.getMonth() - 1, 1).getTime(), hi: m0, label };
+  }
+  if (label === "这个月" || label === "本月" || label === "这月") {
+    return { lo: m0, hi: m1, label };
+  }
+  const y0 = new Date(d.getFullYear(), 0, 1).getTime();
+  const y1 = new Date(d.getFullYear() + 1, 0, 1).getTime();
+  if (label === "去年") return { lo: new Date(d.getFullYear() - 1, 0, 1).getTime(), hi: y0, label };
+  if (label === "今年") return { lo: y0, hi: y1, label };
+  if (label === "刚才" || label === "刚刚") return { lo: n - 2 * 3600000, hi: n + 60000, label };
+  return null;
+}
+
 // 主入口。history: [{role, content, ts, failed?, imgPath?}]
 // opts.excludeCount: 排除最近 N 条（已落在上下文窗口内，不重复注入——
 // ST vectors rearrangeChat「命中消息移除重排防重复占位」的同构需求）
 // 命中零条或抽词为零 → 返回 null（调用方跳过注入）。
-function searchHistory(history, query, opts) {
-  const o = opts || {};
-  const exclude = Math.max(0, o.excludeCount || 0);
-  const segs = tokenize(query);
-  if (!segs.length || !Array.isArray(history)) return null;
+// 可检索消息过滤（失败/撤回/纯图/纯视频/空文不收），searchHistory 与 timeScan 共用
+function usableOf(history) {
   const usable = [];
   for (let i = 0; i < history.length; i += 1) {
     const m = history[i];
@@ -96,6 +143,17 @@ function searchHistory(history, query, opts) {
     if (typeof m.content !== "string" || !m.content) continue;
     usable.push({ i, m });
   }
+  return usable;
+}
+
+function searchHistory(history, query, opts) {
+  const o = opts || {};
+  const exclude = Math.max(0, o.excludeCount || 0);
+  const ref = parseTimeRef(query, o.now); // 查询时间锚（v1.309.0）
+  const segs = tokenize(query);
+  if (!Array.isArray(history)) return null;
+  if (!segs.length && !ref) return null;
+  const usable = usableOf(history);
   const pool = usable.slice(0, Math.max(0, usable.length - exclude)); // 排除近段
   const maxHits = o.limit || MAX_HITS; // UI 查找传大 limit；注入走默认 MAX_HITS
 
@@ -109,7 +167,12 @@ function searchHistory(history, query, opts) {
     }
     if (hitCount > 0) scored.push({ i, m, hitCount });
   }
-  if (!scored.length) return null;
+  if (!scored.length) {
+    // 时间锚在场但内容词零命中：像历史提问 + scan 开关 → 整段扫描该时段兜底
+    //（mem0 temporal 精神：显式时间过滤下不供陈旧证据）；UI 纯查找不开 scan，维持 null
+    if (ref && o.scan && isHistoryQuery(query)) return timeScan(history, ref, o);
+    return null;
+  }
 
   // 门槛：AND（全词命中）→ OR 放宽（Hermes _or_relaxed_query：AND 零命中时
   // 命中任一词即收）→ 问历史意图 boost（同 OR，无额外条件，仅语义标注）
@@ -122,15 +185,26 @@ function searchHistory(history, query, opts) {
     mode = isHistoryQuery(query) ? "boost" : "or";
   }
 
-  // 排序：命中强度降序，同级取最新；超上限截强命中+最新一批，再回时间正序输出
-  kept.sort((a, b) => b.hitCount - a.hitCount || b.i - a.i);
+  // 排序：时间锚在场 → inRange 优先（mem0 temporal boost：显式时间锚压过词频），
+  // 再命中强度降序、同级取最新；无锚保持原序。超上限截强命中+最新一批，再回时间正序输出
+  const inR = (s) => ((s.m.ts || 0) >= ref.lo && (s.m.ts || 0) < ref.hi ? 1 : 0);
+  if (ref) {
+    kept.sort((a, b) => inR(b) - inR(a) || b.hitCount - a.hitCount || b.i - a.i);
+  } else {
+    kept.sort((a, b) => b.hitCount - a.hitCount || b.i - a.i);
+  }
   if (kept.length > maxHits) {
     kept = kept.slice(0, maxHits);
   }
   kept.sort((a, b) => a.i - b.i);
   if (kept.length > maxHits) kept = kept.slice(kept.length - maxHits);
 
-  const hits = kept.map((s) => ({
+  return { hits: kept.map(toHit), mode, segCount: segs.length };
+}
+
+// 命中条目 → 注入形状（原 searchHistory 内联逻辑抽出，timeScan 复用）
+function toHit(s) {
+  return {
     index: s.i,
     role: s.m.role,
     who: s.m.role === "user" ? "他" : "你",
@@ -139,8 +213,24 @@ function searchHistory(history, query, opts) {
       s.m.content.length > MAX_TEXT
         ? s.m.content.slice(0, MAX_TEXT) + "…"
         : s.m.content
-  }));
-  return { hits, mode, segCount: segs.length };
+  };
+}
+
+// 时域扫描兜底（v1.309.0）：时间锚界定的时段里有内容就注入，优先有话的
+//（≥4 字，跳过嗯哦呀），同级最新优先；时段空返回 null（调用方零注入）。
+function timeScan(history, ref, opts) {
+  const o = opts || {};
+  const exclude = Math.max(0, o.excludeCount || 0);
+  const usable = usableOf(history);
+  const pool = usable.slice(0, Math.max(0, usable.length - exclude));
+  const inR = pool.filter((x) => (x.m.ts || 0) >= ref.lo && (x.m.ts || 0) < ref.hi);
+  if (!inR.length) return null;
+  const maxHits = o.limit || MAX_HITS;
+  let subs = inR.filter((x) => x.m.content.length >= 4);
+  if (!subs.length) subs = inR;
+  subs.sort((a, b) => b.i - a.i);
+  const kept = subs.slice(0, maxHits).sort((a, b) => a.i - b.i);
+  return { hits: kept.map(toHit), mode: "time", segCount: 0 };
 }
 
 // 检索结果 → 围栏注入块（Hermes memory-context 围栏：标明是召回记忆而非新指令）
@@ -223,6 +313,7 @@ module.exports = {
   searchHistory,
   historyBlock,
   isHistoryQuery,
+  parseTimeRef,
   tokenize,
   makeSnippet,
   highlight,

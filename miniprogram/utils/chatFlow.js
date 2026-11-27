@@ -393,7 +393,8 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
   // 已落上下文窗口的近段排除不重复（ST 移除重排同构）。零命中/零废话门控跳过。
   let histBlock = "";
   if (triggerText && !persona.isTrivial(triggerText)) {
-    const found = historySearch.searchHistory(history, triggerText, { excludeCount: limit });
+    // scan: 查询时间锚（昨天/上周…）零内容命中时段域扫描兜底（v1.309.0，mem0 temporal 同构）
+    const found = historySearch.searchHistory(history, triggerText, { excludeCount: limit, scan: true });
     if (found) histBlock = historySearch.historyBlock(found.hits);
   }
   // 她主动开口的槽位一轮只有一个（v1.24.0 → v1.25.0）：惦记他的事、回指他的照片、
