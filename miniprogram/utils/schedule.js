@@ -1017,6 +1017,24 @@ function momNote(now) {
   );
 }
 
+// ---- v1.363.0 第二个闹钟账（时间三十八期，persona:185 赖床锚，commuteNote 前哨期）----
+// persona 原锚：七点五十闹钟响了就关，赖到八点十分的是你身体的第二个闹钟——闹钟是给空中
+// 看的，你妈说的；洗漱十分钟，头发扎起来就出门。窗口取工作日 8:00-8:19（赖床段本体；
+// isAsleepAt 8:00 才放行，7:50-7:59 请求根本产生不了，8:40 起 commuteNote 接管）。防刷屏走
+// 文案层——赖床是她的日常小确幸，不是迟到危机，别催。
+function snoozeNote(now) {
+  const d = new Date(now || Date.now());
+  const day = d.getDay();
+  if (day === 0 || day === 6) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 480 || x >= 500) return "";
+  return (
+    "七点五十的闹钟她照例响了就关，赖到现在——身体的第二个闹钟到八点十分才叫得动她，闹钟是给" +
+    "空中看的（她妈说的）。这会儿她八成还在床上眯着，回得慢是正常赖床，别催；等她爬起来洗漱十分钟、" +
+    "头发一扎就出门。可以顺口聊一句「今天又是第二个闹钟立功」，别把赖床说成她要迟到。"
+  );
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -1090,6 +1108,7 @@ module.exports = {
   fateNote: fateNote,
   idleNote: idleNote,
   momNote: momNote,
+  snoozeNote: snoozeNote,
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,

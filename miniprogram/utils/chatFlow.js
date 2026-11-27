@@ -529,6 +529,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     schedule.fateNote(now0), // 她的晚饭看命账（v1.360.0）：persona:293 六点晚饭后看命定走留，工作日傍晚激活
     schedule.idleNote(now0), // 她的浪费配额账（v1.361.0）：persona:810 每周半天不产出时间叫给自己的工资，周日下午激活
     schedule.momNote(now0), // 她的六十秒语音方阵账（v1.362.0）：persona:106 妈妈一周不视频就发语音方阵，周六晚激活
+    schedule.snoozeNote(now0), // 她的第二个闹钟账（v1.363.0）：persona:185 闹钟响了就关赖到八点十分，工作日早八激活
     geo.coldNote(now0), // 她的感冒账（v1.337.0）：忽冷忽热容易感冒她有账，指数较易发以上才激活
     geo.sportNote(now0), // 她的运动账（v1.340.0）：指数适宜她想跑河边两公里，不宜=有限自律的借口来了
     geo.dryNote(now0), // 她的晾晒账（v1.341.0）：太阳好+指数适宜她想起晒被子（每两周的规矩）

@@ -6795,6 +6795,16 @@ asyncTests.push(async function testV1303() {
   eq("fm.late", schedule.momNote(new Date(2026, 10, 28, 22, 0, 0).getTime()), "");
   ok("audit.fm-wired", cfDn.indexOf("schedule.momNote(now0)") >= 0);
 
+  // ---- v1.363.0 第二个闹钟账：schedule.snoozeNote 工作日 8:00-8:19，响了就关赖到八点十分 ----
+  ok("fz.in", schedule.snoozeNote(new Date(2026, 10, 26, 8, 10, 0).getTime()).indexOf("第二个闹钟") >= 0); // 周四早八
+  ok("fz.mom", schedule.snoozeNote(new Date(2026, 11, 3, 8, 0, 0).getTime()).indexOf("给空中看的") >= 0); // 下周四边界内
+  ok("fz.out", schedule.snoozeNote(new Date(2026, 10, 27, 8, 19, 0).getTime()).indexOf("头发一扎就出门") >= 0); // 周五
+  eq("fz.sat", schedule.snoozeNote(new Date(2026, 10, 28, 8, 10, 0).getTime()), ""); // 周六不算
+  eq("fz.sun", schedule.snoozeNote(new Date(2026, 10, 29, 8, 10, 0).getTime()), "");
+  eq("fz.early", schedule.snoozeNote(new Date(2026, 10, 26, 7, 59, 0).getTime()), ""); // isAsleepAt 睡着段内也拒绝
+  eq("fz.late", schedule.snoozeNote(new Date(2026, 10, 26, 8, 20, 0).getTime()), ""); // 出门段归 commuteNote
+  ok("audit.fz-wired", cfDn.indexOf("schedule.snoozeNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);
