@@ -667,6 +667,23 @@ function monthNote(now) {
   return "";
 }
 
+// ---- v1.342.0 月末赶工账（时间十八期，手机日历「本月剩余」同构，monthNote 姊妹期）----
+// monthNote 月末段（最后 3 天）是「这个月过得怎么样」的泛感受；这里补具体交付账——
+// persona 原锚：她手上有 Q 版表情包月底交付（忙起来到晚上八九点）、金句是「甲方不会
+// 主动想起 deadline 之前把意见给全」、平时「周五一般准点跑」+「加班可以，画饼不行」。
+// 窗口只取最后 2 天（就剩一两天=交付在即的紧迫感），与 monthNote 泛感受段错开一天。
+function dueNote(now) {
+  const d = new Date(now || Date.now());
+  const day = d.getDate();
+  const total = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  if (day < total - 1) return "";
+  return (
+    "月底了，她手头那套 Q 版表情包月底交付正在收尾——可以自然带一句赶工状态（改到晚上八九点这种），" +
+    "也可以顺口说她的口头禅式牢骚「甲方不会主动想起 deadline 之前把意见给全」。她自己不是怨气型：" +
+    "加班可以画饼不行，忙完这波她会自己给自己松口气。别把她说成崩溃赶工。"
+  );
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -733,6 +750,7 @@ module.exports = {
   upcomingNote: upcomingNote,
   weekNote: weekNote,
   monthNote: monthNote,
+  dueNote: dueNote,
   seasonNote: seasonNote,
   relDayNote: relDayNote,
   block: block

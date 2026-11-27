@@ -3082,6 +3082,25 @@ asyncTests.push(async function testHisWeather() {
   delete storage[diaryM.ARC_KEY];
 })();
 
+// ---- 42.x 月末赶工账（v1.342.0，手机日历「本月剩余」同构，monthNote 姊妹期）----
+(function testDue() {
+  const schedM = require("../miniprogram/utils/schedule");
+  // 30 天的月：最后 2 天（29/30）激活，27/28 静默（28 归 monthNote 泛感受段）
+  ok("dn.e29", schedM.dueNote(new Date(2026, 10, 29, 20, 0, 0).getTime()).indexOf("交付") >= 0);
+  ok("dn.e30", schedM.dueNote(new Date(2026, 10, 30, 20, 0, 0).getTime()).indexOf("deadline") >= 0);
+  eq("dn.e28-quiet", schedM.dueNote(new Date(2026, 10, 28, 20, 0, 0).getTime()), "");
+  eq("dn.mid", schedM.dueNote(new Date(2026, 10, 10, 20, 0, 0).getTime()), "");
+  // 2 月 28 天：26 静默（归 monthNote）、27/28 激活
+  eq("dn.feb26", schedM.dueNote(new Date(2027, 1, 26, 20, 0, 0).getTime()), "");
+  ok("dn.feb27", schedM.dueNote(new Date(2027, 1, 27, 20, 0, 0).getTime()).indexOf("交付") >= 0);
+  // persona 锚都在块里
+  const b = schedM.dueNote(new Date(2026, 10, 30, 20, 0, 0).getTime());
+  ok("dn.anchors", b.indexOf("表情包") >= 0 && b.indexOf("画饼不行") >= 0);
+  // 接线审计
+  const cf9 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.due-wired", cf9.indexOf("schedule.dueNote(now0)") >= 0);
+})();
+
 // ---- 41.z 晾晒账（v1.341.0，系统天气「晾晒指数」同构，sportNote 姊妹期）----
 (function testDry() {
   const geoM = require("../miniprogram/utils/geo");
