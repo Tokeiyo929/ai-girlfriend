@@ -327,6 +327,27 @@ function tomorrowNote(now) {
     : "明天工作日，照常上班。";
 }
 
+// 睡前预告（v1.319.0，GA bedtime 同构：agent 的 sleep activity 有明确开始时刻，
+// 邻近时段会自然说 heading to bed）。硬睡觉窗 isAsleepAt（v1.303.0）23:30 直接掐
+// 回复——行为层没有过渡，她 23:29 还正常秒回、23:30 突然消失。内容层补预告：
+// 睡段开始前 30 分钟（SLEEP_WARN_MIN）给收尾锚，让她自己说「我去睡了」，别被门切断。
+// 只认晚上的睡段（f ≥ 20:00，排除早段）；她在睡（isAsleepAt 会拦）保险返回空。
+// 时刻走 clockText——block 里时刻账唯一出口的既有口径。
+const SLEEP_WARN_MIN = 30;
+function sleepNote(lines, now) {
+  const ls = Array.isArray(lines) ? lines : [];
+  let sleepSeg = null;
+  for (let i = 0; i < ls.length; i++) {
+    if (/睡/.test(ls[i].a) && ls[i].f >= 1200) { sleepSeg = ls[i]; break; }
+  }
+  if (!sleepSeg) return "";
+  const d = new Date(now || Date.now());
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < sleepSeg.f - SLEEP_WARN_MIN || x >= sleepSeg.f) return "";
+  return "现在已经很晚了，你大约 " + clockText(sleepSeg.f) + " 就要去睡了。" +
+    "这轮聊天可以自然收个尾（跟他说你要去睡了，有事明天再说），别聊到一半突然消失。";
+}
+
 // 忙碌分档（v1.5.2，MaiBot 意愿层 lite）：此刻做的事决定回消息节奏——忙时慢而短、闲时随便聊。
 // 睡着档=3 最不打扰（先开口另有 mood.asleepNow 把关，这里只管被吵醒的口吻）。
 function busyLevel(act) {
@@ -441,6 +462,8 @@ function block(now) {
     "但别一开口就汇报，也别把全天安排背出来。";
   const tm = tomorrowNote(now0);
   if (tm) s += " " + tm;
+  const sn = sleepNote(lines, now0); // v1.319.0 睡前预告：硬睡觉窗前的自然收尾锚
+  if (sn) s += " " + sn;
   return s;
 }
 
@@ -473,6 +496,7 @@ module.exports = {
   progress: progress,
   actMoment: actMoment,
   tomorrowNote: tomorrowNote,
+  sleepNote: sleepNote,
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,

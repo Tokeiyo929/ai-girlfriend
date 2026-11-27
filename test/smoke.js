@@ -5978,6 +5978,20 @@ asyncTests.push(async function testV1303() {
   ok("slp.at-8", schedule.isAsleepAt(new Date(2026, 10, 28, 8, 0, 0).getTime()) === false);
   ok("slp.midday", schedule.isAsleepAt(new Date(2026, 10, 28, 12, 30, 0).getTime()) === false);
 
+  // ---- sn.*：睡前预告（v1.319.0，GA bedtime 同构：硬睡觉窗前的自然收尾锚）----
+  // 模板工作日睡段 23:30（1410）：窗口 [23:00, 23:30) 给锚，两端外不给
+  const snLines = schedule.templateLines(new Date(2026, 10, 27, 12, 0, 0).getTime()); // 周五=工作日模板
+  ok("sn.warn-2300", schedule.sleepNote(snLines, new Date(2026, 10, 27, 23, 0, 0).getTime()).indexOf("要去睡了") >= 0);
+  ok("sn.warn-2320", schedule.sleepNote(snLines, new Date(2026, 10, 27, 23, 20, 0).getTime()).indexOf("23:30") >= 0);
+  ok("sn.too-early", schedule.sleepNote(snLines, new Date(2026, 10, 27, 22, 59, 0).getTime()) === "");
+  ok("sn.at-sleep", schedule.sleepNote(snLines, new Date(2026, 10, 27, 23, 30, 0).getTime()) === ""); // 已在睡段
+  ok("sn.midday-quiet", schedule.sleepNote(snLines, new Date(2026, 10, 27, 12, 30, 0).getTime()) === "");
+  // block() 接线：23:15 的常驻块带睡锚，正午不带
+  ok("sn.block-wired", schedule.block(new Date(2026, 10, 27, 23, 15, 0).getTime()).indexOf("要去睡了") >= 0);
+  ok("sn.block-day", schedule.block(new Date(2026, 10, 27, 14, 0, 0).getTime()).indexOf("要去睡了") < 0);
+  // LLM 日程无晚睡段（f<20:00 的睡段不算）：宁缺勿错
+  ok("sn.no-evening-sleep", schedule.sleepNote([{ a: "睡着", f: 300, t: 470 }, { a: "下午的活儿", f: 810, t: 960 }], new Date(2026, 10, 27, 23, 10, 0).getTime()) === "");
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);
