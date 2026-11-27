@@ -7216,12 +7216,16 @@ asyncTests.push(async function testV1303() {
 // 砂糖橘季 × v1.383 咖啡止痛药就是这份裁决逮住的）。
 (function () {
   const aw = require("./audit_week");
-  eq("aw.tools", [aw.META.length, aw.ALLDAY.length, aw.CLOCK.length, aw.GEO_CLOCK.length, aw.GEO_ALL.length].join("/"), "11/8/25/1/5"); // 三层账本盘点：meta/全天/钟点/geo钟点/geo全天
+  eq("aw.tools", [aw.META.length, aw.ALLDAY.length, aw.CLOCK.length, aw.GEO_CLOCK.length, aw.GEO_ALL.length].join("/"), "11/10/26/2/5"); // 三层账本盘点：meta/全天/钟点/geo钟点/geo全天
   eq("aw.clock-covered", ["coffeeNote", "orangeNote", "fateNote", "eveningNote", "momNote"].every((n) => aw.CLOCK.indexOf(n) >= 0), true); // 续命缝双声当事账必在钟点层名册
   const r = aw.runAudit();
   eq("aw.zero-conflict", r.conflicts.length, 0); // 裁决：钟点层×钟点层全周全天气 0 冲突（v1.389.0 同缝单声后出生即绿）
   ok("aw.solo-peak", r.maxConcurrency <= 1); // 峰值单声：任一刻钟点层至多一账开口
   ok("aw.active-baseline", r.activeSlots > 1000); // 扫描是活的：钟点层激活槽位不至于归零（防全家名单被清空仍假绿）
+  const ro = aw.checkRoster();
+  eq("aw.roster-clean", [ro.missing.length, ro.ghost.length, ro.dup.length].join("/"), "0/0/0"); // 名册守门：每个 *Note 导出必收编、无幽灵无重复（v1.391.0）
+  eq("aw.excluded-helper", aw.EXCLUDED.join(","), "outfitNote"); // 豁免单只收 weatherBlock 内联 helper
+  ok("aw.roster-fresh", aw.ALLDAY.includes("museumNote") && aw.ALLDAY.includes("rushNote") && aw.CLOCK.includes("restNote") && aw.GEO_CLOCK.includes("sunsetNote")); // 五漏网账已归位
 })();
 
 (async () => {

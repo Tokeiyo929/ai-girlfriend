@@ -15,10 +15,13 @@ const S = require("../miniprogram/utils/schedule.js");
 const geo = require("../miniprogram/utils/geo.js");
 
 const META = ["tomorrowNote", "weekNote", "monthNote", "dueNote", "yearNote", "seasonNote", "relDayNote", "upcomingNote", "busyNote", "sleepNote", "bedtimeNote"];
-const ALLDAY = ["tangNote", "shoppingNote", "dinnerNote", "revisitNote", "winterSoupNote", "herBirthdayNote", "newYearDinnerNote", "commuteNote"];
-const CLOCK = ["snoozeNote", "stepOutNote", "deskNote", "closeNote", "meatNote", "lunchNote", "doodleNote", "stretchNote", "teaBreakNote", "coffeeNote", "orangeNote", "draftNote", "celebrateNote", "fateNote", "eveningNote", "lateNote", "runNote", "fiveNote", "dramaNote", "bookNote", "cityWalkNote", "brunchNote", "weekendFormNote", "idleNote", "momNote"];
-const GEO_CLOCK = ["sunEffNote"];
+const ALLDAY = ["tangNote", "shoppingNote", "dinnerNote", "revisitNote", "winterSoupNote", "herBirthdayNote", "newYearDinnerNote", "commuteNote", "museumNote", "rushNote"];
+const CLOCK = ["snoozeNote", "stepOutNote", "deskNote", "closeNote", "meatNote", "lunchNote", "doodleNote", "stretchNote", "restNote", "teaBreakNote", "coffeeNote", "orangeNote", "draftNote", "celebrateNote", "fateNote", "eveningNote", "lateNote", "runNote", "fiveNote", "dramaNote", "bookNote", "cityWalkNote", "brunchNote", "weekendFormNote", "idleNote", "momNote"];
+const GEO_CLOCK = ["sunEffNote", "sunsetNote"];
 const GEO_ALL = ["dryNote", "sportNote", "coldNote", "snowNote", "rainIfNote"];
+// 非账 helper（v1.391.0 名册守门豁免单）：geo.outfitNote(temp) 是 weatherBlock 内联消费的
+// 字符串档位映射，签名吃温度不吃时刻，不独立开口——不算账，不入名册。
+const EXCLUDED = ["outfitNote"];
 const WD = ["日", "一", "二", "三", "四", "五", "六"];
 const CONDS = [
   { tag: "晴", w: { cond: "晴", temp: 9, dry: "适宜", sports: "适宜", cold: "较易" } },
@@ -64,7 +67,34 @@ function runAudit() {
   }
 }
 
+// 名册守门（v1.391.0 名册守门期）：新 *Note 落码必须进审计名册，否则同刻双声审计扫不到它。
+// 规则：schedule/geo 导出的每个 *Note 必须恰好归入一个名册（meta/全天/钟点/geo钟点/geo全天）
+// 或在豁免单（weatherBlock 内联 helper）；名册幽灵（名单里有但导出没有）也算失守——
+// 换名/删除时名册必须跟着走。返回 { missing, ghost, dup }，全空=守门通过。
+function checkRoster() {
+  const namesS = Object.keys(S).filter((k) => k.endsWith("Note"));
+  const namesG = Object.keys(geo).filter((k) => k.endsWith("Note"));
+  const classified = new Map(); // name -> 首个收编名册
+  const dup = [];
+  for (const [roster, arr] of [["META", META], ["ALLDAY", ALLDAY], ["CLOCK", CLOCK], ["GEO_CLOCK", GEO_CLOCK], ["GEO_ALL", GEO_ALL], ["EXCLUDED", EXCLUDED]])
+    for (const n of arr) {
+      if (classified.has(n)) dup.push(n + "(" + classified.get(n) + "+" + roster + ")");
+      else classified.set(n, roster);
+    }
+  const missing = namesS.concat(namesG).filter((n) => !classified.has(n));
+  const ghost = Array.from(classified.keys()).filter((n) => typeof S[n] !== "function" && typeof geo[n] !== "function");
+  return { missing: missing, ghost: ghost, dup: dup, total: classified.size };
+}
+
 function main() {
+  const r0 = checkRoster();
+  if (r0.missing.length || r0.ghost.length || r0.dup.length) {
+    console.error("名册守门：新 *Note 未进审计名册或名册失真——");
+    if (r0.missing.length) console.error("  未收编：" + r0.missing.join(", "));
+    if (r0.ghost.length) console.error("  幽灵（名册有导出无）：" + r0.ghost.join(", "));
+    if (r0.dup.length) console.error("  重复收编：" + r0.dup.join(", "));
+    process.exit(1);
+  }
   const r = runAudit();
   if (r.conflicts.length) {
     console.error("全周对账：钟点层×钟点层 " + r.conflicts.length + " 对冲突——");
@@ -72,9 +102,9 @@ function main() {
       console.error("  " + c.pair + "：" + c.slots.length + " 槽 " + c.slots.slice(0, 6).join(" / ") + (c.slots.length > 6 ? " …" : ""));
     process.exit(1);
   }
-  console.log("全周对账通过：钟点层×钟点层 0 冲突（三种天气态 × 7 天 × 10 分钟步进；峰值 " + r.maxConcurrency + " 账/刻，钟点激活 " + r.activeSlots + " 槽）");
+  console.log("名册守门通过（" + r0.total + " 名册条目收编）+ 全周对账通过：钟点层×钟点层 0 冲突（三种天气态 × 7 天 × 10 分钟步进；峰值 " + r.maxConcurrency + " 账/刻，钟点激活 " + r.activeSlots + " 槽）");
 }
 
 if (require.main === module) main();
 
-module.exports = { runAudit, main, META, ALLDAY, CLOCK, GEO_CLOCK, GEO_ALL, CONDS };
+module.exports = { runAudit, checkRoster, main, META, ALLDAY, CLOCK, GEO_CLOCK, GEO_ALL, EXCLUDED, CONDS };
