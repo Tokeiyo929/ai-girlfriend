@@ -4596,12 +4596,12 @@ asyncTests.push(async function testHisProfile() {
   ok("his.block-misc-fallback", miss.indexOf("【他的近况】") >= 0 && miss.indexOf("缺 id 也收") >= 0);
   ok("his.block-nofact", hisData.hisLoreBlock(["腰疼"], []) === "");
 
-  // 4) bridgeBase 存取
-  eq("his.bridge-default", hisData.loadBridgeBase(), "http://127.0.0.1:8787");
+  // 4) bridgeBase 存取（v1.384.0 默认公网恒在，本地调试手填 127.0.0.1:8787）
+  eq("his.bridge-default", hisData.loadBridgeBase(), "https://aigf.tuqingyu.xyz");
   hisData.saveBridgeBase("http://127.0.0.1:9001/");
   eq("his.bridge-save", hisData.loadBridgeBase(), "http://127.0.0.1:9001/");
   hisData.saveBridgeBase("");
-  eq("his.bridge-reset", hisData.loadBridgeBase(), "http://127.0.0.1:8787");
+  eq("his.bridge-reset", hisData.loadBridgeBase(), "https://aigf.tuqingyu.xyz");
 
   // 5) bridgePin 存取（v1.178.1 公网 X-Pin 鉴权；默认空串=本地免鉴权）
   eq("his.pin-default", hisData.loadBridgePin(), "");

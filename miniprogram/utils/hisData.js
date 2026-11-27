@@ -14,10 +14,9 @@ const SYNC_KEY = "aigf_his_facts";
 const SYNC_TS_KEY = "aigf_his_sync_ts"; // 增量同步水位（v1.180.0）：本次返回 facts 的最大 ts
 const BRIDGE_KEY = "aigf_bridge_base";
 const PIN_KEY = "aigf_bridge_pin";
-const DEFAULT_BRIDGE = "http://127.0.0.1:8787";
+const DEFAULT_BRIDGE = "https://aigf.tuqingyu.xyz"; // 公网恒在（v1.384.0 起默认公网；本地调试在设置页改回 127.0.0.1:8787）
 
-// bridge 地址存取（设置页输入；开发者工具默认 localhost，真机填电脑局域网 IP；
-// 公网 https://aigf.tuqingyu.xyz 需配 PIN）
+// bridge 地址存取（默认公网，真机开箱可同步、需配 PIN；本地 server 地址在设置页手填）
 function loadBridgeBase() {
   const v = wx.getStorageSync(BRIDGE_KEY);
   return typeof v === "string" && v ? v : DEFAULT_BRIDGE;
