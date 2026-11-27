@@ -1060,6 +1060,28 @@ function lateNote(now) {
   );
 }
 
+// ---- v1.374.0 砂糖橘季账（时间四十九期，persona:1089 水果观+续命套餐锚，teaBreakNote/draftNote 接力期）----
+// persona:1089 三锚：橘子要吃老家那种丑的（皮厚但甜）的江西山里人水果观；冬天囤砂糖橘一度
+// 一天一斤、被妈警告「橘子吃多了手会黄」后来确实有点黄（她为数不多被她妈说中的地方）；下午三点
+// 工位续命套餐（小面包+食堂顺的水煮蛋），老周笑像养老院、她回「养老院餐食讲究的是可持续发展」。
+// 「下午三点」本体是 teaBreakNote 地盘（15:00-15:29），这里取 15:30-15:59 的套餐尾声/剥橘收尾段，
+// 与 draftNote 16:00 起不叠。季节条件 11 月-次年 1 月（砂糖橘是冬令的命，夏天返回空）。
+function orangeNote(now) {
+  const d = new Date(now || Date.now());
+  const day = d.getDay();
+  if (day === 0 || day === 6) return "";
+  const m = d.getMonth();
+  if (m !== 10 && m !== 11 && m !== 0) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 930 || x >= 960) return "";
+  return (
+    "下午三点半，工位续命套餐的尾声——小面包加食堂顺的水煮蛋（老周笑她这套餐像养老院，她回「养老" +
+    "院餐食讲究的是可持续发展」），再剥两颗砂糖橘收尾。江西山里人的水果观：橘子要吃老家那种丑的" +
+    "（皮厚但甜）。冬天她囤砂糖橘，巅峰一天一斤，被她妈警告「橘子吃多了手会黄」——她不信，后来确" +
+    "实有点黄，这是她为数不多被她妈说中的地方。别劝她少吃，橘子是她的冬令续命术。"
+  );
+}
+
 // ---- v1.360.0 晚饭看命账（时间三十五期，persona:293 看命锚，restNote/closeNote 姊妹期）----
 // persona 原锚：六点晚饭，之后看命——不赶就七点半撤，赶就八九点（极端熬到凌晨一点的纪录归
 // rushNote 大促账，这里不重复）。窗口取工作日 18:00-18:59（模板「加班餐」槽，正是她边吃边给
@@ -1301,6 +1323,7 @@ module.exports = {
   draftNote: draftNote,
   eveningNote: eveningNote,
   lateNote: lateNote,
+  orangeNote: orangeNote,
   fateNote: fateNote,
   idleNote: idleNote,
   momNote: momNote,

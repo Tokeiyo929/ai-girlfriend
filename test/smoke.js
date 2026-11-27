@@ -6905,6 +6905,16 @@ asyncTests.push(async function testV1303() {
   eq("mg.sun", schedule.lateNote(new Date(2026, 10, 29, 21, 5, 0).getTime()), ""); // 周日是 dinnerNote 地盘
   ok("audit.mg-wired", cfDn.indexOf("schedule.lateNote(now0)") >= 0);
 
+  // ---- v1.374.0 砂糖橘季账：schedule.orangeNote 工作日 11-1 月 15:30-15:59，丑橘子+手会黄+养老院套餐 ----
+  ok("or.in", schedule.orangeNote(new Date(2026, 10, 25, 15, 35, 0).getTime()).indexOf("砂糖橘") >= 0); // 周三冬令
+  ok("or.sub", schedule.orangeNote(new Date(2026, 10, 26, 15, 40, 0).getTime()).indexOf("皮厚但甜") >= 0); // 周四
+  ok("or.sharp", schedule.orangeNote(new Date(2026, 10, 27, 15, 55, 0).getTime()).indexOf("养老院") >= 0); // 周五
+  eq("or.early", schedule.orangeNote(new Date(2026, 10, 25, 15, 29, 0).getTime()), ""); // teaBreakNote 尾
+  eq("or.late", schedule.orangeNote(new Date(2026, 10, 25, 16, 0, 0).getTime()), ""); // draftNote 起
+  eq("or.season", schedule.orangeNote(new Date(2026, 3, 15, 15, 35, 0).getTime()), ""); // 四月非冬令
+  eq("or.sat", schedule.orangeNote(new Date(2026, 10, 28, 15, 35, 0).getTime()), ""); // 周六是 dramaNote 地盘
+  ok("audit.or-wired", cfDn.indexOf("schedule.orangeNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);
