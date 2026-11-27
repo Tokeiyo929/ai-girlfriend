@@ -2956,6 +2956,25 @@ asyncTests.push(async function testMilestone() {
   delete storage["aigf_weather_hist"];
 })();
 
+// ---- 37.x 换季账（v1.335.0，手机日历/墨迹「换季提醒」同构，weekNote/monthNote 姊妹期）----
+(function testSeasonNote() {
+  const sch = require("../miniprogram/utils/schedule");
+  // 每季首月前 7 天才出换季软指令，其余静默宁缺勿滥（月锚同口径）
+  ok("sn.winter", sch.seasonNote(new Date(2026, 11, 1, 12).getTime()).indexOf("入冬") >= 0);
+  ok("sn.spring", sch.seasonNote(new Date(2027, 2, 1, 12).getTime()).indexOf("喷嚏") >= 0);
+  ok("sn.summer", sch.seasonNote(new Date(2026, 5, 1, 12).getTime()).indexOf("入夏") >= 0);
+  ok("sn.autumn", sch.seasonNote(new Date(2026, 8, 1, 12).getTime()).indexOf("喷嚏") >= 0);
+  // 窗口边界：7 日在窗、8 日出窗；冬季中段（1 月）/深秋中段（11 月）/2 月都静默
+  ok("sn.edge-in", sch.seasonNote(new Date(2026, 11, 7, 23).getTime()).indexOf("入冬") >= 0);
+  eq("sn.edge-out", sch.seasonNote(new Date(2026, 11, 8, 0).getTime()), "");
+  eq("sn.quiet-mid", sch.seasonNote(new Date(2026, 10, 27, 12).getTime()), "");
+  eq("sn.quiet-jan", sch.seasonNote(new Date(2027, 0, 15, 12).getTime()), "");
+  eq("sn.quiet-feb", sch.seasonNote(new Date(2027, 1, 20, 12).getTime()), "");
+  // 接线审计：chatFlow sysSofts 挂 schedule.seasonNote(now0)
+  const cf3 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.season-wired", cf3.indexOf("schedule.seasonNote(now0)") >= 0);
+})();
+
 // ---- 37.x 两地天气账（v1.334.0，天气 App 多城市对比同构）----
 // 走 asyncTests 串行 thunk（v1.3.0 铁律：顶层 IIFE 装的 mock 跨微任务边界会与
 // testTidy 的 raw 收集器互踩——hw 的 pending 请求被喂画像响应、链尾把
