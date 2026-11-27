@@ -132,7 +132,10 @@ function greetCheck(moodState, messages, lastSettledAt, now) {
   const frTopic = friends.greetTopic(now0);
   const life = frTopic ? "" : mood.latestLifeTopic(cur, now0);
   const topic = frTopic || life;
-  const gtopic = geo.openTopic(geo.loadGeo(now0), geo.loadWeather(now0), now0);
+  // gtopic 当天只出一次（v1.338.0 开场去重账）：降温/雨/雪是连续态，连降三天
+  // 她会连说三天「今天冷多了」——openTopic 本体保持纯，查/记标记在这里做。
+  const gtopic = geo.greetServed(now0) ? "" : geo.openTopic(geo.loadGeo(now0), geo.loadWeather(now0), now0);
+  if (gtopic) geo.markGreetServed(now0);
   // 时点感知（v1.12.0）：刚换段 ≤20 分钟，把"刚做完/正要做"说出口——她先开口
   // 时生活有了时点（刚下班的路上和上班摸鱼的开场不该一个味）。软指令不写死台词。
   const actM = schedule.actMoment(schedule.linesForNow(now0), now0);

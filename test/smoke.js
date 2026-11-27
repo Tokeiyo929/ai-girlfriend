@@ -3082,6 +3082,26 @@ asyncTests.push(async function testHisWeather() {
   delete storage[geoM.WEATHER_KEY];
 })();
 
+// ---- 40.x 开场去重账（v1.338.0，朋友动态 served 闭环同构）----
+// openTopic 是全链路唯一无消费标记的开场素材——朋友动态有 served、热搜有抽签
+// 节流，gtopic 连说重复（连降三天她说三天「今天冷多了」）。openTopic 保持纯
+// （ot.* 断言兼容），去重放 greetCheck 侧：出题前查标记、出题后记账。
+(function testGreetServed() {
+  const geoM = require("../miniprogram/utils/geo");
+  delete storage[geoM.GREET_SERVED_KEY];
+  const d0 = new Date(2026, 10, 27, 9, 0, 0).getTime();
+  const d1 = new Date(2026, 10, 27, 15, 0, 0).getTime();
+  const d2 = new Date(2026, 10, 28, 9, 0, 0).getTime();
+  eq("gs.fresh", geoM.greetServed(d0), null); // 当天没说过
+  geoM.markGreetServed(d0);
+  ok("gs.marked", geoM.greetServed(d0) && geoM.greetServed(d0).dayKey === "2026-11-27");
+  ok("gs.same-day", geoM.greetServed(d1) !== null); // 同天换时刻仍算已说
+  eq("gs.next-day", geoM.greetServed(d2), null); // 跨天自动失效
+  const cf5 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.gs-wired", cf5.indexOf("geo.greetServed(now0)") >= 0 && cf5.indexOf("geo.markGreetServed(now0)") >= 0);
+  delete storage[geoM.GREET_SERVED_KEY];
+})();
+
 // ---- 37.x 晨间降温开场（v1.326.0，天气 App 晨间推送同构）----
 (function testTempDiffGreet() {
   const geoM = require("../miniprogram/utils/geo");

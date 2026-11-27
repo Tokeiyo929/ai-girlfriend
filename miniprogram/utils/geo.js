@@ -651,6 +651,24 @@ function coldNote(now) {
   return "\n【感冒提醒】今天昼夜温差大容易感冒（感冒指数" + w.cold + "）——她自己是「辣椒消毒」几乎不感冒的嘴硬派，降温前会犯困（「我的困是天气预报」），但会嘴硬地关心他别感冒、早晚多穿，也可以顺口提一句自己今天有点困。自然带过，别念稿。\n";
 }
 
+// ---- v1.338.0 开场去重账（互动，朋友动态 served 闭环同构）----
+// openTopic 是开场链路唯一无消费标记的素材——朋友动态有 served、热搜有抽签节流，
+// gtopic 连说重复（连降三天她说三天「今天冷多了」）。openTopic 本体保持纯
+// （ot.* 断言与无副作用铁律），去重放 greetCheck 侧：出题前 greetServed 查、
+// 出题后 markGreetServed 记，同一天只出一次，跨天自动失效。
+const GREET_SERVED_KEY = "aigf_greet_served";
+
+// 当天已用 gtopic 开过场 → 返回记录；没说过/跨天 → null
+function greetServed(now) {
+  const c = wx.getStorageSync(GREET_SERVED_KEY);
+  if (!c || !c.dayKey) return null;
+  return c.dayKey === geoDayKey(now || Date.now()) ? c : null;
+}
+
+function markGreetServed(now) {
+  wx.setStorageSync(GREET_SERVED_KEY, { dayKey: geoDayKey(now || Date.now()) });
+}
+
 // ---- v1.4.6 geo×mood：位置与天气是「有原因的无缘由」情绪来源 ----
 // 幅度全部 ≤0.08：走 mood.applyDelta 既有惯性体系（CAP/衰减），小幅度也不入伤痕账（life 同规则）。
 // why 全文字无数字（moodmotion prompt 卫生铁律）。一次只取一个主导影响：行程 > 到达新鲜劲 > 天气。
@@ -713,10 +731,10 @@ function openTopic(geo, weather, now) {
 
 module.exports = {
   GEO_KEY, MODES, PLACES, CITY_TABLE, TRAVEL_HOURS, WISH_INTENT, WEATHER_KEY, WEATHER_TTL, WTEMP_KEY,
-  MOVE_FRESH, MOVE_WORDS,
+  MOVE_FRESH, MOVE_WORDS, GREET_SERVED_KEY,
   defaultGeo, normalizeGeo, loadGeo, saveGeo, resetGeo,
   sameRelation, sinceFuzzy, userSinceFuzzy, spotOf, placeBlock, moveStamp, pickCityHits, cityBlock,
   userCityFromText, applyUserCity, startTrip, tickTravel, settleHome,
   wishFromText, addWish, consumeWish, weatherFromRes, loadWeather, archiveWeatherTemp, yesterdayTemp, tempDiff, weatherBlock, outfitNote, feelsLike, refreshWeather, hisWeatherBlock, refreshHisWeather, sunsetNote, coldNote,
-  geoMoodDelta, openTopic
+  geoMoodDelta, openTopic, greetServed, markGreetServed
 };
