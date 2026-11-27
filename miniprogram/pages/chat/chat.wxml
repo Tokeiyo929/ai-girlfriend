@@ -97,7 +97,7 @@
               <view class="red-emoji">🧧</view>
               <view class="red-main">
                 <view class="red-note">{{item.msg.red.note || "恭喜发财，大吉大利"}}</view>
-                <view class="red-state">{{item.msg.red.state === 'got' ? "小雅已领取" : "待领取"}}</view>
+                <view class="red-state">{{item.msg.red.state === 'got' ? "小雅已领取" : item.msg.red.state === 'expired' ? "已过期" : "待领取"}}</view>
               </view>
             </view>
             <!-- 我发起的转账（v1.417.0，微信 ⊕→转账 同构）：橙卡镜像她侧 herpay 卡（共用 pay-card
@@ -155,7 +155,7 @@
               <view class="red-emoji">🧧</view>
               <view class="red-main">
                 <view class="red-note">{{item.msg.red.note || "恭喜发财，大吉大利"}}</view>
-                <view class="red-state">{{item.msg.red.state === 'got' ? "我已领取" : "待领取"}}</view>
+                <view class="red-state">{{item.msg.red.state === 'got' ? "我已领取" : item.msg.red.state === 'expired' ? "已过期" : "待领取"}}</view>
               </view>
             </view>
             <!-- 她分享的朋友名片（v1.268.0，微信 推荐名片 同构）：灰白卡+首字头像块+名字/身份行，

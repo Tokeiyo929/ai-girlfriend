@@ -8340,6 +8340,52 @@ asyncTests.push(async function testWallet() {
   ok("wl.wire", cjs2.indexOf("goWallet") >= 0 && swxml2.indexOf('bindtap="goWallet"') >= 0 && swxml2.indexOf(">钱包<") >= 0 && awxml2.indexOf("pages/wallet/wallet") >= 0);
 });
 
+// ---- v1.420.0 红包过期退回（utils/redexp 24h 未领取自动退回 + wallet 过期对齐）----
+asyncTests.push(async function testRedExpire() {
+  const redexp = require("../miniprogram/utils/redexp");
+  const H = 3600e3;
+  ok("rx.export", typeof redexp.scan === "function" && redexp.EXPIRE_MS === 24 * H);
+  const T0 = new Date(2026, 10, 27, 20, 0).getTime();
+  const now = T0 + 25 * H;
+  const msgs = [
+    { id: "a", role: "user", red: { amount: 8.88, note: "超窗该翻", state: "sent" }, ts: T0 }, // 25h 前：过期
+    { id: "b", role: "ai", red: { amount: 66, note: "窗内不动", state: "sent" }, ts: T0 + 23 * H }, // 2h 前：未过期
+    { id: "c", role: "user", red: { amount: 10, note: "已领不翻", state: "got" }, ts: T0 }, // 已领：不翻
+    { id: "d", role: "ai", red: { amount: 20, note: "已退不翻", state: "expired" }, ts: T0 }, // 已退：不翻
+    { id: "e", role: "user", red: { amount: 30, note: "撤回不翻", state: "sent" }, ts: T0, recalled: true }, // 撤回即不存在
+    { id: "f", role: "user", content: "没有红包", ts: T0 } // 无 red：不翻
+  ];
+  const hits = redexp.scan(msgs, now);
+  ok("rx.scan", hits.length === 1 && hits[0].id === "a");
+  ok("rx.scan-window", redexp.scan([{ id: "x", red: { amount: 1, state: "sent" }, ts: now - 24 * H }], now).length === 1 && redexp.scan([{ id: "y", red: { amount: 1, state: "sent" }, ts: now - 24 * H + 1 }], now).length === 0); // 24h 整点翻，差 1ms 不翻
+  ok("rx.scan-empty", redexp.scan([], now).length === 0 && redexp.scan(null, now).length === 0 && redexp.scan(undefined, now).length === 0);
+  // wallet 过期对齐：我发的 expired 零支出；她发的只有 got 计收入（sent/expired 都不计）；
+  // sent 口径不变（发出即计支出）。四路齐跑：user red out + user transfer out + ai red in + ai pay in
+  const wallet = require("../miniprogram/utils/wallet");
+  const msgs2 = [
+    { id: "a", role: "user", red: { amount: 8.88, note: "退回不计", state: "expired" }, ts: T0 },
+    { id: "b", role: "user", red: { amount: 6.66, note: "发出即计", state: "sent" }, ts: T0 + H },
+    { id: "c", role: "ai", red: { amount: 52, note: "我领了", state: "got" }, ts: T0 + 2 * H },
+    { id: "d", role: "ai", red: { amount: 77, note: "没领不计", state: "sent" }, ts: T0 + 3 * H },
+    { id: "e", role: "ai", red: { amount: 88, note: "退回不计", state: "expired" }, ts: T0 + 4 * H },
+    { id: "f", role: "user", transfer: { amount: 20, note: "转账照计", state: "sent" }, ts: T0 + 5 * H },
+    { id: "g", role: "ai", pay: { amount: 33, note: "她转照计", state: "sent" }, ts: T0 + 6 * H }
+  ];
+  const rs = wallet.rows(msgs2);
+  ok("rx.wallet", rs.length === 4 && rs[0].key === "pg" && rs[0].kind === "in" && rs[1].key === "tf" && rs[1].kind === "out" && rs[2].key === "rc" && rs[2].kind === "in" && rs[2].title === "红包" && rs[3].key === "rb" && rs[3].kind === "out");
+  const sm = wallet.summarize(msgs2);
+  ok("rx.wallet-sum", sm.income === 85 && sm.spend === 26.66 && sm.balance === 58.34); // 收 52+33=85，支 6.66+20=26.66，expired/未领全不计
+  // chat 页接线：sweepExpired 收口 onLoad（silent 装配）/onShow（补扫微更新）+ 浮层三态文案
+  const cjs = require("fs").readFileSync("miniprogram/pages/chat/chat.js", "utf8");
+  const cwxml = require("fs").readFileSync("miniprogram/pages/chat/chat.wxml", "utf8");
+  ok("rx.chat-wire", cjs.indexOf('require("../../utils/redexp")') >= 0 && cjs.indexOf("sweepExpired(history, true)") >= 0 && cjs.indexOf("this.sweepExpired(this.messages || [])") >= 0 && cjs.indexOf('msg.red.state = "expired"') >= 0);
+  ok("rx.chat-overlay", cjs.indexOf("已过期 · 金额已退回") >= 0);
+  ok("rx.chat-wxml", (cwxml.match(/state === 'expired' \? "已过期" : "待领取"/g) || []).length === 2); // 两侧状态字都三态
+  // wallet.js 注释钉住 v1.420 口径（她发红包 got 才计 + expired 跳过）
+  const wjs = require("fs").readFileSync("miniprogram/utils/wallet.js", "utf8");
+  ok("rx.wallet-note", wjs.indexOf('m.red.state === "expired"') >= 0 && wjs.indexOf('m.red.state !== "got"') >= 0);
+});
+
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，

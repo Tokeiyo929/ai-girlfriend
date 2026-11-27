@@ -17,6 +17,7 @@ const meStore = require("../../utils/me");
 const { EMOJI_GROUPS, EMOJIS } = require("../../utils/emoji");
 const herpin = require("../../utils/herpin"); // 置顶预览共用一个口径（v1.414.0）
 const reminder = require("../../utils/reminder"); // 消息提醒（v1.415.0，微信长按消息→提醒 同构）
+const redexp = require("../../utils/redexp"); // 红包过期退回（v1.420.0，微信 24h 未领取自动退回 同构）
 const strong = require("../../utils/strong"); // 强提醒（v1.418.0，微信聊天详情→强提醒 同构）
 const REM_TICK_MS = 30 * 1000; // 提醒到点扫描步长（v1.415.0）：前台 30s 扫一次，离开页面 onShow 补扫
 
@@ -142,7 +143,10 @@ Page({
     const opened = chatFlow.pageOpen();
     this.mood = opened.mood;
     // 载入历史并重排 id（保证页面内唯一、可恢复滚动锚点）
-    const history = store.loadHistory().map((m, i) => Object.assign({}, m, { id: "m" + (i + 1) }));
+    let history = store.loadHistory().map((m, i) => Object.assign({}, m, { id: "m" + (i + 1) }));
+    // 红包过期退回（v1.420.0）：开屏先扫一遍（离开期间过期的直接带着「已过期」装配，
+    // 落库+浮层状态字一气呵成，零微更新成本）
+    history = this.sweepExpired(history, true);
     this.msgSeq = history.length + 1;
     this.historyVersion = 0;
     this.unsubscribeClear = store.onHistoryCleared(() => {
@@ -280,6 +284,7 @@ Page({
     }
     this.refreshPin(); // 置顶聊天（v1.414.0）：回来校验一遍（置顶消息被删/清空则置顶条静默消失）
     this.refreshReminders(); // 消息提醒（v1.415.0）：离开期间到点的回来一并出（补扫）
+    this.sweepExpired(this.messages || []); // 红包过期退回（v1.420.0）：离开期间过期的回来一并翻（补扫；24h 级窗口，onShow 扫够，不挂定时器——同 reminder 30s 步长的分钟级量级不同）
     hisData.autoSync(); // 静默增量同步他的档案（限流 6h，失败零打扰，v1.181.0）
     // 夜间挂账补回（v1.303.0）：睡着时收的消息她没回，睡醒回到聊天页才看到，补回一次。
     // 账还在说明睡醒后没有正常回复接过它；账本尾条是他=确实有他睡前的消息等着她看。
@@ -547,6 +552,39 @@ Page({
     this.setData({ [path]: "got" });
   },
 
+  // 红包过期退回（v1.420.0，微信「红包 24 小时未领取自动退回」同构）：扫 state==="sent"
+  // 且超 24h 的红包翻成 "expired"（卡片状态字「已过期」，点开浮层「已过期 · 金额已退回」）。
+  // 两侧都收口：我发的她没拆（unloaded 守卫拦下的）退回我，她发的我没拆退回她——纯账本
+  // 翻转零注入零打扰（钱是我发她收的模拟账，退回各回各家，她无感同置顶窗口私有态先例）。
+  // silent=true（onLoad 场景）：纯数据翻转返回新数组，装配时零微更新成本；
+  // silent=false（onShow 补扫场景）：原地翻 this.messages + 落库 + 微更新 renderList 路径
+  //（窗口外消息由 _renderIndex 守卫自然跳过，重进页面从全量账本带出）
+  sweepExpired(list, silent) {
+    const hits = redexp.scan(list, Date.now());
+    if (!hits.length) return silent ? list : hits.length;
+    if (silent) {
+      const flipped = new Set(hits.map((h) => h.id));
+      const out = (list || []).map((m) =>
+        m && m.red && m.red.state === "sent" && flipped.has(m.id)
+          ? Object.assign({}, m, { red: Object.assign({}, m.red, { state: "expired" }) })
+          : m
+      );
+      store.saveHistory(out);
+      return out;
+    }
+    for (const h of hits) {
+      const msg = this.messages.find((x) => x.id === h.id);
+      if (!msg) continue;
+      msg.red.state = "expired";
+      const ri = this._renderIndex[h.id];
+      if (ri == null) continue;
+      const path = "renderList[" + ri + "].msg.red.state";
+      this.setData({ [path]: "expired" });
+    }
+    store.saveHistory(this.messages);
+    return hits.length;
+  },
+
   // 转账（v1.417.0，微信 ⊕→转账 同构）：⊕ 第七格开面板，金额+说明落库成橙色转账卡
   //（镜像她侧 v1.271 herpay 卡样式，纯本地模拟零支付）；模型看到 "[转账] ¥xx" 文字照常
   // 回应（她收了钱自然会说点什么）。发出 2-5 秒后她「收钱」state 翻转（unloaded 守卫），
@@ -625,7 +663,7 @@ Page({
     }
     wx.showModal({
       title: "🧧 心意红包",
-      content: "金额 ¥" + m.red.amount + " · " + (m.red.state === "got" ? "已领取" : "待领取") + "（个人自用模拟，不动真钱）",
+      content: "金额 ¥" + m.red.amount + " · " + (m.red.state === "got" ? "已领取" : m.red.state === "expired" ? "已过期 · 金额已退回" : "待领取") + "（个人自用模拟，不动真钱）",
       showCancel: false
     });
   },
