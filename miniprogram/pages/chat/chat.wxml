@@ -93,11 +93,15 @@
               </view>
             </view>
             <view wx:if="{{item.msg.quote}}" class="quote-chip" data-id="{{item.msg.quoteId}}" bindtap="onQuoteJump">回应 {{item.msg.quote}}</view>
-            <!-- 语音消息（v1.206.0）：转写字直出气泡正文，chip 点按回放（微信点语音条同款），播放中变停止；
-                 v1.221.0 起条宽随时长线性变宽（微信语音气泡同构）：72+秒数*6，320rpx 封顶 -->
+            <!-- 语音消息（v1.206.0）：chip 点按回放（微信点语音条同款），播放中变停止；
+                 v1.221.0 起条宽随时长线性变宽（微信语音气泡同构）：72+秒数*6，320rpx 封顶；
+                 v1.410.0 起转写字不再直出正文（微信语音条不带字同构），长按语音条→转文字才出灰字块 -->
             <view wx:if="{{item.msg.voicePath && !item.msg.recalled}}" class="voice-chip {{playingVoice === item.msg.id ? 'playing' : ''}}" style="{{'min-width:' + (72 + item.msg.voiceSec * 6 > 320 ? 320 : 72 + item.msg.voiceSec * 6) + 'rpx' + (playingVoice === item.msg.id ? '; --vp:' + voiceProg + '%' : '')}}" data-id="{{item.msg.id}}" catchtap="playVoice" catchlongpress="onVoiceRate"><view wx:if="{{playingVoice === item.msg.id}}" class="voice-wave"><view/><view/><view/></view>{{playingVoice === item.msg.id ? "停止" : "播放"}} · {{item.msg.voiceSec}}″</view>
+            <!-- 语音转文字灰字块（v1.410.0，微信长按语音条→转文字 同款）：挂在语音条同分支内（撤回/清空自然消失），
+                 content 占位「[语音]」（转写降级）不渲染；点收起收回，只内存不落库重进即消 -->
+            <view wx:if="{{item.msg.voicePath && !item.msg.recalled && item.msg.content !== '[语音]' && showTranscript === item.msg.id}}" class="vt-block" data-id="{{item.msg.id}}" catchtap="onHideTranscript">{{item.msg.content}} <text class="vt-fold">收起</text></view>
             <block wx:if="{{item.msg.recalled}}">你撤回了一条消息 <text wx:if="{{item.msg.editBack}}" class="re-edit" data-id="{{item.msg.id}}" catchtap="onRecallEdit">重新编辑</text></block>
-            <block wx:elif="{{item.msg.content && !item.msg.videoPath && !item.msg.location && !item.msg.red && !item.msg.type}}">{{item.msg.content}}</block>
+            <block wx:elif="{{item.msg.content && !item.msg.voicePath && !item.msg.videoPath && !item.msg.location && !item.msg.red && !item.msg.type}}">{{item.msg.content}}</block>
           </view>
           <!-- 贴表情（v1.225.0，微信贴表情同构）：气泡右下角挂回执贴纸，点击撤销 -->
           <view wx:if="{{item.msg.reaction}}" class="react-tag" data-id="{{item.msg.id}}" catchtap="onReactRemove">{{item.msg.reaction}}</view>
@@ -180,7 +184,7 @@
               <view class="pay-amount">¥{{item.msg.pay.amount}}</view>
               <view class="pay-foot">{{item.msg.pay.state === 'got' ? "已收钱" : "收钱"}}</view>
             </view>
-            <block wx:if="{{item.msg.content !== '' && !item.msg.red && !item.msg.type && !item.msg.contact && !item.msg.song && !item.msg.pay && !item.msg.file}}">
+            <block wx:if="{{item.msg.content !== '' && !item.msg.voicePath && !item.msg.red && !item.msg.type && !item.msg.contact && !item.msg.song && !item.msg.pay && !item.msg.file}}">
               <!-- 思考过程折叠块（v1.246.0，SillyTavern reasoning 同构）：流式思考中实时展开可看，
                    落定收成折叠条（字数自计），点条翻转展开收起；think 全文挂 msg.think 纯文本显示 -->
               <view wx:if="{{item.msg.think || item.thinking}}" class="md-think" catchtap="onThinkTap" data-idx="{{index}}">
@@ -210,6 +214,8 @@
               <view class="dot d3"></view>
             </view>
             <view wx:if="{{item.msg.voicePath}}" class="voice-chip {{playingVoice === item.msg.id ? 'playing' : ''}}" style="{{'min-width:' + (72 + item.msg.voiceSec * 6 > 320 ? 320 : 72 + item.msg.voiceSec * 6) + 'rpx' + (playingVoice === item.msg.id ? '; --vp:' + voiceProg + '%' : '')}}" data-id="{{item.msg.id}}" catchtap="playVoice" catchlongpress="onVoiceRate"><view wx:if="{{playingVoice === item.msg.id}}" class="voice-wave"><view/><view/><view/></view>{{playingVoice === item.msg.id ? "停止" : "播放"}} · {{item.msg.voiceSec}}″</view>
+            <!-- 她的语音转文字灰字块（v1.410.0，微信同款）：TTS 原文长按转文字展开，点收起收回 -->
+            <view wx:if="{{item.msg.voicePath && item.msg.content && showTranscript === item.msg.id}}" class="vt-block" data-id="{{item.msg.id}}" catchtap="onHideTranscript">{{item.msg.content}} <text class="vt-fold">收起</text></view>
             <view wx:if="{{item.msg.translated}}" class="translated">{{item.msg.translated}}</view>
             <!-- 贴表情（v1.225.0）：同款回执贴纸挂她方气泡右下角 -->
             <view wx:if="{{item.msg.reaction}}" class="react-tag" data-id="{{item.msg.id}}" catchtap="onReactRemove">{{item.msg.reaction}}</view>

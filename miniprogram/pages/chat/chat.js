@@ -98,6 +98,9 @@ Page({
     talkLeft: 0, // 录音最后 10 秒倒计时（v1.223.0），0=不显示
     playingVoice: "",
     voiceProg: 0, // 语音条播放进度百分比（v1.248.0，iOS 微信语音条同构）：onTimeUpdate 驱动，经 --vp 下发填充
+    // 语音转文字展开态（v1.410.0，微信长按语音条→转文字 同构）：showTranscript 指消息 id，
+    // 语音条下方出灰字文本块（content 原文）；只存内存不落库（同 v1.199 翻译灰字先例），重进即消
+    showTranscript: "",
     // 键盘垫层（v1.235.2，微信原生聊天同款）：整页推顶（adjust-position）在换行增高时会
     // 重新推页触发原生组件重算失焦——关掉推顶，改按键盘高度把输入栏垫上去
     kbH: 0,
@@ -1051,21 +1054,36 @@ Page({
     this.audio.play();
   },
 
-  // 长按语音条（v1.228.0，微信长按语音条菜单同构）：action sheet 两项——速率切换（2倍速播放/恢复
-  // 正常速度，全局记忆）+ 听筒切换（用听筒播放/用扬声器播放，与设置页开关同源）；正在回放中切换
-  // 立即生效（速率热改 playbackRate，听筒重设 setInnerAudioOption 不重播），点别处取消零打扰
-  onVoiceRate() {
+  // 长按语音条（v1.228.0，微信长按语音条菜单同构）：action sheet 动态项——转文字（v1.410.0，
+  // 微信长按语音条→转文字同款：content 原文已在账，他侧是转写文本她侧是她说的话；转写降级
+  // 空文案时不出此项）+ 速率切换（2倍速播放/恢复正常速度，全局记忆）+ 听筒切换（用听筒播放/
+  // 用扬声器播放，与设置页开关同源）；正在回放中切换立即生效（速率热改 playbackRate，听筒重设
+  // setInnerAudioOption 不重播），点别处取消零打扰
+  onVoiceRate(e) {
     wx.vibrateShort({ type: "light", fail() {} }); // 触感反馈（v1.231.0，微信长按语音条同款）
+    const m = e && e.currentTarget && e.currentTarget.dataset.id
+      ? this.messages.find((x) => x.id === e.currentTarget.dataset.id)
+      : null;
+    const items = [];
+    if (m && m.content && m.content !== "[语音]") items.push("转文字"); // 占位/无内容不出转文字项
     const fast = store.loadVoiceFast();
     const ear = store.loadEarpiece();
+    items.push(fast ? "恢复正常速度" : "2倍速播放");
+    items.push(ear ? "用扬声器播放" : "用听筒播放");
+    const hasTrans = items.length === 3; // 转文字在场时速率/听筒 tapIndex 后移一位
     wx.showActionSheet({
-      itemList: [fast ? "恢复正常速度" : "2倍速播放", ear ? "用扬声器播放" : "用听筒播放"],
+      itemList: items,
       success: (res) => {
-        if (res.tapIndex === 0) {
+        if (hasTrans && res.tapIndex === 0) {
+          this.setData({ showTranscript: m.id }); // 微信同款：语音条下方出灰字块，点收起或展开另一条时换位
+          return;
+        }
+        const idx = hasTrans ? res.tapIndex - 1 : res.tapIndex;
+        if (idx === 0) {
           const on = store.saveVoiceFast(!fast);
           if (this.audio) this.audio.playbackRate = on ? 2 : 1;
           wx.showToast({ title: on ? "已切换 2 倍速" : "已恢复正常速度", icon: "none" });
-        } else if (res.tapIndex === 1) {
+        } else if (idx === 1) {
           const on = store.saveEarpiece(!ear);
           wx.setInnerAudioOption({ speakerOn: !on, fail() {} });
           wx.showToast({ title: on ? "语音从听筒播放" : "语音从扬声器播放", icon: "none" });
@@ -1073,6 +1091,11 @@ Page({
       },
       fail() {}
     });
+  },
+
+  // 收起转文字灰字块（v1.410.0，微信同款「收起文字」）
+  onHideTranscript() {
+    this.setData({ showTranscript: "" });
   },
 
   // 她发语音（v1.207.0，SillyTavern TTS 扩展同构）：开关开着时把这条回复转语音，

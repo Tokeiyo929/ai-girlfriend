@@ -1080,6 +1080,24 @@
   50% { transform: scaleY(0.35); }
 }
 
+/* 语音转文字灰字块（v1.410.0，微信长按语音条→转文字 同构）：挂在语音条下方（气泡内），
+   视觉同 v1.199 翻译灰字（细线分隔+弱灰），尾缀「收起」弱灰可点 */
+.vt-block {
+  margin-top: 10rpx;
+  padding-top: 10rpx;
+  border-top: 1rpx solid var(--wx-line);
+  font-size: 24rpx;
+  line-height: 1.5;
+  color: var(--wx-fg-sub);
+  word-break: break-all;
+  white-space: pre-wrap;
+}
+
+.vt-fold {
+  font-size: 22rpx;
+  color: var(--wx-link);
+}
+
 @media (prefers-color-scheme: dark) {
   .ai-avatar {
     background: #3a3042;

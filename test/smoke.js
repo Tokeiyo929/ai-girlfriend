@@ -5028,7 +5028,7 @@ asyncTests.push(async function testVideo() {
   const vdFn = chatSrc.slice(chatSrc.indexOf("sendPhoto(sourceType) {"), chatSrc.indexOf("  persistChatPhoto(src)"));
   ok("vd.send", vdFn.indexOf('mediaType: ["image", "video"]') >= 0 && vdFn.indexOf("maxDuration: 60") >= 0 && vdFn.indexOf('videoPath: p.path, content: "[视频]"') >= 0 && vdFn.indexOf('title: "没存下来"') >= 0, "v1.215.0 起视频走相册混选分流（mediaType 混合 maxDuration 60），落库 [视频] 占位，没存下来 toast");
   ok("vd.glue", vdFn.indexOf("if (this.data.streaming || !this.checkApiKey()) return;") >= 0 && vdFn.indexOf("this.mood = chatFlow.photoShare().mood; // 给她看照片/视频=分享，正向互动") >= 0 && vdFn.indexOf("this.requestAi(messages);") >= 0 && chatSrc.indexOf('VIDEO_DIR + "/v" + Date.now() + ".mp4"') >= 0, "流式守卫+分享情绪+落盘管线与发图同构");
-  ok("vd.wxml", chatWxml.indexOf('bindtap="sendVideo"') < 0 && chatWxml.indexOf("item.msg.videoPath && !item.msg.recalled") >= 0 && chatWxml.indexOf('object-fit="cover"') >= 0 && chatWxml.indexOf("item.msg.content && !item.msg.videoPath") >= 0 && chatWxml.indexOf("视频已清理") >= 0, "视频格已并入相册（v1.215.0），video 组件与灰块互斥+[视频]占位不重复渲染");
+  ok("vd.wxml", chatWxml.indexOf('bindtap="sendVideo"') < 0 && chatWxml.indexOf("item.msg.videoPath && !item.msg.recalled") >= 0 && chatWxml.indexOf('object-fit="cover"') >= 0 && chatWxml.indexOf("item.msg.content && !item.msg.voicePath && !item.msg.videoPath") >= 0 && chatWxml.indexOf("视频已清理") >= 0, "视频格已并入相册（v1.215.0），video 组件与灰块互斥+[视频]占位不重复渲染；v1.410.0 起语音同链排除（语音正文收进长按转文字）");
   ok("vd.wxss", chatWxss.indexOf(".chat-video") >= 0 && chatWxss.indexOf("height: 240rpx") >= 0 && chatWxml.indexOf("item.msg.imgPath || item.msg.videoPath ? 'img-bubble'") >= 0, "16:9 同宽播放器，无底色纯圆角气泡");
   ok("vd.search", require("fs").readFileSync(__dirname + "/../miniprogram/utils/historySearch.js", "utf-8").indexOf("if (m.videoPath) continue;") >= 0, "[视频] 占位不进文字搜索与她的记忆检索");
   const settingsSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
@@ -5146,7 +5146,7 @@ asyncTests.push(async function testVoiceFast() {
 
   ok("vf.store", storeSrc.indexOf('VOICE_FAST_KEY = "aigf_voice_fast"') >= 0 && storeSrc.indexOf("loadVoiceFast, saveVoiceFast") >= 0, "速率开关存布尔 storage，导出成对");
   ok("vf.play", src.indexOf("this.audio.playbackRate = store.loadVoiceFast() ? 2 : 1;") >= 0 && src.indexOf("playbackRate") < src.indexOf("this.audio.play();"), "每次回放前按全局档设 playbackRate（2/1），速率随档生效");
-  ok("vf.menu", src.indexOf("onVoiceRate()") >= 0 && src.indexOf('fast ? "恢复正常速度" : "2倍速播放"') >= 0 && src.indexOf('ear ? "用扬声器播放" : "用听筒播放"') >= 0 && src.indexOf("store.saveVoiceFast(!fast)") >= 0, "长按语音条 action sheet 双项（速率项+听筒反项）动态文案，切档即存");
+  ok("vf.menu", src.indexOf("onVoiceRate(e)") >= 0 && src.indexOf('fast ? "恢复正常速度" : "2倍速播放"') >= 0 && src.indexOf('ear ? "用扬声器播放" : "用听筒播放"') >= 0 && src.indexOf("store.saveVoiceFast(!fast)") >= 0, "长按语音条 action sheet（速率项+听筒反项）动态文案，切档即存；v1.410.0 起收事件参按条定位（转文字项按内容在没在插首项）");
   ok("vf.live", src.indexOf("if (this.audio) this.audio.playbackRate = on ? 2 : 1;") >= 0 && src.indexOf("wx.setInnerAudioOption({ speakerOn: !on, fail() {} });") >= 0, "回放中切换立即生效（热改速率/重设听筒）不重播");
   ok("vf.wxml", (wxml.match(/catchtap="playVoice" catchlongpress="onVoiceRate"/g) || []).length === 2, "两侧语音条挂长按（catch 阻断冒泡不触气泡菜单），点按回放照旧");
 });
@@ -5748,7 +5748,7 @@ asyncTests.push(async function testUnsay() {
   const rpCfSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
   ok("rp.wire", rpCfSrc.indexOf('require("./redpacket")') >= 0 && rpCfSrc.indexOf("maybeRedpacket,") >= 0 && usStoreSrc.indexOf("aigf_chat_redpacket") >= 0 && usStoreSrc.indexOf("loadRedpacketAt, saveRedpacketAt") >= 0 && rpChatSrc.indexOf("chatFlow.maybeRedpacket({ rand: Math.random(), pick: Math.random(), lastAt: store.loadRedpacketAt(), rounds: hist.length })") >= 0 && rpChatSrc.indexOf("store.saveHistory(hist); // 红包先入账") >= 0 && rpChatSrc.indexOf("store.saveRedpacketAt(r.at)") >= 0 && rpChatSrc.indexOf('content: "[红包] 「" + r.note + "」"') >= 0 && rpChatSrc.indexOf("+ unsayNote + redSys +") >= 0, "接线：chatFlow.maybeRedpacket 档位取她当前心情；chat 回复前落 role:\"ai\" 红包卡（进 LLM 历史）+落卡立即 saveHistory（流式失败红包也在账）+NOTE 并进本轮 sysExtra；72h 冷却账 aigf_chat_redpacket 独立键");
   ok("rp.guard", rpChatSrc.indexOf("let redSys = \"\"") >= 0 && rpChatSrc.split("!cont && attempt0 === 0 && !this._variantsPending").length - 1 >= 2, "同 unsay 守卫：重答轮/续写轮/自动重试不重演");
-  ok("rp.wxml", rpWxml.indexOf('wx:if="{{item.msg.red && !item.msg.recalled}}" class="red-card" data-id="{{item.msg.id}}" bindtap="onRedTap"') >= 1 && rpWxml.indexOf("我已领取") >= 0 && rpWxml.indexOf("item.msg.content !== '' && !item.msg.red") >= 0, "她侧橙卡镜像（我已领取/待领取状态字），content 文字层避让防双份");
+  ok("rp.wxml", rpWxml.indexOf('wx:if="{{item.msg.red && !item.msg.recalled}}" class="red-card" data-id="{{item.msg.id}}" bindtap="onRedTap"') >= 1 && rpWxml.indexOf("我已领取") >= 0 && rpWxml.indexOf("item.msg.content !== '' && !item.msg.voicePath && !item.msg.red") >= 0, "她侧橙卡镜像（我已领取/待领取状态字），content 文字层避让防双份；v1.410.0 起语音同链排除（语音正文收进长按转文字）");
   ok("rp.flip", rpWxml.indexOf('wx:if="{{openRed}}" class="rp-mask"') >= 0 && rpWxml.indexOf('catchtap="onRedOpen"') >= 0 && rpWxml.indexOf("rp-amt") >= 0 && rpWxml.indexOf("onRedClose") >= 0, "拆红包浮层：封面「開」钮→点开→金额落袋，遮罩/关闭收起");
   ok("rp.wxss", rpWxss.indexOf(".rp-flip") >= 0 && rpWxss.indexOf(".rp-amt") >= 0 && rpWxss.indexOf("#e6543c") >= 0, "浮层样式：橙红封面+金额落袋");
   ok("rp.split", rpChatSrc.indexOf('if (m.role !== "user") {') >= 0 && rpChatSrc.indexOf('title: "🧧 心意红包"') >= 0, "onRedTap 按 role 分流：她发的进拆红包浮层，我发的保持金额详情");
@@ -6021,6 +6021,23 @@ asyncTests.push(async function testHerFile() {
   ok("hf.store", storejs.indexOf("aigf_chat_herfile") >= 0 && storejs.indexOf("function loadHerFileAt()") >= 0 && storejs.indexOf("function saveHerFileAt(") >= 0 && storejs.indexOf("loadHerFileAt, saveHerFileAt,") >= 0, "冷却账 store 独立键 aigf_chat_herfile：loadHerFileAt/saveHerFileAt 落位并导出（24h 冷却，有事才发文件）");
   const chatpage = require("fs").readFileSync(__dirname + "/chat-page.js", "utf-8");
   ok("hf.chatpage", chatpage.indexOf("maybeHerFile: () => null") >= 0, "chat-page 概率门家族第十员钉死（stub 保确定性，接线锚点归 smoke）");
+});
+
+asyncTests.push(async function testVoiceTranscript() {
+  // v1.410.0 语音转文字（微信长按语音条→转文字 同构）：两侧语音正文不再直出（微信语音条不带字），
+  // 长按语音条菜单动态三项——转文字（有内容时插首项）/速率/听筒，点转文字语音条下方出灰字块，点收起收回；
+  // 只存内存不落库（同 v1.199 翻译灰字先例），重进即消
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+
+  ok("vt.state", src.indexOf("showTranscript: \"\",") >= 0 && src.indexOf("showTranscript 指消息 id") >= 0, "showTranscript 页面态落位（只存内存不落库，同翻译灰字先例重进即消）");
+  ok("vt.menu", src.indexOf("onVoiceRate(e) {") >= 0 && src.indexOf('e.currentTarget.dataset.id') >= 0 && src.indexOf('m.content !== "[语音]"') >= 0, "onVoiceRate 收事件参按 data-id 定位消息，转文字门=有 content 且非 [语音] 占位（转写降级不出项）");
+  ok("vt.idx", src.indexOf('if (hasTrans && res.tapIndex === 0) {') >= 0 && src.indexOf("const idx = hasTrans ? res.tapIndex - 1 : res.tapIndex;") >= 0, "转文字项插首时速率/听筒 tapIndex 整体后移一位（菜单三态位移）");
+  ok("vt.hide", src.indexOf("onHideTranscript() {") >= 0 && src.indexOf('this.setData({ showTranscript: "" });') >= 0, "点灰字块收起：showTranscript 清空（展开另一条时换位，同播放态单例）");
+  ok("vt.wxml-user", wxml.indexOf('item.msg.content && !item.msg.voicePath && !item.msg.videoPath') >= 0 && wxml.indexOf("item.msg.content !== '[语音]' && showTranscript === item.msg.id") >= 0 && wxml.indexOf('catchtap="onHideTranscript"') >= 0 && wxml.indexOf('class="vt-fold"') >= 0, "他侧 wxml：语音正文不再直出（!voicePath 排除收进长按菜单），vt-block 灰字块挂语音条同分支（占位 [语音] 不渲染，点收起收回）");
+  ok("vt.wxml-ai", wxml.split("!item.msg.voicePath && !item.msg.red").length === 2 && (wxml.match(/catchtap="onHideTranscript"/g) || []).length === 2, "她侧 wxml：md 正文块同款 !voicePath 排除（她的语音原文收进长按菜单），两侧 vt-block 成对（微信长按任意语音条都能转文字）");
+  ok("vt.wxss", wxss.indexOf(".vt-block") >= 0 && wxss.indexOf(".vt-fold") >= 0 && wxss.indexOf("border-top: 1rpx solid var(--wx-line);") >= 0 && wxss.indexOf(".vt-fold {\n  font-size: 22rpx;\n  color: var(--wx-link);\n}") >= 0, "vt-block 灰字块 wxss 落位：视觉同 v1.199 翻译灰字（细线分隔+弱灰 24rpx），vt-fold 链接蓝收起尾缀（re-edit 可点小字同款 token，暗色自适）");
 });
 
 // v1.272.0 她的世界扩容第一期（lorepack1/2 分包词条）+ 历期连扩：257 条 12.4 万字增量挂进 persona 检索池（v1.285.0 第十四期 12 条收口）。
