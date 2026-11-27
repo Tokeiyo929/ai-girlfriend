@@ -1909,6 +1909,8 @@ require("./topics")(asyncTests, { eq, ok });
 // ---- 27. geo.js：愿望钩子（v1.4.4，Gotchi 需求短语移植）----
 (function testWish() {
   const geo = require("../miniprogram/utils/geo");
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const memory = require("../miniprogram/utils/memory");
   const now = Date.now();
   const H0 = 2 * 3600 * 1000;
   const g0 = { herCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: now, wishes: [] };
@@ -1941,6 +1943,28 @@ require("./topics")(asyncTests, { eq, ok });
 
   // 愿望纯文字（prompt 卫生：注册词条都是名词短语）
   ok("ws.no-digits", geo.wishFromText("想去吃豆汁儿", g0, now).indexOf("豆汁儿") >= 0);
+
+  // ---- 愿望兑现（v1.320.0，mem0 fact-update 同构）：她真到了愿望城市就改判----
+  // 命中城市名的愿望从账里移除，返回文本供经历入账；没命中原样返回
+  const gw2 = geo.addWish(geo.addWish(g0, "北京的烤鸭", now), "哈尔滨的冰雪", now);
+  const cw1 = geo.consumeWish(gw2, "北京", now);
+  ok("wc.hit", cw1.wish === "北京的烤鸭" && cw1.geo.wishes.indexOf("北京的烤鸭") < 0 && cw1.geo.wishes.indexOf("哈尔滨的冰雪") >= 0);
+  const cw2 = geo.consumeWish(cw1.geo, "长沙", now);
+  ok("wc.miss", cw2.wish === null && cw2.geo.wishes.indexOf("哈尔滨的冰雪") >= 0);
+  ok("wc.empty", geo.consumeWish(g0, "北京", now).wish === null);
+  // pageOpen 全链：她旅游到点落地 → 愿望移除 + 经历入账（他出差去过不算兑现）
+  memory.saveMemory([]);
+  geo.resetGeo();
+  geo.saveGeo({ herCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: now, wishes: ["北京的烤鸭"] });
+  geo.saveGeo(geo.startTrip(geo.loadGeo(now), "北京", now, 1));
+  const before = geo.loadGeo(now + 2 * 3600 * 1000).wishes.length; // 未到点不兑
+  const prevReq = wx.request; // pageOpen 会刷天气（wx.request），node 下必须 stub
+  wx.request = () => {};
+  const rP = chatFlow.pageOpen(now + 2 * 3600 * 1000); // tickTravel 到点 + consumeWish
+  if (prevReq) wx.request = prevReq; else delete wx.request;
+  ok("wc.page-open", rP.arrived && geo.loadGeo(now + 2 * 3600 * 1000).wishes.indexOf("北京的烤鸭") < 0);
+  ok("wc.fact", memory.loadMemory().some((x) => x.text === "她终于把北京的烤鸭兑现了"));
+  ok("wc.not-before", before === 1); // 到点前愿望还在（路上只能期待，不变经历）
 })();
 
 // ---- 28. geo.js：天气感官锚点（v1.4.5，60s /v2/weather）----

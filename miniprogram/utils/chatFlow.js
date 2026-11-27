@@ -58,7 +58,22 @@ function pageOpen(now) {
   let m = mood.refreshMood(now0);
   const previousGeo = geo.loadGeo(now0);
   const arrived = geo.tickTravel(previousGeo, now0);
-  const location = arrived ? geo.saveGeo(arrived.geo) : previousGeo;
+  let location = arrived ? geo.saveGeo(arrived.geo) : previousGeo;
+  // 愿望兑现（v1.320.0）：她真到了愿望城市，placeBlock「这是愿望，不是经历」条款
+  // 必须改判——愿望从账里移除，同时入一条经历事实（她的记忆链路之后能自然说起）。
+  // 他出差去过不算：兑现信号只认她自己的行程落地。
+  if (arrived) {
+    const cw = geo.consumeWish(location, arrived.dest, now0);
+    if (cw.wish) {
+      location = geo.saveGeo(cw.geo);
+      try {
+        const actNow = schedule.currentAct(schedule.linesForNow(now0), now0);
+        memory.saveMemory(memory.applyOps(memory.loadMemory(), ["她终于把" + cw.wish + "兑现了"], [], now0, { spot: geo.spotOf(geo.loadGeo(now0), actNow, now0) }));
+      } catch (e) {
+        // 入账失败静默，愿望已从账里移除不算丢
+      }
+    }
+  }
   const weather = geo.loadWeather(now0);
   const gd = geo.geoMoodDelta(location, weather, now0);
   if (gd) {

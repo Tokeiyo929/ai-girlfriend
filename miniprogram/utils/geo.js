@@ -350,6 +350,24 @@ function addWish(geo, wish, now) {
   return g;
 }
 
+// 愿望兑现（v1.320.0，mem0 fact-update 同构：愿望成真就该从「这是愿望，不是经历」
+// 改判——她真去了北京吃完烤鸭之后，常驻块还钉着「别讲成去过」就是穿帮级矛盾）。
+// 兑现信号是她自己的行程落地（tickTravel 置 visiting 之后调用），不是他去了：他出差
+// 去过她想去的城不等于带她去过。命中城市名的愿望从 wishes 移除（placeBlock 的
+// 「愿望不是经历」条款对它自动失效），返回兑现的文本给调用方入经历账；没命中原样返回。
+function consumeWish(geo, city, now) {
+  const g = normalizeGeo(geo, now);
+  const c = String(city || "").trim();
+  let done = null;
+  if (c) {
+    for (let i = 0; i < g.wishes.length; i++) {
+      if (g.wishes[i].indexOf(c) >= 0) { done = g.wishes[i]; break; }
+    }
+    if (done) g.wishes = g.wishes.filter((x) => x !== done);
+  }
+  return { geo: g, wish: done };
+}
+
 // ---- v1.4.5 天气感官锚点（60s API /v2/weather，同一实例，免钥）----
 // 「正在体验」要有真实感：她所在城市的实时天气进 prompt（温度数字这里允许——
 // mood 块禁数字是防她念情绪值，天气数字她念出来才像真人）。30min 缓存，失败静默。
@@ -458,6 +476,6 @@ module.exports = {
   defaultGeo, normalizeGeo, loadGeo, saveGeo, resetGeo,
   sameRelation, sinceFuzzy, userSinceFuzzy, spotOf, placeBlock, moveStamp, pickCityHits, cityBlock,
   userCityFromText, applyUserCity, startTrip, tickTravel, settleHome,
-  wishFromText, addWish, weatherFromRes, loadWeather, weatherBlock, refreshWeather,
+  wishFromText, addWish, consumeWish, weatherFromRes, loadWeather, weatherBlock, refreshWeather,
   geoMoodDelta, openTopic
 };
