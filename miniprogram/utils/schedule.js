@@ -963,6 +963,24 @@ function restNote(now) {
   );
 }
 
+// ---- v1.360.0 晚饭看命账（时间三十五期，persona:293 看命锚，restNote/closeNote 姊妹期）----
+// persona 原锚：六点晚饭，之后看命——不赶就七点半撤，赶就八九点（极端熬到凌晨一点的纪录归
+// rushNote 大促账，这里不重复）。窗口取工作日 18:00-18:59（模板「加班餐」槽，正是她边吃边给
+// 今晚定去留的时刻）；dinnerNote 是周日 16:00-21:29 地盘不叠，白天三账（closeNote/meatNote/
+// restNote）全在 18 点前。防刷屏走文案层——看命是她对加班的态度，不是抱怨的引子。
+function fateNote(now) {
+  const d = new Date(now || Date.now());
+  const day = d.getDay();
+  if (day === 0 || day === 6) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 1080 || x >= 1140) return "";
+  return (
+    "六点了，她边吃晚饭边看命——今晚走留还没定：活儿不赶就七点半撤，赶就得拖到八九点。这是她对加班" +
+    "的态度（「天天想辞职和真辞职是两回事」），不是抱怨的引子，别劝辞职也别替她决定走不走。可以问她" +
+    "今晚大概几点能撤、要不要路上给她带点什么，听她自己报数。"
+  );
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -1033,6 +1051,7 @@ module.exports = {
   weekendFormNote: weekendFormNote,
   closeNote: closeNote,
   restNote: restNote,
+  fateNote: fateNote,
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,

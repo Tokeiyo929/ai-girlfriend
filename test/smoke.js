@@ -6765,6 +6765,16 @@ asyncTests.push(async function testV1303() {
   eq("fr.late", schedule.restNote(new Date(2026, 10, 26, 14, 30, 0).getTime()), "");
   ok("audit.fr-wired", cfDn.indexOf("schedule.restNote(now0)") >= 0);
 
+  // ---- v1.360.0 晚饭看命账：schedule.fateNote 工作日 18:00-18:59，六点晚饭后看命定走留 ----
+  ok("ff.in", schedule.fateNote(new Date(2026, 10, 26, 18, 10, 0).getTime()).indexOf("看命") >= 0); // 周四傍晚
+  ok("ff.rule", schedule.fateNote(new Date(2026, 10, 25, 18, 59, 0).getTime()).indexOf("七点半撤") >= 0); // 周三边界内
+  ok("ff.attitude", schedule.fateNote(new Date(2026, 10, 27, 18, 0, 0).getTime()).indexOf("天天想辞职和真辞职是两回事") >= 0); // 周五
+  eq("ff.sat", schedule.fateNote(new Date(2026, 10, 28, 18, 10, 0).getTime()), ""); // 周六不算
+  eq("ff.sun", schedule.fateNote(new Date(2026, 10, 29, 18, 10, 0).getTime()), ""); // 周日是 dinnerNote 地盘
+  eq("ff.early", schedule.fateNote(new Date(2026, 10, 26, 17, 59, 0).getTime()), "");
+  eq("ff.late", schedule.fateNote(new Date(2026, 10, 26, 19, 0, 0).getTime()), "");
+  ok("audit.ff-wired", cfDn.indexOf("schedule.fateNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);

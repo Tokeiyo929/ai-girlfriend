@@ -526,6 +526,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     schedule.weekendFormNote(now0), // 她的周末形态账（v1.357.0）：persona:931 充电型/出走型按电量定调，周六上午激活
     schedule.closeNote(now0), // 她的小雅闭关账（v1.358.0）：persona:293 十点到十二点黄金创作戴上耳机谁都不理，工作日上午激活
     schedule.restNote(now0), // 她的工位装死账（v1.359.0）：persona:293 下午两点装死十分钟自嘲，工作日下午激活
+    schedule.fateNote(now0), // 她的晚饭看命账（v1.360.0）：persona:293 六点晚饭后看命定走留，工作日傍晚激活
     geo.coldNote(now0), // 她的感冒账（v1.337.0）：忽冷忽热容易感冒她有账，指数较易发以上才激活
     geo.sportNote(now0), // 她的运动账（v1.340.0）：指数适宜她想跑河边两公里，不宜=有限自律的借口来了
     geo.dryNote(now0), // 她的晾晒账（v1.341.0）：太阳好+指数适宜她想起晒被子（每两周的规矩）
