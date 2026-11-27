@@ -7226,6 +7226,11 @@ asyncTests.push(async function testV1303() {
   eq("aw.roster-clean", [ro.missing.length, ro.ghost.length, ro.dup.length].join("/"), "0/0/0"); // 名册守门：每个 *Note 导出必收编、无幽灵无重复（v1.391.0）
   eq("aw.excluded-helper", aw.EXCLUDED.join(","), "outfitNote"); // 豁免单只收 weatherBlock 内联 helper
   ok("aw.roster-fresh", aw.ALLDAY.includes("museumNote") && aw.ALLDAY.includes("rushNote") && aw.CLOCK.includes("restNote") && aw.GEO_CLOCK.includes("sunsetNote")); // 五漏网账已归位
+  // awb.* 预算自饿审计（v1.392.0 预算对账期）：账本族按 sysSofts 接线序模拟 assemble，永不自饿
+  const awb = aw.runBudgetAudit();
+  eq("awb.zero-drop", awb.dropSlots, 0); // 全周×三天气逐刻模拟：账本族内部零整块丢弃
+  ok("awb.worst-under-pin", awb.worstTotal < 1200); // 最坏 500 tok/16K：破 1200 钉子=新账体量/窗口要复核
+  eq("awb.order-covered", aw.extractSoftsOrder().order.length + aw.extractSoftsOrder().geoOrder.length, 47); // 接线序提取=41 S+6 geo，漏提即报警
 })();
 
 (async () => {

@@ -86,6 +86,61 @@ function checkRoster() {
   return { missing: missing, ghost: ghost, dup: dup, total: classified.size };
 }
 
+// 预算自饿审计（v1.392.0 预算对账期）：全周×三天气逐刻把「账本族全体开口的软块」按
+// chatFlow sysSofts 接线序（从源码正则提取，geo.* 行单列）模拟 budget.assemble(core="",
+// budget=16000)——验证账本族永不自饿：任一刻账本族合计 token 远小于预算（实测最坏
+// 500 tok / 16K，峰值 7 账/刻），预算机的整块丢弃只该发生在人设/记忆/检索块这类
+// 真重量级上，账本族内部谁也不该裁谁。接线序变了或有人写出全天窗口巨账，worst 会
+// 涨破 1200 钉子，smoke 就报警。返回 { worstTotal, worstSlot, peakConcurrent, dropSlots }。
+function extractSoftsOrder() {
+  const src = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  const m = src.match(/const sysSofts = \[([\s\S]*?)\n  \];/);
+  if (!m) throw new Error("sysSofts 块没找到");
+  const order = [], geoOrder = [];
+  for (const line of m[1].split("\n")) {
+    const tgt = line.includes("geo.") ? geoOrder : order;
+    for (const mm of line.matchAll(/([a-zA-Z]+Note)\(/g)) if (!tgt.includes(mm[1])) tgt.push(mm[1]);
+  }
+  return { order: order, geoOrder: geoOrder };
+}
+
+function runBudgetAudit() {
+  const store = {};
+  const prev = global.wx;
+  global.wx = {
+    getStorageSync(k) { const v = store[k]; return v === undefined ? "" : v; },
+    setStorageSync(k, v) { store[k] = v; },
+    removeStorageSync(k) { delete store[k]; }
+  };
+  try {
+    const B = require("../miniprogram/utils/budget.js");
+    const { order, geoOrder } = extractSoftsOrder();
+    let worstTotal = 0, worstSlot = "", peakConcurrent = 0, dropSlots = 0;
+    for (const c of CONDS) {
+      for (let d = 0; d < 7; d++) {
+        for (let x = 0; x < 1440; x += 10) {
+          const t = new Date(2026, 10, 23 + d, 0, x, 0).getTime();
+          store["aigf_weather"] = Object.assign({ at: t }, c.w);
+          const blocks = [];
+          for (const n of order) { const s = String(S[n](t) || ""); if (s) blocks.push(s); }
+          for (const n of geoOrder) { const s = String(geo[n](t) || ""); if (s) blocks.push(s); }
+          if (!blocks.length) continue;
+          if (blocks.length > peakConcurrent) peakConcurrent = blocks.length;
+          const total = blocks.reduce((a, s) => a + B.estimateTokens(s), 0);
+          if (total > worstTotal) {
+            worstTotal = total;
+            worstSlot = c.tag + " 周" + WD[d] + " " + Math.floor(x / 60) + ":" + (x % 60 < 10 ? "0" + x % 60 : "" + x % 60);
+          }
+          if (B.assemble("", blocks, B.DEFAULT_SYS_BUDGET).dropped > 0) dropSlots += 1;
+        }
+      }
+    }
+    return { worstTotal: worstTotal, worstSlot: worstSlot, peakConcurrent: peakConcurrent, dropSlots: dropSlots };
+  } finally {
+    global.wx = prev;
+  }
+}
+
 function main() {
   const r0 = checkRoster();
   if (r0.missing.length || r0.ghost.length || r0.dup.length) {
@@ -102,9 +157,14 @@ function main() {
       console.error("  " + c.pair + "：" + c.slots.length + " 槽 " + c.slots.slice(0, 6).join(" / ") + (c.slots.length > 6 ? " …" : ""));
     process.exit(1);
   }
-  console.log("名册守门通过（" + r0.total + " 名册条目收编）+ 全周对账通过：钟点层×钟点层 0 冲突（三种天气态 × 7 天 × 10 分钟步进；峰值 " + r.maxConcurrency + " 账/刻，钟点激活 " + r.activeSlots + " 槽）");
+  const rb = runBudgetAudit();
+  if (rb.dropSlots > 0 || rb.worstTotal >= 1200) {
+    console.error("预算自饿审计失守：最坏 " + rb.worstTotal + " tok（" + rb.worstSlot + "），drop 槽 " + rb.dropSlots + "——账本族要吃进预算级了，先复核新账窗口与体量");
+    process.exit(1);
+  }
+  console.log("名册守门通过（" + r0.total + " 名册条目收编）+ 预算自饿审计通过（最坏 " + rb.worstTotal + " tok / 16K，峰值 " + rb.peakConcurrent + " 账/刻）+ 全周对账通过：钟点层×钟点层 0 冲突（三种天气态 × 7 天 × 10 分钟步进；钟点激活 " + r.activeSlots + " 槽）");
 }
 
 if (require.main === module) main();
 
-module.exports = { runAudit, checkRoster, main, META, ALLDAY, CLOCK, GEO_CLOCK, GEO_ALL, EXCLUDED, CONDS };
+module.exports = { runAudit, checkRoster, runBudgetAudit, extractSoftsOrder, main, META, ALLDAY, CLOCK, GEO_CLOCK, GEO_ALL, EXCLUDED, CONDS };
