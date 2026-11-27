@@ -1384,6 +1384,20 @@ function cityWalkNote(now) {
   );
 }
 
+// ---- v1.388.0 时空对齐二期：三账窗口公共读数（spotOf 推断与位置卡池的同一把尺）----
+// runNote 周六 18:00-19:59 河堤跑步、bookNote 周日 9:00-11:59 楼下旧书店、cityWalkNote
+// 周日 12:00-12:59 老城区抽卡——这三窗是「她此刻在哪」的日程权威。v1.387.0 里 geo.spotOf
+// 与卡池各写一份本地判定会漂移，二期抽到日程层统一读数：返回 "run"/"book"/"walk"，
+// 空串=无窗口（窗口外词表/全池各走各的）。
+function herSpotWindow(now) {
+  const d = new Date(now || Date.now());
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (d.getDay() === 6 && x >= 1080 && x < 1200) return "run";
+  if (d.getDay() === 0 && x >= 540 && x < 720) return "book";
+  if (d.getDay() === 0 && x >= 720 && x < 780) return "walk";
+  return "";
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -1476,6 +1490,7 @@ module.exports = {
   dramaNote: dramaNote,
   bookNote: bookNote,
   cityWalkNote: cityWalkNote,
+  herSpotWindow: herSpotWindow,
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,

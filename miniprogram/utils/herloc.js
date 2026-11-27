@@ -15,12 +15,14 @@ const SPOTS = [
   { name: "家 · 两室一厅", address: "朝南那间，窗台上两盆多肉", spot: "家" },
   { name: "公司 · 游戏大楼", address: "九楼画桌前，橡皮屑三足鼎立", spot: "公司" },
   { name: "茶水间", address: "九楼拐角，下午三点同款叹气处", spot: "公司" },
-  { name: "老城区 · 肠粉店", address: "巷口第二家，好不好吃是试金石", spot: "外面" },
+  { name: "老城区 · 肠粉店", address: "巷口第二家，好不好吃是试金石", spot: "外面", slot: "walk" },
   { name: "江边步道", address: "灯不好看但风好，适合说完白天没说完的话", spot: "外面" },
   // 时空对齐期（v1.387.0）：三张时段账的落点卡——bookNote 周日上午楼下旧书店、
-  // runNote 周六傍晚河堤跑步道、persona:405 蛋黄的投喂契约在楼下便利店
-  { name: "楼下旧书店", address: "铅笔标价写在扉页，橘猫宰相在书架顶上", spot: "外面" },
-  { name: "河堤跑步道", address: "慢跑两公里，跑不完就站着看船", spot: "外面" },
+  // runNote 周六傍晚河堤跑步道、persona:405 蛋黄的投喂契约在楼下便利店。
+  // slot（v1.388.0 卡池时段精滤）：schedule.herSpotWindow 窗口内她「就在那」，池收窄
+  // 到窗口落点卡，防书店时段随机发便利店卡（蛋黄蹲着等是下班场景）——无 slot=通用
+  { name: "楼下旧书店", address: "铅笔标价写在扉页，橘猫宰相在书架顶上", spot: "外面", slot: "book" },
+  { name: "河堤跑步道", address: "慢跑两公里，跑不完就站着看船", spot: "外面", slot: "run" },
   { name: "便利店门口", address: "关东煮多要一串鱼丸，蛋黄蹲着等", spot: "外面" },
   { name: "地铁上", address: "回家的线，哭过一场又睡过一觉的那条", spot: "路上" }
 ];
@@ -42,7 +44,18 @@ function decide(opts) {
   // 只在兼容当前所在地的卡里挑（公司→公司/茶水间，家→家，外面→肠粉店/江边）；
   // spot 没传（旧调用/测试）或过滤为空时保持全表，向后兼容
   const pool = o.spot ? SPOTS.filter((x) => x.spot === o.spot) : SPOTS;
-  const list = pool.length ? pool : SPOTS;
+  // 时段账窗口精滤（v1.388.0，时空对齐二期）：三账窗口内她「就在那」，外面池收窄到
+  // 窗口落点卡（schedule.herSpotWindow 是日程权威）——书店时段不发便利店卡（蛋黄蹲
+  // 着等是下班场景）。窗口外与不传 spot（旧调用）保持全池。
+  let narrowed = pool;
+  if (o.spot === "外面") {
+    const w = require("./schedule").herSpotWindow(now);
+    if (w) {
+      const only = pool.filter((x) => x.slot === w);
+      if (only.length) narrowed = only;
+    }
+  }
+  const list = narrowed.length ? narrowed : SPOTS;
   const s = list[Math.floor(prand * list.length) % list.length];
   return {
     location: { name: s.name, address: s.address },

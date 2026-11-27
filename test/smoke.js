@@ -480,7 +480,27 @@ asyncTests.push(async function testSpot() {
   const fsP = require("fs");
   const srcGeoP = fsP.readFileSync("miniprogram/utils/geo.js", "utf8");
   const srcHlP = fsP.readFileSync("miniprogram/utils/herloc.js", "utf8");
-  ok("pa.wired", srcGeoP.indexOf("时段账窗口覆盖") >= 0 && srcGeoP.indexOf("runNote 周六") >= 0 && srcGeoP.indexOf("cityWalkNote 周日") >= 0 && srcGeoP.indexOf("d.getDay() === 6 && x >= 1080 && x < 1200") >= 0 && srcGeoP.indexOf("d.getDay() === 0 && x >= 540 && x < 780") >= 0 && srcHlP.indexOf("楼下旧书店") >= 0 && srcHlP.indexOf("河堤跑步道") >= 0 && srcHlP.indexOf("便利店门口") >= 0 && srcHlP.indexOf("时空对齐期") >= 0, "接线：geo.spotOf 两窗口硬推外面+herloc 三卡（schedule 三账是地点权威）");
+  ok("pa.wired", srcGeoP.indexOf("herSpotWindow(now)") >= 0 && srcGeoP.indexOf("时段账窗口覆盖") >= 0 && srcHlP.indexOf("楼下旧书店") >= 0 && srcHlP.indexOf("河堤跑步道") >= 0 && srcHlP.indexOf("便利店门口") >= 0 && srcHlP.indexOf("时空对齐期") >= 0, "接线：geo.spotOf 窗口覆盖走日程层公共读数+herloc 三卡（schedule 三账是地点权威）");
+
+  // 时空对齐二期（v1.388.0）：schedule.herSpotWindow 公共读数——spotOf 推断与 herloc
+  // 卡池精滤的同一把尺（两处本地判定会漂移，抽到日程层）
+  const schP = require("../miniprogram/utils/schedule.js");
+  eq("hw.run", schP.herSpotWindow(new Date(2026, 10, 28, 18, 30, 0).getTime()), "run");
+  eq("hw.run-edge", schP.herSpotWindow(new Date(2026, 10, 28, 20, 0, 0).getTime()), "");
+  eq("hw.book", schP.herSpotWindow(new Date(2026, 10, 29, 10, 0, 0).getTime()), "book");
+  eq("hw.book-edge", schP.herSpotWindow(new Date(2026, 10, 29, 12, 0, 0).getTime()), "walk"); // book 11:59 收，12:00 起 walk
+  eq("hw.walk", schP.herSpotWindow(new Date(2026, 10, 29, 12, 30, 0).getTime()), "walk");
+  eq("hw.walk-edge", schP.herSpotWindow(new Date(2026, 10, 29, 13, 0, 0).getTime()), "");
+  eq("hw.off", schP.herSpotWindow(new Date(2026, 10, 27, 9, 0, 0).getTime()), ""); // 周五无窗
+  // herloc 卡池精滤：窗口内她「就在那」——外面池收窄到窗口落点卡，书店时段不发便利店卡
+  eq("hs.decide-run", hlP.decide({ now: SAT_PM, rounds: 9, lastAt: 0, rand: 0.1, pick: 0.5, content: "你在哪", spot: "外面" }).location.name, "河堤跑步道");
+  eq("hs.decide-book", hlP.decide({ now: SUN_AM, rounds: 9, lastAt: 0, rand: 0.1, pick: 0.5, content: "你在哪", spot: "外面" }).location.name, "楼下旧书店");
+  eq("hs.decide-walk", hlP.decide({ now: SUN_NOON, rounds: 9, lastAt: 0, rand: 0.1, pick: 0.5, content: "你在哪", spot: "外面" }).location.name, "老城区 · 肠粉店");
+  // 窗口外全池原行为；不传 spot（旧调用）不受精滤影响
+  ok("hs.decide-flat", hlP.decide({ now: SAT_PRE, rounds: 9, lastAt: 0, rand: 0.1, pick: 0.5, content: "你在哪", spot: "外面" }) !== null, "窗口外外面池保持全池可出");
+  ok("hs.decide-legacy", hlP.decide({ now: NOW, rounds: 9, lastAt: 0, rand: 0.1, pick: 0.5, content: "你在哪", spot: "外面" }) !== null, "不传窗口（旧调用）全池不变");
+  // 源码审计：geo/herloc 都走公共读数，两处本地窗口判定不再存在
+  ok("audit.hs-wired", srcGeoP.indexOf("herSpotWindow(now)") >= 0 && srcGeoP.indexOf('require("./schedule")') >= 0 && srcGeoP.indexOf("x >= 1080 && x < 1200") < 0 && srcHlP.indexOf("时段账窗口精滤") >= 0 && srcHlP.indexOf("herSpotWindow(now)") >= 0 && srcHlP.indexOf('slot: "book"') >= 0 && srcHlP.indexOf('slot: "run"') >= 0, "接线：geo.spotOf+herloc.decide 都走 schedule.herSpotWindow（一把尺）+三卡 slot 字段，geo 本地窗口判定已移除");
 
   // placeBlock 第三参：带活动时后缀换 spot 推断（上班时段不再挂「·家」）
   const wb = geo2.placeBlock(gHome, NOW, "上午的活儿");

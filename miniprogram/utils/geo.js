@@ -11,6 +11,7 @@
 const GEO_KEY = "aigf_geo";
 
 const secret = (() => { try { return require("./secret"); } catch (e) { return {}; } })();
+const schedule = require("./schedule"); // v1.388.0 时空对齐二期：三账窗口公共读数（herSpotWindow）
 
 const MODES = ["settled", "traveling", "visiting"];
 const PLACES = ["家", "公司", "外面", "路上"];
@@ -150,17 +151,11 @@ function spotOf(geo, act, now) {
   const g = normalizeGeo(geo, now);
   const s = String(act || "");
   if (g.mode === "traveling") return "路上"; // 在途最高优先：路上没有可给的坐标
-  // 时段账窗口覆盖（v1.387.0 时空对齐）：runNote 周六 18:00-19:59 在河堤跑步、
-  // bookNote 周日 9:00-11:59 泡楼下旧书店、cityWalkNote 周日 12:00-12:59 老城区抽卡
-  // ——这三段模板活动（睡回笼觉/赖床刷手机/起床洗漱/饭后瘫着/看剧）全是居家词，
-  // 会把 spotOf 推成「家」，跟时段账注的地点打架。schedule 三账是地点权威，窗口内
+  // 时段账窗口覆盖（v1.387.0 时空对齐，v1.388.0 换日程层公共读数 herSpotWindow）：
+  // runNote 周六傍晚/bookNote 周日上午/cityWalkNote 周日午间——这三段模板活动全是
+  // 居家词，会把 spotOf 推成「家」跟账注地点打架。schedule 三账是地点权威，窗口内
   // 硬推「外面」；窗口外仍走词表。
-  {
-    const d = new Date(now || Date.now());
-    const x = d.getHours() * 60 + d.getMinutes();
-    if (d.getDay() === 6 && x >= 1080 && x < 1200) return "外面";
-    if (d.getDay() === 0 && x >= 540 && x < 780) return "外面";
-  }
+  if (schedule.herSpotWindow(now)) return "外面";
   if (/睡/.test(s)) return "家";
   if (/路上|地铁|通勤/.test(s)) return "路上";
   if (/出门|超市|菜市场|咖啡|逛街|散步|遛弯|景点|去哪玩/.test(s)) return "外面";
