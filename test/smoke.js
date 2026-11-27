@@ -6664,6 +6664,15 @@ asyncTests.push(async function testV1303() {
   eq("ws.nov5", schedule.winterSoupNote(new Date(2026, 10, 5, 20, 0, 0).getTime()), "");
   ok("audit.soup-wired", cfDn.indexOf("schedule.winterSoupNote(now0)") >= 0);
 
+  // ---- v1.349.0 她生日账（时间二十四期，persona:27 十月十七，年锚姊妹期）----
+  ok("hb.in", schedule.herBirthdayNote(new Date(2027, 9, 17, 15, 0, 0).getTime()).indexOf("小蛋糕") >= 0);
+  ok("hb.wish", schedule.herBirthdayNote(new Date(2027, 9, 17, 21, 0, 0).getTime()).indexOf("说出来会飞") >= 0);
+  eq("hb.d16", schedule.herBirthdayNote(new Date(2027, 9, 16, 20, 0, 0).getTime()), "");
+  eq("hb.d18", schedule.herBirthdayNote(new Date(2027, 9, 18, 20, 0, 0).getTime()), "");
+  eq("hb.nov", schedule.herBirthdayNote(new Date(2027, 10, 17, 20, 0, 0).getTime()), "");
+  eq("hb.his-not-mine", schedule.herBirthdayNote(new Date(2027, 2, 8, 20, 0, 0).getTime()), ""); // 3月8是他的生日账，与她无关
+  ok("audit.bday-wired", cfDn.indexOf("schedule.herBirthdayNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);

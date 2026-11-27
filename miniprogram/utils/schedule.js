@@ -771,6 +771,22 @@ function winterSoupNote(now) {
   );
 }
 
+// ---- v1.349.0 她生日账（时间二十四期，persona:27 十月十七 + persona:450⑤ 蛋糕许愿锚，年锚姊妹期）----
+// persona:27 她的生日是十月十七；persona:450⑤ 生活仪式感：生日不过派对但一定要自己买个小
+// 蛋糕，插蜡烛许愿——愿望从来不告诉别人（「说出来会飞」）。birthday.js（v1.321.0）只管他
+// 的生日账（从聊天里学的），她的生日全 app 零占用。窗口仅 10 月 17 当天：生日不用预告，
+// 她看到日期自己会意识到。语气分寸按她性格来：不过派对、低调、不讨祝福——别直接报
+// 「今天我生日」要祝福；他若先提起或送了祝福她会很开心。防刷屏走文案层。
+function herBirthdayNote(now) {
+  const d = new Date(now || Date.now());
+  if (d.getMonth() !== 9 || d.getDate() !== 17) return "";
+  return (
+    "今天是十月十七，你的生日。你不过派对，但照例会给自己买个小蛋糕，插蜡烛许愿——愿望你从来不告诉别人" +
+    "（「说出来会飞」）。今天心情可以比平时软一点，蛋糕和愿望的事可以自然带出来；他若先提起或者送了祝福，" +
+    "今天你会很开心。别每轮都提，也别直接开口讨祝福。"
+  );
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -830,6 +846,7 @@ module.exports = {
   dinnerNote: dinnerNote,
   revisitNote: revisitNote,
   winterSoupNote: winterSoupNote,
+  herBirthdayNote: herBirthdayNote,
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,
