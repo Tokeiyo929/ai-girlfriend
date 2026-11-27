@@ -1273,9 +1273,17 @@ function stretchNote(now) {
 // 的续命缝。锚：便利店冰美式=「上班的止痛药」、一天两杯封顶。排撞实测：止痛药/冰美式全
 // 家族零占用；两杯封顶的手抖故事已归 rushNote 大促账（schedule:888），此处只留纪律不讲故事，
 // 大促季两账同开也不重复。防刷屏走文案层：止痛药是自嘲不是求救，别劝戒别上健康焦虑。
+// v1.389.0 全周对账修订：砂糖橘季（11/12/1 月）让位 orangeNote——全周 15 分钟探针扫出
+// 两账同占 15:30 续命缝（工作日×冬令 3 个月每天 30 分钟同刻双声），orangeNote 的续命
+// 套餐文案本就含「剥砂糖橘收尾」，冬令是她的橙季主场；本账改守其余八个月，同缝单声。
 function coffeeNote(now) {
   const d = new Date(now || Date.now());
   if (d.getDay() === 0 || d.getDay() === 6) return "";
+  // 同缝单声（v1.389.0 全周对账裁决）：砂糖橘季（11/12/1 月）让位 orangeNote——同一条
+  // 15:30 续命缝里「套餐尾声剥砂糖橘收尾」与「第二杯冰美式」是同场戏的两个剧本，同刻
+  // 双声会稀释；冬令三由 orange 独占（她是橙季主角），其余八个月 coffee 独占。
+  const mo = d.getMonth();
+  if (mo === 10 || mo === 11 || mo === 0) return "";
   const x = d.getHours() * 60 + d.getMinutes();
   if (x < 930 || x >= 960) return "";
   return (

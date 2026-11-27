@@ -7081,14 +7081,18 @@ asyncTests.push(async function testV1303() {
 
   // ---- v1.383.0 咖啡止痛药账：schedule.coffeeNote 工作日 15:30-15:59，persona:1075 ----
   // 缝隙=teaBreakNote 15:29 收后、draftNote 16:00 起前的续命缝；两杯封顶故事归 rushNote。
-  ok("co.hit", schedule.coffeeNote(mkDD(10, 27, 15, 35)).indexOf("止痛药") >= 0); // 周五下午
-  ok("co.americano", schedule.coffeeNote(mkDD(10, 27, 15, 35)).indexOf("冰美式") >= 0);
-  ok("co.cap", schedule.coffeeNote(mkDD(10, 27, 15, 35)).indexOf("两杯封顶") >= 0);
-  ok("co.wed", schedule.coffeeNote(mkDD(10, 25, 15, 35)).indexOf("冰美式") >= 0); // 周三午间外照常
-  eq("co.sat", schedule.coffeeNote(mkDD(10, 28, 15, 35)), ""); // 周末不聊
-  eq("co.sun", schedule.coffeeNote(mkDD(10, 29, 15, 35)), "");
-  eq("co.early", schedule.coffeeNote(mkDD(10, 27, 15, 29)), ""); // teaBreakNote 尾
-  eq("co.late", schedule.coffeeNote(mkDD(10, 27, 16, 0)), ""); // draftNote 起
+  // v1.389.0 全周对账修订：砂糖橘季（11/12/1 月）让位 orangeNote（同缝单声），断言挪到
+  // 三月同星期几（2026-03-25 三 / 03-27 五 / 03-28 六 / 03-29 日）。
+  ok("co.hit", schedule.coffeeNote(mkDD(2, 27, 15, 35)).indexOf("止痛药") >= 0); // 三月周五
+  ok("co.americano", schedule.coffeeNote(mkDD(2, 27, 15, 35)).indexOf("冰美式") >= 0);
+  ok("co.cap", schedule.coffeeNote(mkDD(2, 27, 15, 35)).indexOf("两杯封顶") >= 0);
+  ok("co.wed", schedule.coffeeNote(mkDD(2, 25, 15, 35)).indexOf("冰美式") >= 0); // 周三午间外照常
+  eq("co.sat", schedule.coffeeNote(mkDD(2, 28, 15, 35)), ""); // 周末不聊
+  eq("co.sun", schedule.coffeeNote(mkDD(2, 29, 15, 35)), "");
+  eq("co.early", schedule.coffeeNote(mkDD(2, 27, 15, 29)), ""); // teaBreakNote 尾
+  eq("co.late", schedule.coffeeNote(mkDD(2, 27, 16, 0)), ""); // draftNote 起
+  eq("co.orange-yield", schedule.coffeeNote(mkDD(10, 27, 15, 35)), ""); // 橙季周五让位 orangeNote（v1.389.0 同缝单声）
+  eq("co.jan-yield", schedule.coffeeNote(mkDD(0, 16, 15, 35)), ""); // 一月周五同样让位
   ok("audit.co-wired", cfBk.indexOf("schedule.coffeeNote(now0)") >= 0);
 
   // ---- v1.385.0 河边跑步账：schedule.runNote 周六 18:00-19:59，persona:346/340 ----
