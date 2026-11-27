@@ -2764,6 +2764,36 @@ asyncTests.push(async function testMilestone() {
   schedM.saveHist([]); // 清场
 })();
 
+// ---- 37.w 天气对比账（v1.324.0，天气 App「较昨日」同构）----
+(function testWeatherDiff() {
+  const geoM = require("../miniprogram/utils/geo");
+  delete storage["aigf_weather_hist"]; // 清档
+  const THU = new Date(2026, 10, 26, 21, 0, 0).getTime();
+  const WEDNIGHT = new Date(2026, 10, 25, 23, 40, 0).getTime(); // 昨天深夜拉的那次
+  const D = 24 * 3600 * 1000;
+  // 归档：跨天才记、同天不记
+  geoM.archiveWeatherTemp({ at: WEDNIGHT, temp: 18 }, THU);
+  ok("wt.archive", JSON.stringify(storage["aigf_weather_hist"]) === JSON.stringify([{ date: "2026-11-25", temp: 18 }]));
+  geoM.archiveWeatherTemp({ at: THU - 60000, temp: 6 }, THU); // 同天刷新不归档
+  ok("wt.same-day-skip", storage["aigf_weather_hist"].length === 1);
+  // 昨天温度读取
+  eq("yt.hit", geoM.yesterdayTemp(THU), 18);
+  eq("yt.miss", geoM.yesterdayTemp(THU + 2 * D), null);
+  // 此刻块对比锚：降 12 度 / 升 8 度 / 差 3 度不提 / 无账不提
+  const mk = (temp) => ({ at: THU - 60000, city: "北京", cond: "晴", temp: temp });
+  wx.setStorageSync("aigf_weather", mk(6));
+  const b1 = geoM.weatherBlock(THU);
+  ok("wt.colder", b1.indexOf("比昨天冷了不少") >= 0 && b1.indexOf("昨天 18 度左右") >= 0);
+  wx.setStorageSync("aigf_weather", mk(26));
+  ok("wt.warmer", geoM.weatherBlock(THU).indexOf("比昨天暖和了不少") >= 0);
+  wx.setStorageSync("aigf_weather", mk(20));
+  eq("wt.quiet-small", geoM.weatherBlock(THU).indexOf("昨天"), -1); // 差 2 度不值一提
+  delete storage["aigf_weather_hist"];
+  wx.setStorageSync("aigf_weather", mk(6));
+  eq("wt.quiet-no-hist", geoM.weatherBlock(THU).indexOf("昨天"), -1); // 没账宁缺勿错
+  delete storage["aigf_weather"];
+})();
+
 // ---- 38.x 关系时距问答（v1.313.0，duration humanize 同构：他问多久了，锚点算模糊档）----
 (function testSpanHint() {
   const milestone = require("../miniprogram/utils/milestone");

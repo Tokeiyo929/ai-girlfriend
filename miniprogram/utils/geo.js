@@ -389,11 +389,67 @@ function loadWeather(now) {
   return c && c.at && (now || Date.now()) - c.at < WEATHER_TTL && c.cond ? c : null;
 }
 
-// 天气块：有缓存才有；自然带过别念稿
+// ---- v1.324.0 天气对比账（空间九期，天气 App「较昨日」同构）----
+// 此刻块只有现在温度——今天 5 度昨天 18 度，她说不出「今天冷多了」，只能干说
+// 「挺冷的」。跨天时把旧缓存温度归档进 WTEMP_KEY（≤3 条按日期去重轮转，归档
+// 日期=旧缓存拉取那天的 dayKey），此刻块里给「比昨天冷/暖了不少」对比锚。
+// 温度数字天气例外既有口径；3 度内的波动不值得说，没昨天账宁缺勿错。
+const WTEMP_KEY = "aigf_weather_hist";
+const WTEMP_MAX = 3;
+const WTEMP_DIFF = 4;
+
+function pad2(n) {
+  return n < 10 ? "0" + n : "" + n;
+}
+
+function geoDayKey(ts) {
+  const d = new Date(ts);
+  return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+}
+
+function loadWTemp() {
+  try {
+    const v = wx.getStorageSync(WTEMP_KEY);
+    return Array.isArray(v) ? v : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveWTemp(h) {
+  try {
+    wx.setStorageSync(WTEMP_KEY, h);
+  } catch (e) {}
+}
+
+// 跨天归档：旧缓存温度入列（归档日期=它拉取那天的 dayKey；同天刷新不归档）
+function archiveWeatherTemp(oldCache, now) {
+  if (!oldCache || !Number.isFinite(oldCache.at) || !Number.isFinite(oldCache.temp)) return;
+  const d = geoDayKey(oldCache.at);
+  if (d === geoDayKey(now || Date.now())) return;
+  const rest = loadWTemp().filter((e) => e && e.date !== d);
+  rest.unshift({ date: d, temp: Math.round(oldCache.temp) });
+  saveWTemp(rest.slice(0, WTEMP_MAX));
+}
+
+// 昨天的温度：归档里按昨天的 dayKey 找，没有返回 null（宁缺勿错）
+function yesterdayTemp(now) {
+  const yk = geoDayKey((now || Date.now()) - 24 * 3600 * 1000);
+  const hit = loadWTemp().find((e) => e && e.date === yk && Number.isFinite(e.temp));
+  return hit ? hit.temp : null;
+}
+
+// 天气块：有缓存才有；自然带过别念稿；跨天有账时带对比锚
 function weatherBlock(now) {
-  const c = loadWeather(now);
+  const now0 = now || Date.now();
+  const c = loadWeather(now0);
   if (!c || !c.city) return "";
-  return "\n【此刻天气】你在" + c.city + "，现在" + c.cond + "、" + c.temp + " 度左右——出门/穿什么/想吃什么都可以跟这个对上，自然带过，别念稿。\n";
+  let s = "\n【此刻天气】你在" + c.city + "，现在" + c.cond + "、" + c.temp + " 度左右";
+  const yt = yesterdayTemp(now0);
+  if (yt !== null && c.temp - yt <= -WTEMP_DIFF) s += "，比昨天冷了不少（昨天 " + yt + " 度左右）";
+  else if (yt !== null && c.temp - yt >= WTEMP_DIFF) s += "，比昨天暖和了不少（昨天 " + yt + " 度左右）";
+  s += "——出门/穿什么/想吃什么都可以跟这个对上，自然带过，别念稿。\n";
+  return s;
 }
 
 // 刷天气（fire-and-fail-silent）：只在她有确定所在城且不在路上时拉
@@ -410,7 +466,10 @@ function refreshWeather(geo, now) {
       timeout: 6000,
       success: (res) => {
         const w = weatherFromRes(res.data);
-        if (w) wx.setStorageSync(WEATHER_KEY, Object.assign({ at: now0, city: g.herCity }, w));
+        if (w) {
+          archiveWeatherTemp(cached, now0); // v1.324.0 跨天归档刷新前的温度
+          wx.setStorageSync(WEATHER_KEY, Object.assign({ at: now0, city: g.herCity }, w));
+        }
         resolve(!!w);
       },
       fail: () => resolve(false)
@@ -471,11 +530,11 @@ function openTopic(geo, weather, now) {
 }
 
 module.exports = {
-  GEO_KEY, MODES, PLACES, CITY_TABLE, TRAVEL_HOURS, WISH_INTENT, WEATHER_KEY, WEATHER_TTL,
+  GEO_KEY, MODES, PLACES, CITY_TABLE, TRAVEL_HOURS, WISH_INTENT, WEATHER_KEY, WEATHER_TTL, WTEMP_KEY,
   MOVE_FRESH, MOVE_WORDS,
   defaultGeo, normalizeGeo, loadGeo, saveGeo, resetGeo,
   sameRelation, sinceFuzzy, userSinceFuzzy, spotOf, placeBlock, moveStamp, pickCityHits, cityBlock,
   userCityFromText, applyUserCity, startTrip, tickTravel, settleHome,
-  wishFromText, addWish, consumeWish, weatherFromRes, loadWeather, weatherBlock, refreshWeather,
+  wishFromText, addWish, consumeWish, weatherFromRes, loadWeather, archiveWeatherTemp, yesterdayTemp, weatherBlock, refreshWeather,
   geoMoodDelta, openTopic
 };
