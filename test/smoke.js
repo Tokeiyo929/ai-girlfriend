@@ -6925,6 +6925,27 @@ asyncTests.push(async function testV1303() {
   eq("cb.sun", schedule.celebrateNote(new Date(2026, 10, 29, 17, 5, 0).getTime()), ""); // 周日是 dinnerNote 地盘
   ok("audit.cb-wired", cfDn.indexOf("schedule.celebrateNote(now0)") >= 0);
 
+// ---- 50.x 晴天效率账（v1.376.0，persona:1018 晴天效率同构，dryNote 姊妹期）----
+(function testSunEff() {
+  const geoM = require("../miniprogram/utils/geo");
+  const NOW_SF = new Date(2026, 10, 26, 13, 35, 0).getTime(); // 周四
+  delete storage[geoM.WEATHER_KEY];
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_SF, city: "北京", cond: "晴", temp: 5, hum: 30 });
+  const sb = geoM.sunEffNote(NOW_SF);
+  ok("sf.block", sb.indexOf("晴天画的") >= 0 && sb.indexOf("效率莫名高") >= 0 && sb.indexOf("下午进度") >= 0);
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_SF, city: "北京", cond: "小雨", temp: 5, hum: 90 });
+  eq("sf.rain-skip", geoM.sunEffNote(NOW_SF), ""); // 雨天不聊晴天效率
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_SF, city: "北京", cond: "多云", temp: 5, hum: 30 });
+  eq("sf.cloud-skip", geoM.sunEffNote(NOW_SF), ""); // 多云不算晴
+  eq("sf.wed-skip", geoM.sunEffNote(new Date(2026, 10, 25, 13, 35, 0).getTime()), ""); // 周三午间归 meatNote
+  eq("sf.sat-skip", geoM.sunEffNote(new Date(2026, 10, 28, 13, 35, 0).getTime()), ""); // 周六周末账地盘
+  eq("sf.time-skip", geoM.sunEffNote(new Date(2026, 10, 26, 14, 0, 0).getTime()), ""); // 14 点 restNote 起
+  eq("sf.pre-skip", geoM.sunEffNote(new Date(2026, 10, 26, 13, 29, 0).getTime()), ""); // 13:29 前 meatNote 尾
+  const cf9 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.sf-wired", cf9.indexOf("geo.sunEffNote(now0)") >= 0);
+  delete storage[geoM.WEATHER_KEY];
+})();
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);

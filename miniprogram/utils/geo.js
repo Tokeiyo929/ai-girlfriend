@@ -686,6 +686,23 @@ function dryNote(now) {
   return "\n【晾晒】今天是太阳好的天（晾晒指数" + w.dry + "）——她被子每两周晒一次（「乱可以但脏不行」是她的住处底线），这种天她很可能顺口说一句今天太阳好、该晒被子了或者刚晒出去。自然带过，别每次都展开讲收纳。\n";
 }
 
+// ---- v1.376.0 晴天效率账（空间廿六期，persona:1018 晴天效率锚，dryNote 姊妹期）----
+// persona:1018 原锚：大晴天她的效率莫名高——画稿好几张是晴天画的，她翻过记录验证过（这不是
+// 玄学，她拿记录验的）。窗口取工作日非周三 13:30-13:59：meatNote 周三 13:29 收、restNote 14:00
+// 起，午间尾声这段是「晴天下午要开工」的自然时刻；周三午间整段归 meatNote 不碰，周末是
+// weekendFormNote/brunchNote 地盘。cond 双门槛与 dryNote 同构：只有晴才开口，多云不算。
+function sunEffNote(now) {
+  const now0 = now || Date.now();
+  const w = loadWeather(now0);
+  if (!w || !w.cond || w.cond.indexOf("晴") < 0) return "";
+  const d = new Date(now0);
+  const day = d.getDay();
+  if (day === 0 || day === 6 || day === 3) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 810 || x >= 840) return "";
+  return "\n【晴天效率】今天大晴天——她翻过自己的记录验证过：画得又快又好的稿子好几张是晴天画的（「大晴天效率莫名高」不是玄学，她拿记录验的），这种下午她多半能推进不少，可以顺口问一句下午进度。别把效率聊成打鸡血，也别替她总结「果然晴天效率高」——她自己心里有本账。\n";
+}
+
 // ---- v1.344.0 雨天纪念账（空间廿五期，persona:887 固定节目②，dryNote 姊妹期）----
 // persona 原锚：她的固定节目愿望清单②「雨天纪念」——每次下雨聊一个「如果」问题
 // （收集这种问题的本子已经记了半页），「下雨天适合瞎想，这是天气给的」。这是她
@@ -787,6 +804,6 @@ module.exports = {
   defaultGeo, normalizeGeo, loadGeo, saveGeo, resetGeo,
   sameRelation, sinceFuzzy, userSinceFuzzy, spotOf, placeBlock, moveStamp, pickCityHits, cityBlock,
   userCityFromText, applyUserCity, startTrip, tickTravel, settleHome,
-  wishFromText, addWish, consumeWish, weatherFromRes, loadWeather, archiveWeatherTemp, yesterdayTemp, tempDiff, weatherBlock, outfitNote, feelsLike, refreshWeather, hisWeatherBlock, refreshHisWeather, sunsetNote, coldNote, sportNote, dryNote, rainIfNote,
+  wishFromText, addWish, consumeWish, weatherFromRes, loadWeather, archiveWeatherTemp, yesterdayTemp, tempDiff, weatherBlock, outfitNote, feelsLike, refreshWeather, hisWeatherBlock, refreshHisWeather, sunsetNote, coldNote, sportNote, dryNote, sunEffNote, rainIfNote,
   geoMoodDelta, openTopic, greetServed, markGreetServed
 };
