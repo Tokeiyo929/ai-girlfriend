@@ -381,7 +381,15 @@ function weatherFromRes(body) {
   const cond = w && String(w.condition || "").trim();
   const temp = w && Number(w.temperature);
   if (!cond || !Number.isFinite(temp)) return null;
-  return { cond: cond.slice(0, 6), temp: Math.round(temp) };
+  const out = { cond: cond.slice(0, 6), temp: Math.round(temp) };
+  // v1.330.0 风感账（空间十六期，系统天气「风力播报」同构）：API 本就带风，
+  // 之前全丢——风大是口语高频（今天风好大），她只会说冷不会说风大。
+  // direction+power 都有才收；power 形如 "6-7"，取首段数字当级。
+  if (w && w.wind_direction && w.wind_power) {
+    const lv = parseInt(String(w.wind_power), 10);
+    if (Number.isFinite(lv) && lv > 0) out.wind = { dir: String(w.wind_direction).slice(0, 3), lv: lv };
+  }
+  return out;
 }
 
 function loadWeather(now) {
@@ -454,7 +462,9 @@ function weatherBlock(now) {
   const now0 = now || Date.now();
   const c = loadWeather(now0);
   if (!c || !c.city) return "";
-  let s = "\n【此刻天气】你在" + c.city + "，现在" + c.cond + "、" + c.temp + " 度左右";
+  let s = "\n【此刻天气】你在" + c.city + "，现在" + c.cond + "、" + c.temp + " 度左右";// v1.330.0 风大锚：5 级以上才值得说（4 级以下正常天），旧缓存无 wind 宁缺；
+  // 尾句「出门/穿什么…跟这个对上」自然覆盖扎头发/戴帽子这类风感软指令。
+  if (c.wind && c.wind.lv >= 5) s += "，今天风大（" + c.wind.dir + " " + c.wind.lv + " 级左右）";
   const d = tempDiff(c, now0);
   if (d && d.dir === "colder") s += "，比昨天冷了不少（昨天 " + d.yt + " 度左右）";
   else if (d && d.dir === "warmer") s += "，比昨天暖和了不少（昨天 " + d.yt + " 度左右）";

@@ -1976,6 +1976,12 @@ asyncTests.push(async function testWeather() {
   eq("wt.parse", geo.weatherFromRes({ data: { weather: { condition: "晴", temperature: 9 } } }), { cond: "晴", temp: 9 });
   eq("wt.parse-str", geo.weatherFromRes({ data: { weather: { condition: "小雨", temperature: "7.5" } } }), { cond: "小雨", temp: 8 });
   eq("wt.parse-junk", geo.weatherFromRes({ data: {} }), null);
+  // v1.330.0 风感账：direction+power 都有才收，power 形如 "6-7" 取首段当级
+  eq("wd.parse", geo.weatherFromRes({ data: { weather: { condition: "晴", temperature: 10, wind_direction: "北风", wind_power: "6-7" } } }), { cond: "晴", temp: 10, wind: { dir: "北风", lv: 6 } });
+  eq("wd.parse-absent", geo.weatherFromRes({ data: { weather: { condition: "阴", temperature: 8 } } }), { cond: "阴", temp: 8 });
+  ok("wd.parse-half", geo.weatherFromRes({ data: { weather: { condition: "雨", temperature: 5, wind_direction: "南风" } } }).wind === undefined);
+  ok("wd.parse-junkpower", geo.weatherFromRes({ data: { weather: { condition: "雨", temperature: 5, wind_direction: "南风", wind_power: "x" } } }).wind === undefined);
+  ok("wd.parse-trunc", geo.weatherFromRes({ data: { weather: { condition: "晴", temperature: 10, wind_direction: "西北风", wind_power: "5" } } }).wind.dir === "西北风");
 
   // 块：有缓存才有，带城市+自然带过约束；无数字禁令（天气数字她念出来才像真人）
   wx.setStorageSync(geo.WEATHER_KEY, { at: now - 5 * 60 * 1000, city: "成都", cond: "阴", temp: 11 });
@@ -2863,6 +2869,25 @@ asyncTests.push(async function testMilestone() {
   wx.setStorageSync("aigf_weather", mk(6));
   eq("wt.quiet-no-hist", geoM.weatherBlock(THU).indexOf("昨天"), -1); // 没账宁缺勿错
   delete storage["aigf_weather"];
+})();
+
+// ---- 37.x 风感账（v1.330.0，系统天气「风力播报」同构）----
+(function testWindBlock() {
+  const geoM = require("../miniprogram/utils/geo");
+  const NOW = new Date(2026, 10, 27, 12, 0, 0).getTime();
+  delete storage["aigf_weather_hist"];
+  // 块风大锚：≥5 级才提；低级/旧缓存无 wind 宁缺；与对比锚共存
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW - 5 * 60 * 1000, city: "成都", cond: "晴", temp: 5, wind: { dir: "北风", lv: 6 } });
+  ok("wd.block-windy", geoM.weatherBlock(NOW).indexOf("今天风大（北风 6 级左右）") >= 0);
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW - 5 * 60 * 1000, city: "成都", cond: "晴", temp: 5, wind: { dir: "南风", lv: 3 } });
+  ok("wd.block-quiet", geoM.weatherBlock(NOW).indexOf("风大") < 0);
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW - 5 * 60 * 1000, city: "成都", cond: "晴", temp: 5 });
+  ok("wd.block-legacy", geoM.weatherBlock(NOW).indexOf("风大") < 0);
+  geoM.archiveWeatherTemp({ at: new Date(2026, 10, 26, 23, 40, 0).getTime(), temp: 18 }, NOW);
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW - 5 * 60 * 1000, city: "成都", cond: "晴", temp: 5, wind: { dir: "北风", lv: 6 } });
+  const both = geoM.weatherBlock(NOW);
+  ok("wd.block-both", both.indexOf("今天风大（北风 6 级左右）") >= 0 && both.indexOf("比昨天冷") >= 0);
+  delete storage["aigf_weather_hist"];
 })();
 
 // ---- 37.x 晨间降温开场（v1.326.0，天气 App 晨间推送同构）----
