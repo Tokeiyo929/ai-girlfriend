@@ -374,7 +374,13 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
   // 补位（vecstore，无 key/失败静默落回轮换，ST 原文：向量只是关键词的附加路径）
   const recentUsers = recentUserMessages(history);
   const triggerText = recentUsers.map((m) => m.content).join(" ");
-  const sel = persona.selectVolumes(triggerText, now0);
+  const location = geo.loadGeo(now0);
+  // spot 推断（v1.307.0）：日程活动 × geo 状态推出她此刻具体在哪——v1.308.0 起一份
+  // 推断两处同账：位置块后缀（上班时段不再挂「·家」）、检索兜底场景卷（在家聊家）。
+  // herloc 位置卡的 spot 在 chat.js 调用点单独算（hl.wire 字面量不动）。
+  const actNow = schedule.currentAct(schedule.linesForNow(now0), now0);
+  const spot = geo.spotOf(location, actNow, now0);
+  const sel = persona.selectVolumes(triggerText, now0, spot);
   let loreBlock;
   if (sel.source === "rotate" && triggerText && !persona.isTrivial(triggerText)) {
     const sem = await persona.semanticPick(triggerText, settings);
@@ -401,9 +407,6 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
   const fuBlock = followup.block(now0);
   const pmBlock = fuBlock ? "" : photoMemory.block(now0);
   const jkBlock = (fuBlock || pmBlock || down || cold || rp) ? "" : jokes.block(now0);
-  const location = geo.loadGeo(now0);
-  // spot 推断（v1.307.0）：位置块挂上她此刻具体在哪（日程活动推），上班时段不再挂「·家」
-  const actNow = schedule.currentAct(schedule.linesForNow(now0), now0);
   // 系统块分两层装配（v1.182.0，SillyTavern world info budget 同构）：core 是她的
   // 存在基础（人设/情绪/日程/时刻）绝不裁；其余块按现有拼接顺序（既定优先级）装进
   // token 预算，装不下的整块放弃、绝不截半块。默认 16K，settings.sysBudget 可调。

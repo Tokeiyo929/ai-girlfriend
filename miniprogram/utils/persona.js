@@ -1195,8 +1195,9 @@ function isTrivial(t) {
 }
 
 // 三级选择：关键词命中→按相关度取前三；零命中→bigram 擦边达线就取；还没有→轮换。
+// v1.308.0：轮换层吃可选 spot——她此刻在哪，闲聊轮的环境卷就跟到哪（有话题仍听他的）。
 // 返回 { volumes, source }，source ∈ "keyword" | "lex" | "rotate"（chatFlow 据此决定要不要走 LLM 路由）
-function selectVolumes(triggerText, now) {
+function selectVolumes(triggerText, now, spot) {
   const hitIds = hits(triggerText);
   if (hitIds.length) {
     // 命中卷里按 bigram 相关度取前三；评分为 0 的兜底回原顺序（防 keys 全是短词没 bigram）
@@ -1206,7 +1207,7 @@ function selectVolumes(triggerText, now) {
   }
   const lex = rank(triggerText, 3);
   if (lex.length) return { volumes: byIds(lex.map(function (s) { return s.id; })), source: "lex" };
-  const r = rotate(now);
+  const r = rotate(now, spot);
   return { volumes: r ? [r] : [], source: "rotate" };
 }
 
@@ -1223,11 +1224,23 @@ function semanticPick(triggerText, settings, requestFn) {
   });
 }
 
+// 场景卷（v1.308.0，Generative Agents arena 精神）：她此刻在哪（geo.spotOf 四态），
+// 零命中闲聊轮的环境卷就跟到哪——在家聊家里的猫和屋子，在公司聊公司。只挂卷 id
+// 不新增词，排撞零成本；卷不在池（lorepack 未加载）落回小时轮换，宁模糊勿错。
+const SPOT_VOL = { "家": "home", "公司": "lp1-co-structure", "外面": "citylife" };
+
 // 轮换：一卷都不命中时按小时取一卷（纯时间函数，可测；她的人生总在身上，
-// 不能等他聊到才存在——ai-town「记忆在场」的人物志版）
-function rotate(now) {
+// 不能等他聊到才存在——ai-town「记忆在场」的人物志版）。v1.308.0 起带可选
+// spot：她此刻所在有对应场景卷就优先它，没有（路上/池里没有）落回小时轮换。
+function rotate(now, spot) {
   const now0 = now || Date.now();
   if (!LORE.length) return null;
+  const want = spot ? SPOT_VOL[spot] : null;
+  if (want) {
+    for (let i = 0; i < LORE.length; i += 1) {
+      if (LORE[i].id === want) return LORE[i];
+    }
+  }
   const idx = Math.floor(now0 / 3600000) % LORE.length;
   return LORE[idx];
 }
@@ -1307,6 +1320,7 @@ module.exports = {
   selectVolumes: selectVolumes,
   semanticPick: semanticPick,
   rotate: rotate,
+  SPOT_VOL: SPOT_VOL,
   assemble: assemble,
   block: block,
   totalLen: totalLen,

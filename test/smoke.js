@@ -435,6 +435,23 @@ asyncTests.push(async function testSpot() {
   // chatFlow 接线：placeBlock 第三参 + maybeHerloc spot 传参（chat.js 调用点不动）
   const cf = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
   ok("sp.wire", cf.indexOf("geo.placeBlock(location, now0, actNow)") >= 0 && cf.indexOf("spot: geo.spotOf(g, act, now0)") >= 0 && cf.indexOf("const actNow = schedule.currentAct(schedule.linesForNow(now0), now0)") >= 0, "chatFlow 接线：位置块挂日程 spot 推断（·地方与「正在做什么」同账），herloc 只出兼容当地的卡（traveling 恒不发）");
+
+  // v1.308.0 空间二期·场景卷：检索兜底层吃 spot（Generative Agents arena 精神）——
+  // 她此刻在哪，零命中闲聊轮的环境卷就跟到哪（在家聊家/在公司聊公司）；有话题仍走
+  // 关键词不抢麦；路上没卷、卷不在池都落回小时轮换，宁模糊勿错。公司卷在 lorepack1，
+  // 此处（lp 段之前）未挂载，正路径断言在 lp.spot-co。
+  const personaS = require("../miniprogram/utils/persona.js");
+  const T_SP = new Date(2026, 10, 27, 9, 0, 0).getTime();
+  ok("sp2.map", personaS.SPOT_VOL["家"] === "home" && personaS.SPOT_VOL["公司"] === "lp1-co-structure" && personaS.SPOT_VOL["外面"] === "citylife" && !personaS.SPOT_VOL["路上"], "spot→场景卷映射：家/公司/外面有卷，路上没卷（在途无场景可讲）");
+  eq("sp2.home", personaS.rotate(T_SP, "家").id, "home");
+  eq("sp2.co-fb", personaS.rotate(T_SP, "公司").id, personaS.rotate(T_SP).id);
+  eq("sp2.out", personaS.rotate(T_SP, "外面").id, "citylife");
+  eq("sp2.road", personaS.rotate(T_SP, "路上").id, personaS.rotate(T_SP).id);
+  eq("sp2.missing", personaS.rotate(T_SP, "月球").id, personaS.rotate(T_SP).id);
+  const rotSel = personaS.selectVolumes("", T_SP, "家");
+  ok("sp2.sel", rotSel.source === "rotate" && rotSel.volumes.length === 1 && rotSel.volumes[0].id === "home", "闲聊轮兜底吃 spot：在家零命中轮出 home 卷");
+  ok("sp2.topic", personaS.selectVolumes("甲方又改需求了", T_SP, "家").source === "keyword", "有话题仍走关键词，spot 不抢麦");
+  ok("sp2.wire", cf.indexOf("persona.selectVolumes(triggerText, now0, spot)") >= 0 && cf.indexOf("const spot = geo.spotOf(location, actNow, now0)") >= 0 && cf.indexOf("geo.placeBlock(location, now0, actNow)") >= 0, "chatFlow 接线：spot 同源喂检索兜底层与位置块（herloc 卡走 chat.js 调用点原样不动）");
 });
 
 // ---- 4. config.js：接口三元组强制内置值 + 用户可调项保留 ----
@@ -4788,6 +4805,9 @@ asyncTests.push(async function testLorepacks() {
   eq("lp.mount1", n1, 292);
   eq("lp.mount2", n2, 189);
   eq("lp.mount-idem", personaL.addLore(p1.entries) + personaL.addLore(p2.entries), 0);
+  // v1.308.0 场景卷正路径：lorepack 挂载后，spot 填充吃到分包卷（sp2 段在此前只能断言落回轮换）
+  eq("lp.spot-co", personaL.rotate(new Date(2026, 10, 27, 9, 0, 0).getTime(), "公司").id, "lp1-co-structure");
+  eq("lp.spot-sel", personaL.selectVolumes("", new Date(2026, 10, 27, 9, 0, 0).getTime(), "公司").volumes[0].id, "lp1-co-structure");
   eq("lp.lore-size", personaL.LORE.length, 551);
   const lenAfter = personaL.totalLen();
   ok("lp.totalLen", lenAfter >= 273000, "挂载后总量 ≥ 27.3 万字符（主包 7.1 万 + 分包三十三期 20.2 万增量）；70 万 10 倍目标走分期路线，每期增一口");
