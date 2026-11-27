@@ -52,7 +52,8 @@ function fakeChatView() {
     { id: "t2", role: "ai", content: "早呀！睡得还不错，就是梦到你半夜抢我被子，气得我半夜起来盖了三遍。你今天是不是又要赶工？先去吃早饭，别空腹画稿。", ts: now - 8 * 3600e3 + 60e3 },
     { id: "t3", role: "user", content: "对了，我下个月要去杭州出差，记得帮我留意那边的天气。", ts: now - 8 * 3600e3 + 4 * 60e3, quote: "你今天是不是又要赶工？", quoteId: "t2" }, // t2 后 3 分钟（<5min 阈值），全屏只一条时间条
     { id: "t4", role: "ai", content: "好，我盯着杭州那边的天气，降温提前跟你说，记得把厚外套翻出来。", ts: now - 8 * 3600e3 + 5 * 60e3, quote: "对了，我下个月要去杭州出差", quoteId: "t3" }, // 她引用他：AI 气泡顶出引用块
-    { id: "t5", role: "ai", content: "[链接] 把光画对：侧光、逆光和伦勃朗光", ts: now - 8 * 3600e3 + 6 * 60e3, link: { title: "把光画对：侧光、逆光和伦勃朗光", from: "插画星球" } } // 她转的链接卡（v1.416.0）：目检卡样式落位（tour 只截不点，浮层不展开）
+    { id: "t5", role: "ai", content: "[链接] 把光画对：侧光、逆光和伦勃朗光", ts: now - 8 * 3600e3 + 6 * 60e3, link: { title: "把光画对：侧光、逆光和伦勃朗光", from: "插画星球" } }, // 她转的链接卡（v1.416.0）：目检卡样式落位（tour 只截不点，浮层不展开）
+    { id: "t6", role: "user", content: "[转账] ¥88.00（请你吃火锅）", ts: now - 8 * 3600e3 + 7 * 60e3, transfer: { amount: 88, note: "请你吃火锅", state: "sent" } } // 我发起的转账卡（v1.417.0）：右侧橙卡 微信转账+金额+待收钱（目检卡样式落位，待收钱态她还没收）
   ];
   const built = tg.buildChatView(msgs);
   for (const it of built.renderList) if (it.kind === "msg") { it.md = null; it.typing = false; }
@@ -142,6 +143,13 @@ async function main() {
           const pages = getCurrentPages();
           const pg = pages[pages.length - 1];
           pg.setData({ renderList: pg.data.renderList.concat([{ kind: "rem", key: "rem-tour", text: "记得周六回来吃饭，说好了不见不散", msgTs: 0 }]) });
+        }).catch(() => {});
+        await page.waitFor(300);
+        // 转账卡目检（v1.417.0）：滚到 t6 让右侧橙卡完整入屏（scrollInto 同 onPinJump 锚定路径，id 同款 item.msg.id）
+        await miniProgram.evaluate(function () {
+          const pages = getCurrentPages();
+          const pg = pages[pages.length - 1];
+          pg.setData({ scrollInto: "t6" });
         }).catch(() => {});
         await page.waitFor(300);
       }

@@ -5202,7 +5202,7 @@ asyncTests.push(async function testRedPacket() {
   ok("rd.send", src.indexOf('if (!(amt > 0) || amt > 888)') >= 0 && src.indexOf('red: { amount: Math.round(amt * 100) / 100, note: note, state: "sent" }') >= 0 && src.indexOf('content: "[红包]"') >= 0, "发送校验 0-888 + red 结构落库 + content 文字承载（载荷/搜索零改）");
   ok("rd.got", src.indexOf('msg.red.state !== "sent") return;') >= 0 && src.indexOf('msg.red.state = "got";') >= 0 && src.indexOf("receiveRed(mid)") >= 0 && src.indexOf("if (this.unloaded) return;") >= 0, "延时 2-5s 领取翻转 state（unloaded 守卫），只改卡零打扰");
   ok("rd.payload", payload.indexOf('if (m.red && m.red.state === "got")') >= 0 && payload.indexOf("〔她已领取了这个红包〕") >= 0, "领取态拼进上下文——下一轮她知道红包收了");
-  ok("rd.card", wxml.indexOf('class="red-card"') >= 0 && wxml.indexOf("小雅已领取") >= 0 && wxml.indexOf("!item.msg.red && !item.msg.type}}") >= 0, "橙卡渲染状态字 + 文字分支排除红包/骰拳 type 防重复出");
+  ok("rd.card", wxml.indexOf('class="red-card"') >= 0 && wxml.indexOf("小雅已领取") >= 0 && wxml.indexOf("!item.msg.red && !item.msg.type && !item.msg.transfer}}") >= 0, "橙卡渲染状态字 + 文字分支排除红包/骰拳 type/转账 防重复出");
   ok("rd.wxss", read("pages/chat/chat.wxss").indexOf(".red-card {") >= 0 && read("pages/chat/chat.wxss").indexOf("background: #f0a23c;") >= 0, "红包橙 #f0a23c 卡与主按钮样式");
 });
 
@@ -5484,7 +5484,7 @@ asyncTests.push(async function testLocationMsg() {
   ok("lc.cell", wxml.indexOf('bindtap="onPlusLocation"') >= 0 && wxml.indexOf("📍") >= 0 && wxml.indexOf("位置") >= 0, "⊕ 面板第四格位置入口（微信菜单同款四格）");
   ok("lc.handler", src.indexOf("onPlusLocation() {") >= 0 && src.indexOf("wx.chooseLocation(") >= 0 && src.indexOf('content: "[位置] " + name') >= 0, "选点落库：location 对象 + [位置] 文字 content 双承载（载荷/搜索零改）");
   ok("lc.guard", src.indexOf('const name = (loc && loc.name) || (loc && loc.address) || "";') >= 0 && src.indexOf("fail() {}") >= 0, "空点名兜底地址，取消选点/拒授权静默关面板");
-  ok("lc.wxml", wxml.indexOf("item.msg.location && !item.msg.recalled") >= 0 && wxml.indexOf("loc-name") >= 0 && wxml.indexOf("!item.msg.location && !item.msg.red && !item.msg.type}}\">{{item.msg.content}}") >= 0, "位置卡渲染（撤回灰字不渲染），文字分支排除 location/red/骰拳 type 防 [位置][红包][骰子] 占位重复出");
+  ok("lc.wxml", wxml.indexOf("item.msg.location && !item.msg.recalled") >= 0 && wxml.indexOf("loc-name") >= 0 && wxml.indexOf("!item.msg.location && !item.msg.red && !item.msg.type && !item.msg.transfer}}\">{{item.msg.content}}") >= 0, "位置卡渲染（撤回灰字不渲染），文字分支排除 location/red/骰拳 type/转账 防 [位置][红包][骰子] 占位重复出");
   ok("lc.wxss", wxss.indexOf(".loc-name") >= 0 && wxss.indexOf(".loc-name {\n  color: var(--wx-link);") >= 0 && wxss.indexOf(".loc-addr") >= 0, "蓝字地名卡微信同款配色（名称蓝走链接 token 亮暗自适+地址弱灰）");
 });
 
@@ -6061,6 +6061,23 @@ asyncTests.push(async function testHerLink() {
   ok("lk.store", storejs.indexOf('aigf_chat_herlink') >= 0 && storejs.indexOf("function loadHerlinkAt()") >= 0 && storejs.indexOf("function saveHerlinkAt(") >= 0 && storejs.indexOf("loadHerlinkAt, saveHerlinkAt,") >= 0, "冷却账 store 独立键 aigf_chat_herlink：loadHerlinkAt/saveHerlinkAt 落位并导出（48h 冷却，分享欲驱动）");
   const chatpage = require("fs").readFileSync(__dirname + "/chat-page.js", "utf-8");
   ok("lk.chatpage", chatpage.indexOf("maybeHerLink: () => null") >= 0, "chat-page 概率门家族第十一员钉死（stub 保确定性，接线锚点归 smoke）");
+});
+
+asyncTests.push(async function testTransfer() {
+  // v1.417.0 我给她转账（微信 ⊕→转账 同构）：⊕ 面板第七格开转账面板，金额+说明落库成
+  // 橙色转账卡（镜像她侧 v1.271 herpay 卡，复用 pay-card 样式零新增 wxss）；模型看到
+  // "[转账] ¥xx" 文字照常回应，发出 2-5 秒后她「收钱」state 翻转只改卡零打扰。收钱是她
+  // 的动作：我的卡不绑点击（微信我发出的转账卡我也点不动收款钮）。红包是节日心意（金额
+  // 娱乐化+留言），转账是实打实的「给你打钱」（说明栏自由写），两种语言同轮并存。
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+
+  ok("tf.data", src.indexOf("transferOpen: false,") >= 0 && src.indexOf("transferAmount: \"\",") >= 0 && src.indexOf("transferNote: \"\",") >= 0, "页面态三字段落位（transferOpen/transferAmount/transferNote，红包面板同款互斥开合）");
+  ok("tf.wire", src.indexOf("onPlusTransfer() {") >= 0 && src.indexOf("plusOpen: false, transferOpen: true") >= 0 && src.indexOf("redOpen: false });") >= 0 && src.indexOf("onTransferCancel() {") >= 0 && src.indexOf("onTransferAmount(e)") >= 0 && src.indexOf("onTransferNote(e)") >= 0, "⊕ 第七格 onPlusTransfer 开面板（plus/表情/笑脸/贴表情/红包五面板互斥清场）+取消/金额/说明三输入接线");
+  ok("tf.send", /onTransferSend\(\) \{\n    const amt = parseFloat\(this\.data\.transferAmount\);\n    if \(!\(amt > 0\) \|\| amt > 888\) \{\n      wx\.showToast\(\{ title: "金额要 0-888 元", icon: "none" \}\);\n      return;\n    \}\n    if \(this\.data\.streaming\) \{\n      wx\.showToast\(\{ title: "她正在回复，稍等", icon: "none" \}\);/.test(src) && /role: "user",\n      transfer: \{ amount: Math\.round\(amt \* 100\) \/ 100, note: note, state: "sent" \},\n      content: "\[转账\] ¥" \+ \(Math\.round\(amt \* 100\) \/ 100\)\.toFixed\(2\)/.test(src) && /onTransferSend[\s\S]{0,700}store\.saveHistory\(messages\);[\s\S]{0,120}this\.requestAi\(messages\);/.test(src) && src.indexOf("this._transferTimers.push(setTimeout(() => this.receiveTransfer(mid), 2000 + Math.floor(Math.random() * 3000)));") >= 0, "onTransferSend：守卫四路（金额 0-888 拒/流式中拒）→落 user 卡 transfer {amount,note,state:sent}+content [转账] ¥xx.toFixed(2)（herpay 文字层同款格式）→saveHistory+requestAi（模型照常回应她收了钱自然会说）→2-5s 延时收钱（同红包 _redTimers 手法）");
+  ok("tf.receive", /receiveTransfer\(mid\) \{\n    if \(this\.unloaded\) return;\n    const msg = this\.messages\.find\(\(x\) => x\.id === mid\);\n    if \(!msg \|\| !msg\.transfer \|\| msg\.transfer\.state !== "sent"\) return;\n    msg\.transfer\.state = "got";\n    store\.saveHistory\(this\.messages\);\n    const path = "renderList\[" \+ this\._renderIndex\[mid\] \+ "\]\.msg\.transfer\.state";/.test(src), "receiveTransfer 延时回调：unloaded 守卫（页面已卸不写）+state sent 守卫（重复回调不翻转）→state 翻 got 落库→微更新该气泡状态字（同她拆红包收口，只改卡零打扰不触发请求）");
+  ok("tf.card", wxml.indexOf("item.msg.transfer && !item.msg.recalled") >= 0 && wxml.indexOf('class="pay-label">微信转账</view>') >= 0 && wxml.indexOf("¥{{item.msg.transfer.amount}}") >= 0 && wxml.indexOf('item.msg.transfer.state === \'got\' ? "已收钱" : "待收钱"') >= 0 && wxml.indexOf('class="pay-card {{item.msg.transfer.state') >= 0 && wxml.indexOf("item.msg.transfer}}\"") >= 0 && wxml.indexOf("'pay-got' : ''}}\">") >= 0, "transfer 卡：复用她侧 pay-card 橙卡样式（label 微信转账+金额+底部状态行），状态字 待收钱→她收钱后 已收钱，卡标签 class 后即闭合不绑 bindtap（收钱是她的动作我的卡点不动，微信同款；面板按钮照绑 onTransferSend/Cancel）+content 文字层避让 && !item.msg.transfer 防 [转账] 占位双份出");
+  ok("tf.panel", wxml.indexOf('bindtap="onPlusTransfer"') >= 0 && wxml.indexOf("💳</view>") >= 0 && wxml.indexOf('wx:if="{{transferOpen}}"') >= 0 && wxml.indexOf("class=\"plus-panel red-panel {{transferOpen ? 'open' : ''}}\"") >= 0 && wxml.indexOf('bindtap="onTransferSend"') >= 0 && wxml.indexOf("确认转账（模拟）") >= 0 && wxml.indexOf("个人自用模拟转账 · 不动真钱") >= 0, "转账面板 wxml：⊕ 面板第七格 💳 转账 cell + 半屏面板（复用红包面板样式类 red-panel/red-amount/red-note/red-send 零新增 wxss，金额+说明+确认钮+豁免说明写死 hint）");
 });
 
 asyncTests.push(async function testVoiceTranscript() {

@@ -100,6 +100,14 @@
                 <view class="red-state">{{item.msg.red.state === 'got' ? "小雅已领取" : "待领取"}}</view>
               </view>
             </view>
+            <!-- 我发起的转账（v1.417.0，微信 ⊕→转账 同构）：橙卡镜像她侧 herpay 卡（共用 pay-card
+                 样式），底部状态行「待收钱」→她 2-5 秒收钱后「已收钱」；收钱是她的动作我的卡不绑
+                 点击（微信我发出的转账卡我也点不动收款钮）；content "[转账] ¥xx" 文字层避让 -->
+            <view wx:if="{{item.msg.transfer && !item.msg.recalled}}" class="pay-card {{item.msg.transfer.state === 'got' ? 'pay-got' : ''}}">
+              <view class="pay-label">微信转账</view>
+              <view class="pay-amount">¥{{item.msg.transfer.amount}}</view>
+              <view class="pay-foot">{{item.msg.transfer.state === 'got' ? "已收钱" : "待收钱"}}</view>
+            </view>
             <view wx:if="{{item.msg.quote}}" class="quote-chip" data-id="{{item.msg.quoteId}}" bindtap="onQuoteJump">回应 {{item.msg.quote}}</view>
             <!-- 语音消息（v1.206.0）：chip 点按回放（微信点语音条同款），播放中变停止；
                  v1.221.0 起条宽随时长线性变宽（微信语音气泡同构）：72+秒数*6，320rpx 封顶；
@@ -109,7 +117,7 @@
                  content 占位「[语音]」（转写降级）不渲染；点收起收回，只内存不落库重进即消 -->
             <view wx:if="{{item.msg.voicePath && !item.msg.recalled && item.msg.content !== '[语音]' && showTranscript === item.msg.id}}" class="vt-block" data-id="{{item.msg.id}}" catchtap="onHideTranscript">{{item.msg.content}} <text class="vt-fold">收起</text></view>
             <block wx:if="{{item.msg.recalled}}">你撤回了一条消息 <text wx:if="{{item.msg.editBack}}" class="re-edit" data-id="{{item.msg.id}}" catchtap="onRecallEdit">重新编辑</text></block>
-            <block wx:elif="{{item.msg.content && !item.msg.voicePath && !item.msg.videoPath && !item.msg.location && !item.msg.red && !item.msg.type}}">{{item.msg.content}}</block>
+            <block wx:elif="{{item.msg.content && !item.msg.voicePath && !item.msg.videoPath && !item.msg.location && !item.msg.red && !item.msg.type && !item.msg.transfer}}">{{item.msg.content}}</block>
           </view>
           <!-- 贴表情（v1.225.0，微信贴表情同构）：气泡右下角挂回执贴纸，点击撤销 -->
           <view wx:if="{{item.msg.reaction}}" class="react-tag" data-id="{{item.msg.id}}" catchtap="onReactRemove">{{item.msg.reaction}}</view>
@@ -315,6 +323,10 @@
         <view class="plus-icon">🧧</view>
         <view class="plus-label">红包</view>
       </view>
+      <view class="plus-cell" bindtap="onPlusTransfer">
+        <view class="plus-icon">💳</view>
+        <view class="plus-label">转账</view>
+      </view>
       <view class="plus-cell" bindtap="onPlusCall">
         <view class="plus-icon">📞</view>
         <view class="plus-label">语音通话</view>
@@ -330,6 +342,17 @@
     <input class="red-note" value="{{redNote}}" bindinput="onRedNote" placeholder="恭喜发财，大吉大利" maxlength="20" />
     <view class="red-send" bindtap="onRedSend">塞钱进红包（模拟）</view>
     <view class="sticker-hint">个人自用模拟红包 · 不动真钱</view>
+  </view>
+
+  <!-- 转账面板（v1.417.0，微信 ⊕→转账 同构）：金额+说明+确认转账，复用红包面板同款样式；
+       微信转账是实打实的「给你打钱」（红包是节日心意），卡镜像她侧 herpay 橙卡 -->
+  <view wx:if="{{transferOpen}}" class="plus-mask" bindtap="onTransferCancel"></view>
+  <view class="plus-panel red-panel {{transferOpen ? 'open' : ''}}">
+    <view class="red-title">💳 转账</view>
+    <input class="red-amount" type="digit" value="{{transferAmount}}" bindinput="onTransferAmount" placeholder="金额（0-888 元）" maxlength="6" />
+    <input class="red-note" value="{{transferNote}}" bindinput="onTransferNote" placeholder="添加转账说明" maxlength="20" />
+    <view class="red-send" bindtap="onTransferSend">确认转账（模拟）</view>
+    <view class="sticker-hint">个人自用模拟转账 · 不动真钱</view>
   </view>
 
   <!-- 表情包面板：微信表情面板同款半屏网格，贴纸+添加格，与 ⊕ 面板互斥 -->

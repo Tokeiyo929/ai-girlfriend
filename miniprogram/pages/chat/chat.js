@@ -63,6 +63,10 @@ Page({
     redOpen: false,
     redAmount: "",
     redNote: "",
+    // 转账面板（v1.417.0，微信 ⊕→转账 同构）：金额+说明，与 ⊕/表情/红包面板互斥
+    transferOpen: false,
+    transferAmount: "",
+    transferNote: "",
     // 拆红包浮层（v1.264.0，微信拆红包 同构）：openRed 指她发的红包卡快照，openRedSt
     // 空=封面「開」钮态，opened=金额落袋态
     openRed: null,
@@ -538,6 +542,63 @@ Page({
     msg.red.state = "got";
     store.saveHistory(this.messages);
     const path = "renderList[" + this._renderIndex[mid] + "].msg.red.state";
+    this.setData({ [path]: "got" });
+  },
+
+  // 转账（v1.417.0，微信 ⊕→转账 同构）：⊕ 第七格开面板，金额+说明落库成橙色转账卡
+  //（镜像她侧 v1.271 herpay 卡样式，纯本地模拟零支付）；模型看到 "[转账] ¥xx" 文字照常
+  // 回应（她收了钱自然会说点什么）。发出 2-5 秒后她「收钱」state 翻转（unloaded 守卫），
+  // 收钱只改卡零打扰不触发请求——话由模型对 [转账] 文字层的回应来带
+  onPlusTransfer() {
+    this.setData({ plusOpen: false, transferOpen: true, stickerOpen: false, smileOpen: false, reactOpen: false, reactQuickOpen: false, redOpen: false });
+  },
+
+  onTransferCancel() {
+    this.setData({ transferOpen: false });
+  },
+
+  onTransferAmount(e) {
+    this.setData({ transferAmount: e.detail.value });
+  },
+
+  onTransferNote(e) {
+    this.setData({ transferNote: e.detail.value });
+  },
+
+  onTransferSend() {
+    const amt = parseFloat(this.data.transferAmount);
+    if (!(amt > 0) || amt > 888) {
+      wx.showToast({ title: "金额要 0-888 元", icon: "none" });
+      return;
+    }
+    if (this.data.streaming) {
+      wx.showToast({ title: "她正在回复，稍等", icon: "none" });
+      return;
+    }
+    const note = (this.data.transferNote || "").trim();
+    const messages = this.messages.concat({
+      id: "m" + this.msgSeq++,
+      role: "user",
+      transfer: { amount: Math.round(amt * 100) / 100, note: note, state: "sent" },
+      content: "[转账] ¥" + (Math.round(amt * 100) / 100).toFixed(2) + (note ? "（" + note + "）" : ""),
+      ts: Date.now()
+    });
+    store.saveHistory(messages);
+    this.setData({ transferOpen: false, transferAmount: "", transferNote: "" });
+    this.requestAi(messages);
+    const mid = messages[messages.length - 1].id;
+    if (!this._transferTimers) this._transferTimers = [];
+    this._transferTimers.push(setTimeout(() => this.receiveTransfer(mid), 2000 + Math.floor(Math.random() * 3000)));
+  },
+
+  // 她收钱（延时回调）：state 翻转落库，微更新该气泡卡片状态字（同她拆红包收口）
+  receiveTransfer(mid) {
+    if (this.unloaded) return;
+    const msg = this.messages.find((x) => x.id === mid);
+    if (!msg || !msg.transfer || msg.transfer.state !== "sent") return;
+    msg.transfer.state = "got";
+    store.saveHistory(this.messages);
+    const path = "renderList[" + this._renderIndex[mid] + "].msg.transfer.state";
     this.setData({ [path]: "got" });
   },
 
