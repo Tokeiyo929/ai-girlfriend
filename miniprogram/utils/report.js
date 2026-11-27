@@ -204,6 +204,48 @@ function pickSeasons(history) {
   }).filter(Boolean);
 }
 
+// 一周的节奏（v1.403.0，微信年报「聊天分布在周几」同构）：全账按周几分七桶。
+// 与心跳图（最近 30 天时间线）互补的是一周循环节律——样本越全越准，不设时间窗。
+const WEEK_LABELS = ["一", "二", "三", "四", "五", "六", "日"]; // 展示顺序下标 0-6 = 周一→周日
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0]; // Date.getDay() 0=周日，重排成周一开头
+
+function pickWeekday(history) {
+  const list = (history || []).filter(
+    (m) => m && m.ts && !m.failed && ((m.role === "user" && (m.content || m.imgPath)) || (m.role === "ai" && m.content))
+  );
+  if (!list.length) return null;
+  const counts = [0, 0, 0, 0, 0, 0, 0]; // 直接用 getDay() 桶：0=周日
+  for (const m of list) counts[new Date(m.ts).getDay()] += 1;
+  let total = 0, bestD = -1;
+  for (const d of WEEK_ORDER) {
+    total += counts[d];
+    // 并列取先扫到的（周一序）——节律卡只要「最常的那天」，不做歧义并列
+    if (counts[d] > 0 && (bestD < 0 || counts[d] > counts[bestD])) bestD = d;
+  }
+  if (!total) return null;
+  let max = 0;
+  for (const c of counts) if (c > max) max = c;
+  const bars = [];
+  for (let i = 0; i < WEEK_ORDER.length; i += 1) {
+    const d = WEEK_ORDER[i];
+    const c = counts[d];
+    bars.push({
+      key: "w" + d,
+      label: WEEK_LABELS[i],
+      count: c,
+      h: c ? Math.max(HB_MIN_H, Math.round((c * 100) / max)) : 0,
+      best: d === bestD
+    });
+  }
+  return {
+    bars,
+    total,
+    bestKey: "w" + bestD,
+    bestCount: counts[bestD],
+    bestText: "周" + WEEK_LABELS[WEEK_ORDER.indexOf(bestD)]
+  };
+}
+
 // 她口吻结语：按累计聊天天数分档，克制、不带数字（数字留给统计卡片）
 function pickClosing(stats) {
   if (!stats) return "";
@@ -237,4 +279,4 @@ function pickTics(history) {
     .map((p) => ({ text: p, n: count[p] }));
 }
 
-module.exports = { analyzeStory, pickClosing, pickMoments, heartbeat, pickTics, pickSeasons, dayKey, monthDayOfKey, DAY_MS };
+module.exports = { analyzeStory, pickClosing, pickMoments, heartbeat, pickTics, pickSeasons, pickWeekday, dayKey, monthDayOfKey, DAY_MS };

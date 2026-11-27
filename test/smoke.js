@@ -6643,6 +6643,54 @@ asyncTests.push(async function testReportSeasons() {
   ok("se.tour", tour.indexOf("seasons: [") >= 0, "巡访器成型视图带四季行");
 });
 
+asyncTests.push(async function testReportWeekday() {
+  // v1.403.0 周节律卡：全账按周几分七桶（微信年报「聊天分布在周几」同构）
+  const report = require("../miniprogram/utils/report");
+  const DAY = 86400000;
+  const mk = (role, content, ts) => ({ id: role + ts, role, content, ts });
+  ok("wr.empty", report.pickWeekday([]) === null && report.pickWeekday(null) === null, "空账没有节律");
+  // 锚日期不背日历：本地构造后以 getDay() 为准推周一/周六/周日（本地时区，UTC 锚会漂）
+  const probe = new Date(2026, 10, 23, 10, 0, 0);
+  const dayOf = (target) => { const d = new Date(probe.getTime()); while (d.getDay() !== target) d.setDate(d.getDate() + 1); return d; };
+  const monD = dayOf(1), satD = dayOf(6), sunD = dayOf(0);
+  // 桶映射：1 条落对 getDay 桶，其余六桶全空；getDay 0=周日重排在尾
+  const one = report.pickWeekday([mk("user", "锚点一条", probe.getTime())]);
+  const pd = probe.getDay();
+  ok("wr.bucket", one && one.bars.length === 7 && one.bars.find((b) => b.key === "w" + pd).count === 1 && one.bars.filter((b) => b.count === 0).length === 6, "一条消息落对周几桶");
+  ok("wr.order", one.bars.map((b) => b.label).join("") === "一二三四五六日" && one.bars[6].key === "w0", "七柱固定周一→周日（getDay 0=周日收尾）");
+  // 全账不设时间窗：probe 往前 60 天的旧账也计入节律（与心跳图 30 天窗互补）
+  const oldTs = new Date(probe.getTime() - 60 * DAY).getTime();
+  const oldW = report.pickWeekday([mk("ai", "很久以前", oldTs), mk("user", "最近一条", probe.getTime())]);
+  ok("wr.window", oldW.total === 2 && oldW.bars.filter((b) => b.count === 1).length === 2, "60 天前旧账也进节律");
+  // 归一化：周一 20 条（100%）+ 周二 1 条（5%<8% 触发保底）+ 空桶 h=0
+  const norm = [];
+  for (let i = 0; i < 20; i += 1) norm.push(mk("ai", "周一" + i, monD.getTime()));
+  norm.push(mk("user", "周二一条", dayOf(2).getTime()));
+  const sp = report.pickWeekday(norm);
+  ok("wr.norm", sp.bars[0].h === 100 && sp.bars[1].h === 8 && sp.bars[2].h === 0, "最高柱 100%，小值保底 8%，空柱 0");
+  // best：周六 7 条压过周一 1 条 → best 落周六桶 + bestText 中文派生
+  const best = [];
+  for (let i = 0; i < 7; i += 1) best.push(mk("user", "周六" + i, satD.getTime()));
+  best.push(mk("ai", "周一也聊", monD.getTime()));
+  const bw = report.pickWeekday(best);
+  const bb = bw.bars.find((b) => b.best);
+  ok("wr.best", bb && bb.key === "w6" && bb.count === 7 && bw.bestText === "周六" && bw.bestCount === 7 && bw.bars[0].best === false, "best 标记最高柱，bestText 派生「周六」");
+  // 并列取先到：周一 3 条 = 周日 3 条 → bestKey 落先扫到的周一
+  const tie = report.pickWeekday([
+    mk("user", "一1", monD.getTime()), mk("user", "一2", monD.getTime()), mk("user", "一3", monD.getTime()),
+    mk("user", "日1", sunD.getTime()), mk("user", "日2", sunD.getTime()), mk("user", "日3", sunD.getTime())
+  ]);
+  ok("wr.tie", tie.bestKey === "w1" && tie.bars[0].best === true && tie.bars[6].best === false, "并列取先扫到（周一序）");
+  ok("wr.failed", report.pickWeekday([{ id: "x", role: "ai", content: "发失败的", ts: monD.getTime(), failed: true }]) === null, "failed 不算节律");
+  // 页面消费链 + 巡访器成型视图
+  const pjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.js", "utf-8");
+  ok("wr.page", pjs.indexOf("week: report.pickWeekday(history)") >= 0, "页面现场算周节律");
+  const pwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.wxml", "utf-8");
+  ok("wr.wxml", pwxml.indexOf("一周的节奏") >= 0 && pwxml.indexOf('wx:for="{{week.bars}}"') >= 0 && pwxml.indexOf("wk-barbox") >= 0 && pwxml.indexOf("wk-best") >= 0, "周节律卡节点（柱身+标签双结构）");
+  const tour = require("fs").readFileSync(__dirname + "/pages-tour.js", "utf-8");
+  ok("wr.tour", tour.indexOf("week: fakeWeek()") >= 0 && tour.indexOf("fakeWeek") >= 0, "巡访器成型视图带周节律");
+});
+
 asyncTests.push(async function testVariant() {
   // v1.195.0 回复变体切换（SillyTavern swipe 同构）：重新生成不丢旧答案
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");

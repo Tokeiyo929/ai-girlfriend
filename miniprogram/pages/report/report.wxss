@@ -146,6 +146,52 @@
   color: var(--txt, #333);
 }
 
+/* 周节律卡（v1.403.0）：七根柱子周一→周日，柱下带星期小字。
+   wk-col 是 column 布局（柱身+标签），柱高百分比锚在 wk-barbox 上——
+   直接锚在 wk-col 会把标签高度算进基数，最高柱永远不到顶。 */
+.wk-col {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 0 2rpx;
+  box-sizing: border-box;
+}
+
+.wk-barbox {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.wk-bar {
+  width: 100%;
+  min-height: 0;
+  background: var(--txt-sub, #999);
+  border-radius: 4rpx 4rpx 0 0;
+  opacity: 0.55;
+}
+
+.wk-best .wk-bar {
+  background: var(--wx-brand, #07c160);
+  opacity: 1;
+}
+
+.wk-label {
+  flex: none;
+  margin-top: 8rpx;
+  font-size: 20rpx;
+  line-height: 1.2;
+  text-align: center;
+  color: var(--txt-sub, #999);
+}
+
+.wk-best .wk-label {
+  color: var(--wx-brand, #07c160);
+  font-weight: 600;
+}
+
 .moments-title {
   margin: 10rpx 8rpx 18rpx;
   font-size: 26rpx;

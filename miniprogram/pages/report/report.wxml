@@ -49,6 +49,16 @@
         </view>
       </view>
     </view>
+    <view class="card" wx:if="{{week && week.bars.length}}">
+      <view class="hb-title">一周的节奏</view>
+      <view class="hb-chart">
+        <view class="wk-col {{item.best ? 'wk-best' : ''}}" wx:for="{{week.bars}}" wx:key="key">
+          <view class="wk-barbox"><view class="wk-bar" style="height: {{item.h}}%"></view></view>
+          <view class="wk-label">{{item.label}}</view>
+        </view>
+      </view>
+      <view class="hb-sub">这一周里，你们最常在{{week.bestText}}说话（{{week.bestCount}} 条）</view>
+    </view>
     <view class="moments" wx:if="{{moments.length}}">
       <view class="moments-title">几个值得记住的时刻</view>
       <view class="card moment" wx:for="{{moments}}" wx:key="title">

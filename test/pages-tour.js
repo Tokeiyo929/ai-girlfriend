@@ -61,12 +61,21 @@ function fakeBeat() {
   return { bars, total: 46, bestKey: "b28", bestCount: 6, bestText: "11月20日" };
 }
 
+// 成型周节律（v1.403.0）：周一→周日七根柱，周六最热高亮（展示序 [1..6,0]，key 与实现同款 w+getDay）
+function fakeWeek() {
+  const counts = [14, 9, 11, 7, 16, 22, 12];
+  const order = [1, 2, 3, 4, 5, 6, 0];
+  const bars = order.map((d, i) => ({ key: "w" + d, label: "一二三四五六日"[i], count: counts[i], h: Math.max(8, Math.round((counts[i] * 100) / 22)), best: d === 6 }));
+  return { bars, total: counts.reduce((a, b) => a + b, 0), bestKey: "w6", bestCount: 22, bestText: "周六" };
+}
+
 // 成型年报视图（v1.398.0）：统计卡五行 + 她口吻结语，目检 report 页统计分支（空账分支走 smoke 源码审计）
 function fakeReportView() {
   return {
     empty: false,
     beat: fakeBeat(),
     tics: [{ text: "真的假的", n: 5 }, { text: "画完了", n: 3 }, { text: "给你看", n: 3 }],
+    week: fakeWeek(),
     seasons: [
       { name: "春", icon: "🌸", span: "3月-5月", count: 1210, hotText: "4月18日", hotCount: 58 },
       { name: "夏", icon: "☀️", span: "6月-8月", count: 1436, hotText: "7月2日", hotCount: 66 },

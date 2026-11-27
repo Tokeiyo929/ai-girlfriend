@@ -12,6 +12,7 @@ Page({
     beat: null, // 心跳图（v1.400.0）：最近 30 天每日条数柱状数据
     tics: [], // 口头禅卡（v1.401.0）：[{text,n}] top3，短语单元整块换行不拆次数
     seasons: [], // 四季账（v1.402.0）：[{name,icon,span,count,hotText,hotCount}] 春夏秋冬四章
+    week: null, // 周节律卡（v1.403.0）：{bars:[{key,label,count,h,best}],total,bestCount,bestText} 一周循环节律
     closing: ""
   },
 
@@ -41,6 +42,7 @@ Page({
       beat: report.heartbeat(history, now),
       tics: report.pickTics(history),
       seasons: report.pickSeasons(history),
+      week: report.pickWeekday(history),
       closing: report.pickClosing(stats),
       moments: report.pickMoments(history)
     });
