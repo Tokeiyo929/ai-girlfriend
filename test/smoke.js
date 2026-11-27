@@ -6727,6 +6727,14 @@ asyncTests.push(async function testV1303() {
   eq("ru.nov-guard", schedule.rushNote(new Date(2026, 10, 9, 21, 0, 0).getTime()), ""); // 11 月起交给双十一购物账
   ok("audit.ru-wired", cfDn.indexOf("schedule.rushNote(now0)") >= 0);
 
+  // ---- v1.356.0 周三红烧肉账（时间三十一期，persona:293，commuteNote 姊妹期）----
+  ok("mt.in", schedule.meatNote(new Date(2026, 10, 25, 12, 10, 0).getTime()).indexOf("红烧肉") >= 0); // 周三午间
+  ok("mt.faith", schedule.meatNote(new Date(2026, 10, 25, 13, 0, 0).getTime()).indexOf("全部门的信仰") >= 0);
+  eq("mt.tue", schedule.meatNote(new Date(2026, 10, 24, 12, 10, 0).getTime()), ""); // 周二无信仰
+  eq("mt.before", schedule.meatNote(new Date(2026, 10, 25, 11, 59, 0).getTime()), "");
+  eq("mt.after", schedule.meatNote(new Date(2026, 10, 25, 13, 30, 0).getTime()), "");
+  ok("audit.mt-wired", cfDn.indexOf("schedule.meatNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);

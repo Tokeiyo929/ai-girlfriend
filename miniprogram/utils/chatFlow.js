@@ -522,6 +522,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     schedule.museumNote(now0), // 她的美术馆月度账（v1.353.0）：persona:381 每月至少看一次展，月中 18-20 激活
     schedule.tangNote(now0), // 她的阿棠视频月度账（v1.354.0）：persona:148 每月至少一次视频互相撑腰，月中 12-14 激活
     schedule.rushNote(now0), // 她的大促备战账（v1.355.0）：persona:293/301/744 旺季连轴转，6/15-19 与 10/25-31 双窗口激活
+    schedule.meatNote(now0), // 她的周三红烧肉账（v1.356.0）：persona:293 食堂信仰，周三 12:00-13:29 激活
     geo.coldNote(now0), // 她的感冒账（v1.337.0）：忽冷忽热容易感冒她有账，指数较易发以上才激活
     geo.sportNote(now0), // 她的运动账（v1.340.0）：指数适宜她想跑河边两公里，不宜=有限自律的借口来了
     geo.dryNote(now0), // 她的晾晒账（v1.341.0）：太阳好+指数适宜她想起晒被子（每两周的规矩）

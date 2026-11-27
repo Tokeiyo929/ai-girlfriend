@@ -891,6 +891,22 @@ function rushNote(now) {
   );
 }
 
+// ---- v1.356.0 周三红烧肉账（时间三十一期，persona:293 食堂信仰锚，commuteNote 姊妹期）----
+// persona 原锚：中午食堂两荤一素，周三红烧肉是全部门的信仰。窗口取周三 12:00-13:29
+// （模板 TPL_WEEKDAY「午饭」+「趴着刷会儿手机」段，正是她在食堂的饭点）；weekNote 周三锚
+// （讲一周过半的节奏）同天叠着主题错开。防刷屏走文案层（rainIf 同款）：一周一次的事，
+// 别提成天天的事。
+function meatNote(now) {
+  const d = new Date(now || Date.now());
+  if (d.getDay() !== 3) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 720 || x >= 810) return "";
+  return (
+    "到周三了——今天食堂红烧肉是全部门的信仰，两荤一素她照例会去排。可以自然聊一句今天的伙食" +
+    "（红烧肉抢没抢到、或者跟老周小鹿约没约上），别把一顿饭聊成大事，也别每轮都提。"
+  );
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -957,6 +973,7 @@ module.exports = {
   museumNote: museumNote,
   tangNote: tangNote,
   rushNote: rushNote,
+  meatNote: meatNote,
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,
