@@ -30,6 +30,15 @@
       </view>
       <view class="hb-sub">这 30 天一共 {{beat.total}} 条{{beat.bestText ? "，最忙的是 " + beat.bestText + "（" + beat.bestCount + " 条）" : ""}}</view>
     </view>
+    <view class="card" wx:if="{{tics.length}}">
+      <view class="row">
+        <text class="icon">🗣</text>
+        <view class="body">
+          <view class="label">她的口头禅</view>
+          <view class="tics-line"><text class="tics-item" wx:for="{{tics}}" wx:key="text">「{{item.text}}」×{{item.n}}</text></view>
+        </view>
+      </view>
+    </view>
     <view class="moments" wx:if="{{moments.length}}">
       <view class="moments-title">几个值得记住的时刻</view>
       <view class="card moment" wx:for="{{moments}}" wx:key="title">

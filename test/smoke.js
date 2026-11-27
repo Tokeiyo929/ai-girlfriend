@@ -6571,6 +6571,41 @@ asyncTests.push(async function testReportHeartbeat() {
   ok("rh.tour", tour.indexOf("fakeBeat()") >= 0 && tour.indexOf("beat: fakeBeat()") >= 0, "巡访器成型视图带心跳图");
 });
 
+asyncTests.push(async function testReportTics() {
+  // v1.401.0 她的口头禅：她 ai 消息里 ≥3 次的高频短语 top3（复用 style.clauses 同口径切分）
+  const report = require("../miniprogram/utils/report");
+  const style = require("../miniprogram/utils/style");
+  const hisMsg = [{ role: "user", content: "随便说点什么，好，哈哈，哈哈", ts: 1, id: "a" }];
+  ok("hx.clauses-default", style.clauses(hisMsg).length === 1 && style.clauses(hisMsg, "ai").length === 0, "clauses 默认仍吃他（user），传 ai 才只吃她的——RE_STOP 排纯应答");
+  ok("hx.empty", report.pickTics([]).length === 0 && report.pickTics(null).length === 0, "空账没有口头禅");
+  const mk = (role, content, n) => ({ id: role + n + content.slice(0, 4), role, content, ts: 1000 + n });
+  // 门槛：ai 消息少于 6 条不开挖（样本太少全是噪声）
+  ok("hx.min-msgs", report.pickTics([mk("ai", "好的呀", 1), mk("ai", "好的呀", 2)]).length === 0, "ai 消息不足 6 条不开挖");
+  // 正常挖：真的假的 ×5、画完了 ×3 过门槛；还行 ×2 不过
+  const hist = [];
+  for (let i = 0; i < 5; i += 1) hist.push(mk("ai", "真的假的？", i), mk("user", "真的啦" + i, i));
+  for (let i = 0; i < 3; i += 1) hist.push(mk("ai", "画完了，给你看", 10 + i));
+  hist.push(mk("ai", "还行", 20), mk("ai", "还行吧", 21));
+  const tics = report.pickTics(hist);
+  ok("hx.top", tics.length === 3 && tics[0].text === "真的假的" && tics[0].n === 5 && tics[1].text === "画完了" && tics[1].n === 3 && tics[2].text === "给你看" && tics[2].n === 3, "top 按次数降序同次按首现，「还行」2 次不过门槛");
+  // 纯应答不算口头禅（学「哈哈哈」只会教出敷衍——与 style 同 RE_STOP）
+  const laugh = [];
+  for (let i = 0; i < 8; i += 1) laugh.push(mk("ai", i % 2 ? "哈哈哈" : "嗯嗯", i));
+  ok("hx.stop", report.pickTics(laugh).length === 0, "纯应答不算口头禅");
+  // 多口头禅只取 3 个：4 个词各 6 次，cap 后第三名是 ccc（按首现序）
+  const many = [];
+  for (let i = 0; i < 6; i += 1) many.push(mk("ai", "aaa，bbb，ccc，ddd", i));
+  const mTics = report.pickTics(many);
+  ok("hx.cap3", mTics.length === 3 && mTics[2].text === "ccc", "再多也只取 top3");
+  // 页面消费链 + 巡访器成型视图
+  const pjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.js", "utf-8");
+  ok("hx.page", pjs.indexOf("tics: report.pickTics(history)") >= 0, "页面现场挑口头禅");
+  const pwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.wxml", "utf-8");
+  ok("hx.wxml", pwxml.indexOf('wx:if="{{tics.length}}"') >= 0 && pwxml.indexOf("她的口头禅") >= 0 && pwxml.indexOf('wx:for="{{tics}}"') >= 0, "口头禅卡节点（短语单元 wx:for 整块换行）");
+  const tour = require("fs").readFileSync(__dirname + "/pages-tour.js", "utf-8");
+  ok("hx.tour", tour.indexOf('tics: [{ text: "真的假的"') >= 0, "巡访器成型视图带口头禅行");
+});
+
 asyncTests.push(async function testVariant() {
   // v1.195.0 回复变体切换（SillyTavern swipe 同构）：重新生成不丢旧答案
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");

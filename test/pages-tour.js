@@ -66,6 +66,7 @@ function fakeReportView() {
   return {
     empty: false,
     beat: fakeBeat(),
+    tics: [{ text: "真的假的", n: 5 }, { text: "画完了", n: 3 }, { text: "给你看", n: 3 }],
     rows: [
       { icon: "📅", label: "一起聊过", value: "128 天", sub: "从第一天到今天，中间隔了 214 天" },
       { icon: "💬", label: "所有消息", value: "4,213 条", sub: "你发了 46%，剩下的都是她回的" },

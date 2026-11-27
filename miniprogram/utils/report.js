@@ -1,6 +1,7 @@
 // 故事年报（v1.398.0）：把 history 账本纯本地统计成一份「我们的故事」——
 // 聊了多少天、多少条消息、互发比、照片数、深夜消息、最热聊的一天，加一段她口吻的结语。
 // 全部现场计算，不落任何新 storage key；空账返回 null（页面显示引导文案）。
+const style = require("./style");
 const DAY_MS = 86400000;
 
 // 本地日历日 key（手机时区，微信同构也是按用户本地日算「天」）
@@ -173,4 +174,28 @@ function pickClosing(stats) {
   return "翻账本才发现，你已经占满我大半的日子了。别停啊。";
 }
 
-module.exports = { analyzeStory, pickClosing, pickMoments, heartbeat, dayKey, monthDayOfKey, DAY_MS };
+// 她的口头禅（v1.401.0，年报封口）：她 ai 消息里出现 ≥TIC_MIN 次的高频短语 top3。
+// 切分口径复用 style.clauses（按标点切、纯应答/数字/链接不算），镜像 style 的样本门槛：
+// ai 消息少于 TIC_MIN_MSGS 条不开挖（样本太少全是噪声），凑不满 3 个有几个放几个。
+const TIC_MIN_MSGS = 6;
+const TIC_MIN = 3;
+
+function pickTics(history) {
+  const hers = (history || []).filter((m) => m && m.role === "ai" && !m.failed && m.content);
+  if (hers.length < TIC_MIN_MSGS) return [];
+  const cs = style.clauses(hers, "ai");
+  const count = {};
+  const first = {};
+  for (let i = 0; i < cs.length; i += 1) {
+    const p = cs[i];
+    count[p] = (count[p] || 0) + 1;
+    if (!(p in first)) first[p] = i;
+  }
+  return Object.keys(count)
+    .filter((p) => count[p] >= TIC_MIN)
+    .sort((a, b) => count[b] - count[a] || first[a] - first[b])
+    .slice(0, 3)
+    .map((p) => ({ text: p, n: count[p] }));
+}
+
+module.exports = { analyzeStory, pickClosing, pickMoments, heartbeat, pickTics, dayKey, monthDayOfKey, DAY_MS };

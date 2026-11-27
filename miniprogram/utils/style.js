@@ -28,11 +28,12 @@ const PATTERNS = [
   /开启.{1,6}模式/
 ];
 
-function hisClauses(history) {
+function hisClauses(history, role) {
+  const ROLE = role || "user";
   const out = [];
   for (let i = 0; i < (history || []).length; i++) {
     const m = history[i];
-    if (!m || m.role !== "user" || m.failed || !m.content) continue;
+    if (!m || m.role !== ROLE || m.failed || !m.content) continue;
     const c = String(m.content).trim();
     if (!c || /\d/.test(c) || /https?:/.test(c)) continue; // 数字/链接不是语言样本
     const parts = c.split(/[，。！？；;,.!?~\n\s]+/);
@@ -94,5 +95,6 @@ module.exports = {
   MIN_MSGS: MIN_MSGS,
   phrases: phrases,
   patterns: patterns,
-  block: block
+  block: block,
+  clauses: hisClauses // v1.401.0 起按 role 参数化并导出（年报 herTics 复用同一切分口径）
 };

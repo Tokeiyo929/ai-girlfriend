@@ -106,6 +106,21 @@
   line-height: 1.5;
 }
 
+/* 口头禅卡（v1.401.0）：每个短语 inline-block+nowrap 整体换行，「×3」不孤字掉行 */
+.tics-line {
+  margin-top: 10rpx;
+  font-size: 30rpx;
+  font-weight: 600;
+  color: var(--txt, #333);
+  line-height: 1.8;
+}
+
+.tics-item {
+  display: inline-block;
+  white-space: nowrap;
+  margin-right: 16rpx;
+}
+
 .moments-title {
   margin: 10rpx 8rpx 18rpx;
   font-size: 26rpx;
