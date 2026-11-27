@@ -6486,11 +6486,53 @@ asyncTests.push(async function testReport() {
   const swxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxml", "utf-8");
   ok("rp.entry", swxml.indexOf('bindtap="goReport"') >= 0 && swxml.indexOf("我们的故事") >= 0, "设置页「我们的故事」入口");
   const pjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.js", "utf-8");
-  ok("rp.page", pjs.indexOf("report.analyzeStory(store.loadHistory()") >= 0 && pjs.indexOf("report.pickClosing(stats)") >= 0 && pjs.indexOf("empty: true") >= 0, "页面现场统计+空账引导");
+  ok("rp.page", pjs.indexOf("report.analyzeStory(history, now)") >= 0 && pjs.indexOf("report.pickClosing(stats)") >= 0 && pjs.indexOf("empty: true") >= 0, "页面现场统计+空账引导");
   const pwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.wxml", "utf-8");
   ok("rp.wxml", pwxml.indexOf('wx:if="{{empty}}"') >= 0 && pwxml.indexOf('wx:for="{{rows}}"') >= 0 && pwxml.indexOf("{{closing}}") >= 0, "统计卡+结语节点");
   const tour = require("fs").readFileSync(__dirname + "/pages-tour.js", "utf-8");
   ok("rp.tour", tour.indexOf('["report", "/pages/report/report"]') >= 0, "巡访器收编第十页");
+});
+
+asyncTests.push(async function testReportMoments() {
+  // v1.399.0 时刻卡：账本里挑三个最有故事的瞬间，缺哪样不放哪张卡
+  const report = require("../miniprogram/utils/report");
+  ok("rm.empty", report.pickMoments([]).length === 0 && report.pickMoments(null).length === 0);
+  const H = 3600000, DAY = 86400000;
+  const today0 = new Date(); today0.setHours(0, 0, 0, 0);
+  const T0 = today0.getTime();
+  const mk = (role, content, ts, extra) => Object.assign({ id: "m" + ts + role, role, content, ts }, extra || {});
+  // 纯文字账（无图无深夜）：只给最长话一张卡
+  const plain = [
+    mk("ai", "短", T0 + 9 * H),
+    mk("ai", "这句话长一点所以胜出", T0 + 10 * H),
+    mk("user", "你说啥", T0 + 10 * H + 1000)
+  ];
+  const m1 = report.pickMoments(plain);
+  ok("rm.longest-only", m1.length === 1 && m1[0].icon === "💭" && m1[0].sub.indexOf("这句话长一点所以胜出") >= 0, "无图无深夜只剩最长话卡");
+  ok("rm.longest-user-skip", m1[0].sub.indexOf("你说啥") < 0, "最长话只挑 ai 的");
+  // 超 42 字截断加省略号
+  const longText = "一".repeat(50);
+  const m2 = report.pickMoments([mk("ai", longText, T0 + 9 * H)]);
+  ok("rm.truncate", m2[0].sub.indexOf("…") >= 0 && m2[0].sub.indexOf("一".repeat(42)) >= 0 && m2[0].sub.indexOf("一".repeat(43)) < 0, "长话 42 字截断，省略号在引号内");
+  // 全量时刻：最长话 + 深夜（02:03 格式）+ 首图日期，且首图取最早那天那条
+  const full = [
+    mk("user", "", T0 + DAY + 11 * H, { imgPath: "/x/second.jpg" }), // 次日才发 → 不当选首图
+    mk("user", "", T0 + 10 * H, { imgPath: "/x/first.jpg" }), // 今天更早 → 当选首图
+    mk("ai", "照片收到啦", T0 + 12 * H),
+    mk("user", "睡不着", T0 + 2 * H + 3 * 60000), // 02:03 深夜
+    mk("ai", "陪你", T0 + 2 * H + 4 * 60000)
+  ];
+  const m3 = report.pickMoments(full);
+  ok("rm.full-count", m3.length === 3 && m3.map((x) => x.icon).join("") === "💭🌙📷", "三时刻齐发");
+  ok("rm.night-clock", /0[23]:0[34]/.test(m3[1].sub), "深夜钟点 02:03 补零格式");
+  ok("rm.photo-first", m3[2].sub === report.monthDayOfKey(report.dayKey(T0)) + "，你发来了它", "首图取最早一条的日历日");
+  // 页面消费链：report.js 调 pickMoments + wxml 时刻区 + 巡访器塞 moments
+  const pjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.js", "utf-8");
+  ok("rm.page", pjs.indexOf("moments: report.pickMoments(history)") >= 0, "页面现场挑时刻");
+  const pwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.wxml", "utf-8");
+  ok("rm.wxml", pwxml.indexOf('wx:if="{{moments.length}}"') >= 0 && pwxml.indexOf("几个值得记住的时刻") >= 0, "时刻区节点");
+  const tour = require("fs").readFileSync(__dirname + "/pages-tour.js", "utf-8");
+  ok("rm.tour", tour.indexOf("title: \"最长的一段话\"") >= 0 && tour.indexOf("moments: [") >= 0, "巡访器成型视图补时刻卡");
 });
 
 asyncTests.push(async function testVariant() {

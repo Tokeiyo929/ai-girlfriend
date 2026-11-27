@@ -21,6 +21,18 @@
         </view>
       </view>
     </view>
+    <view class="moments" wx:if="{{moments.length}}">
+      <view class="moments-title">几个值得记住的时刻</view>
+      <view class="card moment" wx:for="{{moments}}" wx:key="title">
+        <view class="row">
+          <text class="icon">{{item.icon}}</text>
+          <view class="body">
+            <view class="label">{{item.title}}</view>
+            <view class="sub">{{item.sub}}</view>
+          </view>
+        </view>
+      </view>
+    </view>
     <view class="closing" wx:if="{{closing}}">{{closing}}</view>
   </block>
 </view>

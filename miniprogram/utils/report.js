@@ -71,6 +71,46 @@ function monthDayOfKey(key) {
   return Number(parts[1]) + 1 + "月" + Number(parts[2]) + "日"; // dayKey 的月份是 0 基，+1 回人类月份
 }
 
+// 时刻卡（v1.399.0，年报深化）：从账本挑三个「最有故事的瞬间」——最长的一段她的话、
+// 最晚的深夜、第一次发图。缺哪样就不放哪张卡（没发过图就没有照片时刻），与统计卡互补。
+const MOMENT_TEXT_MAX = 42;
+
+function pickMoments(history) {
+  const list = (history || []).filter(
+    (m) => m && m.ts && !m.failed && ((m.role === "user" && (m.content || m.imgPath)) || (m.role === "ai" && m.content))
+  );
+  if (!list.length) return [];
+  const moments = [];
+
+  let longest = null;
+  for (const m of list) {
+    if (m.role === "ai" && m.content && (!longest || m.content.length > longest.content.length)) longest = m;
+  }
+  if (longest) {
+    const txt = longest.content.length > MOMENT_TEXT_MAX ? longest.content.slice(0, MOMENT_TEXT_MAX) + "…" : longest.content;
+    moments.push({ icon: "💭", title: "最长的一段话", sub: monthDayOfKey(dayKey(longest.ts)) + "，她说：「" + txt + "」" });
+  }
+
+  let latestNight = null;
+  for (const m of list) {
+    if (new Date(m.ts).getHours() < 5 && (!latestNight || m.ts > latestNight.ts)) latestNight = m;
+  }
+  if (latestNight) {
+    const d = new Date(latestNight.ts);
+    const clock = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+    moments.push({ icon: "🌙", title: "最晚的深夜", sub: monthDayOfKey(dayKey(latestNight.ts)) + " " + clock + "，你们还没睡" });
+  }
+
+  let firstPhoto = null;
+  for (const m of list) {
+    if (m.role === "user" && m.imgPath && (!firstPhoto || m.ts < firstPhoto.ts)) firstPhoto = m;
+  }
+  if (firstPhoto) {
+    moments.push({ icon: "📷", title: "第一张照片", sub: monthDayOfKey(dayKey(firstPhoto.ts)) + "，你发来了它" });
+  }
+  return moments;
+}
+
 // 她口吻结语：按累计聊天天数分档，克制、不带数字（数字留给统计卡片）
 function pickClosing(stats) {
   if (!stats) return "";
@@ -80,4 +120,4 @@ function pickClosing(stats) {
   return "翻账本才发现，你已经占满我大半的日子了。别停啊。";
 }
 
-module.exports = { analyzeStory, pickClosing, dayKey, monthDayOfKey, DAY_MS };
+module.exports = { analyzeStory, pickClosing, pickMoments, dayKey, monthDayOfKey, DAY_MS };

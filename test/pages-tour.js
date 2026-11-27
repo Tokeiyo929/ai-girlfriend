@@ -24,10 +24,11 @@ const PAGES = [
 ];
 
 const consoleLines = [];
+let currentPage = "boot"; // CERR 归属：console 事件是全局异步的，记录触达时刻正在巡访的页
 function hookConsole(miniProgram) {
   const push = (tag) => (msg) => {
     const text = Array.isArray(msg && msg.args) ? msg.args.map((a) => typeof a === "object" ? JSON.stringify(a) : String(a)).join(" ") : String(msg);
-    consoleLines.push("[" + tag + "] " + text.slice(0, 300));
+    consoleLines.push("[" + tag + "@" + currentPage + "] " + text.slice(0, 300));
   };
   try {
     miniProgram.on("console", (msg) => {
@@ -64,6 +65,11 @@ function fakeReportView() {
       { icon: "🌙", label: "深夜消息", value: "89 条", sub: "零点后还在聊，我记着这笔账" },
       { icon: "🔥", label: "最热聊的一天", value: "8月15日", sub: "那天一口气 62 条" }
     ],
+    moments: [
+      { icon: "💭", title: "最长的一段话", sub: "8月2日，她说：「你昨晚说梦话的时候在背今天是星期几，我笑了一分钟，然后陪你把星期几一起背完了。」" },
+      { icon: "🌙", title: "最晚的深夜", sub: "3月14日 03:41，你们还没睡" },
+      { icon: "📷", title: "第一张照片", sub: "2月9日，你发来了它" }
+    ],
     closing: "翻账本才发现，你已经占满我大半的日子了。别停啊。"
   };
 }
@@ -75,6 +81,7 @@ async function main() {
   try {
     for (let i = 0; i < PAGES.length; i += 1) {
       const [name, route] = PAGES[i];
+      currentPage = name;
       const page = await miniProgram.reLaunch(route);
       await page.waitFor(1500);
       if (name === "chat") {
@@ -107,6 +114,13 @@ async function main() {
         await page.waitFor(800);
       }
       await miniProgram.screenshot({ path: path.join(SHOT_DIR, "tour-" + String(i + 1).padStart(2, "0") + "-" + name + ".png") });
+      if (name === "report") {
+        // 年报页一屏装不下（时刻卡+结语在下方），滚到底补一张目检
+        await miniProgram.pageScrollTo(2000);
+        await page.waitFor(400);
+        await miniProgram.screenshot({ path: path.join(SHOT_DIR, "tour-" + String(i + 1).padStart(2, "0") + "-" + name + "-b.png") });
+        await miniProgram.pageScrollTo(0);
+      }
       console.log("TOUR", name, "ok");
     }
     const errs = consoleLines.filter((l) => l.indexOf("[exception]") >= 0 || l.indexOf("[error]") >= 0);
