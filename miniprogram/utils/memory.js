@@ -103,7 +103,7 @@ function normalize(s) {
 // del = 封存过时（v1.18.0）：命中的现行条目原地打 until，留在返回列表里由 saveMemory
 // 分流进过去账本；重复 del 不二次打标（只对现行条目匹配）。add 去重也只看现行条目——
 // 旧账不算重复，他搬回杭州时同文事实要能以新时间戳重新生效。
-function applyOps(list, add, del, now) {
+function applyOps(list, add, del, now, opts) {
   const now0 = now || Date.now();
   let next = list.slice();
   const activeIdx = (arr) => arr.map((m, i) => (isPast(m) ? -1 : i)).filter((i) => i >= 0);
@@ -134,12 +134,16 @@ function applyOps(list, add, del, now) {
       return nm === na || nm.indexOf(na) >= 0 || na.indexOf(nm) >= 0;
     });
     if (!dup) {
-      next.push({
+      const entry = {
         id: "k" + Date.now() + "_" + Math.floor(Math.random() * 1000),
         text,
         ts: now0,
         w: wOf(item)
-      });
+      };
+      // 空间标签（v1.310.0，mem0 spatial metadata 同构）：入账时盖上她此刻在哪——
+      // 情境依赖记忆，之后 memoryBlock 召回时当前 spot 命中的条目优先装填
+      if (opts && opts.spot) entry.spot = opts.spot;
+      next.push(entry);
     }
   }
   return next;
@@ -303,12 +307,33 @@ function applyTidy(existing, tidied, now) {
     });
     return w || DEFAULT_W;
   };
-  return arr.map((text, i) => ({
-    id: "k" + now0 + "_" + i,
-    text,
-    ts: tsByNorm[normalize(text)] || now0,
-    w: wFor(text)
-  }));
+  // 空间标签继承（v1.310.0）：整理改写说法不改事实的出处——按包含关系找到的旧条目里
+  // 取记录时间最新的有 spot 来源继承；都无 spot（旧账/纯新说法）不带
+  const spotFor = (text) => {
+    const nt = normalize(text);
+    let spot;
+    let ts = -1;
+    old.forEach((m) => {
+      if (!m.spot) return;
+      const nm = normalize(m.text);
+      if ((nm === nt || nm.indexOf(nt) >= 0 || nt.indexOf(nm) >= 0) && (m.ts || 0) > ts) {
+        ts = m.ts || 0;
+        spot = m.spot;
+      }
+    });
+    return spot;
+  };
+  return arr.map((text, i) => {
+    const e = {
+      id: "k" + now0 + "_" + i,
+      text,
+      ts: tsByNorm[normalize(text)] || now0,
+      w: wFor(text)
+    };
+    const sp = spotFor(text);
+    if (sp) e.spot = sp;
+    return e;
+  });
 }
 
 // ---- 用户人格画像（MemoryBank 式：定期由记忆汇总，随交互迭代）----
@@ -371,7 +396,7 @@ function refreshProfile(settings, profile, memoryList) {
 //（v1.182.0 块级放弃的退化路径是她当场失忆，这里堵住）。画像固定保留；过去账本
 // 整组让位（PAST_INJECT 上限已小，剩余预算装不下就不讲旧账）。条目带日期，从新到
 // 旧的顺序不影响模型理解时间线。
-function memoryBlock(list, profile, pastList, tokenCap) {
+function memoryBlock(list, profile, pastList, tokenCap, spot) {
   const cap = Number.isFinite(tokenCap) && tokenCap > 0 ? tokenCap : MEM_TOKEN_CAP;
   let s = "";
   if (profile) {
@@ -382,7 +407,14 @@ function memoryBlock(list, profile, pastList, tokenCap) {
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
   };
   const memHead = "\n\n你们之间积累的长期记忆（括号是记录时间，久远的事当作过去来对待，自然运用、别逐条复述）：\n";
-  const active = (list || []).filter((m) => !isPast(m)).slice().sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  // 空间召回（v1.310.0，情境依赖记忆/encoding specificity）：她此刻在哪，就在哪形成
+  // 的记忆优先装填（mem0 spatial metadata 加权同构）——带 spot 的条目排到预算竞争
+  // 最前，无 spot 的旧条目不受影响；每行仍带 (YYYY-MM) 日期，时间线不乱。
+  const inSpot = (m) => (spot && m.spot === spot ? 1 : 0);
+  const active = (list || [])
+    .filter((m) => !isPast(m))
+    .slice()
+    .sort((a, b) => inSpot(b) - inSpot(a) || (b.ts || 0) - (a.ts || 0));
   let used = budget.estimateTokens(s) + budget.estimateTokens(memHead);
   const memLines = [];
   active.forEach((m) => {

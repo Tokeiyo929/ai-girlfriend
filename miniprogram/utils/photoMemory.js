@@ -8,8 +8,11 @@
 // 只主动提这一次）和关键词路（他聊到相关话题，把「你上次发的那张」递给提示词）。
 // 防穿帮铁律：指令永远带「拿不准就说求证句」（ai-town 把记忆当不可信历史注入，
 // 我们从源头不编细节）；文本无数字无链接（prompt 卫生，同 diary 口径）。
-// 存储：[{ text: 第三人称短句(4~18字,无数字), at: 他发的时间, k: [主题词], m: 提过几次 }]
+// 存储：[{ text: 第三人称短句(4~18字,无数字), at: 他发的时间, k: [主题词], m: 提过几次, spot?: 拍照时她在哪 }]
 // m 计满 3 次或超过两周就再不主动提——回指是彩蛋，复读是查岗。
+// 空间标签（v1.310.0，mem0 spatial metadata 同构）：入账盖上拍照时她的 spot，两路
+// 回指在时机/关键词都够格的候选里优先挑当前 spot 命中的那张——情境依赖记忆，
+// 在家的场景先想起在家拍的照片；无 spot 的旧条目按原规则走。
 
 const KEY = "aigf_photo_mem";
 const MAX_KEEP = 8;
@@ -113,7 +116,8 @@ function parseCaption(raw) {
 
 // 提炼入账（mem0 两段式：vision 描述 → 短记忆）。LLM 失败/不合格静默不入账。
 // 同文案重复发（他重发同图）只刷时间不记新条。永不抛错。
-async function fromDescription(settings, desc, now) {
+// spot（v1.310.0）：拍照时她所在场景，新条盖上；重发同图只刷时间不重盖
+async function fromDescription(settings, desc, now, spot) {
   const now0 = now || Date.now();
   const d = String(desc || "").trim();
   if (!d || !settings || !settings.apiBase || !settings.apiKey) return false;
@@ -129,25 +133,33 @@ async function fromDescription(settings, desc, now) {
   if (dup) {
     dup.at = now0; // 同一张图又看了一遍 → 记账时间刷新，不算新条
   } else {
-    list.push({ text: cap.text, at: now0, k: cap.kw, m: 0 });
+    const e = { text: cap.text, at: now0, k: cap.kw, m: 0 };
+    if (spot) e.spot = spot;
+    list.push(e);
   }
   list.sort((a, b) => b.at - a.at);
   save(list.slice(0, MAX_KEEP));
   return true;
 }
 
-// 主动路注入块：满 12 小时、没提过、两周内的最新一条才回指，命中即计一次（m++）。
+// 主动路注入块：满 12 小时、没提过、两周内的才回指，命中即计一次（m++）。
+// 多张够格时优先当前 spot 命中的那张（v1.310.0 情境依赖记忆），同级取最新。
 // 没到时机返回空串。buildPayload 每轮调用，且与 followup 惦记共占「她主动开口」槽位。
-function block(now) {
+function block(now, spot) {
   const now0 = now || Date.now();
   const list = load();
   let best = null;
+  let bestHit = false;
   for (let i = 0; i < list.length; i++) {
     const x = list[i];
     if (x.m !== 0) continue;
     const age = now0 - x.at;
     if (age < FIRST_AFTER || age > DROP_AFTER) continue;
-    if (!best || x.at > best.at) best = x;
+    const hit = !!spot && x.spot === spot;
+    if (!best || (hit && !bestHit) || (hit === bestHit && x.at > best.at)) {
+      best = x;
+      bestHit = hit;
+    }
   }
   if (!best) return "";
   best.m = 1;
@@ -159,27 +171,33 @@ function block(now) {
 }
 
 // 关键词路：他聊到照片里的主题词，把回指素材递进提示词并计数（m++，计满 3 次闭嘴）。
-// 主动路要求 m===0，所以关键词路提过 = 主动机会同时耗掉——他自己先起了话头，
-// 她顺势提了，隔天再主动提就是复读。
-function selectPhoto(trigger, now) {
+// 命中多张时优先当前 spot 命中的那张（v1.310.0 情境依赖记忆），无命中/无 spot 保持
+// 原先「账本序最新优先」。主动路要求 m===0，所以关键词路提过 = 主动机会同时耗掉——
+// 他自己先起了话头，她顺势提了，隔天再主动提就是复读。
+function selectPhoto(trigger, now, spot) {
   const now0 = now || Date.now();
   const t = String(trigger || "");
   if (!t) return "";
   const list = load();
+  let first = null;
+  let spotHit = null;
   for (let i = 0; i < list.length; i++) {
     const x = list[i];
     if (x.m >= MENTION_CAP) continue;
     if (now0 - x.at > DROP_AFTER) continue;
     const hit = (x.k || []).some((w) => w && t.indexOf(w) >= 0);
     if (!hit) continue;
-    x.m += 1;
-    save(list);
-    return (
-      "\n\n【他提到了发过的照片】他之前给你发过「" + x.text + "」，这轮正好聊到。可以自然回指" +
-      "（拿不准就说「你是不是发过…」），别复述细节。"
-    );
+    if (!first) first = x;
+    if (!spotHit && spot && x.spot === spot) spotHit = x;
   }
-  return "";
+  const chosen = spotHit || first;
+  if (!chosen) return "";
+  chosen.m += 1;
+  save(list);
+  return (
+    "\n\n【他提到了发过的照片】他之前给你发过「" + chosen.text + "」，这轮正好聊到。可以自然回指" +
+    "（拿不准就说「你是不是发过…」），别复述细节。"
+  );
 }
 
 module.exports = {

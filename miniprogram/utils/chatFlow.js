@@ -166,9 +166,13 @@ function onUserText(text, now) {
 
 // 照片看完（v1.24.0，mem0 两段式）：vision 描述落进气泡后把这张图提炼成一条她的
 // 照片记忆（失败静默不入账，宁缺毋滥）；之后由 block/selectPhoto 两路回指。
+// 空间标签（v1.310.0）：拍照时她所在场景一并入账——情境依赖记忆，之后她回到同样
+// 的场景更容易想起那张照片。
 async function onPhotoDescribed(settings, desc, now) {
   const now0 = now || Date.now();
-  return await photoMemory.fromDescription(settings, desc, now0);
+  const g = geo.loadGeo(now0);
+  const act = schedule.currentAct(schedule.linesForNow(now0), now0);
+  return await photoMemory.fromDescription(settings, desc, now0, geo.spotOf(g, act, now0));
 }
 
 // 她回复完成（v1.11.0）：页面 onFinish 成功分支调用——她答应他的事规则提取入承诺
@@ -406,7 +410,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
   const cold = will.coldStreak(history, now0) > 0;
   const rp = repair.ruptureState(recentUsers, now0);
   const fuBlock = followup.block(now0);
-  const pmBlock = fuBlock ? "" : photoMemory.block(now0);
+  const pmBlock = fuBlock ? "" : photoMemory.block(now0, spot);
   const jkBlock = (fuBlock || pmBlock || down || cold || rp) ? "" : jokes.block(now0);
   // 系统块分两层装配（v1.182.0，SillyTavern world info budget 同构）：core 是她的
   // 存在基础（人设/情绪/日程/时刻）绝不裁；其余块按现有拼接顺序（既定优先级）装进
@@ -424,7 +428,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     schedule.block(now0);
   const sysSofts = [
     loreBlock,
-    memory.memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast()),
+    memory.memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast(), undefined, spot),
     hisData.hisLoreBlock(recentUsers.map((m) => m.content).filter(Boolean), hisData.loadFacts()),
     histBlock,
     style.block(history),
@@ -445,7 +449,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     diary.block(now0),
     friends.block(now0),
     friends.selectBlock(triggerText),
-    photoMemory.selectPhoto(triggerText, now0),
+    photoMemory.selectPhoto(triggerText, now0, spot),
     (down || cold || rp ? "" : jokes.selectJoke(triggerText, now0)),
     milestone.block(history, now0),
     festivals.block(now0),
@@ -483,7 +487,10 @@ async function consolidateRound(settings, messages, llmAppraiseCount, consolidat
   const existing = memory.loadMemory();
   const ops = await memory.consolidate(settings, existing, exchange);
   if (!ops || (!ops.add.length && !ops.del.length)) return out;
-  memory.saveMemory(memory.applyOps(existing, ops.add, ops.del));
+  // 空间标签（v1.310.0）：提炼发生时她所在场景盖进新条——之后她回到同样场景，
+  // 这些记忆更容易被想起（mem0 spatial metadata 同构，情境依赖记忆）
+  const spotNow = geo.spotOf(geo.loadGeo(now0), schedule.currentAct(schedule.linesForNow(now0), now0), now0);
+  memory.saveMemory(memory.applyOps(existing, ops.add, ops.del, now0, { spot: spotNow }));
   out.consolidateCount += 1;
   if (out.consolidateCount % 8 === 0) {
     // 她做梦（v1.19.0，Letta dreaming 精神）：后台整理合并记忆碎片 + 画像刷新，

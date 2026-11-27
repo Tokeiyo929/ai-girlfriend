@@ -227,6 +227,28 @@ asyncTests.push(async function testTidy() {
   eq("tidy.apply-empty", memory.applyTidy(existing, []), null);
   eq("tidy.apply-shrink", memory.applyTidy(existing, ["只剩一条"]), null); // 6→1 大幅缩水保险丝
   ok("tidy.apply-small-ok", Array.isArray(memory.applyTidy([{ id: "k1", text: "a", ts: 1 }, { id: "k2", text: "b", ts: 2 }], ["a"])));
+  // v1.310.0 空间三期·记忆的空间标签（mem0 spatial metadata 同构，情境依赖记忆）：
+  // 入账盖 spot、做梦整理继承出处条目的 spot、召回时当前 spot 命中的排前
+  const sp3Stamp = memory.applyOps([], [{ text: "他爱在家煮面" }], [], tOld, { spot: "家" });
+  ok("sp3.mem-stamp", sp3Stamp.length === 1 && sp3Stamp[0].spot === "家", "applyOps 带 opts.spot：入账盖上当时她在哪");
+  const sp3NoStamp = memory.applyOps([], [{ text: "他怕打雷" }], [], tOld);
+  ok("sp3.mem-nostamp", !("spot" in sp3NoStamp[0]), "不带 opts 不盖：旧口径/无参数用例零变化");
+  const sp3Tidy = memory.applyTidy(
+    [{ id: "k1", text: "他爱在家煮面", ts: tOld, w: 4, spot: "家" }, { id: "k2", text: "他怕打雷", ts: tOld }],
+    ["他爱在家煮面，怕打雷"],
+    now
+  );
+  ok("sp3.tidy-spot", sp3Tidy.length === 1 && sp3Tidy[0].spot === "家" && sp3Tidy[0].w === 4, "做梦整理继承出处条目的 spot 与 w");
+  const sp3Tidy2 = memory.applyTidy([{ id: "k1", text: "他怕打雷", ts: tOld }], ["他怕打雷"], now);
+  ok("sp3.tidy-nospot", sp3Tidy2.length === 1 && !("spot" in sp3Tidy2[0]), "无 spot 来源不带标签");
+  const sp3Home = { id: "a", text: "他家的猫爱蹲键盘上", ts: new Date("2026-06-01T10:00:00").getTime(), spot: "家" };
+  const sp3Else = { id: "b", text: "他在公司楼下吃了麻辣烫", ts: new Date("2026-11-01T10:00:00").getTime() };
+  const sp3Base = memory.memoryBlock([sp3Home, sp3Else], "", [], undefined);
+  ok("sp3.mem-block-base", sp3Base.indexOf("麻辣烫") < sp3Base.indexOf("键盘上"), "无 spot 参数维持新→旧");
+  const sp3Boost = memory.memoryBlock([sp3Home, sp3Else], "", [], undefined, "家");
+  ok("sp3.mem-block-boost", sp3Boost.indexOf("(2026-06)") >= 0 && sp3Boost.indexOf("键盘上") < sp3Boost.indexOf("麻辣烫"), "在家时在家形成的旧记忆排前（每行仍带年月，时间线不乱）");
+  const sp3Miss = memory.memoryBlock([sp3Home, sp3Else], "", [], undefined, "外面");
+  ok("sp3.mem-block-miss", sp3Miss.indexOf("麻辣烫") < sp3Miss.indexOf("键盘上"), "spot 不命中维持新→旧");
   // 编排接线：第 8 次提炼触发做梦——同一时刻发整理+画像两个请求，canned 应用落库
   delete storage[memory.MEMORY_KEY];
   const raw = [];
@@ -452,6 +474,8 @@ asyncTests.push(async function testSpot() {
   ok("sp2.sel", rotSel.source === "rotate" && rotSel.volumes.length === 1 && rotSel.volumes[0].id === "home", "闲聊轮兜底吃 spot：在家零命中轮出 home 卷");
   ok("sp2.topic", personaS.selectVolumes("甲方又改需求了", T_SP, "家").source === "keyword", "有话题仍走关键词，spot 不抢麦");
   ok("sp2.wire", cf.indexOf("persona.selectVolumes(triggerText, now0, spot)") >= 0 && cf.indexOf("const spot = geo.spotOf(location, actNow, now0)") >= 0 && cf.indexOf("geo.placeBlock(location, now0, actNow)") >= 0, "chatFlow 接线：spot 同源喂检索兜底层与位置块（herloc 卡走 chat.js 调用点原样不动）");
+  // v1.310.0 空间三期：记忆/照片账本的空间标签——入账盖 spot（提炼轮+照片轮各自算），召回三处同源吃 spot
+  ok("sp3.wire", cf.indexOf("memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast(), undefined, spot)") >= 0 && cf.indexOf("photoMemory.block(now0, spot)") >= 0 && cf.indexOf("photoMemory.selectPhoto(triggerText, now0, spot)") >= 0 && cf.indexOf("memory.applyOps(existing, ops.add, ops.del, now0, { spot: spotNow })") >= 0 && cf.indexOf("geo.spotOf(g, act, now0)") >= 0, "chatFlow 接线：两账入账盖 spot、召回三处（memoryBlock/photoMemory.block/selectPhoto）同源吃 spot");
 });
 
 // ---- 4. config.js：接口三元组强制内置值 + 用户可调项保留 ----
@@ -3398,6 +3422,30 @@ asyncTests.push(async function testPhotoMemory() {
   ok("pm.passive-3", pm.selectPhoto("键盘脏了", now + H).indexOf("猫") >= 0 && pm.load()[0].m === 3);
   eq("pm.passive-cap", pm.selectPhoto("猫又挠沙发", now + H), ""); // 3 次满闭嘴
 
+  // v1.310.0 空间三期·照片记忆的空间标签：入账盖 spot，两路回指优先当前场景命中
+  delete storage[pm.KEY];
+  requestHandler = (opts) => opts.success({ data: { choices: [{ message: { content: '{"text":"他发了一张阳台多肉的照片","kw":["多肉"]}' } }] } });
+  eq("sp3.pm-from-spot", await pm.fromDescription({ apiBase: "https://a", apiKey: "k", model: "m" }, "阳台上的多肉", now, "家"), true);
+  ok("sp3.pm-stored-spot", pm.load().length === 1 && pm.load()[0].spot === "家" && pm.load()[0].m === 0, "入账盖 spot：拍照时她在哪");
+  requestHandler = (opts) => opts.success({ data: { choices: [{ message: { content: '{"text":"他发了一只街边的猫","kw":["猫"]}' } }] } });
+  eq("sp3.pm-from-nospot", await pm.fromDescription({ apiBase: "https://a", apiKey: "k", model: "m" }, "街边的猫", now + H), true);
+  ok("sp3.pm-stored-nospot", pm.load().length === 2 && !("spot" in pm.load()[0]) && pm.load()[1].spot === "家", "不传 spot 不盖（旧口径不变）");
+  delete storage[pm.KEY];
+  wx.setStorageSync(pm.KEY, [
+    { text: "他发了一张公园里追猫的照片", at: now + 3 * H, k: ["猫"], m: 0, spot: "外面" },
+    { text: "他发了一张沙发上睡着的猫", at: now + 2 * H, k: ["猫"], m: 0, spot: "家" }
+  ]);
+  ok("sp3.pm-sel-boost", pm.selectPhoto("猫好可爱", now + 4 * H, "家").indexOf("沙发上睡着的猫") >= 0 && pm.load().find((x) => x.spot === "家").m === 1 && pm.load().find((x) => x.spot === "外面").m === 0, "在家聊猫优先提在家拍的那张（另一张不动账）");
+  ok("sp3.pm-sel-miss", pm.selectPhoto("猫又挠沙发", now + 5 * H).indexOf("公园里追猫的照片") >= 0, "不传 spot 保持账本序最新优先");
+  delete storage[pm.KEY];
+  wx.setStorageSync(pm.KEY, [
+    { text: "他发了一张家里书架的照片", at: now - 13 * H, k: ["书"], m: 0, spot: "家" },
+    { text: "他发了一张山顶日出的照片", at: now - 12.5 * H, k: ["日出"], m: 0, spot: "外面" }
+  ]);
+  ok("sp3.pm-block-boost", pm.block(now, "家").indexOf("书架") >= 0 && pm.load().find((x) => x.spot === "家").m === 1, "在家先想起在家拍的：spot 命中压过「更新」");
+  ok("sp3.pm-block-then", pm.block(now, "外面").indexOf("日出") >= 0 && pm.load().find((x) => x.spot === "外面").m === 1, "被压过的下一轮仍可提（m 互不误伤）");
+  delete storage[pm.KEY];
+
   // 两周过期：不主动提不关键词提；容量 8 条丢最旧
   wx.setStorageSync(pm.KEY, [{ text: "他发了一张旧照片", at: now - 15 * 24 * H, k: ["猫"], m: 0 }]);
   eq("pm.drop-passive", pm.selectPhoto("猫呢", now), "");
@@ -3437,7 +3485,7 @@ asyncTests.push(async function testPhotoMemory() {
   const fsPm = require("fs");
   const cfPm = fsPm.readFileSync("miniprogram/utils/chatFlow.js", "utf8");
   const pagePm = fsPm.readFileSync("miniprogram/pages/chat/chat.js", "utf8");
-  ok("audit.chatflow-photomem", cfPm.indexOf("require(\"./photoMemory\")") >= 0 && cfPm.indexOf("photoMemory.fromDescription(settings, desc, now0)") >= 0 && cfPm.indexOf("const fuBlock = followup.block(now0)") >= 0 && cfPm.indexOf("photoMemory.block(now0)") >= 0 && cfPm.indexOf("photoMemory.selectPhoto(triggerText, now0)") >= 0);
+  ok("audit.chatflow-photomem", cfPm.indexOf("require(\"./photoMemory\")") >= 0 && cfPm.indexOf("photoMemory.fromDescription(settings, desc, now0, geo.spotOf(g, act, now0))") >= 0 && cfPm.indexOf("const fuBlock = followup.block(now0)") >= 0 && cfPm.indexOf("photoMemory.block(now0, spot)") >= 0 && cfPm.indexOf("photoMemory.selectPhoto(triggerText, now0, spot)") >= 0); // v1.310.0 三处调用点带 spot
   ok("audit.chat-photomem", pagePm.indexOf("chatFlow.onPhotoDescribed(this.settings, desc)") >= 0);
 
   wx.setStorageSync(pm.KEY, []);
@@ -5543,7 +5591,7 @@ asyncTests.push(async function testMemBudget() {
   )) <= memory.MEM_TOKEN_CAP, true);
   // chatFlow 调用点保持三参（默认 cap 生效）
   const cf = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
-  ok("mem.chatflow-anchor", cf.indexOf("memory.memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast())") >= 0);
+  ok("mem.chatflow-anchor", cf.indexOf("memory.memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast(), undefined, spot)") >= 0); // v1.310.0 钉带 spot 的新字面量
 });
 
 asyncTests.push(async function testSysBudget() {
