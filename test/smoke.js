@@ -4214,7 +4214,7 @@ asyncTests.push(async function testCorrectPayload() {
   const fd = require("../miniprogram/utils/feed");
   const dk = "2026-11-25";
   const t0 = new Date("2026-11-25T20:00:00").getTime();
-  const mkTs = (h) => new Date("2026-11-25T" + ("0" + h).slice(-2) + ":00:00").getTime();
+  const mkTs = (h, m) => new Date("2026-11-25T" + ("0" + h).slice(-2) + ":" + ("0" + (m || 0)).slice(-2) + ":00").getTime();
 
   // 确定性根基：hash 同输入同输出、dayKey 成形
   eq("fd.hash-det", fd.hash(dk + "|roll|noon"), fd.hash(dk + "|roll|noon"));
@@ -4229,9 +4229,12 @@ asyncTests.push(async function testCorrectPayload() {
   ok("fd.make-snow", fd.WEATHER_LINES.snow.some((w) => fd.makePost(dk, "noon", "flat", { cond: "小雪" }, null).indexOf(w) >= 0));
   ok("fd.make-upset-noweather", fd.POOLS.upset.indexOf(fd.makePost(dk, "noon", "upset", { cond: "小雨" }, null)) >= 0);
 
-  // refresh：上午两时点都没到不发；中午按 roll 判定（确定性）；发帖 at=时点时刻；当天幂等
+  // refresh：上午两时点都没到不发；中午按 roll 判定（确定性）；发帖 at=时点时刻；当天幂等。
+  // 边界钉：窗口卡到发帖整点 from:30——12:29 打开绝不能补发（旧版只看 hour>=from，
+  // 12:00-12:29 之间打开会补出一条 at=12:30 的未来动态，20 点侧同理）
   wx.setStorageSync(fd.KEY, []);
   eq("fd.refresh-morning", fd.refresh("flat", null, null, mkTs(9)), 0);
+  eq("fd.refresh-edge-1229", fd.refresh("flat", null, null, mkTs(12, 29)), 0);
   const wantNoon = fd.hash(dk + "|roll|noon") % 10 < fd.SLOTS[0].threshold;
   eq("fd.refresh-noon", fd.refresh("flat", null, null, mkTs(13)), wantNoon ? 1 : 0);
   ok("fd.refresh-at", fd.load().every((p) => p.id !== dk + "-noon" || p.at === new Date(2026, 10, 25, 12, 30).getTime()));

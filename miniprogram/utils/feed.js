@@ -18,8 +18,9 @@ const CAP = 300; // storage 保险丝（一天约 1 条，够存两年）；页�
 const RENDER_N = 60;
 const PENDING_CAP = 5; // 单次注入的未回应互动上限（防刷屏，剩下的下轮继续）
 
-// 发帖时点：午休 12:30 与晚上 20:30（发帖时刻即 at，窗口只看 hour >= from——
-// 他当天晚些时候打开也能补看到她到点发的动态，像真的发过）
+// 发帖时点：午休 12:30 与晚上 20:30（发帖时刻即 at，窗口看分钟级 now >= from:30——
+// 他当天晚些时候打开也能补看到她到点发的动态，像真的发过。判定必须卡到发帖整点：
+// 只看 hour >= from 的话 20:00-20:29 之间打开会补发出一条 at=20:30 的未来动态）
 const SLOTS = [
   { key: "noon", from: 12, threshold: 5 }, // 当天 50% 概率发
   { key: "night", from: 20, threshold: 6 } // 当天 60% 概率发
@@ -129,13 +130,13 @@ function makePost(dk, slotKey, tierKey, weather, festivalName) {
 function refresh(tierKey, weather, festivalName, now) {
   const now0 = now || Date.now();
   const d = new Date(now0);
-  const hour = d.getHours();
+  const mins = d.getHours() * 60 + d.getMinutes(); // 分钟级判定：卡到发帖整点（from:30）才补发，防 at 落在未来
   const dk = dayKey(now0);
   const list = load();
   let added = 0;
   for (let i = 0; i < SLOTS.length; i += 1) {
     const s = SLOTS[i];
-    if (hour < s.from) break; // SLOTS 按 from 升序，还没到第一个时点后面更没到
+    if (mins < s.from * 60 + 30) break; // SLOTS 按 from 升序，还没到第一个发帖时刻后面更没到
     const id = dk + "-" + s.key;
     if (list.some((x) => x.id === id)) continue; // 已发
     if (hash(dk + "|roll|" + s.key) % 10 >= s.threshold) continue; // 今天这个时点她没想发
