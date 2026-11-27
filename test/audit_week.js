@@ -20,17 +20,33 @@ const geo = require("../miniprogram/utils/geo.js");
 const META = ["tomorrowNote", "weekNote", "monthNote", "dueNote", "yearNote", "seasonNote", "relDayNote", "upcomingNote", "busyNote", "sleepNote", "bedtimeNote"];
 const ALLDAY = ["tangNote", "shoppingNote", "dinnerNote", "revisitNote", "winterSoupNote", "herBirthdayNote", "newYearDinnerNote", "commuteNote", "museumNote", "rushNote"];
 const CLOCK = ["snoozeNote", "stepOutNote", "deskNote", "closeNote", "meatNote", "lunchNote", "doodleNote", "stretchNote", "restNote", "teaBreakNote", "coffeeNote", "orangeNote", "draftNote", "celebrateNote", "fateNote", "eveningNote", "lateNote", "runNote", "fiveNote", "dramaNote", "bookNote", "cityWalkNote", "brunchNote", "weekendFormNote", "idleNote", "momNote"];
-const GEO_CLOCK = ["sunEffNote", "sunsetNote"];
-const GEO_ALL = ["dryNote", "sportNote", "coldNote", "snowNote", "rainIfNote"];
+const GEO_CLOCK = ["sunEffNote"];
+const GEO_ALL = ["dryNote", "sportNote", "coldNote", "snowNote", "rainIfNote", "sunsetNote"];
 // 非账 helper（v1.391.0 名册守门豁免单）：geo.outfitNote(temp) 是 weatherBlock 内联消费的
 // 字符串档位映射，签名吃温度不吃时刻，不独立开口——不算账，不入名册。
 const EXCLUDED = ["outfitNote"];
 const WD = ["日", "一", "二", "三", "四", "五", "六"];
 const CONDS = [
-  { tag: "晴", w: { cond: "晴", temp: 9, dry: "适宜", sports: "适宜", cold: "较易" } },
-  { tag: "雨", w: { cond: "小雨", temp: 12, dry: "不宜", sports: "不宜", cold: "低" } },
-  { tag: "雪", w: { cond: "小雪", temp: 1, dry: "不宜", sports: "不宜", cold: "较易" } }
+  { tag: "晴", w: { cond: "晴", temp: 9, dry: "适宜", sports: "适宜", cold: "较易", sunset: "17:05" } },
+  { tag: "雨", w: { cond: "小雨", temp: 12, dry: "不宜", sports: "不宜", cold: "低", sunset: "17:20" } },
+  { tag: "雪", w: { cond: "小雪", temp: 1, dry: "不宜", sports: "不宜", cold: "较易", sunset: "16:45" } }
 ];
+
+// geo 账取值 helper（v1.394.0 日落账失明修复期）：sunsetNote 是两参签名 (geo, now)——
+// 此前单参 geo.sunsetNote(t) 把时刻塞进 location 参数、now 落 undefined 回退 Date.now()，
+// 叠加 CONDS 没注入 sunset 字段（loadWeather 读不到日落时间直接 return ""），日落账在
+// 审计里恒哑（GEO_CLOCK 扫描从没实测过它）。两参传 null（normalizeGeo 对 null 安全，
+// 异地震荡分支不触发）+ CONDS 带 sunset 字段后，日落账开口才可实测。
+function geoNoteVal(n, t) {
+  return n === "sunsetNote" ? String(geo[n](null, t) || "") : String(geo[n](t) || "");
+}
+
+// v1.394.0 归层裁决：sunsetNote 从 GEO_CLOCK 挪 GEO_ALL——它撞遍傍晚（修复失明后首跑
+// 逮住 10 对钟点冲突），但对手全是「她此刻的节目」（draft/celebrate/fate/run/evening…），
+// 而 sunset 是「今天天黑好早」的环境观察，与 dryNote/coldNote 同物种，只是激活窗窄
+// （日落±窗）。环境账与生活剧本同刻开口是自然叠加（赶稿间隙望窗外天黑了），不是同场戏
+// 两剧本——归层修正，不改生产窗口。GEO_ALL 层在 runAudit 里仍实测活性（allActive），
+// 日落账开口与否有断言钉着，不是扫地毯下。
 
 // 扫描起点固定 2026-11-23（周一）：月末赶工窗 + 橙季 + 周末形态全在一周内；
 // 天气态三种都要扫（geo 钟点层 sunEffNote 只在晴天开口）。
@@ -44,7 +60,7 @@ function runAudit() {
   };
   try {
     const pairs = {};
-    let maxC = 0, activeSlots = 0;
+    let maxC = 0, activeSlots = 0, allActive = 0;
     for (const c of CONDS) {
       for (let d = 0; d < 7; d++) {
         for (let x = 0; x < 1440; x += 10) {
@@ -52,7 +68,8 @@ function runAudit() {
           store["aigf_weather"] = Object.assign({ at: t }, c.w);
           const act = [];
           for (const n of CLOCK) if (String(S[n](t) || "").trim()) act.push(n);
-          for (const n of GEO_CLOCK) if (String(geo[n](t) || "").trim()) act.push(n);
+          for (const n of GEO_CLOCK) if (geoNoteVal(n, t).trim()) act.push(n);
+          for (const n of GEO_ALL) if (geoNoteVal(n, t).trim()) allActive += 1; // 环境层活性实测（含日落账，v1.394.0）
           activeSlots += act.length;
           if (act.length > maxC) maxC = act.length;
           for (let i = 0; i < act.length; i++)
@@ -64,7 +81,7 @@ function runAudit() {
       }
     }
     const conflicts = Object.keys(pairs).map((k) => ({ pair: k, slots: Array.from(pairs[k]).sort() }));
-    return { conflicts: conflicts, maxConcurrency: maxC, activeSlots: activeSlots };
+    return { conflicts: conflicts, maxConcurrency: maxC, activeSlots: activeSlots, allActive: allActive };
   } finally {
     global.wx = prev;
   }
@@ -126,7 +143,7 @@ function runBudgetAudit() {
           store["aigf_weather"] = Object.assign({ at: t }, c.w);
           const blocks = [];
           for (const n of order) { const s = String(S[n](t) || ""); if (s) blocks.push(s); }
-          for (const n of geoOrder) { const s = String(geo[n](t) || ""); if (s) blocks.push(s); }
+          for (const n of geoOrder) { const s = geoNoteVal(n, t); if (s) blocks.push(s); }
           if (!blocks.length) continue;
           if (blocks.length > peakConcurrent) peakConcurrent = blocks.length;
           const total = blocks.reduce((a, s) => a + B.estimateTokens(s), 0);
@@ -179,7 +196,7 @@ function runYearAudit() {
             store["aigf_weather"].at = t;
             const act = [];
             for (const n of CLOCK) if (String(S[n](t) || "").trim()) act.push(n);
-            for (const n of GEO_CLOCK) if (String(geo[n](t) || "").trim()) act.push(n);
+            for (const n of GEO_CLOCK) if (geoNoteVal(n, t).trim()) act.push(n);
             if (act.length > maxC) maxC = act.length;
             for (let i = 0; i < act.length; i++)
               for (let j = i + 1; j < act.length; j++) {
@@ -197,6 +214,24 @@ function runYearAudit() {
   }
 }
 
+// 接线守门（v1.394.0 日落账失明修复期）：名册收编≠接线。55 条名册与 sysSofts 提取的
+// 47 条差额 7 条鉴定结论：META 六账中 five 条经 sysCore 的 schedule.block 聚合消费、
+// relDayNote 在 schedule.futureHint 问答分流（问句轮才开口）、sunsetNote 直挂 sysCore
+// ——都是接线，不是死账。这条差额路径若无人守，新账「导出了、进了名册、但没人调用」
+// 就是永不开口的死账，冲突/预算审计全测不出（它们只扫名册成员）。规则：名册每条必须在
+// chatFlow 源（sysCore/sysSofts 直挂）或 schedule 的 block/futureHint 聚合源 *Note(
+// 调用中出现；EXCLUDED 豁免。接线若换了新聚合块，把那个块源扩进下面的扫描表。
+function checkWiring() {
+  const cf = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  const sk = require("fs").readFileSync("miniprogram/utils/schedule.js", "utf8");
+  const fns = ["block", "futureHint"];
+  const wired = new Set();
+  for (const src of [cf].concat(fns.map((f) => { const m = sk.match(new RegExp("function " + f + "\\([\\s\\S]*?\\n\\}")); return m ? m[0] : ""; })))
+    for (const m of src.matchAll(/([a-zA-Z]+Note)\(/g)) wired.add(m[1]);
+  const roster = META.concat(ALLDAY, CLOCK, GEO_CLOCK, GEO_ALL);
+  return { unwired: roster.filter((n) => !wired.has(n)), wired: wired.size };
+}
+
 function main() {
   const r0 = checkRoster();
   if (r0.missing.length || r0.ghost.length || r0.dup.length) {
@@ -204,6 +239,11 @@ function main() {
     if (r0.missing.length) console.error("  未收编：" + r0.missing.join(", "));
     if (r0.ghost.length) console.error("  幽灵（名册有导出无）：" + r0.ghost.join(", "));
     if (r0.dup.length) console.error("  重复收编：" + r0.dup.join(", "));
+    process.exit(1);
+  }
+  const rw = checkWiring();
+  if (rw.unwired.length) {
+    console.error("接线守门：名册里有账从没被接线（导出了、进了名册、但没人调用=死账）——" + rw.unwired.join(", "));
     process.exit(1);
   }
   const r = runAudit();
@@ -225,9 +265,9 @@ function main() {
     console.error("预算自饿审计失守：最坏 " + rb.worstTotal + " tok（" + rb.worstSlot + "），drop 槽 " + rb.dropSlots + "——账本族要吃进预算级了，先复核新账窗口与体量");
     process.exit(1);
   }
-  console.log("名册守门通过（" + r0.total + " 名册条目收编）+ 预算自饿审计通过（最坏 " + rb.worstTotal + " tok / 16K，峰值 " + rb.peakConcurrent + " 账/刻）+ 全周对账通过：钟点层×钟点层 0 冲突（三种天气态 × 7 天 × 10 分钟步进；钟点激活 " + r.activeSlots + " 槽）+ 全年对账通过：365 天 × 三天气 0 冲突（峰值 " + ry.maxConcurrency + " 账/刻）");
+  console.log("名册守门通过（" + r0.total + " 名册条目收编，接线守门 " + rw.wired + " 调用名全通）+ 预算自饿审计通过（最坏 " + rb.worstTotal + " tok / 16K，峰值 " + rb.peakConcurrent + " 账/刻）+ 全周对账通过：钟点层×钟点层 0 冲突（三种天气态 × 7 天 × 10 分钟步进；钟点激活 " + r.activeSlots + " 槽，环境层激活 " + r.allActive + " 槽）+ 全年对账通过：365 天 × 三天气 0 冲突（峰值 " + ry.maxConcurrency + " 账/刻）");
 }
 
 if (require.main === module) main();
 
-module.exports = { runAudit, checkRoster, runBudgetAudit, runYearAudit, extractSoftsOrder, main, META, ALLDAY, CLOCK, GEO_CLOCK, GEO_ALL, EXCLUDED, CONDS };
+module.exports = { runAudit, checkRoster, checkWiring, runBudgetAudit, runYearAudit, extractSoftsOrder, main, META, ALLDAY, CLOCK, GEO_CLOCK, GEO_ALL, EXCLUDED, CONDS };

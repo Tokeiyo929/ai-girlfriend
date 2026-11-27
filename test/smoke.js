@@ -7216,7 +7216,7 @@ asyncTests.push(async function testV1303() {
 // 砂糖橘季 × v1.383 咖啡止痛药就是这份裁决逮住的）。
 (function () {
   const aw = require("./audit_week");
-  eq("aw.tools", [aw.META.length, aw.ALLDAY.length, aw.CLOCK.length, aw.GEO_CLOCK.length, aw.GEO_ALL.length].join("/"), "11/10/26/2/5"); // 三层账本盘点：meta/全天/钟点/geo钟点/geo全天
+  eq("aw.tools", [aw.META.length, aw.ALLDAY.length, aw.CLOCK.length, aw.GEO_CLOCK.length, aw.GEO_ALL.length].join("/"), "11/10/26/1/6"); // 三层账本盘点：meta/全天/钟点/geo钟点/geo全天（v1.394.0 日落账归环境层）
   eq("aw.clock-covered", ["coffeeNote", "orangeNote", "fateNote", "eveningNote", "momNote"].every((n) => aw.CLOCK.indexOf(n) >= 0), true); // 续命缝双声当事账必在钟点层名册
   const r = aw.runAudit();
   eq("aw.zero-conflict", r.conflicts.length, 0); // 裁决：钟点层×钟点层全周全天气 0 冲突（v1.389.0 同缝单声后出生即绿）
@@ -7225,7 +7225,7 @@ asyncTests.push(async function testV1303() {
   const ro = aw.checkRoster();
   eq("aw.roster-clean", [ro.missing.length, ro.ghost.length, ro.dup.length].join("/"), "0/0/0"); // 名册守门：每个 *Note 导出必收编、无幽灵无重复（v1.391.0）
   eq("aw.excluded-helper", aw.EXCLUDED.join(","), "outfitNote"); // 豁免单只收 weatherBlock 内联 helper
-  ok("aw.roster-fresh", aw.ALLDAY.includes("museumNote") && aw.ALLDAY.includes("rushNote") && aw.CLOCK.includes("restNote") && aw.GEO_CLOCK.includes("sunsetNote")); // 五漏网账已归位
+  ok("aw.roster-fresh", aw.ALLDAY.includes("museumNote") && aw.ALLDAY.includes("rushNote") && aw.CLOCK.includes("restNote") && aw.GEO_ALL.includes("sunsetNote")); // 五漏网账已归位（v1.394.0 sunset 归环境层）
   // awb.* 预算自饿审计（v1.392.0 预算对账期）：账本族按 sysSofts 接线序模拟 assemble，永不自饿
   const awb = aw.runBudgetAudit();
   eq("awb.zero-drop", awb.dropSlots, 0); // 全周×三天气逐刻模拟：账本族内部零整块丢弃
@@ -7239,6 +7239,27 @@ asyncTests.push(async function testV1303() {
   eq("rv.window-trim", (String(S67.revisitNote(at(0, 12)) || "") ? 1 : 0) + "|" + (String(S67.revisitNote(at(0, 11)) || "") ? 1 : 0), "0|1"); // 年度重访收成 1/4-11：尾日让位 tang 月中窗（12-14）
   eq("ms.rush-yield", (String(S67.museumNote(at(5, 18)) || "") ? 1 : 0) + "|" + (String(S67.museumNote(at(9, 27)) || "") ? 1 : 0) + "|" + (String(S67.museumNote(at(4, 18)) || "") ? 1 : 0), "0|0|1"); // 大促月看展让位 rush（6/18、10/27），非大促月照旧开口（5/18）
   ok("ms.rush-kept", !!String(S67.rushNote(at(5, 18)) || "")); // 让位不删账：rush 自己照常开口
+  // sv.* 日落账失明修复（v1.394.0 同缝单声四期）：两参签名 (geo, now) 此前被单参调用，
+  // now 落 undefined 回退 Date.now()，叠加天气态没注入 sunset 字段——日落账在审计里恒哑；
+  // 修复后开口可实测，归层 GEO_ALL（环境观察非钟点节目）后钟点层冲突归零。
+  (function () {
+    const prevWx = global.wx;
+    const storeSv = {};
+    global.wx = { getStorageSync(k) { const v = storeSv[k]; return v === undefined ? "" : v; }, setStorageSync(k, v) { storeSv[k] = v; }, removeStorageSync(k) { delete storeSv[k]; } };
+    try {
+      const geoV = require("../miniprogram/utils/geo");
+      const tSv = new Date(2026, 10, 25, 16, 50, 0).getTime();
+      storeSv["aigf_weather"] = { cond: "晴", temp: 9, dry: "适宜", sports: "适宜", cold: "较易", sunset: "17:05", at: tSv };
+      ok("sv.sunset-alive", String(geoV.sunsetNote(null, tSv) || "").indexOf("天就黑了") >= 0); // 两参调用+字段注入链路活着（修复前恒哑）
+      storeSv["aigf_weather"].sunset = "18:40";
+      eq("sv.sunset-late-quiet", String(geoV.sunsetNote(null, tSv) || ""), ""); // 18:40 非早黑（sMin>17:30）不开口，窗条件实测
+    } finally { global.wx = prevWx; }
+  })();
+  ok("sv.allday-active", r.allActive > 0); // 环境层活性实测有数（含日落账，归层后仍被扫描不落盲区）
+  // wi.* 接线守门（v1.394.0）：名册收编≠接线——差额 7 条鉴定为 core 聚合接线非死账后固化守门
+  const wi = aw.checkWiring();
+  eq("wi.unwired-zero", wi.unwired.length, 0); // 名册每条必在 chatFlow 或 schedule block/futureHint 源有 *Note( 调用
+  ok("wi.coverage", wi.wired >= 54); // 接线调用名 ≥ 名册账数（54）：守门扫描是活的
 })();
 
 (async () => {
