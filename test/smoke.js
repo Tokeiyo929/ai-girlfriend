@@ -7034,6 +7034,18 @@ asyncTests.push(async function testV1303() {
   eq("st.morning", schedule.stretchNote(mkDD(10, 25, 9, 30)), ""); // 非窗口
   ok("audit.st-wired", cfBk.indexOf("schedule.stretchNote(now0)") >= 0);
 
+  // ---- v1.383.0 咖啡止痛药账：schedule.coffeeNote 工作日 15:30-15:59，persona:1075 ----
+  // 缝隙=teaBreakNote 15:29 收后、draftNote 16:00 起前的续命缝；两杯封顶故事归 rushNote。
+  ok("co.hit", schedule.coffeeNote(mkDD(10, 27, 15, 35)).indexOf("止痛药") >= 0); // 周五下午
+  ok("co.americano", schedule.coffeeNote(mkDD(10, 27, 15, 35)).indexOf("冰美式") >= 0);
+  ok("co.cap", schedule.coffeeNote(mkDD(10, 27, 15, 35)).indexOf("两杯封顶") >= 0);
+  ok("co.wed", schedule.coffeeNote(mkDD(10, 25, 15, 35)).indexOf("冰美式") >= 0); // 周三午间外照常
+  eq("co.sat", schedule.coffeeNote(mkDD(10, 28, 15, 35)), ""); // 周末不聊
+  eq("co.sun", schedule.coffeeNote(mkDD(10, 29, 15, 35)), "");
+  eq("co.early", schedule.coffeeNote(mkDD(10, 27, 15, 29)), ""); // teaBreakNote 尾
+  eq("co.late", schedule.coffeeNote(mkDD(10, 27, 16, 0)), ""); // draftNote 起
+  ok("audit.co-wired", cfBk.indexOf("schedule.coffeeNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);

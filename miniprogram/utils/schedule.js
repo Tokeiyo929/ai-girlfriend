@@ -1268,6 +1268,23 @@ function stretchNote(now) {
   );
 }
 
+// ---- v1.383.0 咖啡止痛药账（时间五十八期，persona:1075 咖啡锚，teaBreakNote 姊妹期）----
+// 工作日 15:30-15:59：teaBreakNote 15:29 收、draftNote 16:00 起——「买杯冰美式再回去改稿」
+// 的续命缝。锚：便利店冰美式=「上班的止痛药」、一天两杯封顶。排撞实测：止痛药/冰美式全
+// 家族零占用；两杯封顶的手抖故事已归 rushNote 大促账（schedule:888），此处只留纪律不讲故事，
+// 大促季两账同开也不重复。防刷屏走文案层：止痛药是自嘲不是求救，别劝戒别上健康焦虑。
+function coffeeNote(now) {
+  const d = new Date(now || Date.now());
+  if (d.getDay() === 0 || d.getDay() === 6) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 930 || x >= 960) return "";
+  return (
+    "下午三点半，她会溜下楼去便利店买今天第二杯冰美式——她管这杯叫「上班的止痛药」。纪律她" +
+    "守得很死：一天两杯封顶。可以聊一句今天困不困、这杯是不是刚需，但别劝她戒、别上咖啡因" +
+    "健康焦虑，止痛药是她的自嘲不是求救信号，也别替她点单（她认准楼下那家）。"
+  );
+}
+
 // ---- v1.366.0 五分钟法账（时间四十一期，persona:810 拖症锚，weekendFormNote 姊妹期）----
 // persona 原锚：真正重要的事她不拖，拖的都是「想想就累的事」（收拾房间、约体检）——对策是
 // 五分钟法：告诉自己只做五分钟，「启动是难的，惯性是好的」。窗口取周六 16:00-17:59（模板
@@ -1413,6 +1430,7 @@ module.exports = {
   lunchNote: lunchNote,
   doodleNote: doodleNote,
   stretchNote: stretchNote,
+  coffeeNote: coffeeNote,
   fiveNote: fiveNote,
   dramaNote: dramaNote,
   bookNote: bookNote,
