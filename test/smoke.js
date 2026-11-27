@@ -7164,7 +7164,7 @@ asyncTests.push(async function testTourPages() {
   const fsT = require("fs");
   const tourSrc = fsT.readFileSync("test/pages-tour.js", "utf8");
   const routes = tourSrc.match(/"\/pages\/[a-z]+\/[a-z]+"/g) || [];
-  eq("tour.routes", routes.length, 10); // 巡访清单十页（v1.398.0 收编 report，有意增页时同步改这里）
+  eq("tour.routes", routes.length, 11); // 巡访清单十一页（v1.413.0 收编 sport，有意增页时同步改这里）
   const missing = routes
     .map((r) => "miniprogram" + r.replace(/"/g, "") + ".json")
     .filter((p) => { try { JSON.parse(fsT.readFileSync(p, "utf8")); return false; } catch (e) { return true; } });
@@ -7968,6 +7968,88 @@ asyncTests.push(async function testHerMoments() {
   ok("hrep.wire", mjs.indexOf("herreply.herReply(feed.load()") >= 0 && mjs.indexOf("herreply.herAnswer(reacted.list") >= 0 && mjs.indexOf("momentsMine.save(answered.list)") >= 0 && mjs.indexOf("momentsMine.addReply(id, t)") >= 0 && mjs.indexOf("她回复了你的评论") >= 0 && mjs.indexOf("onHerCmtPress") >= 0 && mjs.indexOf("onReplySend") >= 0);
   // wxml 楼中楼：她的行长按热区（data-hers）+ 两侧 label 行 + 我的动态回复框（comment-box 两处）
   ok("hrep.wxml", mwxml.indexOf('bindlongpress="onHerCmtPress"') >= 0 && mwxml.indexOf('data-hers="{{c.hers}}"') >= 0 && (mwxml.match(/\{\{c\.label\}\}/g) || []).length === 2 && mwxml.indexOf('bindconfirm="onReplySend"') >= 0 && (mwxml.match(/class="comment-box"/g) || []).length === 2);
+});
+
+// ---- v1.413.0 微信运动（utils/sport 步数榜 + 每日点赞账，决策终身一次只对「今日」生效）----
+// sp.* 已被晾晒账占用，本期用 sw.* 前缀。
+asyncTests.push(async function testSport() {
+  const sport = require("../miniprogram/utils/sport");
+  const NOW = 1800000000000;
+  const seq = (arr) => { let i = 0; return () => arr[Math.min(i++, arr.length - 1)]; };
+  const tick = (acc, tier, rng) => sport.tick(acc, { now: NOW, tier: tier, rng: rng });
+  // 导出形状 + 档位概率钉
+  ok("sw.export", typeof sport.herSteps === "function" && typeof sport.mySteps === "function" && typeof sport.board === "function" && typeof sport.tick === "function" && typeof sport.blockText === "function" && typeof sport.likeHer === "function" && sport.KEY === "aigf_sport" && sport.BACK_MIN_MS === 1800000 && sport.BACK_MAX_MS === 86400000 && sport.TANG_BONUS === 3000);
+  ok("sw.tier", sport.HER_LIKE_CHANCE.flat === 0.12 && sport.HER_LIKE_CHANCE.low === 0.08 && sport.HER_LIKE_CHANCE.good === 0.2 && sport.HER_LIKE_CHANCE.happy === 0.25 && sport.HER_LIKE_CHANCE.upset === 0 && sport.BACK_CHANCE.flat === 0.4 && sport.BACK_CHANCE.low === 0.3 && sport.BACK_CHANCE.good === 0.55 && sport.BACK_CHANCE.happy === 0.6 && sport.BACK_CHANCE.upset === 0.1);
+  // 步数确定性：同一天任意时刻同值、落在档位窗内、不同人种子不同；档位锚同 herStatus（周六跑步 > 工作日）
+  const SAT = new Date(2026, 10, 21).getTime(); // 2026-11-21 周六，run-hash 命中进跑步档
+  const SAT_LATER = SAT + 5 * 3600000; // 同一天晚 5 小时
+  ok("sw.steps-deterministic", sport.herSteps(SAT) === sport.herSteps(SAT_LATER) && sport.mySteps(SAT) === sport.mySteps(SAT_LATER) && sport.friendSteps("唐唐", SAT) === sport.friendSteps("唐唐", SAT_LATER));
+  ok("sw.steps-range", sport.herSteps(SAT) >= sport.RUN_RANGE[0] && sport.herSteps(SAT) <= sport.RUN_RANGE[1] && sport.herSteps(NOW) >= sport.WORK_RANGE[0] && sport.herSteps(NOW) <= sport.WORK_RANGE[1] && sport.mySteps(NOW) >= sport.MY_RANGE[0] && sport.mySteps(NOW) <= sport.MY_RANGE[1] && sport.friendSteps("路人甲", NOW) >= sport.FRIEND_RANGE[0] && sport.friendSteps("路人甲", NOW) <= sport.FRIEND_RANGE[1]);
+  // 唐唐运动搭子步数偏高（+3000 落在全域窗之上半段）
+  ok("sw.tang", sport.friendSteps("唐唐", SAT) >= sport.FRIEND_RANGE[0] + sport.TANG_BONUS);
+  // 榜：我+她+ROSTER 全员、rank 1 起、步数倒序
+  const bd = sport.board(SAT);
+  const sorted = bd.every((r, i) => i === 0 || bd[i - 1].steps >= r.steps);
+  ok("sw.board", Array.isArray(bd) && bd.length >= 8 && bd.some((r) => r.me === 1 && r.her === 0 && r.name === "我") && bd.some((r) => r.her === 1 && r.me === 0) && bd[0].rank === 1 && bd[bd.length - 1].rank === bd.length && sorted);
+  // 主动赞：中→落赞+时刻=now；不中→seenActive 定案静默（今日永不重掷）；upset 恒 0
+  const blank = sport.blankAcc(sport.dayKey(SAT));
+  const w = tick(blank, "good", seq([0]));
+  const l = tick(blank, "good", seq([1]));
+  ok("sw.active-hit", w.changed === true && w.acc.herLiked === 1 && w.acc.herLikedTs === NOW && w.acc.seenActive === 1);
+  ok("sw.active-miss", l.changed === false && l.acc.herLiked === 0 && l.acc.seenActive === 1);
+  ok("sw.upset-zero", tick(blank, "upset", seq([0])).changed === false);
+  // 终身一次（每日账）：已定案再 tick 零 rng——她不会今天没赞明天补赞
+  const pre = l.acc;
+  let calls = 0;
+  const once = tick(pre, "happy", () => { calls += 1; return 0; });
+  ok("sw.once", calls === 0 && once.changed === false && once.acc.herLiked === 0);
+  // 回赞窗门两端：我赞后 <30min 不动账不落标记（下次刷新再过）；>=30min 掷（中→落赞）
+  const afterLike = { date: "2026-06-20", mineLiked: 1, mineLikedTs: NOW - 60000, herLiked: 0, herLikedTs: 0, seenActive: 1, seenBack: 0, served: 0 };
+  const early = tick(afterLike, "happy", seq([0]));
+  const ripe = { ...afterLike, mineLikedTs: NOW - 3600000 };
+  const backHit = tick(ripe, "happy", seq([0]));
+  const backMiss = tick(ripe, "happy", seq([1]));
+  ok("sw.back-early", early.changed === false && early.acc.seenBack === 0 && early.acc.herLiked === 0);
+  ok("sw.back-hit", backHit.changed === true && backHit.acc.herLiked === 1 && backHit.acc.herLikedTs === NOW && backHit.acc.seenBack === 1);
+  ok("sw.back-miss", backMiss.changed === false && backMiss.acc.herLiked === 0 && backMiss.acc.seenBack === 1);
+  // 超 24h 旧赞不补：进决策（seenBack 定案）但不落赞
+  const stale = { ...afterLike, mineLikedTs: NOW - 2 * sport.BACK_MAX_MS };
+  ok("sw.back-stale", tick(stale, "happy", seq([0])).acc.herLiked === 0);
+  // 她已赞过 → 主动赞决策不再掷（零 rng），回赞分支同跳过
+  const already = { ...blank, herLiked: 1, seenActive: 0 };
+  let calls2 = 0;
+  ok("sw.active-skip", tick(already, "good", () => { calls2 += 1; return 0; }).changed === false && calls2 === 0);
+  // 注入块：她赞且未 served → 文案带我的步数；served 过 → 静默；没赞 → 静默
+  const hitAcc = { date: sport.dayKey(NOW), mineLiked: 0, mineLikedTs: 0, herLiked: 1, herLikedTs: NOW, seenActive: 1, seenBack: 0, served: 0 };
+  const txt = sport.blockText(hitAcc, 9999);
+  ok("sw.block-hit", txt.indexOf("点了个赞") >= 0 && txt.indexOf("9999") >= 0);
+  ok("sw.block-served", sport.blockText({ ...hitAcc, served: 1 }, 9999) === "");
+  ok("sw.block-none", sport.blockText(blank, 9999) === "");
+  // wx 编排层（最小 mock）：likeHer 落账持久化 + 今日已赞拒重；跨日自动重置；block 注完 served 落库
+  const prevWx = global.wx;
+  try {
+    const storage = {};
+    global.wx = { getStorageSync: (k) => storage[k], setStorageSync: (k, v) => { storage[k] = v; }, removeStorageSync: (k) => { delete storage[k]; } };
+    ok("sw.like-first", sport.likeHer(SAT) === 1 && sport.today(SAT).mineLiked === 1 && sport.today(SAT).mineLikedTs === SAT);
+    ok("sw.like-twice", sport.likeHer(SAT_LATER) === 0 && sport.today(SAT_LATER).mineLikedTs === SAT);
+    const nd = SAT + 86400000; // 次日：账自动重置，mineLiked 清零
+    ok("sw.day-reset", sport.today(nd).date === sport.dayKey(nd) && sport.today(nd).mineLiked === 0 && sport.today(nd).mineLikedTs === 0);
+    storage[sport.KEY] = hitAcc;
+    const bt = sport.block(NOW);
+    ok("sw.block-served-land", bt.indexOf("点了个赞") >= 0 && sport.today(NOW).served === 1);
+    ok("sw.block-twice", sport.block(NOW) === "");
+  } finally { global.wx = prevWx; }
+  // 编排接线：chatFlow 注入链挂 sport.block；settings 入口 goSport；app.json 注册 sport 页
+  const cjs = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  const sjs = require("fs").readFileSync("miniprogram/pages/settings/settings.js", "utf8");
+  const awxml = require("fs").readFileSync("miniprogram/app.json", "utf8");
+  const swxml = require("fs").readFileSync("miniprogram/pages/settings/settings.wxml", "utf8");
+  ok("sw.wire", cjs.indexOf('require("./sport")') >= 0 && cjs.indexOf("sport.block(now0)") >= 0 && sjs.indexOf("goSport") >= 0 && awxml.indexOf("pages/sport/sport") >= 0 && swxml.indexOf('bindtap="goSport"') >= 0);
+  // wxml/wxss 落位：头部大数+她赞灰字+她行点赞+排名列；豁免说明写死在页面
+  const pwxml = require("fs").readFileSync("miniprogram/pages/sport/sport.wxml", "utf8");
+  const pwxss = require("fs").readFileSync("miniprogram/pages/sport/sport.wxss", "utf8");
+  const pjs = require("fs").readFileSync("miniprogram/pages/sport/sport.js", "utf8");
+  ok("sw.page", pwxml.indexOf("今日步数") >= 0 && pwxml.indexOf("herLikedText") >= 0 && pwxml.indexOf('wx:if="{{item.her}}"') >= 0 && pwxml.indexOf('bindtap="onLike"') >= 0 && (pwxml.match(/\{\{item\.rank\}\}/g) || []).length === 1 && pwxss.indexOf(".btn-like.on") >= 0 && pjs.indexOf("sport.board(now)") >= 0 && pjs.indexOf("sport.likeHer") >= 0);
 });
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：

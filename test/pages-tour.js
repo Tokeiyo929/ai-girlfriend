@@ -1,4 +1,4 @@
-// 全页面视觉回归巡访（v1.255.0）：九页逐页截图 + console/异常收集。
+// 全页面视觉回归巡访（v1.255.0，v1.413.0 十一页）：逐页截图 + console/异常收集。
 // 前置同 automator.run.js：IDE 已开、服务端口已开（连接配方照抄，绕 checkVersion）。
 // 聊天页塞三条成型 renderList（时间条+他/她/引用）让气泡可目检，不依赖后端。
 // 运行：node test/pages-tour.js
@@ -21,7 +21,8 @@ const PAGES = [
   ["favorites", "/pages/favorites/favorites"],
   ["fontsize", "/pages/fontsize/fontsize"],
   ["storage", "/pages/storage/storage"],
-  ["report", "/pages/report/report"]
+  ["report", "/pages/report/report"],
+  ["sport", "/pages/sport/sport"]
 ];
 
 const consoleLines = [];

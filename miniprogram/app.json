@@ -10,7 +10,8 @@
     "pages/fontsize/fontsize",
     "pages/storage/storage",
     "pages/call/call",
-    "pages/report/report"
+    "pages/report/report",
+    "pages/sport/sport"
   ],
   "window": {
     "navigationBarTitleText": "小雅",

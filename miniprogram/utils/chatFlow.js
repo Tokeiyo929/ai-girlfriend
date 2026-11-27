@@ -28,6 +28,7 @@ const festivals = require("./festivals");
 const petname = require("./petname");
 const correct = require("./correct");
 const feed = require("./feed");
+const sport = require("./sport");
 const geo = require("./geo");
 const memory = require("./memory");
 const hisData = require("./hisData");
@@ -518,6 +519,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     pledge.block(now0),
     correct.block(now0),
     feed.block(now0),
+    sport.block(now0), // 微信运动点赞账（v1.413.0）：她今天给我步数点过赞未注入才激活，注完 served 不重复
     residue.block(now0),
     diary.block(now0),
     diary.reflectBlock(now0),
