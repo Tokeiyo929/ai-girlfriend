@@ -193,6 +193,45 @@ const store = require("../miniprogram/utils/store");
   eq("mem.block-empty", memory.memoryBlock([], ""), "");
 })();
 
+// ---- 2a'. memory.consolidate 纠偏重试（v1.396.0，instructor Fixing retries 同构）：坏 JSON
+// 追加纠偏指令再请求一次（最多一次）；好 JSON 不重试；网络 fail 不重试（瞬时故障重试成功率低）
+asyncTests.push(async function testFixRetry() {
+  const memory = require("../miniprogram/utils/memory");
+  const previousRequest = wx.request;
+  const calls = [];
+  const settings = { apiBase: "http://x", apiKey: "k", model: "m" };
+  try {
+    let n = 0;
+    wx.request = (opts) => { calls.push(opts); n += 1; opts.success({ data: { choices: [{ message: { content: '{"add":["他养了猫"],"del":[]}' } }] } }); };
+    const r1 = await memory.consolidate(settings, [], "他：我养了只猫");
+    eq("mem.fix-good-once", [calls.length, r1.add[0]], [1, "他养了猫"]); // 好 JSON 一次到位不重试
+
+    calls.length = 0; n = 0;
+    wx.request = (opts) => {
+      calls.push(opts);
+      n += 1;
+      opts.success({ data: { choices: [{ message: { content: n === 1 ? "我记下了！" : '{"add":["他在学吉他"],"del":[]}' } }] } });
+    };
+    const r2 = await memory.consolidate(settings, [], "他：我在学吉他");
+    eq("mem.fix-retry", [calls.length, r2.add[0]], [2, "他在学吉他"]); // 坏 JSON 纠偏重试一次救回
+    ok("mem.fix-retry-msg", calls[1].data.messages.length === 3 && calls[1].data.messages[1].role === "assistant" && calls[1].data.messages[1].content === "我记下了！" && calls[1].data.messages[2].content.indexOf("不是合法 JSON") >= 0); // 纠偏轮=assistant 坏输出+user 纠偏指令追加进对话
+    ok("mem.fix-retry-prompt", calls[1].data.messages[0] === calls[0].data.messages[0]); // 原 prompt 原样保留
+
+    calls.length = 0;
+    wx.request = (opts) => { calls.push(opts); opts.success({ data: { choices: [{ message: { content: "还是不合法" } }] } }); };
+    const r3 = await memory.consolidate(settings, [], "他：x");
+    eq("mem.fix-twice-null", [calls.length, r3], [2, null]); // 重试也坏=放弃，静默 null（原语义）
+
+    calls.length = 0;
+    wx.request = (opts) => { calls.push(opts); opts.fail({ errMsg: "request:fail" }); };
+    const r4 = await memory.consolidate(settings, [], "他：x");
+    eq("mem.fix-fail-no-retry", [calls.length, r4], [1, null]); // 网络失败不重试
+  } finally {
+    if (previousRequest) wx.request = previousRequest;
+    else delete wx.request;
+  }
+});
+
 // ---- 2b. memory.tidy 记忆整理 + chatFlow 做梦接线（v1.19.0 她做梦，Letta dreaming 精神）----
 asyncTests.push(async function testTidy() {
   const memory = require("../miniprogram/utils/memory");

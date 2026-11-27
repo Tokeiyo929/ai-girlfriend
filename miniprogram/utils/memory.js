@@ -172,7 +172,10 @@ function parseOps(content) {
   }
 }
 
-// 提炼一轮对话 → {add, del}；失败返回 null（调用方静默跳过）
+// 提炼一轮对话 → {add, del}；失败返回 null（调用方静默跳过）。
+// v1.396.0 纠偏重试（instructor Fixing retries 同构）：输出不是合法 JSON 时，把坏输出
+// 连同纠偏指令追加进对话再请求一次（最多一次）——记忆是核心资产，坏 JSON=整轮提炼
+// 静默丢失；纠偏轮只针对格式错误，网络失败不重试（瞬时故障重试成功率低还拖时）。
 function consolidate(settings, memoryList, exchange) {
   return new Promise((resolve) => {
     const lines = memoryList.map((m) => "- " + m.text).join("\n") || "（空）";
@@ -188,31 +191,43 @@ function consolidate(settings, memoryList, exchange) {
       "旧住址与新住址冲突时把旧条目放进 del；" +
       "不记寒暄、玩笑和「小雅」自己说的话；一条一句、简洁，用「他」开头的第三人称，如「他在杭州做程序员」「他对花生过敏」；" +
       "add 最多 3 条，没有值得记的就输出空数组；新信息与旧条目冲突/过时时，把旧条目原文放进 del。";
-    wx.request({
-      url: settings.apiBase,
-      method: "POST",
-      timeout: 60000,
-      header: {
-        "content-type": "application/json",
-        Authorization: "Bearer " + settings.apiKey
-      },
-      data: {
-        model: settings.model,
-        messages: [{ role: "user", content: prompt }],
-        stream: false,
-        temperature: 0.2
-      },
-      success(res) {
-        try {
-          resolve(parseOps(res.data.choices[0].message.content));
-        } catch (e) {
+    const FIX =
+      "你上一条回复不是合法 JSON，无法解析。重新对照上面的规则，只输出 JSON：" +
+      "{\"add\":[{\"text\":\"新事实\",\"w\":3}],\"del\":[\"旧事实原文\"]}，不要任何解释或多余文字。";
+    let retried = false;
+    const ask = (msgs) => {
+      wx.request({
+        url: settings.apiBase,
+        method: "POST",
+        timeout: 60000,
+        header: {
+          "content-type": "application/json",
+          Authorization: "Bearer " + settings.apiKey
+        },
+        data: {
+          model: settings.model,
+          messages: msgs,
+          stream: false,
+          temperature: 0.2
+        },
+        success(res) {
+          let out = null;
+          try {
+            out = parseOps(res.data.choices[0].message.content);
+          } catch (e) {
+            out = null;
+          }
+          if (out || retried) return resolve(out);
+          retried = true;
+          const bad = String((res.data.choices[0].message && res.data.choices[0].message.content) || "");
+          ask(msgs.concat([{ role: "assistant", content: bad }, { role: "user", content: FIX }]));
+        },
+        fail() {
           resolve(null);
         }
-      },
-      fail() {
-        resolve(null);
-      }
-    });
+      });
+    };
+    ask([{ role: "user", content: prompt }]);
   });
 }
 
