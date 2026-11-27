@@ -7058,6 +7058,18 @@ asyncTests.push(async function testV1303() {
   eq("run.wed", schedule.runNote(mkDD(10, 25, 18, 30)), ""); // 周三 fateNote 地盘
   ok("audit.run-wired", cfBk.indexOf("schedule.runNote(now0)") >= 0);
 
+  // ---- v1.386.0 城市抽卡账：schedule.cityWalkNote 周日 12:00-12:59，persona:935 ----
+  // 缝隙=bookNote 11:59 收后、idleNote 13:00 起前的周日午间，书店出来顺路抽卡。
+  ok("qk.hit", schedule.cityWalkNote(mkDD(10, 29, 12, 20)).indexOf("城市抽卡") >= 0); // 周日午间
+  ok("qk.face", schedule.cityWalkNote(mkDD(10, 29, 12, 20)).indexOf("门脸") >= 0);
+  ok("qk.rand", schedule.cityWalkNote(mkDD(10, 29, 12, 40)).indexOf("走到哪算哪") >= 0); // 窗口后段
+  ok("qk.book", schedule.cityWalkNote(mkDD(10, 29, 12, 0)).indexOf("书店") >= 0); // 窗口起点，与 bookNote 衔接
+  eq("qk.early", schedule.cityWalkNote(mkDD(10, 29, 11, 59)), ""); // bookNote 尾
+  eq("qk.late", schedule.cityWalkNote(mkDD(10, 29, 13, 0)), ""); // idleNote 起
+  eq("qk.sat", schedule.cityWalkNote(mkDD(10, 28, 12, 20)), ""); // 周六 brunchNote 地盘
+  eq("qk.wed", schedule.cityWalkNote(mkDD(10, 25, 12, 20)), ""); // 周三 meatNote 地盘
+  ok("audit.qk-wired", cfBk.indexOf("schedule.cityWalkNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);

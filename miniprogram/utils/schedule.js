@@ -1365,6 +1365,25 @@ function bookNote(now) {
   );
 }
 
+// ---- v1.386.0 城市抽卡账（时间六十期，persona:935 出走型路线库锚，bookNote 接力期）----
+// persona 原锚：出走型周末路线库——老城区随机步行，她管这个叫「城市抽卡」，走到哪算哪，
+// 碰到好看的门脸就拍；「周末的厨房是我的工作室二号」也在这条路线库上（开火归 meal/dinner）。
+// 窗口取周日 12:00-12:59：bookNote 11:59 收、idleNote 13:00 起，周日午间唯一空段——
+// 上午泡书店，出来正好顺路抽卡。周六傍晚的走是 runNote（河堤跑步账，时间五十九期），
+// 周末白天的看展是 museumNote，都不叠。防刷屏走文案层——抽卡是随机的，别规划路线别当
+// 导游，也别把「拍到好看的门脸」写成打卡任务。
+function cityWalkNote(now) {
+  const d = new Date(now || Date.now());
+  if (d.getDay() !== 0) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 720 || x >= 780) return "";
+  return (
+    "周日中午她从书店出来多半不直接回家——老城区走到哪算哪，她管这叫「城市抽卡」，碰到好看的" +
+    "门脸就拍一张，抽到什么算什么。这是她出走型周末的经典路线，不用目的地。可以随口问问她今天" +
+    "抽到什么街、拍没拍到好门脸，别帮她规划路线，也别把抽卡说成打卡——她走的是随机，不是行程。"
+  );
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -1456,6 +1475,7 @@ module.exports = {
   fiveNote: fiveNote,
   dramaNote: dramaNote,
   bookNote: bookNote,
+  cityWalkNote: cityWalkNote,
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,
