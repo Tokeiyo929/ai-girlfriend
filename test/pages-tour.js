@@ -152,6 +152,21 @@ async function main() {
           pg.setData({ scrollInto: "t6" });
         }).catch(() => {});
         await page.waitFor(300);
+        // 强提醒浮层目检（v1.418.0）：主截图后塞 strongAlert 补一张（全屏浮层遮底，和主体
+        // 内容分两张各目检各的；截完收回再走下一页，不串染）
+        await miniProgram.evaluate(function () {
+          const pages = getCurrentPages();
+          const pg = pages[pages.length - 1];
+          pg.setData({ strongAlert: { preview: "稿子画完了，快夸我！" } });
+        }).catch(() => {});
+        await page.waitFor(400);
+        await miniProgram.screenshot({ path: path.join(SHOT_DIR, "tour-" + String(i + 1).padStart(2, "0") + "-" + name + "-strong.png") });
+        await miniProgram.evaluate(function () {
+          const pages = getCurrentPages();
+          const pg = pages[pages.length - 1];
+          pg.setData({ strongAlert: null });
+        }).catch(() => {});
+        await page.waitFor(200);
       }
       if (name === "report") {
         const view = fakeReportView();

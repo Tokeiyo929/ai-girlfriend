@@ -17,6 +17,7 @@ const meStore = require("../../utils/me");
 const { EMOJI_GROUPS, EMOJIS } = require("../../utils/emoji");
 const herpin = require("../../utils/herpin"); // 置顶预览共用一个口径（v1.414.0）
 const reminder = require("../../utils/reminder"); // 消息提醒（v1.415.0，微信长按消息→提醒 同构）
+const strong = require("../../utils/strong"); // 强提醒（v1.418.0，微信聊天详情→强提醒 同构）
 const REM_TICK_MS = 30 * 1000; // 提醒到点扫描步长（v1.415.0）：前台 30s 扫一次，离开页面 onShow 补扫
 
 // 聊天照片持久化目录：压缩后拷进来（temp 路径会失效），气泡显示与发给模型同一份
@@ -49,6 +50,7 @@ Page({
     renderList: [],
     inputText: "",
     callin: { open: false, opener: "", note: "" }, // 她主动来电浮条（v1.267.0，接听/挂断）
+    strongAlert: null, // 强提醒全屏浮层（v1.418.0）：资料页武装后她第一条消息触发，点任意处关
     streaming: false,
     ghostTyping: false, // 输入中抖动（v1.406.0）：迟滞期标题亮熄变奏的页面态，与 streaming 共用标题三元
     scrollInto: "",
@@ -683,6 +685,12 @@ Page({
 
   onLinkClose() {
     this.setData({ openLinkCard: null });
+  },
+
+  // 强提醒浮层收起（v1.418.0）：点任意处关（微信强提醒弹屏点击即进会话，这里已在会话内
+  // 收窄为点遮罩收起），开关已在 consume 时自动关闭，收起只清页面态
+  onStrongDismiss() {
+    this.setData({ strongAlert: null });
   },
 
   // 她的转账卡收钱（v1.271.0，微信转账点「收钱」同构）：未收才落 state=got（唯一写入
@@ -1429,7 +1437,7 @@ Page({
         await sleep(jit.offMs); if (!awake()) return;
         this.setData({ ghostTyping: true }); // 再亮：重打中，流式开始时 setMessages 会收掉
       } else {
-        await sleep(lagMs);
+        if (lagMs > 0) await sleep(lagMs); // 迟滞 0 直接开流（jitter 零长退化同款；chat-page 假时钟 stub 0 用）
         if (!awake()) return;
       }
     }
@@ -1479,6 +1487,7 @@ Page({
   // 同家族：重答轮/续写轮/变体挂账/自动重试不演；骰子局优先；24h 冷却账 store 独立键。
   let songSys = ""; // 声明前置：位置局门（下一行 if）引用它，放歌曲块前会 TDZ
   let paySys = ""; // 同上：转账门也在位置局门后被引用，一并前置防 TDZ
+  let redSys = ""; // 同上：文件门（v1.409）/链接门（v1.416）守卫引用它，放红包块前会 TDZ（chat-page 实跑抓回）
   let locSys = "";
   if (tailMsg && tailMsg.role === "user" && tailMsg.content && !diceSys && !contactSys && !locSys && !songSys && !paySys) {
     const hl = chatFlow.maybeHerloc({ rand: Math.random(), pick: Math.random(), lastAt: store.loadHerlocAt(), rounds: hist.length, content: tailMsg.content });
@@ -1610,7 +1619,6 @@ Page({
     // （role:"ai" 带 red，进 LLM 历史——她真实做的事要被记住；与用户红包同款橙卡，她拆/我拆
     // 状态字各说各话）。落卡立即 saveHistory（流式失败红包也在账），72h 冷却账在 store；
     // 同 unsay 守卫：重答轮/续写轮/自动重试不重演。
-    let redSys = "";
     if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys && !paySys) {
       const r = chatFlow.maybeRedpacket({ rand: Math.random(), pick: Math.random(), lastAt: store.loadRedpacketAt(), rounds: hist.length });
       if (r) {
@@ -1784,6 +1792,15 @@ Page({
         // 承诺账本只吃纯续写文本（续写里她答应的事照常入账）；续写不触发语音（不另起一轮）
         chatFlow.onAiReply(cont ? content.slice(cont.base.length) : finalText, Date.now());
         if (!cont) this.maybeSpeak(aiMsg, finalText); // 她发语音（v1.207.0）：开关开着就转语音挂气泡
+        // 强提醒消费（v1.418.0，微信聊天详情→强提醒 同构）：资料页武装 3 小时窗内，她这轮
+        // 回复落定即触发全屏浮层+振动，提醒一次自动关闭（consume 内部 disarm，微信同款）。
+        // 预览共用 previewOf 一个口径（账本尾条=这轮最后落地的她侧消息，家族卡/正文都接得住）
+        const sr = strong.consume(Date.now());
+        if (sr) {
+          const last = this.messages[this.messages.length - 1];
+          this.setData({ strongAlert: { preview: last ? (herpin.previewOf(last) || "[消息]") : "[消息]" } });
+          wx.vibrateLong();
+        }
         // 滚动摘要（v1.257.0，SillyTavern Summarize non-blocking 同构）：后台非阻塞跑，
         // 窗口外旧段攒批由模型增量重摘；失败静默，聊天回复不等它（不 await）
         chatFlow.digestRound(this.settings, hist);

@@ -2,6 +2,7 @@
 const assert = require("node:assert/strict");
 const config = require("../miniprogram/utils/config");
 const flow = require("../miniprogram/utils/chatFlow");
+const schedule = require("../miniprogram/utils/schedule");
 const ai = require("../miniprogram/utils/ai");
 const store = require("../miniprogram/utils/store");
 
@@ -58,8 +59,13 @@ Object.assign(flow, {
   consolidateRound: async () => ({}),
   // 概率门钉死（v1.261 unsay / v1.264 红包 / v1.265 她拍）：引擎走真实现但测试环境对话轮数
   // 已过语境门，随机命中会把灰字/红包卡顶进断言末位；接线锚点归 smoke 断言管，页面流程测试只要确定性
-  maybeUnsay: () => null, maybeRedpacket: () => null, maybeHerpat: () => null, maybeDice: () => null, maybeCallin: () => null, maybeContact: () => null, maybeHerloc: () => null, maybeSong: () => null, maybeHerpay: () => null, maybeHerFile: () => null, maybeHerLink: () => null
+  maybeUnsay: () => null, maybeRedpacket: () => null, maybeHerpat: () => null, maybeDice: () => null, maybeCallin: () => null, maybeContact: () => null, maybeHerloc: () => null, maybeSong: () => null, maybeHerpay: () => null, maybeHerFile: () => null, maybeHerLink: () => null,
+  // v1.404 输入前迟滞睡在假 setTimeout 里永不醒（resolve 被 parked），开局轮永远开不出流——
+  // chat.js 迟滞 0 直接开流（jitter 零长退化同款），这里 stub 0 拿回 v1.403 前的同步语义；
+  // 硬睡窗同理掐掉防夜间跑测全轮静默挂账（isAsleepAt 真 23:30–8:00 拦开局轮）
+  typingLag: () => 0, typingJitter: () => ({ blink: false, quietMs: 0, onMs: 0, offMs: 0 })
 });
+schedule.isAsleepAt = () => false;
 ai.chatStream = (callbacks) => {
   // 与生产 ai.js 同构：abort 除置标志外还要带出 onError("已取消") 走 finish
   // （失败气泡+streaming 复位+reason=已取消 不自动重试），光置标志会卡死流式态

@@ -53,6 +53,15 @@
     </view>
   </view>
 
+  <!-- 强提醒开关（v1.418.0，微信 聊天详情→强提醒 同构）：点行翻转，3 小时内她第一条
+       消息在聊天页全屏提醒，提醒一次自动关闭（微信同款）；无 chevron（开关不是跳转） -->
+  <view class="cell" bindtap="onStrongToggle">
+    <view class="row">
+      <text class="label">强提醒</text>
+      <text class="value">{{strongOn ? "已开启 · 3小时内她的第一条消息全屏提醒" : "关"}}</text>
+    </view>
+  </view>
+
   <view class="cell link" bindtap="goSettings">
     <view class="row">
       <text class="label">她的设置</text>

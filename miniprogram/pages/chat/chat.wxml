@@ -463,4 +463,16 @@
       <view class="rp-close" catchtap="onLinkClose">关闭</view>
     </view>
   </view>
+
+  <!-- 强提醒全屏浮层（v1.418.0，微信聊天详情→强提醒 同构收窄）：资料页武装 3 小时窗内她
+       第一条消息触发（名字+预览，微信强提醒弹屏同位），点任意处收起，提醒一次自动关闭；
+       个人小程序拿不到系统级全屏通知（同 v1.415 豁免），收窄为应用内浮层——应用开着才见 -->
+  <view wx:if="{{strongAlert}}" class="rp-mask sr-mask" bindtap="onStrongDismiss">
+    <view class="sr-card">
+      <view class="sr-tag">强提醒</view>
+      <view class="sr-name">{{personaName}}</view>
+      <view class="sr-line">{{strongAlert.preview}}</view>
+      <view class="sr-hint">点任意处关闭 · 提醒一次后自动关闭</view>
+    </view>
+  </view>
 </view>

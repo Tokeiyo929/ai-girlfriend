@@ -8218,6 +8218,49 @@ asyncTests.push(async function testReminder() {
   ok("pr.page", chjs.indexOf('require("../../utils/reminder")') >= 0 && chjs.indexOf("setInterval(() => this.refreshReminders(), REM_TICK_MS)") >= 0 && chjs.indexOf("clearInterval(this._remTimer)") >= 0 && chjs.indexOf("onRemind(m)") >= 0 && chjs.indexOf("reminder.presetsOf(Date.now())") >= 0 && chjs.indexOf("herpin.previewOf(m) || \"[消息]\"") >= 0 && chjs.indexOf("reminder.save(r.list)") >= 0 && chjs.indexOf("reminder.save(d.keep)") >= 0 && chjs.indexOf('concat(d.fired)') >= 0 && chjs.indexOf("到提醒时间了") >= 0 && chjs.indexOf("findIndex((x) => x.ts === ts)") >= 0 && (chjs.match(/items\.push\("提醒"\)/g) || []).length === 2);
   ok("pr.wxml", chxml.indexOf("item.kind === 'rem'") >= 0 && chxml.indexOf('bindtap="onRemJump"') >= 0 && chxml.indexOf("⏰ 提醒：") >= 0 && chxss.indexOf(".rem-line") >= 0 && chxss.indexOf("var(--wx-fg-weak)") >= 0);
 });
+// ---- v1.418.0 强提醒（utils/strong 资料页开关→3h 窗内她首条全屏浮层）----
+asyncTests.push(async function testStrong() {
+  const strong = require("../miniprogram/utils/strong");
+  ok("stg.export", strong.KEY === "aigf_strong_remind" && strong.ARM_MS === 3 * 3600 * 1000 && typeof strong.load === "function" && typeof strong.arm === "function" && typeof strong.disarm === "function" && typeof strong.isArmed === "function" && typeof strong.consume === "function");
+  const NOW = 1800000000000;
+  // 窗门两端：武装后窗内有效；on=0/at=0/超 3h 整点全失效（isArmed 纯按窗判，旧账留着无害下次 arm 刷新时刻）
+  ok("stg.window", strong.isArmed({ on: 1, at: NOW - 3 * 3600e3 + 1 }, NOW) === true
+    && strong.isArmed({ on: 1, at: NOW - 3 * 3600e3 }, NOW) === false
+    && strong.isArmed({ on: 1, at: NOW - 1 }, NOW) === true
+    && strong.isArmed({ on: 0, at: NOW - 1 }, NOW) === false
+    && strong.isArmed({ on: 1, at: 0 }, NOW) === false
+    && strong.isArmed(null, NOW) === false);
+  // wx 存档往返 + 非法归零（on===1 归一，at 非正数归 0；垃圾账静默清零）
+  const prevWx = global.wx;
+  try {
+    const storage = {};
+    global.wx = { getStorageSync: (k) => storage[k], setStorageSync: (k, v) => { storage[k] = v; } };
+    strong.arm(NOW);
+    ok("stg.wx", JSON.stringify(strong.load()) === JSON.stringify({ on: 1, at: NOW }));
+    strong.disarm();
+    ok("stg.wx-disarm", JSON.stringify(strong.load()) === JSON.stringify({ on: 0, at: 0 }));
+    storage[strong.KEY] = "junk";
+    ok("stg.wx-guard", JSON.stringify(strong.load()) === JSON.stringify({ on: 0, at: 0 }));
+    // consume：武装→放行一次并自动关（微信提醒一次后自动关闭）；未武装→null 零写入
+    strong.arm(NOW);
+    const c1 = strong.consume(NOW);
+    ok("stg.consume", c1 && c1.on === 1 && c1.at === NOW && strong.load().on === 0 && strong.consume(NOW) === null);
+    storage[strong.KEY] = { on: 0, at: NOW };
+    ok("stg.consume-idle", strong.consume(NOW) === null && JSON.stringify(strong.load()) === JSON.stringify({ on: 0, at: NOW }));
+  } finally { global.wx = prevWx; }
+  // profile 页接线：开关 cell（聊天详情同位）onShow 按窗刷新 + 点行翻转
+  const pjs = require("fs").readFileSync("miniprogram/pages/profile/profile.js", "utf8");
+  const pxml = require("fs").readFileSync("miniprogram/pages/profile/profile.wxml", "utf8");
+  ok("stg.profile", pjs.indexOf('require("../../utils/strong")') >= 0 && pjs.indexOf("strongOn: false") >= 0 && pjs.indexOf("strong.isArmed(strong.load(), Date.now())") >= 0 && /onStrongToggle\(\) \{\n    if \(strong\.isArmed\(strong\.load\(\), Date\.now\(\)\)\) \{\n      strong\.disarm\(\);\n      this\.setData\(\{ strongOn: false \}\);\n    \} else \{\n      strong\.arm\(Date\.now\(\)\);\n      this\.setData\(\{ strongOn: true \}\);\n    \}/.test(pjs), "profile 页接线：onShow 每次进页按窗刷新（超 3h 自动失效），toggle 翻转 武装→拆/拆→武装（isArmed 现判不落额外态）");
+  ok("stg.profile-wxml", pxml.indexOf('bindtap="onStrongToggle"') >= 0 && pxml.indexOf(">强提醒</text>") >= 0 && pxml.indexOf('strongOn ? "已开启 · 3小时内她的第一条消息全屏提醒" : "关"') >= 0 && (pxml.match(/class="chevron"[^>]*onStrongToggle/) === null), "开关 cell：label 强提醒+value 二态文案（开启时说清行为），无 chevron（开关不是跳转）");
+  // chat 页接线：require/页面态/onStrongDismiss/回复落定 consume+振动+previewOf 共用口径
+  const cjs = require("fs").readFileSync("miniprogram/pages/chat/chat.js", "utf8");
+  const cxml = require("fs").readFileSync("miniprogram/pages/chat/chat.wxml", "utf8");
+  const cxss = require("fs").readFileSync("miniprogram/pages/chat/chat.wxss", "utf8");
+  ok("stg.chat", cjs.indexOf('const strong = require("../../utils/strong");') >= 0 && cjs.indexOf("strongAlert: null,") >= 0 && /onStrongDismiss\(\) \{\n    this\.setData\(\{ strongAlert: null \}\);\n  \}/.test(cjs) && /const sr = strong\.consume\(Date\.now\(\)\);\n        if \(sr\) \{\n          const last = this\.messages\[this\.messages\.length - 1\];\n          this\.setData\(\{ strongAlert: \{ preview: last \? \(herpin\.previewOf\(last\) \|\| "\[消息\]"\) : "\[消息\]" \} \}\);\n          wx\.vibrateLong\(\);\n        \}/.test(cjs), "chat 页接线：require+页面态 strongAlert+点任意处收起（consume 已自动关开关，收起只清页面态）+她这轮回复落定 consume（!failed 才判，同落账收口）触发浮层+振动，预览共用 previewOf 口径（家族卡/正文都接得住）");
+  ok("stg.wxml", cxml.indexOf('wx:if="{{strongAlert}}"') >= 0 && cxml.indexOf('class="rp-mask sr-mask" bindtap="onStrongDismiss"') >= 0 && cxml.indexOf(">强提醒</view>") >= 0 && cxml.indexOf('class="sr-name">{{personaName}}</view>') >= 0 && cxml.indexOf("点任意处关闭 · 提醒一次后自动关闭") >= 0, "浮层 wxml：rp-mask 底座点任意处收起+白卡四件套（橙「强提醒」标/她的名字/消息预览/豁免灰字——个人小程序拿不到系统级全屏通知，应用内浮层收窄写死源码）");
+  ok("stg.wxss", cxss.indexOf(".sr-card") >= 0 && cxss.indexOf(".sr-tag") >= 0 && cxss.indexOf(".sr-name") >= 0 && cxss.indexOf(".sr-line") >= 0 && cxss.indexOf(".sr-hint") >= 0 && cxss.indexOf("background: #fa9d3b;") >= 0, "浮层 wxss：白卡居中+橙色强提醒标（微信强提醒弹屏同色族），弱灰 hint 收口");
+});
 // ---- v1.416.0 她转发链接卡（utils/herlink 微信文章链接卡 到点前落卡）----
 asyncTests.push(async function testHerlink() {
   const herlink = require("../miniprogram/utils/herlink");
@@ -8243,9 +8286,14 @@ asyncTests.push(async function testHerlink() {
     storage["aigf_chat_herlink"] = "junk"; // 冷却账键名写死在 store.js，smoke 直接打这个键
     ok("lk.wx-guard", store.loadHerlinkAt() === 0 && store.saveHerlinkAt(0) === undefined && store.loadHerlinkAt() === 0);
   } finally { global.wx = prevWx; }
-  // chatFlow 接线：require + maybeHerLink 导出且透传 tier/rand/pick/lastAt/rounds/content
+  // chatFlow 接线：require + maybeHerLink 导出且透传 rand/pick/lastAt/rounds/content。
+  // tier 是编排层从 mood.loadMood 现读的（不走入参）——先在全局账上钉死 good 档跑完还原，
+  // 免得上游用例留下的情绪档串进这条断言变成掷骰子（此前 lk.chatflow 时绿时红就是这个坑）
   const cf = require("../miniprogram/utils/chatFlow");
+  const prevMood = storage["aigf_mood"];
+  storage["aigf_mood"] = { valence: 0.2, energy: 0.6, closeness: 0, updatedAt: NOW, events: [], tier: -1 };
   ok("lk.chatflow", typeof cf.maybeHerLink === "function" && cf.maybeHerLink({ tier: "good", rand: 0.05, pick: 0.2, lastAt: 0, now: NOW, rounds: 10, content: "" }) !== null && cf.maybeHerLink({ rand: 0.99, pick: 0.2, lastAt: 0, now: NOW, rounds: 10, content: "" }) === null);
+  storage["aigf_mood"] = prevMood;
   // chat 页接线：落卡块（maybeHerLink/loadHerlinkAt/saveHerlinkAt/link+text 入账）+ familyRound/extra 双路收口 + 浮层 handler
   const chjs = require("fs").readFileSync("miniprogram/pages/chat/chat.js", "utf8");
   const chxml = require("fs").readFileSync("miniprogram/pages/chat/chat.wxml", "utf8");

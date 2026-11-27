@@ -1774,3 +1774,40 @@
   font-size: 22rpx;
   color: var(--wx-fg-weak);
 }
+
+/* 强提醒全屏浮层（v1.418.0，微信强提醒弹屏同构收窄）：白卡居中+橙「强提醒」标+名字+预览，
+   底座复用 rp-mask（点任意处收起），底部豁免灰字收口 */
+.sr-card {
+  width: 520rpx;
+  padding: 48rpx 40rpx 36rpx;
+  border-radius: 24rpx;
+  background: #fff;
+  text-align: center;
+  box-shadow: 0 12rpx 40rpx rgba(0, 0, 0, 0.18);
+}
+.sr-tag {
+  display: inline-block;
+  padding: 6rpx 20rpx;
+  border-radius: 999rpx;
+  background: #fa9d3b;
+  color: #fff;
+  font-size: 24rpx;
+}
+.sr-name {
+  margin-top: 20rpx;
+  font-size: 34rpx;
+  font-weight: 600;
+  color: var(--wx-fg-main, #111);
+}
+.sr-line {
+  margin-top: 16rpx;
+  font-size: 28rpx;
+  color: var(--wx-fg-sub);
+  line-height: 1.5;
+  word-break: break-all;
+}
+.sr-hint {
+  margin-top: 28rpx;
+  font-size: 22rpx;
+  color: var(--wx-fg-weak);
+}
