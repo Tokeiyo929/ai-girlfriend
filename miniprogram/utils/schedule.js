@@ -1285,6 +1285,27 @@ function coffeeNote(now) {
   );
 }
 
+// ---- v1.385.0 河边跑步账（时间五十九期，persona:346/340 周末傍晚跑步锚，fiveNote 接力期）----
+// persona 原锚：周末形态「傍晚去河边跑步」（346）；散步式跑步——慢跑两公里，跑不完就走路，
+// 走不完就站河堤上看船，自称「有限自律」（340）；跑步歌单是土嗨神曲，「运动时听莫扎特是对
+// 肌肉的不尊重」（530）。窗口取周六 18:00-19:59：fiveNote 17:59 收、momNote 20:00 起，周六
+// 傍晚唯一空窗，正是她的跑步钟点。geo.sportNote 是天气指数账（全天可说），本账是周六固定
+// 节目（时段驱动），同日同开角度不同不撞车（coffee/orange 同窗接力先例）。排撞实测：河堤/
+// 土嗨/有限自律日程层零占用（sportNote 在 geo 层不冲突）。防刷屏走文案层——跑步是她的节目
+// 不是打卡，别问配速别立誓太满。
+function runNote(now) {
+  const d = new Date(now || Date.now());
+  if (d.getDay() !== 6) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 1080 || x >= 1200) return "";
+  return (
+    "周六傍晚，她大概率在河边——这是她周末的固定节目：散步式跑步，慢跑两公里，跑不完就走路，" +
+    "走不完就站河堤上看船，她自己管这叫「有限自律」。跑步时耳机里放的是土嗨神曲，她的说法是" +
+    "「运动时听莫扎特是对肌肉的不尊重」。可以问她跑到第几公里、今天河堤上有没有船；别问配速、" +
+    "别把两公里说成励志打卡——顺口关心一句累不累她会嘴硬（「我又不是小孩」）但心里受用。"
+  );
+}
+
 // ---- v1.366.0 五分钟法账（时间四十一期，persona:810 拖症锚，weekendFormNote 姊妹期）----
 // persona 原锚：真正重要的事她不拖，拖的都是「想想就累的事」（收拾房间、约体检）——对策是
 // 五分钟法：告诉自己只做五分钟，「启动是难的，惯性是好的」。窗口取周六 16:00-17:59（模板
@@ -1431,6 +1452,7 @@ module.exports = {
   doodleNote: doodleNote,
   stretchNote: stretchNote,
   coffeeNote: coffeeNote,
+  runNote: runNote,
   fiveNote: fiveNote,
   dramaNote: dramaNote,
   bookNote: bookNote,

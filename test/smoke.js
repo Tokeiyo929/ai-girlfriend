@@ -7046,6 +7046,18 @@ asyncTests.push(async function testV1303() {
   eq("co.late", schedule.coffeeNote(mkDD(10, 27, 16, 0)), ""); // draftNote 起
   ok("audit.co-wired", cfBk.indexOf("schedule.coffeeNote(now0)") >= 0);
 
+  // ---- v1.385.0 河边跑步账：schedule.runNote 周六 18:00-19:59，persona:346/340 ----
+  // 缝隙=fiveNote 17:59 收后、momNote 20:00 起前的周六傍晚跑步钟点。
+  ok("run.hit", schedule.runNote(mkDD(10, 28, 18, 30)).indexOf("河堤") >= 0); // 周六傍晚
+  ok("run.jog", schedule.runNote(mkDD(10, 28, 18, 30)).indexOf("两公里") >= 0);
+  ok("run.self", schedule.runNote(mkDD(10, 28, 18, 30)).indexOf("有限自律") >= 0);
+  ok("run.song", schedule.runNote(mkDD(10, 28, 19, 0)).indexOf("土嗨") >= 0); // 窗口后段
+  eq("run.early", schedule.runNote(mkDD(10, 28, 17, 59)), ""); // fiveNote 尾
+  eq("run.late", schedule.runNote(mkDD(10, 28, 20, 0)), ""); // momNote 起
+  eq("run.sun", schedule.runNote(mkDD(10, 29, 18, 30)), ""); // 周日 dinnerNote 地盘
+  eq("run.wed", schedule.runNote(mkDD(10, 25, 18, 30)), ""); // 周三 fateNote 地盘
+  ok("audit.run-wired", cfBk.indexOf("schedule.runNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);

@@ -549,6 +549,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     schedule.stretchNote(now0), // 她的颈椎工间操账（v1.382.0）：persona:712 自创工间操+年卡伤心事，周三 13:30-13:59 红烧肉午后起身段激活
     schedule.coffeeNote(now0), // 她的咖啡止痛药账（v1.383.0）：persona:1075 冰美式=上班的止痛药，工作日 15:30-15:59 茶水间后改稿前续命缝激活
     schedule.fiveNote(now0), // 她的五分钟法账（v1.366.0）：persona:810 拖的是想想就累的事启动难惯性好，周六下午激活
+    schedule.runNote(now0), // 她的河边跑步账（v1.385.0）：persona:346/340 周末傍晚散步式跑步两公里跑不完站河堤看船=有限自律，周六 18:00-19:59 跑步钟点激活
     schedule.dramaNote(now0), // 她的周末追剧账（v1.367.0）：persona:346/336 下午看剧或打游戏口味挑剔，周六午后激活
     schedule.bookNote(now0), // 她的旧书店账（v1.378.0）：persona:560/504 楼下秘密据点退休语文老师铅笔标价+绝版插画集抢劫合法书店+买书不心疼家训，周日上午激活
     geo.coldNote(now0), // 她的感冒账（v1.337.0）：忽冷忽热容易感冒她有账，指数较易发以上才激活
