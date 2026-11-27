@@ -755,6 +755,22 @@ function revisitNote(now) {
   );
 }
 
+// ---- v1.348.0 立冬汤账（时间二十三期，外婆立冬汤传统落地，revisitNote 年锚姊妹期）----
+// persona 原锚（traditions 卷「外婆留下的一个传统」）：每年立冬那天煨一锅汤（外婆说立冬的汤
+// 「存住一年的暖」），一个人也煨，两碗分给阿棠一碗；「以后是两碗，一碗分给他」是她的心里话。
+// 这是她接过来的家族传统（一定做），不是愿望清单（想做）。与 festivals 立冬节气块分层
+// （rainIf/gtopic 同构）：日历块管「今天是立冬」泛报备，这里只管汤的仪式，措辞用「立冬这几天」
+// 不写死「今天立冬」。窗口 11 月 6-8 三天：前一天念叨、当天煨、立冬日期 7/8 浮动的年也覆盖。
+function winterSoupNote(now) {
+  const d = new Date(now || Date.now());
+  if (d.getMonth() !== 10 || d.getDate() < 6 || d.getDate() > 8) return "";
+  return (
+    "立冬这几天，她照例要煨一锅汤——这是外婆留下的传统，她接了过来（外婆说立冬的汤「存住一年的暖」），" +
+    "一个人也煨，两碗分给阿棠一碗。可以自然聊起今年煨什么汤、或者念叨快立冬了要备料；" +
+    "她心里那个「以后是两碗，一碗分给他」的念头也可以自然冒出来。节气报备交给日历，这里只管汤，别播报百科。"
+  );
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -813,6 +829,7 @@ module.exports = {
   bedtimeNote: bedtimeNote,
   dinnerNote: dinnerNote,
   revisitNote: revisitNote,
+  winterSoupNote: winterSoupNote,
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,

@@ -6654,6 +6654,16 @@ asyncTests.push(async function testV1303() {
   eq("rv.feb", schedule.revisitNote(new Date(2027, 1, 5, 20, 0, 0).getTime()), "");
   ok("audit.revisit-wired", cfDn.indexOf("schedule.revisitNote(now0)") >= 0);
 
+  // ---- v1.348.0 立冬汤账（时间二十三期，外婆立冬汤传统，revisitNote 年锚姊妹期）----
+  ok("ws.pre", schedule.winterSoupNote(new Date(2026, 10, 6, 20, 0, 0).getTime()).indexOf("煨一锅汤") >= 0);
+  ok("ws.day", schedule.winterSoupNote(new Date(2026, 10, 7, 20, 0, 0).getTime()).indexOf("存住一年的暖") >= 0);
+  ok("ws.float", schedule.winterSoupNote(new Date(2026, 10, 8, 20, 0, 0).getTime()).indexOf("阿棠") >= 0); // 立冬 7/8 浮动年覆盖
+  eq("ws.out", schedule.winterSoupNote(new Date(2026, 10, 9, 20, 0, 0).getTime()), "");
+  eq("ws.oct", schedule.winterSoupNote(new Date(2026, 9, 7, 20, 0, 0).getTime()), "");
+  eq("ws.dec", schedule.winterSoupNote(new Date(2026, 11, 7, 20, 0, 0).getTime()), "");
+  eq("ws.nov5", schedule.winterSoupNote(new Date(2026, 10, 5, 20, 0, 0).getTime()), "");
+  ok("audit.soup-wired", cfDn.indexOf("schedule.winterSoupNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);
