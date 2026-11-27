@@ -116,13 +116,40 @@ const REL_TEXT = {
   unknown: "你们没聊过彼此在哪个城市"
 };
 
+// ---- v1.307.0 spot 推断（Generative Agents sector/arena 层的本地化：她此刻具体在哪）----
+// geo.place 是静态四选一（设置页存档），schedule 活动带时段，herloc.SPOTS 是位置卡词表
+// ——三套账互不认识，才会出现「·家」跟「你正在：上班的活儿」同轮矛盾、人在公司还发
+// 「家」的位置卡。spotOf 用日程活动把三账缝成一层：她此刻具体在哪是「推断」不是新状态
+// 字段——place 语义不动（用户显式状态仍是存档真相），推断结果只给展示层消费。纯函数。
+// 词表桶按 schedule 内置模板 + LLM 生成活动的常见措辞建（busyLevel 词表同源）；认不出的
+// 活动落回静态 place，宁模糊勿错。
+function spotOf(geo, act, now) {
+  const g = normalizeGeo(geo, now);
+  const s = String(act || "");
+  if (g.mode === "traveling") return "路上"; // 在途最高优先：路上没有可给的坐标
+  if (/睡/.test(s)) return "家";
+  if (/路上|地铁|通勤/.test(s)) return "路上";
+  if (/出门|超市|菜市场|咖啡|逛街|散步|遛弯|景点|去哪玩/.test(s)) return "外面";
+  if (/上班|开电脑|的活儿|赶活|加班|工位|开会|食堂|画图|加班餐/.test(s)) return "公司";
+  if (/^(早|午|晚)饭$/.test(s)) {
+    // 裸「午饭」：工作日在食堂、周末在家——按星期几分账（模板的账）
+    const wk = [0, 6].indexOf(new Date(now || Date.now()).getDay()) >= 0;
+    return wk ? "家" : "公司";
+  }
+  if (/到家|回家|洗漱|赖床|赖一会床|换衣服|追剧|刷手机|瘫|看剧|收拾屋子|做饭|画画/.test(s)) return "家";
+  return g.place; // 认不出的活动交给静态 place 兜底
+}
+
 // 常驻注入块（SillyTavern constant 位）：她的位置 + 他的位置 + 关系 + 体验谓词合法性铁律。
 // 核心反穿帮：没设置的城市绝不许她自创——这正是「她凭空说在 B 城吃 A 城特产」的病根。
-function placeBlock(geo, now) {
+// act（v1.307.0）：可选日程活动文本——带了就把「·地方」后缀换成 spot 推断（上班时段不再
+// 挂「·家」）；不带（旧调用/测试）行为原样，向后兼容。
+function placeBlock(geo, now, act) {
   const g = normalizeGeo(geo, now);
+  const spot = act ? spotOf(g, act, now) : g.place;
   const lines = [];
   if (g.herCity) {
-    lines.push("她现在在" + g.herCity + (g.mode === "settled" ? "（长居）" : g.mode === "traveling" ? "（正在去" + g.trip.dest + "的路上）" : "（在外地玩）") + "·" + g.place + (sinceFuzzy(g.since, now) ? "，" + sinceFuzzy(g.since, now) : ""));
+    lines.push("她现在在" + g.herCity + (g.mode === "settled" ? "（长居）" : g.mode === "traveling" ? "（正在去" + g.trip.dest + "的路上）" : "（在外地玩）") + "·" + spot + (sinceFuzzy(g.since, now) ? "，" + sinceFuzzy(g.since, now) : ""));
   }
   if (g.userCity) {
     lines.push("他现在在" + g.userCity);
@@ -367,7 +394,7 @@ function openTopic(geo, weather, now) {
 module.exports = {
   GEO_KEY, MODES, PLACES, CITY_TABLE, TRAVEL_HOURS, WISH_INTENT, WEATHER_KEY, WEATHER_TTL,
   defaultGeo, normalizeGeo, loadGeo, saveGeo, resetGeo,
-  sameRelation, sinceFuzzy, placeBlock, pickCityHits, cityBlock,
+  sameRelation, sinceFuzzy, spotOf, placeBlock, pickCityHits, cityBlock,
   userCityFromText, applyUserCity, startTrip, tickTravel, settleHome,
   wishFromText, addWish, weatherFromRes, loadWeather, weatherBlock, refreshWeather,
   geoMoodDelta, openTopic

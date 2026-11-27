@@ -309,9 +309,14 @@ function maybeContact(opts) {
 // 历史，同红包先例）和轻锚。
 function maybeHerloc(opts) {
   const o = opts || {};
-  const m = mood.loadMood(o.now || Date.now());
+  const now0 = o.now || Date.now();
+  const m = mood.loadMood(now0);
+  // spot 推断（v1.307.0）：日程活动 × geo 状态 → 她此刻具体在哪，位置卡只出兼容当地的卡
+  const g = geo.loadGeo(now0);
+  const act = schedule.currentAct(schedule.linesForNow(now0), now0);
   return herloc.decide({
     tier: mood.moodTier(m).key,
+    spot: geo.spotOf(g, act, now0),
     rand: o.rand,
     pick: o.pick,
     lastAt: o.lastAt,
@@ -397,6 +402,8 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
   const pmBlock = fuBlock ? "" : photoMemory.block(now0);
   const jkBlock = (fuBlock || pmBlock || down || cold || rp) ? "" : jokes.block(now0);
   const location = geo.loadGeo(now0);
+  // spot 推断（v1.307.0）：位置块挂上她此刻具体在哪（日程活动推），上班时段不再挂「·家」
+  const actNow = schedule.currentAct(schedule.linesForNow(now0), now0);
   // 系统块分两层装配（v1.182.0，SillyTavern world info budget 同构）：core 是她的
   // 存在基础（人设/情绪/日程/时刻）绝不裁；其余块按现有拼接顺序（既定优先级）装进
   // token 预算，装不下的整块放弃、绝不截半块。默认 16K，settings.sysBudget 可调。
@@ -406,7 +413,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     mood.vibeBlock(cur, new Date(now0)) +
     mood.echoBlock(cur, now0) +
     trending.block(now0) +
-    geo.placeBlock(location, now0) +
+    geo.placeBlock(location, now0, actNow) +
     geo.cityBlock(location, lastUserMsg && lastUserMsg.content, now0) +
     geo.weatherBlock(now0) +
     nowBlock(new Date(now0)) +

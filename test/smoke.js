@@ -390,6 +390,53 @@ asyncTests.push(async function testPayloadTimePrefix() {
   eq("tp.pl-photo", outP[0].content[0].text, "〔09:00〕（发了一张照片给你看）");
 });
 
+// ---- 3c. spot 推断层（v1.307.0）：geo.place 静态四选一 / schedule 带时段活动 /
+// herloc.SPOTS 位置卡三套账互不认识——「·家」跟「正在上班」同轮矛盾、人在公司发
+// 「家」卡。spotOf 用日程活动把三账缝一层，推断只进展示层不落新状态字段。
+asyncTests.push(async function testSpot() {
+  const NOW = new Date(2026, 10, 27, 9, 0, 0).getTime(); // 2026-11-27 09:00 周五
+  const gHome = { herCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: NOW };
+  const geo2 = require("../miniprogram/utils/geo.js");
+  // 词表桶：睡→家；通勤腿→路上；出门类→外面；上班类→公司
+  eq("sp.sleep", geo2.spotOf(gHome, "睡着", NOW), "家");
+  eq("sp.commute", geo2.spotOf(gHome, "走路上班", NOW), "路上");
+  eq("sp.commute2", geo2.spotOf(gHome, "下班路上", NOW), "路上");
+  eq("sp.out", geo2.spotOf(gHome, "逛超市逛菜市场", NOW), "外面");
+  eq("sp.work", geo2.spotOf(gHome, "上午的活儿", NOW), "公司");
+  eq("sp.work2", geo2.spotOf(gHome, "加班赶活儿", NOW), "公司");
+  // 裸「午饭」按星期几分账：工作日食堂（公司）、周末家
+  eq("sp.lunch-wd", geo2.spotOf(gHome, "午饭", NOW), "公司");
+  const SUN = new Date(2026, 10, 29, 12, 0, 0).getTime(); // 周日
+  eq("sp.lunch-we", geo2.spotOf(gHome, "午饭", SUN), "家");
+  // 在途最高优先；认不出的活动落回静态 place
+  const gTrip = { herCity: "成都", mode: "traveling", place: "路上", trip: { dest: "北京", arriveAt: NOW + 3600 * 1000 }, since: NOW };
+  eq("sp.traveling", geo2.spotOf(gTrip, "上午的活儿", NOW), "路上");
+  eq("sp.fallback", geo2.spotOf(gHome, "不知道在干嘛", NOW), "家");
+  // 无活动文本 → 静态 place（旧路径原样，geo.b-her 兼容）
+  eq("sp.no-act", geo2.spotOf(gHome, "", NOW), "家");
+
+  // placeBlock 第三参：带活动时后缀换 spot 推断（上班时段不再挂「·家」）
+  const wb = geo2.placeBlock(gHome, NOW, "上午的活儿");
+  ok("sp.placeblock-work", wb.indexOf("她现在在成都（长居）·公司") >= 0 && wb.indexOf("·家") < 0);
+  // 不带活动（旧调用）行为原样
+  const wo = geo2.placeBlock(gHome, NOW);
+  ok("sp.placeblock-legacy", wo.indexOf("她现在在成都（长居）·家") >= 0);
+
+  // herloc：spot 过滤——家只出家卡；公司在公司/茶水间里挑；路上恒 null（在途无坐标可给）
+  const hl = require("../miniprogram/utils/herloc.js");
+  const ask = { now: NOW, rounds: 9, lastAt: 0, rand: 0.1, pick: 0.5, content: "你在哪" };
+  eq("hl.spot-home", hl.decide(Object.assign({}, ask, { spot: "家" })).location.name, "家 · 两室一厅");
+  const wk = hl.decide(Object.assign({}, ask, { spot: "公司" })).location.name;
+  ok("hl.spot-work", wk === "公司 · 游戏大楼" || wk === "茶水间");
+  eq("hl.spot-road", hl.decide(Object.assign({}, ask, { spot: "路上" })), null);
+  // 不传 spot（旧调用）仍全表可出
+  ok("hl.spot-legacy", hl.decide(ask) !== null);
+
+  // chatFlow 接线：placeBlock 第三参 + maybeHerloc spot 传参（chat.js 调用点不动）
+  const cf = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("sp.wire", cf.indexOf("geo.placeBlock(location, now0, actNow)") >= 0 && cf.indexOf("spot: geo.spotOf(g, act, now0)") >= 0 && cf.indexOf("const actNow = schedule.currentAct(schedule.linesForNow(now0), now0)") >= 0, "chatFlow 接线：位置块挂日程 spot 推断（·地方与「正在做什么」同账），herloc 只出兼容当地的卡（traveling 恒不发）");
+});
+
 // ---- 4. config.js：接口三元组强制内置值 + 用户可调项保留 ----
 (function testConfig() {
   storage.aigf_settings = { apiKey: "", apiBase: "https://old.example.com", model: "old-model", temperature: 0.5 };
