@@ -1764,6 +1764,54 @@ require("./topics")(asyncTests, { eq, ok });
   eq("uc.rel-after", geo.sameRelation(g1), "different"); // 他人在北京，今晚见不着
 })();
 
+// ---- 25.x 城市变迁感知（v1.312.0，mem0 fact-update 同构）----
+(function testCityShift() {
+  const geo = require("../miniprogram/utils/geo");
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const memory = require("../miniprogram/utils/memory");
+  const now = Date.now();
+
+  // applyUserCity：变化时盖 prev（方向事实），首次报到盖 first（只是建档不算事件）
+  const gA = geo.applyUserCity({ herCity: "成都", userCity: "上海", sameCity: false, mode: "settled", place: "家", since: now, wishes: [] }, "北京", now);
+  ok("cs.prev", gA && gA.prev === "上海" && gA.userCity === "北京" && !gA.first);
+  const gB = geo.applyUserCity({ herCity: "成都", userCity: "", sameCity: true, mode: "settled", place: "家", since: now, wishes: [] }, "北京", now);
+  ok("cs.first", gB && gB.first === true && !gB.prev);
+  // 持久层白名单：prev/first 是事件性字段，saveGeo 归档后不残留
+  geo.resetGeo();
+  geo.saveGeo(gA);
+  ok("cs.ephemeral", geo.loadGeo(now).prev === undefined && geo.loadGeo(now).first === undefined);
+
+  // 他来你的城市（上海→成都=herCity）：惊喜轻锚 + 记忆入账带方向
+  memory.saveMemory([]);
+  geo.resetGeo();
+  geo.saveGeo({ herCity: "成都", userCity: "上海", sameCity: false, mode: "settled", place: "家", since: now, wishes: [] });
+  const r1 = chatFlow.onUserText("我调到成都啦", now); // 提取词表要求「我调到」直连（宁漏勿错，模糊时间不破坏锚）
+  ok("cs.come-shift", r1.cityShift && r1.cityShift.indexOf("你的城市") >= 0 && r1.cityShift.indexOf("上海") >= 0);
+  ok("cs.come-fact", memory.loadMemory().some((x) => x.text === "他从上海到了成都"));
+
+  // 异地开启：他从你的城市走了（成都→北京）
+  geo.saveGeo({ herCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: now, wishes: [] });
+  const r2 = chatFlow.onUserText("我调去北京了", now);
+  ok("cs.leave-shift", r2.cityShift && r2.cityShift.indexOf("异地") >= 0);
+  ok("cs.leave-fact", memory.loadMemory().some((x) => x.text === "他从成都到了北京"));
+
+  // 首次报到：只建档不发锚（不算事件）
+  memory.saveMemory([]);
+  geo.resetGeo();
+  const r3 = chatFlow.onUserText("我在北京出差，好想吃烤鸭", now);
+  ok("cs.first-quiet", r3.cityShift === null);
+  ok("cs.first-fact", memory.loadMemory().some((x) => x.text === "他说自己在北京"));
+
+  // 同城重复声明：零事件（applyUserCity 返回 null，不重复入账不发锚）
+  memory.saveMemory([]);
+  geo.resetGeo();
+  geo.saveGeo({ herCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: now, wishes: [] });
+  const r4 = chatFlow.onUserText("我在成都呢，刚吃完火锅", now);
+  ok("cs.same-quiet", r4.cityShift === null && !memory.loadMemory().some((x) => x.text.indexOf("成都") >= 0 && x.text.indexOf("到了") >= 0));
+  memory.saveMemory([]);
+  geo.resetGeo();
+})();
+
 // ---- 26. geo.js：旅行叙事（v1.4.3，先在路上到点落地，不瞬移）----
 (function testTravel() {
   const geo = require("../miniprogram/utils/geo");
@@ -4071,7 +4119,7 @@ asyncTests.push(async function testVoice() {
   const asrFn = src.slice(src.indexOf("sendVoice(tempPath"), src.indexOf("commitVoice(tempPath, durationMs, text) {"));
   ok("vo.asr", asrFn.indexOf("api.siliconflow.cn/v1/audio/transcriptions") >= 0 && asrFn.indexOf("FunAudioLLM/SenseVoiceSmall") >= 0 && asrFn.indexOf('"Bearer " + key') >= 0 && asrFn.indexOf('finish("")') >= 0, "SiliconFlow ASR 转写（与语义检索共用 siliconKey），失败/无 key 空文案降级");
   const pushFn = src.slice(src.indexOf("pushVoice(dest"), src.indexOf("playVoice(e)"));
-  ok("vo.glue", pushFn.indexOf('content: text || "[语音]"') >= 0 && pushFn.indexOf("voicePath: dest") >= 0 && pushFn.indexOf("chatFlow.onUserText(userMsg.content).mood") >= 0 && pushFn.indexOf("this.requestAi(messages);") >= 0, "转写落库进上下文（她听到文字），空转写 [语音] 占位同表情包语义");
+  ok("vo.glue", pushFn.indexOf('content: text || "[语音]"') >= 0 && pushFn.indexOf("voicePath: dest") >= 0 && pushFn.indexOf("chatFlow.onUserText(userMsg.content)") >= 0 && pushFn.indexOf("this.requestAi(messages);") >= 0, "转写落库进上下文（她听到文字），空转写 [语音] 占位同表情包语义；城市变迁轻锚经 onUserText 返回值带走（v1.312.0）");
   ok("vo.guard", src.indexOf("if (this.unloaded || !this.checkApiKey()) return;") >= 0 && src.indexOf('"语音没存下来"') >= 0 && src.indexOf('"没录上，再试一次"') >= 0, "退出守卫+落盘失败/没录上 toast");
   ok("vo.menu", src.indexOf('if (m.content && m.content !== "[语音]") items = ["复制"];') >= 0 && src.indexOf('const editBack = m.videoPath || m.voicePath ? "" : m.content || "";') >= 0 && src.indexOf('m.voicePath = "";') >= 0, "语音菜单收窄（收藏不拷录音），撤回清 voicePath 无重新编辑");
   ok("vo.play", src.indexOf("createInnerAudioContext") >= 0 && src.indexOf('playingVoice: ""') >= 0 && src.indexOf('"语音已清理"') >= 0, "回放单例+播放态切换，被清 onError 提示同视频灰块语义");
@@ -4611,7 +4659,7 @@ asyncTests.push(async function testUnsay() {
   const usStoreSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/store.js", "utf-8");
   const usChatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   const usCfSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
-  ok("unsay.wire", usCfSrc.indexOf("const unsay = require(\"./unsay\")") >= 0 && usCfSrc.indexOf("mood.moodTier(m).key") >= 0 && usCfSrc.indexOf("pat, maybeUnsay,") >= 0 && usStoreSrc.indexOf("aigf_chat_unsay") >= 0 && usStoreSrc.indexOf("loadUnsayAt, saveUnsayAt") >= 0 && usChatSrc.indexOf("chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length })") >= 0 && usChatSrc.indexOf('role: "pat", content: "她撤回了一条消息"') >= 0 && usChatSrc.indexOf("store.saveUnsayAt(u.at)") >= 0 && usChatSrc.indexOf("(this._patPending || \"\") + unsayNote +") >= 0 && usChatSrc.indexOf("!this._variantsPending") >= 0, "接线：chatFlow.maybeUnsay 档位取她当前心情；chat 回复前小概率落灰字行（pat 家族不进 LLM 历史）+note 并进本轮 sysExtra；重答/续写/自动重试不演；4h 冷却账 aigf_chat_unsay 独立键跨开关页有效");
+  ok("unsay.wire", usCfSrc.indexOf("const unsay = require(\"./unsay\")") >= 0 && usCfSrc.indexOf("mood.moodTier(m).key") >= 0 && usCfSrc.indexOf("pat, maybeUnsay,") >= 0 && usStoreSrc.indexOf("aigf_chat_unsay") >= 0 && usStoreSrc.indexOf("loadUnsayAt, saveUnsayAt") >= 0 && usChatSrc.indexOf("chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length })") >= 0 && usChatSrc.indexOf('role: "pat", content: "她撤回了一条消息"') >= 0 && usChatSrc.indexOf("store.saveUnsayAt(u.at)") >= 0 && usChatSrc.indexOf("(this._patPending || \"\") + (this._cityShift || \"\") + unsayNote +") >= 0 && usChatSrc.indexOf("!this._variantsPending") >= 0, "接线：chatFlow.maybeUnsay 档位取她当前心情；chat 回复前小概率落灰字行（pat 家族不进 LLM 历史）+note 并进本轮 sysExtra；重答/续写/自动重试不演；4h 冷却账 aigf_chat_unsay 独立键跨开关页有效");
   // 她发红包（v1.264.0，微信 对方发红包 同构）：小概率回复前先落她发的红包卡（role:"ai"
   // 进 LLM 历史），sysExtra 轻锚「发了、等拆、别把钱挂嘴边」；72h 冷却账独立键
   const rp = require("../miniprogram/utils/redpacket.js");
@@ -5429,7 +5477,7 @@ asyncTests.push(async function testFavResend() {
   ok("fr.consume", chat.indexOf("this.consumeFavResend();") >= 0 && chat.indexOf('removeStorageSync("favResend")') >= 0, "onShow 消费一次性交接");
   ok("fr.guard", chat.indexOf("streaming || this.unloaded || !this.checkApiKey()") >= 0, "流式/无密钥静默放弃不重投");
   ok("fr.img-copyback", chat.indexOf('"/r" + Date.now()') >= 0 && chat.indexOf("srcPath: fav.imgPath") >= 0 && chat.indexOf('fail: () => send("")') >= 0, "图拷回 /aigf_chat，拷不成也发文字");
-  ok("fr.mood", chat.indexOf("chatFlow.photoShare().mood") >= 0 && chat.indexOf("chatFlow.onUserText(userMsg.content).mood") >= 0, "重发照片走分享管线，纯文字走话题引擎");
+  ok("fr.mood", chat.indexOf("chatFlow.photoShare().mood") >= 0 && chat.indexOf("chatFlow.onUserText(userMsg.content)") >= 0, "重发照片走分享管线，纯文字走话题引擎；onUserText 返回值带城市变迁轻锚（v1.312.0）");
 });
 
 // 拍一拍后缀（v1.204.0，微信 我→头像→拍一拍 同构）：设置页输入即存，拍时灰字「你拍了拍『小雅』+尾巴」

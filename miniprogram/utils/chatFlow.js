@@ -154,6 +154,33 @@ function onUserText(text, now) {
   const wish = geo.wishFromText(text, g, now0);
   const withWish = geo.addWish(next || g, wish, now0);
   if (next || wish) geo.saveGeo(withWish);
+  // 城市变迁感知（v1.312.0，mem0 fact-update 同构）：他换城不再静默换档——
+  // 档案照换，同时入一条她的记忆账（旧城事实留在时间线里当过去，新事实当现状，
+  // 「事实只增不改」与 hisData 同款），并产出一枚轻锚让页面并进本轮 sysExtra，
+  // 她自然接一句（惊喜/关心/异地开启，不写死台词）；首次报到只是建档不算事件。
+  let cityShift = null;
+  if (next) {
+    const fact = next.first
+      ? "他说自己在" + city
+      : "他从" + next.prev + "到了" + city;
+    try {
+      const actNow = schedule.currentAct(schedule.linesForNow(now0), now0);
+      const spotNow = geo.spotOf(geo.loadGeo(now0), actNow, now0);
+      memory.saveMemory(memory.applyOps(memory.loadMemory(), [fact], [], now0, { spot: spotNow }));
+    } catch (e) {
+      // 入账失败静默，档案已换不算丢
+    }
+    if (!next.first) {
+      const herCityNow = geo.loadGeo(now0).herCity || "";
+      if (city === herCityNow) {
+        cityShift = "〔他刚说自己到了你的城市（之前在" + next.prev + "）。他来你在的地方了，这是重逢，可以惊喜可以接风，一两句自然带出，别重复念。〕";
+      } else if (next.prev === herCityNow) {
+        cityShift = "〔他刚说自己去了" + city + "（之前跟你在一个城市）。你们刚变成异地，这值得认真接一句，关心但不煽情。〕";
+      } else {
+        cityShift = "〔他刚说自己从" + next.prev + "到了" + city + "。他挪窝了，可以问一句为什么或关心下新城市，别审问。〕";
+      }
+    }
+  }
   trending.refresh(now0); // 他提"最近很火的xx"之前保证榜单新鲜
   const cfg = config.loadSettings();
   schedule.refresh(cfg, now0); // 日程保鲜（跨天惰性重排）
@@ -161,7 +188,7 @@ function onUserText(text, now) {
   pledge.fromText(text, now0); // 他答应她的事记进承诺账本（v1.32.0，promises 的镜像：她上心等着）
   correct.fromText(text, now0); // 他纠正她记错的原话即时入账（v1.16.0，不等 LLM 整理）
   jokes.mine(cfg, text, now0); // 他说的好笑的话挖成你们的梗（v1.25.0，异步静默失败不入账）
-  return { mood: m };
+  return { mood: m, cityShift };
 }
 
 // 照片看完（v1.24.0，mem0 两段式）：vision 描述落进气泡后把这张图提炼成一条她的

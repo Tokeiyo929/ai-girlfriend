@@ -301,7 +301,9 @@ Page({
         this._absenceSettledAt = settled.settledAt;
       }
       // 重发照片=分享照片走照片描述管线（同发照片/表情包），纯文字走话题引擎
-      this.mood = imgPath ? chatFlow.photoShare().mood : chatFlow.onUserText(userMsg.content).mood;
+      const r = imgPath ? { mood: chatFlow.photoShare().mood } : chatFlow.onUserText(userMsg.content);
+      this.mood = r.mood;
+      if (r.cityShift) this._cityShift = r.cityShift; // 城市变迁轻锚（v1.312.0）本轮 sysExtra 用后即清
       this.requestAi(messages);
     };
     if (!fav.imgPath) { send(""); return; }
@@ -960,7 +962,9 @@ Page({
     };
     const messages = this.messages.concat(userMsg);
     store.saveHistory(messages);
-    this.mood = chatFlow.onUserText(userMsg.content).mood; // 转写就是他说的话，走话题引擎
+    const r = chatFlow.onUserText(userMsg.content); // 转写就是他说的话，走话题引擎
+    this.mood = r.mood;
+    if (r.cityShift) this._cityShift = r.cityShift; // 城市变迁轻锚（v1.312.0）本轮 sysExtra 用后即清
     this.requestAi(messages);
   },
 
@@ -1202,7 +1206,9 @@ Page({
       this.mood = settled.mood;
       this._absenceSettledAt = settled.settledAt;
     }
-    this.mood = chatFlow.onUserText(text).mood;
+    const r = chatFlow.onUserText(text);
+    this.mood = r.mood;
+    if (r.cityShift) this._cityShift = r.cityShift; // 城市变迁轻锚（v1.312.0）本轮 sysExtra 用后即清
     this.requestAi(messages, quoteExtra);
   },
 
@@ -1432,8 +1438,9 @@ Page({
     // 滚动摘要（v1.257.0，SillyTavern Summarize 同构）：窗口外旧对话的脉络每轮常驻注入，
     // 账本有摘要才拼（pickDigest 空串零影响），补上「今天聊了一天的整体线索」
     const digestBlock = chatFlow.pickDigest(store.loadDigestState());
-    const extra = (sysExtra || "") + (this._patPending || "") + unsayNote + redSys + patSys + diceSys + contactSys + locSys + songSys + paySys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + lore + digestBlock;
+    const extra = (sysExtra || "") + (this._patPending || "") + (this._cityShift || "") + unsayNote + redSys + patSys + diceSys + contactSys + locSys + songSys + paySys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + lore + digestBlock;
     this._patPending = "";
+    this._cityShift = "";
     let finished = false;
     const version = this.historyVersion;
     const active = () => !finished && version === this.historyVersion;

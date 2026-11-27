@@ -92,11 +92,16 @@ function userCityFromText(text, now) {
   return null;
 }
 
-// 应用他的城市变化：换城才算位置事件（时间锚重置无意义，他的城没有 since）
+// 应用他的城市变化：换城才算位置事件（时间锚重置无意义，他的城没有 since）。
+// 变迁感知（v1.312.0，mem0 fact-update 同构）：next 盖 prev（变化前城市）让调用方
+// 知道方向（来你的城市/从你的城市走/挪窝），首次报到盖 first（只是建档不算事件）。
 function applyUserCity(geo, city, now) {
   if (!city || geo.userCity === city) return null;
+  const prev = geo.userCity || "";
   const next = normalizeGeo(geo, now);
   next.userCity = city;
+  if (prev) next.prev = prev;
+  else next.first = true;
   return next;
 }
 
