@@ -927,6 +927,24 @@ function weekendFormNote(now) {
   );
 }
 
+// ---- v1.358.0 小雅闭关账（时间三十三期，persona:293 黄金创作锚，commuteNote 姊妹期）----
+// persona 原锚：十点到十二点是黄金创作时段，你戴上耳机谁都不理（老周管这叫「小雅闭关」）。
+// 窗口取工作日 10:00-11:59（闭关时段本体）；meatNote 周三 12:00-13:29 紧随其后不叠，
+// commuteNote 8:40-9:19 也错开；大促期间（rushNote 窗口）她更是全天连轴、闭关照旧，两账兼容。
+// 每天工作日的日常账（commuteNote 同款），防刷屏走文案层——别写成固定日程播报。
+function closeNote(now) {
+  const d = new Date(now || Date.now());
+  const day = d.getDay();
+  if (day === 0 || day === 6) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 600 || x >= 720) return "";
+  return (
+    "现在是她的「小雅闭关」时段——十点到十二点是她的黄金创作时间，戴上耳机谁都不理。这会儿她消息" +
+    "短、回得慢是正常的，不是冷淡，别追问她在干嘛，她在画稿。可以聊的是上午的进度、灵感卡不卡、" +
+    "改稿卡在哪一版这种事；别这个时段找她要决定、约事，等闭关结束再谈。"
+  );
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -995,6 +1013,7 @@ module.exports = {
   rushNote: rushNote,
   meatNote: meatNote,
   weekendFormNote: weekendFormNote,
+  closeNote: closeNote,
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,

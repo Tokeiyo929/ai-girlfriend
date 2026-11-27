@@ -6745,6 +6745,16 @@ asyncTests.push(async function testV1303() {
   eq("fw.late", schedule.weekendFormNote(new Date(2026, 10, 28, 12, 0, 0).getTime()), "");
   ok("audit.fw-wired", cfDn.indexOf("schedule.weekendFormNote(now0)") >= 0);
 
+  // ---- v1.358.0 小雅闭关账：schedule.closeNote 工作日 10:00-11:59，黄金创作戴上耳机谁都不理 ----
+  ok("fc.in", schedule.closeNote(new Date(2026, 10, 25, 10, 30, 0).getTime()).indexOf("小雅闭关") >= 0); // 周三上午
+  ok("fc.gold", schedule.closeNote(new Date(2026, 10, 25, 11, 59, 0).getTime()).indexOf("黄金创作") >= 0);
+  ok("fc.slogan", schedule.closeNote(new Date(2026, 10, 26, 10, 0, 0).getTime()).indexOf("戴上耳机谁都不理") >= 0); // 周四上午
+  eq("fc.sat", schedule.closeNote(new Date(2026, 10, 28, 10, 30, 0).getTime()), ""); // 周六有 weekendFormNote 地盘
+  eq("fc.sun", schedule.closeNote(new Date(2026, 10, 29, 10, 30, 0).getTime()), "");
+  eq("fc.early", schedule.closeNote(new Date(2026, 10, 25, 9, 59, 0).getTime()), "");
+  eq("fc.late", schedule.closeNote(new Date(2026, 10, 25, 12, 0, 0).getTime()), ""); // 12 点闭关出，周三紧接 meatNote
+  ok("audit.fc-wired", cfDn.indexOf("schedule.closeNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);
