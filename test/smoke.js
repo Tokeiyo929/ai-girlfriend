@@ -3621,10 +3621,14 @@ asyncTests.push(async function testPhotoMemory() {
   ok("pm.block-counted", pm.load()[0].m === 1);
   eq("pm.block-once", pm.block(now + 14 * H), "");
 
+  // 时间参照（v1.317.0，GA memory stream recency 同构）：注入句带模糊时距档，只给词不给数字
+  ok("pm.age-word", pm.ageWord(now - 5 * H, now) === "今天" && pm.ageWord(now - 20 * H, now) === "昨天" && pm.ageWord(now - 2 * 24 * H, now) === "前两天" && pm.ageWord(now - 6 * 24 * H, now) === "前几天" && pm.ageWord(now - 12 * 24 * H, now) === "前些天");
+  ok("pm.block-age", b1.indexOf("那是昨天的事") >= 0 && !/\d/.test(b1));
+
   // 关键词路：聊到主题词递素材并计数；提过就同时耗掉主动机会；计满 3 次闭嘴
   wx.setStorageSync(pm.KEY, [{ text: "他发了一张猫的照片", at: now, k: ["猫", "键盘"], m: 0 }]);
   const s1 = pm.selectPhoto("我家猫又疯了", now);
-  ok("pm.passive-hit", s1.indexOf("【他提到了发过的照片】") >= 0 && s1.indexOf("他发了一张猫的照片") >= 0);
+  ok("pm.passive-hit", s1.indexOf("【他提到了发过的照片】") >= 0 && s1.indexOf("他发了一张猫的照片") >= 0 && s1.indexOf("那是今天的事") >= 0 && !/\d/.test(s1));
   ok("pm.passive-counted", pm.load()[0].m === 1);
   eq("pm.passive-kills-proactive", pm.block(now + 13 * H), ""); // 他自己起的话头她已顺势提过
   ok("pm.passive-2", pm.selectPhoto("猫粮买哪个好", now + H).indexOf("猫") >= 0);

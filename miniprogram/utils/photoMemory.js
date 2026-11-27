@@ -142,6 +142,17 @@ async function fromDescription(settings, desc, now, spot) {
   return true;
 }
 
+// 照片账时距 → 模糊档词（v1.317.0，GA memory stream recency 同构：episodic memory
+// 回指带时间标签——不给她时间锚，模型只能瞎写「上周」）。两窗口 ≤4 档，只给词不给数字。
+function ageWord(at, now) {
+  const d = (now || Date.now()) - at;
+  if (d < 12 * 3600 * 1000) return "今天";
+  if (d < 36 * 3600 * 1000) return "昨天";
+  if (d < 4 * 24 * 3600 * 1000) return "前两天";
+  if (d < 8 * 24 * 3600 * 1000) return "前几天";
+  return "前些天";
+}
+
 // 主动路注入块：满 12 小时、没提过、两周内的才回指，命中即计一次（m++）。
 // 多张够格时优先当前 spot 命中的那张（v1.310.0 情境依赖记忆），同级取最新。
 // 没到时机返回空串。buildPayload 每轮调用，且与 followup 惦记共占「她主动开口」槽位。
@@ -165,7 +176,8 @@ function block(now, spot) {
   best.m = 1;
   save(list);
   return (
-    "\n\n【他发过的照片】他之前给你发过「" + best.text + "」。这轮聊到相关话题就自然回指一句" +
+    "\n\n【他发过的照片】他之前给你发过「" + best.text + "」——那是" + ageWord(best.at, now0) + "的事。" +
+    "这轮聊到相关话题就自然回指一句" +
     "（拿不准就说「你是不是发过…」）；不沾边就不提，别复述细节，也别再把这张图挂嘴边。"
   );
 }
@@ -195,7 +207,8 @@ function selectPhoto(trigger, now, spot) {
   chosen.m += 1;
   save(list);
   return (
-    "\n\n【他提到了发过的照片】他之前给你发过「" + chosen.text + "」，这轮正好聊到。可以自然回指" +
+    "\n\n【他提到了发过的照片】他之前给你发过「" + chosen.text + "」——那是" + ageWord(chosen.at, now0) + "的事，" +
+    "这轮正好聊到。可以自然回指" +
     "（拿不准就说「你是不是发过…」），别复述细节。"
   );
 }
@@ -211,6 +224,7 @@ module.exports = {
   validKw: validKw,
   fromDescription: fromDescription,
   load: load,
+  ageWord: ageWord,
   block: block,
   selectPhoto: selectPhoto
 };
