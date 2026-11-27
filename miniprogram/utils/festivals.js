@@ -70,7 +70,10 @@ function match(now) {
 // 注入块：今天/明天有日子给一句软指令；普通日子空串（静默降级）。
 function block(now) {
   const m = match(now);
-  if (!m) return "";
+  if (!m) {
+    const cd = countdownNote(now);
+    return cd ? "\n\n【日历】" + cd : "";
+  }
   const head = m.when === "today" ? "今天是" : "明天是";
   const kindLine = m.kind === "solar" ? "（节气）" : "";
   return (
@@ -79,8 +82,44 @@ function block(now) {
   );
 }
 
+// ---- v1.325.0 节日倒计时（时间十二期，倒计时 App upcoming events 同构）----
+// 现状只认今天/明天——12 月 20 日他问「圣诞节想怎么过」她接不上。扫未来
+// 14 天内最近的一个日子给「还有 X 天就是 Y」轻锚（1-2 天已被 match 的明天
+// 窗覆盖，今天已在播报，这里只补 3~14 天的预告窗）。天数走汉字（「还有五天」
+// 比数字更像真人口语，milestone 汉字口径）；窗内只说最近一个，防一次报一串。
+const CD_WINDOW = 14;
+
+const CN_NUM = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十",
+  "十一", "十二", "十三", "十四"];
+
+// 未来 14 天内最近的日子：{name, kind, days}；都无 → null
+function upcoming(now) {
+  const now0 = now || Date.now();
+  const base = new Date(now0);
+  base.setHours(0, 0, 0, 0);
+  let best = null;
+  for (const k in FESTIVALS) {
+    const d = new Date(k + "T00:00:00");
+    if (isNaN(d.getTime())) continue;
+    const days = Math.round((d.getTime() - base.getTime()) / (24 * 3600 * 1000));
+    if (days < 3 || days > CD_WINDOW) continue;
+    if (!best || days < best.days) best = { name: FESTIVALS[k].name, kind: FESTIVALS[k].kind, days: days };
+  }
+  return best;
+}
+
+// 倒计时句：block() 里今天明天都没日子时补的常驻轻锚；无窗内日子空串。
+function countdownNote(now) {
+  const u = upcoming(now);
+  if (!u) return "";
+  const kindLine = u.kind === "solar" ? "（节气）" : "";
+  return "还有" + CN_NUM[u.days] + "天就是" + u.name + kindLine + "了，这两天可以想想怎么聊、怎么过。";
+}
+
 module.exports = {
   FESTIVALS: FESTIVALS,
   match: match,
-  block: block
+  block: block,
+  upcoming: upcoming,
+  countdownNote: countdownNote
 };

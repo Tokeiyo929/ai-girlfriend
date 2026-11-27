@@ -3415,6 +3415,23 @@ asyncTests.push(async function testRetrieval() {
   eq("fv.cny27-eve", fv.match(new Date("2027-02-05T10:00:00").getTime()).name, "除夕");
   eq("fv.cny27", fv.match(new Date("2027-02-06T10:00:00").getTime()).name, "春节");
 
+  // ---- v1.325.0 节日倒计时（时间十二期）：3~14 天预告窗，最近优先，汉字天数 ----
+  // upcoming 边界：3 天下沿 / 14 天上沿含端点 / 15 天外 null / 窗内取最近一个
+  const cd3 = fv.upcoming(new Date("2026-12-19T10:00:00").getTime());
+  eq("cd.upcoming-3d-lower", cd3 && cd3.name === "冬至" && cd3.days === 3 && cd3.kind === "solar", true);
+  const cd14 = fv.upcoming(new Date("2026-12-08T10:00:00").getTime());
+  eq("cd.upcoming-14d-upper", cd14 && cd14.name === "冬至" && cd14.days === 14, true);
+  eq("cd.upcoming-15d-out", fv.upcoming(new Date("2026-12-07T10:00:00").getTime()), null);
+  eq("cd.upcoming-nearest", fv.upcoming(new Date("2026-12-11T10:00:00").getTime()).name, "冬至");
+  eq("cd.upcoming-shape", (function () { const u = fv.upcoming(new Date("2026-12-20T10:00:00").getTime()); return typeof u === "object" && typeof u.days === "number"; })(), true);
+
+  // block 分流：match 命中（今天/明天）不叠加倒计时；match 空时补倒计时句
+  ok("cd.note-hanzi", fv.block(new Date("2026-12-20T10:00:00").getTime()).indexOf("【日历】还有四天就是平安夜了") >= 0);
+  ok("cd.note-solar-kind", fv.block(new Date("2026-12-18T10:00:00").getTime()).indexOf("还有四天就是冬至（节气）了") >= 0);
+  ok("cd.no-double", fv.block(eve).indexOf("明天是平安夜") >= 0 && fv.block(eve).indexOf("还有") < 0);
+  eq("cd.plain-empty", fv.block(new Date("2026-07-10T20:00:00").getTime()), "");
+  ok("cd.fallback-head", (function () { const b = fv.block(new Date("2026-12-20T10:00:00").getTime()); return b.indexOf("【日历】") >= 0 && b.indexOf("还有") >= 0 && b.indexOf("怎么过") >= 0; })());
+
   // 编排接线审计：require + block 挂在 sysExtra 之前（注入铁律：软指令永远贴着人设走）
   const cf3 = read2("miniprogram/utils/chatFlow.js");
   ok("audit.chatflow-festivals", cf3.indexOf("require(\"./festivals\")") >= 0 && cf3.indexOf("festivals.block(now0)") >= 0 && cf3.indexOf("festivals.block(now0)") < cf3.indexOf("sysExtra ||"));
