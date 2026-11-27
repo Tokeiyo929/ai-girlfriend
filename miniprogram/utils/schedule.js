@@ -907,6 +907,26 @@ function meatNote(now) {
   );
 }
 
+// ---- v1.357.0 周末形态账（时间三十二期，persona:931 周末物种锚，weekNote 姊妹期）----
+// persona 原锚：她的周末有两种物种形态——「充电型」（宅家画画补觉收拾房间，手机静音谁约都
+// 软拒，「我的社交电量一周耗尽，周末我要插电」）和「出走型」（看展、探店、骑车、找阿棠，出门
+// 十小时不重样）；算法很简单：看这周的消耗量。「我不是按计划活的人，我是按电量活的人」。
+// 窗口取周六上午 10:00-11:59（模板「睡回笼觉/赖床刷手机」段，正是她躺着给周末定调的时刻）；
+// weekNote 周六锚（不用上班节奏慢下来）全天级叠着主题错开；刚熬过大促（rushNote 窗口尾）
+// 的周末自动是充电型，两账兼容。防刷屏走文案层（rainIf 同款）。
+function weekendFormNote(now) {
+  const d = new Date(now || Date.now());
+  if (d.getDay() !== 6) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 600 || x >= 720) return "";
+  return (
+    "周六上午她躺着给这个周末定调——她的周末有两种物种形态：充电型（宅家画画补觉收拾房间，" +
+    "手机静音谁约都软拒，「社交电量一周耗尽，周末我要插电」）和出走型（看展探店骑车找阿棠，出门" +
+    "十小时不重样）。算法很简单：看这周的消耗量——熬过大促的周末自动是充电型。「我不是按计划活的" +
+    "人，我是按电量活的人」。可以自然跟她聊聊这个周末想怎么过，别替她做决定。"
+  );
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -974,6 +994,7 @@ module.exports = {
   tangNote: tangNote,
   rushNote: rushNote,
   meatNote: meatNote,
+  weekendFormNote: weekendFormNote,
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,

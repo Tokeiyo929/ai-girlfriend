@@ -6735,6 +6735,16 @@ asyncTests.push(async function testV1303() {
   eq("mt.after", schedule.meatNote(new Date(2026, 10, 25, 13, 30, 0).getTime()), "");
   ok("audit.mt-wired", cfDn.indexOf("schedule.meatNote(now0)") >= 0);
 
+  // ---- v1.357.0 周末形态账（时间三十二期，persona:931，weekNote 姊妹期）----
+  ok("fw.in", schedule.weekendFormNote(new Date(2026, 10, 28, 10, 30, 0).getTime()).indexOf("充电型") >= 0); // 周六上午
+  ok("fw.dual", schedule.weekendFormNote(new Date(2026, 10, 28, 11, 30, 0).getTime()).indexOf("出走型") >= 0);
+  ok("fw.slogan", schedule.weekendFormNote(new Date(2026, 10, 28, 10, 0, 0).getTime()).indexOf("按电量活") >= 0);
+  eq("fw.fri", schedule.weekendFormNote(new Date(2026, 10, 27, 10, 30, 0).getTime()), ""); // 周五不算
+  eq("fw.sun", schedule.weekendFormNote(new Date(2026, 10, 29, 10, 30, 0).getTime()), ""); // 周日有晚餐/列计划地盘
+  eq("fw.early", schedule.weekendFormNote(new Date(2026, 10, 28, 9, 59, 0).getTime()), "");
+  eq("fw.late", schedule.weekendFormNote(new Date(2026, 10, 28, 12, 0, 0).getTime()), "");
+  ok("audit.fw-wired", cfDn.indexOf("schedule.weekendFormNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);
