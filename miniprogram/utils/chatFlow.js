@@ -474,6 +474,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     geo.cityBlock(location, lastUserMsg && lastUserMsg.content, now0) +
     geo.weatherBlock(now0) +
     geo.hisWeatherBlock(location, now0) +
+    geo.sunsetNote(location, now0) + // 她的日落账（v1.336.0）：冬天天黑好早她有账，反常早才激活
     nowBlock(new Date(now0)) +
     schedule.block(now0);
   const sysSofts = [

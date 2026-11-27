@@ -396,6 +396,14 @@ function weatherFromRes(body) {
   if (Number.isFinite(hum) && (hum <= 30 || hum >= 85)) out.hum = Math.round(hum);
   const aq = d && d.air_quality;
   if (aq && aq.quality && aq.quality !== "优" && aq.quality !== "良") out.air = String(aq.quality).slice(0, 4);
+  // v1.336.0 日落账（空间廿一期）：API 本就带 sunrise/sunset，之前全丢——
+  // 冬天 16:53 天黑是口语高频（今天天黑好早）。只收日落（她不会说日出），
+  // sunset_desc 形如 "16:53"，中国城市同用北京时间，本地分钟直接比。
+  const sun = d && d.sunrise && d.sunrise.sunset_desc;
+  if (sun) {
+    const sm = /^(\d{1,2}):(\d{2})$/.exec(String(d.sunrise.sunset_desc).trim());
+    if (sm) out.sunset = sm[1].padStart(2, "0") + ":" + sm[2];
+  }
   return out;
 }
 
@@ -588,6 +596,43 @@ function hisWeatherBlock(geo, now) {
   return s;
 }
 
+// ---- v1.336.0 日落账（空间廿一期，系统天气/时钟「日落时间」同构）----
+// 冬天 16:53 就天黑是口语高频，但只有「反常早」才值得说：日落 ≤17:30 才开口
+// （北京冬 16:53 ✓、上海冬 16:55 ✓；华南冬 17:50 全年稳定不反常，宁缺勿滥）。
+// 窗口 [日落-90min, 日落+120min]：日落后两小时内说「才过没多久全黑透了」
+// 也自然，再晚就不是因为天黑而是到晚上了——睡前交给作息引擎。同一天只有一个
+// 傍晚窗口，天然无重复。两地对比：异地处日落差 ≥40 分钟才构成对比（半小时内
+// 两边差不多一起黑），她先黑说「他那会儿还亮着」，他先黑反过来问她那边。
+// persona 原锚：日落收藏（江边骑行拍的日落）——天黑得早的日子可以接这个。
+function sunsetNote(geo, now) {
+  const now0 = now || Date.now();
+  const w = loadWeather(now0);
+  if (!w || !w.sunset) return "";
+  const sm = /^(\d{1,2}):(\d{2})$/.exec(w.sunset);
+  if (!sm) return "";
+  const sMin = parseInt(sm[1], 10) * 60 + parseInt(sm[2], 10);
+  if (sMin > 17 * 60 + 30) return "";
+  const d = new Date(now0);
+  const delta = d.getHours() * 60 + d.getMinutes() - sMin;
+  if (delta < -90 || delta > 120) return "";
+  let s = "\n【日落】我这边今天 " + w.sunset + " 天就黑了";
+  if (delta <= 0) s += "，天黑得也太早了";
+  else s += "，才过没多久就全黑透了，白天短得离谱";
+  if (sameRelation(normalizeGeo(geo, now0)) === "different") {
+    const h = wx.getStorageSync(HWEATHER_KEY);
+    if (h && h.at && now0 - h.at < WEATHER_TTL && h.sunset) {
+      const hm = /^(\d{1,2}):(\d{2})$/.exec(h.sunset);
+      if (hm) {
+        const hsMin = parseInt(hm[1], 10) * 60 + parseInt(hm[2], 10);
+        if (hsMin - sMin >= 40) s += "，他那会儿天应该还亮着，可以顺口提一句";
+        else if (sMin - hsMin >= 40) s += "，他那边比我这儿还早黑，可以问问他是不是也觉得这天黑得快";
+      }
+    }
+  }
+  s += "——冷不冷、想拍日落都可以接上，别念稿。\n";
+  return s;
+}
+
 // ---- v1.4.6 geo×mood：位置与天气是「有原因的无缘由」情绪来源 ----
 // 幅度全部 ≤0.08：走 mood.applyDelta 既有惯性体系（CAP/衰减），小幅度也不入伤痕账（life 同规则）。
 // why 全文字无数字（moodmotion prompt 卫生铁律）。一次只取一个主导影响：行程 > 到达新鲜劲 > 天气。
@@ -654,6 +699,6 @@ module.exports = {
   defaultGeo, normalizeGeo, loadGeo, saveGeo, resetGeo,
   sameRelation, sinceFuzzy, userSinceFuzzy, spotOf, placeBlock, moveStamp, pickCityHits, cityBlock,
   userCityFromText, applyUserCity, startTrip, tickTravel, settleHome,
-  wishFromText, addWish, consumeWish, weatherFromRes, loadWeather, archiveWeatherTemp, yesterdayTemp, tempDiff, weatherBlock, outfitNote, feelsLike, refreshWeather, hisWeatherBlock, refreshHisWeather,
+  wishFromText, addWish, consumeWish, weatherFromRes, loadWeather, archiveWeatherTemp, yesterdayTemp, tempDiff, weatherBlock, outfitNote, feelsLike, refreshWeather, hisWeatherBlock, refreshHisWeather, sunsetNote,
   geoMoodDelta, openTopic
 };

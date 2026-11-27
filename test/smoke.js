@@ -3012,6 +3012,54 @@ asyncTests.push(async function testHisWeather() {
   delete storage[geoM.WEATHER_KEY]; delete storage["aigf_his_weather"]; delete storage["aigf_weather_hist"];
 });
 
+// ---- 38.x 日落账（v1.336.0，系统天气/时钟「日落时间」同构）----
+// 纯同步（只读 storage），IIFE 即可。方向铁证：她 16:53 先黑、他 19:00 后黑
+// → 应说「他那会儿天还亮着」（v1.336 初版把 sMin-hsMin 写反，断言先行抓回）。
+(function testSunset() {
+  const geoM = require("../miniprogram/utils/geo");
+  const NOW_SUN = new Date(2026, 10, 27, 16, 0, 0).getTime(); // 2026-11-27 16:00，日落窗口内
+  delete storage[geoM.WEATHER_KEY]; delete storage["aigf_his_weather"];
+  // parse：带 sunset 的响应收；个位补零；坏值/无 sunrise 不收
+  ok("ss.parse", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, sunrise: { sunset: "16:53", sunset_desc: "16:53" } } }).sunset === "16:53");
+  ok("ss.pad", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, sunrise: { sunset_desc: "9:05" } } }).sunset === "09:05");
+  ok("ss.bad-skip", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, sunrise: { sunset_desc: "x" } } }).sunset === undefined);
+  ok("ss.no-sun", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 } } }).sunset === undefined);
+
+  const herGeo = { herCity: "北京", userCity: "北京", sameCity: true, mode: "settled", place: "家", since: NOW_SUN, wishes: [] };
+  const diffGeo = { herCity: "北京", userCity: "深圳", sameCity: false, mode: "settled", place: "家", since: NOW_SUN - 30 * 24 * 3600 * 1000, wishes: [] };
+  const setW = (sunset, at) => wx.setStorageSync(geoM.WEATHER_KEY, { at: at || NOW_SUN, city: "北京", cond: "晴", temp: 3, sunset: sunset });
+  const T = (h, m) => new Date(2026, 10, 27, h, m, 0).getTime();
+  // 门槛 + 窗口：日落 16:53（1013min）；at 与调用时刻对齐（TTL 30min，差 2h=过期假炸）
+  setW("16:53", T(15, 30));
+  ok("ss.early", geoM.sunsetNote(herGeo, T(15, 30)).indexOf("我这边今天 16:53 天就黑了") >= 0 && geoM.sunsetNote(herGeo, T(15, 30)).indexOf("天黑得也太早了") >= 0);
+  setW("16:53", T(18, 0));
+  ok("ss.after", geoM.sunsetNote(herGeo, T(18, 0)).indexOf("全黑透了") >= 0);
+  setW("16:53", T(19, 30));
+  eq("ss.window-late", geoM.sunsetNote(herGeo, T(19, 30)), ""); // +157min 出窗
+  setW("16:53", T(9, 0));
+  eq("ss.window-morning", geoM.sunsetNote(herGeo, T(9, 0)), ""); // -473min 出窗
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: T(17, 0), city: "广州", cond: "晴", temp: 18, sunset: "17:50" });
+  eq("ss.gate", geoM.sunsetNote(herGeo, T(17, 0)), ""); // 华南日落晚不反常
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_SUN, city: "北京", cond: "晴", temp: 3 });
+  eq("ss.no-sunset", geoM.sunsetNote(herGeo, NOW_SUN), ""); // 旧缓存无字段静默
+  // 两地对比：≥40min 才构成对比，方向按谁先黑
+  const setH = (city, sunset) => wx.setStorageSync("aigf_his_weather", { at: T(15, 30), city: city, cond: "晴", temp: 22, sunset: sunset });
+  setW("16:53", T(15, 30)); setH("深圳", "19:00");
+  ok("ss.diff-her-early", geoM.sunsetNote(diffGeo, T(15, 30)).indexOf("他那会儿天应该还亮着") >= 0);
+  setW("16:53", T(15, 30)); setH("哈尔滨", "15:50");
+  ok("ss.diff-his-early", geoM.sunsetNote(diffGeo, T(15, 30)).indexOf("他那边比我这儿还早黑") >= 0);
+  setW("16:53", T(15, 30)); setH("上海", "17:10");
+  const bq = geoM.sunsetNote(diffGeo, T(15, 30));
+  ok("ss.diff-quiet", bq.indexOf("他那会儿") < 0 && bq.indexOf("比我这儿") < 0 && bq.indexOf("天就黑了") >= 0); // 差 17min 不构成对比但主体块仍在
+  setW("16:53", T(15, 30)); setH("深圳", "19:00");
+  ok("ss.same-quiet", geoM.sunsetNote(herGeo, T(15, 30)).indexOf("他那会儿") < 0); // 同城无对比
+  eq("ss.expired", (wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_SUN - 2 * 60 * 60 * 1000, city: "北京", cond: "晴", temp: 3, sunset: "16:53" }), geoM.sunsetNote(herGeo, NOW_SUN)), ""); // TTL 过期宁缺
+  // 接线审计
+  const cf3 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.sunset-wired", cf3.indexOf("geo.sunsetNote(location, now0)") >= 0);
+  delete storage[geoM.WEATHER_KEY]; delete storage["aigf_his_weather"];
+})();
+
 // ---- 37.x 晨间降温开场（v1.326.0，天气 App 晨间推送同构）----
 (function testTempDiffGreet() {
   const geoM = require("../miniprogram/utils/geo");
