@@ -22,6 +22,7 @@ const config = require("./config");
 const store = require("./store");
 const style = require("./style");
 const milestone = require("./milestone");
+const birthday = require("./birthday");
 const festivals = require("./festivals");
 const petname = require("./petname");
 const correct = require("./correct");
@@ -202,6 +203,7 @@ function onUserText(text, now) {
   followup.fromText(text, now0); // 他随口说的事记进惦记账本（v1.5.3）
   pledge.fromText(text, now0); // 他答应她的事记进承诺账本（v1.32.0，promises 的镜像：她上心等着）
   correct.fromText(text, now0); // 他纠正她记错的原话即时入账（v1.16.0，不等 LLM 整理）
+  birthday.fromText(text, now0); // 他报的生日落进他的生日账（v1.321.0，静默不入记忆链）
   jokes.mine(cfg, text, now0); // 他说的好笑的话挖成你们的梗（v1.25.0，异步静默失败不入账）
   return { mood: m, cityShift };
 }
@@ -498,6 +500,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     photoMemory.selectPhoto(triggerText, now0, spot),
     (down || cold || rp ? "" : jokes.selectJoke(triggerText, now0)),
     milestone.block(history, now0),
+    birthday.note(now0), // 他的生日账（v1.321.0）：今天/临近的日历触发常驻软块
     festivals.block(now0),
     (sysExtra || "")
   ];

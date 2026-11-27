@@ -2666,6 +2666,43 @@ asyncTests.push(async function testMilestone() {
   store.clearHistory();
 });
 
+// ---- 37.x 他的生日账（v1.321.0，mem0 user profile birthday 同构）----
+(function testBirthday() {
+  const birthday = require("../miniprogram/utils/birthday");
+  const now = new Date(2026, 10, 26, 20, 0, 0).getTime(); // 2026-11-26
+  const D = 24 * 3600 * 1000;
+  // 提取：三种措辞认，裸日期/亲属生日/无我字样不认
+  ok("bd.parse-full", JSON.stringify(birthday.parseBday("我生日是3月8号")) === JSON.stringify({ m: 3, d: 8 }));
+  ok("bd.parse-invert", JSON.stringify(birthday.parseBday("我10月17号生日")) === JSON.stringify({ m: 10, d: 17 }));
+  ok("bd.parse-de", JSON.stringify(birthday.parseBday("我的生日5月20日呀")) === JSON.stringify({ m: 5, d: 20 }));
+  eq("bd.no-bday-word", birthday.parseBday("3月8号有活动"), null);
+  eq("bd.relative", birthday.parseBday("我妈妈生日是3月8号"), null);
+  eq("bd.third-party", birthday.parseBday("小明生日3月8号呢"), null);
+  eq("bd.bad-month", birthday.parseBday("我生日是13月8号"), null);
+  eq("bd.bad-day", birthday.parseBday("我生日是2月30号"), null);
+  eq("bd.leap", birthday.parseBday("我生日是2月29号"), null); // 2/29 拒收
+  // 落账 roundtrip + 重复声明刷新
+  ok("bd.from", birthday.fromText("对了，我生日是3月8号", now) && JSON.stringify(birthday.load()) === JSON.stringify({ m: 3, d: 8, at: now }));
+  ok("bd.refresh", birthday.fromText("我生日改到4月1号啦", now + D) && birthday.load().m === 4);
+  // note：当天/临近窗（明年折算）/平时/无账
+  birthday.fromText("我生日是11月26号", now);
+  ok("bd.today", birthday.note(now).indexOf("今天是他生日") >= 0);
+  birthday.fromText("我生日是11月28号", now);
+  ok("bd.near", birthday.note(now).indexOf("快到了") >= 0);
+  birthday.fromText("我生日是11月27号", now);
+  ok("bd.near-tomorrow", birthday.note(now).indexOf("快到了") >= 0);
+  birthday.fromText("我生日是12月20号", now);
+  eq("bd.far", birthday.note(now), "");
+  birthday.fromText("我生日是1月5号", now);
+  ok("bd.next-year", birthday.note(now).indexOf("快到了") < 0); // 隔年远生日照空串
+  // 无数字卫生：临近文案不带具体日期
+  birthday.fromText("我生日是11月28号", now);
+  ok("bd.no-digit", !/\d/.test(birthday.note(now)));
+  // chatFlow 接线审计：落账行+sysSofts 常驻软块
+  const cf = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("bd.wired", cf.indexOf("birthday.fromText(text, now0)") >= 0 && cf.indexOf("birthday.note(now0)") >= 0);
+})();
+
 // ---- 38.x 关系时距问答（v1.313.0，duration humanize 同构：他问多久了，锚点算模糊档）----
 (function testSpanHint() {
   const milestone = require("../miniprogram/utils/milestone");
