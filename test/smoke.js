@@ -2908,6 +2908,29 @@ asyncTests.push(async function testMilestone() {
   delete storage["aigf_weather_hist"];
 })();
 
+// ---- 37.x 穿衣档位账（v1.332.0，天气 App「穿衣指数」同构）----
+(function testOutfitNote() {
+  const geoM = require("../miniprogram/utils/geo");
+  const NOW = new Date(2026, 10, 27, 12, 0, 0).getTime();
+  delete storage["aigf_weather_hist"];
+  // 温度→档位确定性映射，措辞融 persona 原锚（外套不薄不厚/丝巾袜子亮色/暖手宝）
+  eq("of.cold", geoM.outfitNote(5), "厚外套，丝巾或袜子可以亮色点缀一下");
+  eq("of.freeze", geoM.outfitNote(-3), "羽绒服裹紧，暖手宝记得充电");
+  eq("of.mild", geoM.outfitNote(15), "外套不薄不厚这种体感最舒服");
+  eq("of.warm", geoM.outfitNote(22), "薄外套正好");
+  eq("of.hot", geoM.outfitNote(33), "短袖就行，防晒别偷懒");
+  eq("of.bad", geoM.outfitNote(NaN), "");
+  // 块接线：温度句后带档位；与风大/干燥锚共存；旧缓存宁缺
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW - 5 * 60 * 1000, city: "成都", cond: "晴", temp: 5 });
+  ok("of.block", geoM.weatherBlock(NOW).indexOf("，穿厚外套，丝巾或袜子可以亮色点缀一下") >= 0);
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW - 5 * 60 * 1000, city: "成都", cond: "晴", temp: 5, wind: { dir: "北风", lv: 6 }, hum: 23 });
+  const allw = geoM.weatherBlock(NOW);
+  ok("of.block-all", allw.indexOf("穿厚外套") >= 0 && allw.indexOf("风大") >= 0 && allw.indexOf("有点干") >= 0);
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW - 5 * 60 * 1000, city: "成都", cond: "阴", temp: 11 });
+  ok("of.block-mid", geoM.weatherBlock(NOW).indexOf("，穿外套不薄不厚这种体感最舒服") >= 0);
+  delete storage["aigf_weather_hist"];
+})();
+
 // ---- 37.x 晨间降温开场（v1.326.0，天气 App 晨间推送同构）----
 (function testTempDiffGreet() {
   const geoM = require("../miniprogram/utils/geo");

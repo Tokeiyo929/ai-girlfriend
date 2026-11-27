@@ -465,11 +465,25 @@ function tempDiff(c, now) {
 }
 
 // 天气块：有缓存才有；自然带过别念稿；跨天有账时带对比锚
+// ---- v1.332.0 穿衣档位账（空间十八期，天气 App「穿衣指数」同构）----
+// 温度→档位是确定性映射不是编造；档位措辞融 persona 原锚（秋天「外套不薄不厚」
+// 是她的原话、冷天丝巾/袜子亮色点缀是她的穿搭哲学、暖手宝是她的过冬三件套）。
+function outfitNote(temp) {
+  if (!Number.isFinite(temp)) return "";
+  if (temp >= 28) return "短袖就行，防晒别偷懒";
+  if (temp >= 20) return "薄外套正好";
+  if (temp >= 10) return "外套不薄不厚这种体感最舒服";
+  if (temp >= 0) return "厚外套，丝巾或袜子可以亮色点缀一下";
+  return "羽绒服裹紧，暖手宝记得充电";
+}
+
 function weatherBlock(now) {
   const now0 = now || Date.now();
   const c = loadWeather(now0);
   if (!c || !c.city) return "";
-  let s = "\n【此刻天气】你在" + c.city + "，现在" + c.cond + "、" + c.temp + " 度左右";// v1.330.0 风大锚：5 级以上才值得说（4 级以下正常天），旧缓存无 wind 宁缺；
+  let s = "\n【此刻天气】你在" + c.city + "，现在" + c.cond + "、" + c.temp + " 度左右";
+  const on = outfitNote(c.temp);
+  if (on) s += "，穿" + on;// v1.330.0 风大锚：5 级以上才值得说（4 级以下正常天），旧缓存无 wind 宁缺；
   // 尾句「出门/穿什么…跟这个对上」自然覆盖扎头发/戴帽子这类风感软指令。
   if (c.wind && c.wind.lv >= 5) s += "，今天风大（" + c.wind.dir + " " + c.wind.lv + " 级左右）";
   // v1.331.0 空气/干燥锚：干燥提醒喝水是她的日常唠叨语域；污染天少在外面
@@ -575,6 +589,6 @@ module.exports = {
   defaultGeo, normalizeGeo, loadGeo, saveGeo, resetGeo,
   sameRelation, sinceFuzzy, userSinceFuzzy, spotOf, placeBlock, moveStamp, pickCityHits, cityBlock,
   userCityFromText, applyUserCity, startTrip, tickTravel, settleHome,
-  wishFromText, addWish, consumeWish, weatherFromRes, loadWeather, archiveWeatherTemp, yesterdayTemp, tempDiff, weatherBlock, refreshWeather,
+  wishFromText, addWish, consumeWish, weatherFromRes, loadWeather, archiveWeatherTemp, yesterdayTemp, tempDiff, weatherBlock, outfitNote, refreshWeather,
   geoMoodDelta, openTopic
 };
