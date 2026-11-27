@@ -2751,6 +2751,24 @@ asyncTests.push(async function testMilestone() {
   ok("audit.weeknote-wired", cfSrc.indexOf("schedule.weekNote(now0)") >= 0 && cfSrc.indexOf("schedule.weekNote(now0)") < cfSrc.indexOf("(sysExtra || \"\")"));
 })();
 
+// ---- 37.y3 月锚账（v1.328.0，weekNote 姊妹期）----
+(function testMonthNote() {
+  const schedM = require("../miniprogram/utils/schedule");
+  const mk = (y, mo, d) => new Date(y, mo - 1, d, 12, 0, 0).getTime();
+  // 月初发工资买花：1~3 号有锚，4 号起静默
+  ok("mn.payday", schedM.monthNote(mk(2026, 12, 1)).indexOf("买一束花") >= 0 && schedM.monthNote(mk(2026, 12, 3)).indexOf("尤加利") >= 0);
+  eq("mn.mid-quiet", schedM.monthNote(mk(2026, 12, 4)), "");
+  eq("mn.mid-quiet-26", schedM.monthNote(mk(2026, 12, 26)), "");
+  // 月末最后 4 天（30 天月 27~30）
+  ok("mn.month-end", schedM.monthNote(mk(2026, 11, 28)).indexOf("快过完了") >= 0 && schedM.monthNote(mk(2026, 11, 30)).indexOf("下个月") >= 0);
+  // 2 月 28 天月末边界：26 号命中、20 号静默
+  ok("mn.feb-end", schedM.monthNote(mk(2027, 2, 26)).indexOf("快过完了") >= 0);
+  eq("mn.feb-mid", schedM.monthNote(mk(2027, 2, 20)), "");
+  // 接线审计
+  const cf2 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.monthnote-wired", cf2.indexOf("schedule.monthNote(now0)") >= 0 && cf2.indexOf("schedule.monthNote(now0)") < cf2.indexOf("(sysExtra || \"\")"));
+})();
+
 // ---- 37.z 昨天账（v1.323.0，GA memory stream 同构）----
 (function testYesterdaySchedule() {
   const schedM = require("../miniprogram/utils/schedule");

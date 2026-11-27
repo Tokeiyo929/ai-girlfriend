@@ -616,6 +616,23 @@ function weekNote(now) {
   return WEEK_NOTES[wd] || "";
 }
 
+// ---- v1.328.0 她的月锚账（时间十四期，weekNote 姊妹期）----
+// persona 仪式感原锚「每个月发工资那天买一束花放桌上」是静态文本——月锚同样要
+// 到了日子才该激活。月初发工资买花（她最上心的仪式）/月末这个月快过完，各给一句
+// 软指令；月中三周没锚宁缺勿滥。月末天数用当月真实天数（2 月 28/29 也要对）。
+function monthNote(now) {
+  const d = new Date(now || Date.now());
+  const day = d.getDate();
+  const total = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  if (day <= 3) {
+    return "这个月刚发工资——你照例会买一束花放桌上（上个月是尤加利，好养对懒人友好），可以顺口提一句这个月买花的事。";
+  }
+  if (day >= total - 3) {
+    return "这个月快过完了，可以自然带一句这个月过得怎么样、有没有什么想留到下个月的。";
+  }
+  return "";
+}
+
 // 硬睡觉窗（v1.303.0）：23:30–次日 8:00 她真的睡了。这是行为层的门（回复直接不产生，
 // 挂账等睡醒补回），区别于本文件上面全部内容层软提示——睡着段模型看了照样秒回，这里管的是回不回。
 // 窗口取固定 23:30–8:00：对齐模板睡着段（23:30–24:00 + 0:00 起床段，工作日 7:50 收、周末 9:30 收，取折中 8:00）。
@@ -661,5 +678,6 @@ module.exports = {
   futureHint: futureHint,
   upcomingNote: upcomingNote,
   weekNote: weekNote,
+  monthNote: monthNote,
   block: block
 };
