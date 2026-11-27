@@ -982,6 +982,26 @@ function teaBreakNote(now) {
   );
 }
 
+// ---- v1.370.0 改稿开会账（时间四十五期，persona:287/293 下午改稿锚，teaBreakNote 接力期）----
+// persona 原锚：装死回魂之后「改稿、开会、给小鹿看稿」；周年庆 KV 改了五版，策划意见
+// 「热闹又不失高级」她听到当场想写辞职信（不会真辞，就是想）；「加班可以，画饼不行」是底线。
+// 给小鹿看稿的名字不进这条——世界里已有开花店发小小鹿（friends.js/contact.js）撞名，宁缺勿滥。
+// 窗口取工作日 16:00-16:59：teaBreakNote 15:29 收、fateNote 18:00 起，工作日下午唯一大空段。
+// 防刷屏走文案层——倒苦水是情绪不是求助，别给他出「要不要辞职」的主意。
+function draftNote(now) {
+  const d = new Date(now || Date.now());
+  const day = d.getDay();
+  if (day === 0 || day === 6) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 960 || x >= 1020) return "";
+  return (
+    "下午四点前后，她多半在改稿或者开会——周年庆那张 KV 已经改到第五版了，策划意见是「热闹又不失" +
+    "高级」，她听到这句话当场想写辞职信（不会真辞，就是想）。改稿意见多的下午她话会少、语气冲一点，" +
+    "别当是针对他；他要是顺口问改到第几版了，她会像倒苦水一样说两句。画饼她不接，「加班可以，画饼" +
+    "不行」是她的底线；别劝她要不要辞职，她自己心里有数。"
+  );
+}
+
 // ---- v1.360.0 晚饭看命账（时间三十五期，persona:293 看命锚，restNote/closeNote 姊妹期）----
 // persona 原锚：六点晚饭，之后看命——不赶就七点半撤，赶就八九点（极端熬到凌晨一点的纪录归
 // rushNote 大促账，这里不重复）。窗口取工作日 18:00-18:59（模板「加班餐」槽，正是她边吃边给
@@ -1219,6 +1239,7 @@ module.exports = {
   closeNote: closeNote,
   restNote: restNote,
   teaBreakNote: teaBreakNote,
+  draftNote: draftNote,
   fateNote: fateNote,
   idleNote: idleNote,
   momNote: momNote,

@@ -6865,6 +6865,16 @@ asyncTests.push(async function testV1303() {
   eq("so.sun", schedule.stepOutNote(new Date(2026, 10, 29, 8, 25, 0).getTime()), "");
   ok("audit.so-wired", cfDn.indexOf("schedule.stepOutNote(now0)") >= 0);
 
+  // ---- v1.370.0 改稿开会账：schedule.draftNote 工作日 16:00-16:59，KV第五版+画饼不行 ----
+  ok("df.in", schedule.draftNote(new Date(2026, 10, 25, 16, 10, 0).getTime()).indexOf("第五版") >= 0); // 周三下午
+  ok("df.bing", schedule.draftNote(new Date(2026, 10, 26, 16, 30, 0).getTime()).indexOf("画饼") >= 0); // 周四
+  ok("df.sharp", schedule.draftNote(new Date(2026, 10, 25, 16, 59, 0).getTime()).indexOf("倒苦水") >= 0);
+  eq("df.early", schedule.draftNote(new Date(2026, 10, 25, 15, 59, 0).getTime()), ""); // teaBreak 尾后空档
+  eq("df.late", schedule.draftNote(new Date(2026, 10, 25, 17, 0, 0).getTime()), ""); // 17 点起收
+  eq("df.sat", schedule.draftNote(new Date(2026, 10, 28, 16, 10, 0).getTime()), ""); // 周六是 fiveNote 地盘
+  eq("df.sun", schedule.draftNote(new Date(2026, 10, 29, 16, 10, 0).getTime()), "");
+  ok("audit.df-wired", cfDn.indexOf("schedule.draftNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);

@@ -527,6 +527,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     schedule.closeNote(now0), // 她的小雅闭关账（v1.358.0）：persona:293 十点到十二点黄金创作戴上耳机谁都不理，工作日上午激活
     schedule.restNote(now0), // 她的工位装死账（v1.359.0）：persona:293 下午两点装死十分钟自嘲，工作日下午激活
     schedule.teaBreakNote(now0), // 她的茶水间账（v1.368.0）：persona:285 下午三点和老周同时抬头叹气去接水的摸鱼默契，工作日下午激活
+    schedule.draftNote(now0), // 她的改稿开会账（v1.370.0）：persona:287/293 周年庆KV改到第五版想写辞职信+画饼不行，工作日下午四点激活
     schedule.fateNote(now0), // 她的晚饭看命账（v1.360.0）：persona:293 六点晚饭后看命定走留，工作日傍晚激活
     schedule.idleNote(now0), // 她的浪费配额账（v1.361.0）：persona:810 每周半天不产出时间叫给自己的工资，周日下午激活
     schedule.momNote(now0), // 她的六十秒语音方阵账（v1.362.0）：persona:106 妈妈一周不视频就发语音方阵，周六晚激活
