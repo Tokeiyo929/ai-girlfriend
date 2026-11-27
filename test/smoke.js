@@ -3082,6 +3082,30 @@ asyncTests.push(async function testHisWeather() {
   delete storage[diaryM.ARC_KEY];
 })();
 
+// ---- 41.y 运动账（v1.340.0，系统天气「运动指数」同构，coldNote 姊妹期）----
+(function testSport() {
+  const geoM = require("../miniprogram/utils/geo");
+  const NOW_SPT = new Date(2026, 10, 27, 20, 0, 0).getTime();
+  delete storage[geoM.WEATHER_KEY];
+  // parse：适宜/不宜收（反常门槛），较适宜大路货不收，无 sports 不收
+  ok("sp.parse-good", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, life_indices: [{ key: "sports", name: "运动", level: "适宜" }] } }).sports === "适宜");
+  ok("sp.parse-bad", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, life_indices: [{ key: "sports", name: "运动", level: "不宜" }] } }).sports === "不宜");
+  ok("sp.mild-skip", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, life_indices: [{ key: "sports", level: "较适宜" }] } }).sports === undefined);
+  ok("sp.no-li", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 } } }).sports === undefined);
+  // 块：适宜=她蠢蠢欲动（河边跑步 persona 锚）；不宜=有限自律的借口；无 sports 静默
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_SPT, city: "北京", cond: "晴", temp: 3, sports: "适宜" });
+  const sb = geoM.sportNote(NOW_SPT);
+  ok("sp.block-good", sb.indexOf("写着适宜") >= 0 && sb.indexOf("河边") >= 0 && sb.indexOf("有限自律") >= 0);
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_SPT, city: "北京", cond: "晴", temp: 3, sports: "不宜" });
+  ok("sp.block-bad", geoM.sportNote(NOW_SPT).indexOf("不宜") >= 0 && geoM.sportNote(NOW_SPT).indexOf("借口") >= 0);
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_SPT, city: "北京", cond: "晴", temp: 3 });
+  eq("sp.none", geoM.sportNote(NOW_SPT), "");
+  // 接线审计
+  const cf7 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.sport-wired", cf7.indexOf("geo.sportNote(now0)") >= 0);
+  delete storage[geoM.WEATHER_KEY];
+})();
+
 // ---- 39.x 感冒账（v1.337.0，系统天气「感冒指数」同构）----
 (function testCold() {
   const geoM = require("../miniprogram/utils/geo");

@@ -401,6 +401,10 @@ function weatherFromRes(body) {
   const li = (d && d.life_indices) || [];
   const coldLi = li.filter(function (x) { return x && x.key === "cold" && x.level; })[0];
   if (coldLi && coldLi.level !== "一般") out.cold = String(coldLi.level).slice(0, 3);
+  // v1.340.0 运动账（空间廿三期）：sports 指数只在「适宜/不宜」收——「较适宜」是大路货
+  // （一年大半年都这样，说了等于没说），适宜=她蠢蠢欲动，不宜=她的借口来了。中间态不收。
+  const sportLi = li.filter(function (x) { return x && x.key === "sports" && x.level; })[0];
+  if (sportLi && (sportLi.level === "适宜" || sportLi.level === "不宜")) out.sports = String(sportLi.level).slice(0, 3);
   // v1.336.0 日落账（空间廿一期）：API 本就带 sunrise/sunset，之前全丢——
   // 冬天 16:53 天黑是口语高频（今天天黑好早）。只收日落（她不会说日出），
   // sunset_desc 形如 "16:53"，中国城市同用北京时间，本地分钟直接比。
@@ -651,6 +655,21 @@ function coldNote(now) {
   return "\n【感冒提醒】今天昼夜温差大容易感冒（感冒指数" + w.cold + "）——她自己是「辣椒消毒」几乎不感冒的嘴硬派，降温前会犯困（「我的困是天气预报」），但会嘴硬地关心他别感冒、早晚多穿，也可以顺口提一句自己今天有点困。自然带过，别念稿。\n";
 }
 
+// ---- v1.340.0 运动账（空间廿三期，系统天气「运动指数」同构，coldNote 姊妹期）----
+// persona 原锚：她的运动方式是「散步式跑步」——晚上九点后沿河边跑道慢跑两公里，
+// 跑不完就走路，走不完就站河堤上看船，自称「有限自律」。所以运动指数「适宜」时
+// 她是真会想去跑（蠢蠢欲动型），「不宜」时她名正言顺地偷懒（借口来了）。全天可说
+// （今日特征），与 coldNote 同模式。
+function sportNote(now) {
+  const now0 = now || Date.now();
+  const w = loadWeather(now0);
+  if (!w || !w.sports) return "";
+  if (w.sports === "适宜") {
+    return "\n【运动指数】今天运动指数写着适宜——她是「有限自律」的散步式跑步选手（晚上九点后沿河边跑道慢跑两公里，跑不完就走路，走不完就站河堤上看船），这种天她可能真会想去跑，可以自然说一句今晚打算去河边动一动，别立誓太满。\n";
+  }
+  return "\n【运动指数】今天运动指数写着不宜——她的「有限自律」名正言顺地休息一天（她平时就是晚上九点河边散步式跑步，跑不完就走路），可以拿天气当借口自嘲一句，别装作很遗憾。\n";
+}
+
 // ---- v1.338.0 开场去重账（互动，朋友动态 served 闭环同构）----
 // openTopic 是开场链路唯一无消费标记的素材——朋友动态有 served、热搜有抽签节流，
 // gtopic 连说重复（连降三天她说三天「今天冷多了」）。openTopic 本体保持纯
@@ -735,6 +754,6 @@ module.exports = {
   defaultGeo, normalizeGeo, loadGeo, saveGeo, resetGeo,
   sameRelation, sinceFuzzy, userSinceFuzzy, spotOf, placeBlock, moveStamp, pickCityHits, cityBlock,
   userCityFromText, applyUserCity, startTrip, tickTravel, settleHome,
-  wishFromText, addWish, consumeWish, weatherFromRes, loadWeather, archiveWeatherTemp, yesterdayTemp, tempDiff, weatherBlock, outfitNote, feelsLike, refreshWeather, hisWeatherBlock, refreshHisWeather, sunsetNote, coldNote,
+  wishFromText, addWish, consumeWish, weatherFromRes, loadWeather, archiveWeatherTemp, yesterdayTemp, tempDiff, weatherBlock, outfitNote, feelsLike, refreshWeather, hisWeatherBlock, refreshHisWeather, sunsetNote, coldNote, sportNote,
   geoMoodDelta, openTopic, greetServed, markGreetServed
 };
