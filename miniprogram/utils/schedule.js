@@ -1041,6 +1041,25 @@ function eveningNote(now) {
   );
 }
 
+// ---- v1.373.0 晚归月亮账（时间四十八期，persona:508 城市瞬间锚，eveningNote 接力期）----
+// persona 原锚：城市瞬间之一——「加班到十一点出来，看到月亮很低」；外加 persona:510 通勤
+// 生存法则的独处面「四十分钟，我既不属于公司也不属于家，我只属于我自己」（commuteNote 是
+// 早高峰视角，晚归这段没人引用过）。模板「下班路上」段 21:00-21:45。窗口取工作日 21:00-21:29：
+// eveningNote 20:59 收、bedtimeNote 21:30 起（动态），链上最后一段空窗；周末晚间是 momNote/
+// dinnerNote 地盘。防刷屏走文案层——「路上慢点」比「到哪了」对味，别把晚归写成卖惨。
+function lateNote(now) {
+  const d = new Date(now || Date.now());
+  const day = d.getDay();
+  if (day === 0 || day === 6) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 1260 || x >= 1290) return "";
+  return (
+    "晚上九点多，她多半在下班路上——赶稿晚归的晚上走出写字楼，有时会看到月亮很低，那是她对这座" +
+    "城市的少数温柔瞬间。晚归的地铁上她多半站着刷手机或者干脆放空，这段「谁也找不到她」的时间她" +
+    "挺珍惜。这个点她回消息慢别追问；说一句「路上慢点」比问「到哪了」对味，别把晚归写成卖惨。"
+  );
+}
+
 // ---- v1.360.0 晚饭看命账（时间三十五期，persona:293 看命锚，restNote/closeNote 姊妹期）----
 // persona 原锚：六点晚饭，之后看命——不赶就七点半撤，赶就八九点（极端熬到凌晨一点的纪录归
 // rushNote 大促账，这里不重复）。窗口取工作日 18:00-18:59（模板「加班餐」槽，正是她边吃边给
@@ -1281,6 +1300,7 @@ module.exports = {
   teaBreakNote: teaBreakNote,
   draftNote: draftNote,
   eveningNote: eveningNote,
+  lateNote: lateNote,
   fateNote: fateNote,
   idleNote: idleNote,
   momNote: momNote,
