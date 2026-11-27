@@ -6691,6 +6691,15 @@ asyncTests.push(async function testV1303() {
   eq("ct.evening", schedule.commuteNote(new Date(2026, 10, 27, 21, 10, 0).getTime()), ""); // 晚高峰下班段不是早高峰账
   ok("audit.commute-wired", cfDn.indexOf("schedule.commuteNote(now0)") >= 0);
 
+  // ---- v1.352.0 双十一清单账（时间二十七期，persona:237，yearNote 姊妹期）----
+  ok("gy.pre", schedule.shoppingNote(new Date(2026, 10, 9, 20, 0, 0).getTime()).indexOf("清单") >= 0); // 提前加购期
+  ok("gy.day", schedule.shoppingNote(new Date(2026, 10, 11, 15, 0, 0).getTime()).indexOf("凑单") >= 0); // 当天结算
+  ok("gy.discipline", schedule.shoppingNote(new Date(2026, 10, 10, 21, 0, 0).getTime()).indexOf("不为面子花钱") >= 0);
+  eq("gy.d8", schedule.shoppingNote(new Date(2026, 10, 8, 20, 0, 0).getTime()), ""); // 立冬汤账地盘
+  eq("gy.d12", schedule.shoppingNote(new Date(2026, 10, 12, 20, 0, 0).getTime()), "");
+  eq("gy.oct", schedule.shoppingNote(new Date(2026, 9, 11, 20, 0, 0).getTime()), ""); // 10 月 11 不算
+  ok("audit.gy-wired", cfDn.indexOf("schedule.shoppingNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);

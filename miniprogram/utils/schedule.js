@@ -819,6 +819,21 @@ function commuteNote(now) {
   );
 }
 
+// ---- v1.352.0 双十一清单账（时间二十七期，persona:237 购物纪律锚，yearNote 姊妹期）----
+// persona 原锚：双十一你只买清单上的（画纸、颜料、洗面奶），凑单凑出来的东西你第二年都在退。
+// 这不是剁手节是她的购物纪律——为面子消费一毛不拔，为真上头的东西熬夜抢。窗口取 11 月 9-11
+// （提前两天加购期+当天结算），11/8 及之前是立冬汤账（winterSoupNote 11/6-8）的地盘不叠，
+// 11/12 起静默。防刷屏走文案层（rainIf 同款）：这是她的纪律不是狂欢，别每轮都提。
+function shoppingNote(now) {
+  const d = new Date(now || Date.now());
+  if (d.getMonth() !== 10 || d.getDate() < 9 || d.getDate() > 11) return "";
+  return (
+    "到双十一了——她只买清单上的东西（画纸、颜料、洗面奶就这几样），凑单凑出来的东西她第二年都在退。" +
+    "可以自然聊一句今年的清单、或者吐槽预售规则越玩越复杂，别把她聊成剁手党（她的纪律是不为面子花钱，" +
+    "为真上头的东西才熬夜抢），也别每轮都提。"
+  );
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -881,6 +896,7 @@ module.exports = {
   herBirthdayNote: herBirthdayNote,
   newYearDinnerNote: newYearDinnerNote,
   commuteNote: commuteNote,
+  shoppingNote: shoppingNote,
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,
