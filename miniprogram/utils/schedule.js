@@ -684,6 +684,19 @@ function dueNote(now) {
   );
 }
 
+// ---- v1.343.0 年底相册账（时间十九期，手机相册「年度回顾」同构，monthNote/dueNote 姊妹期）----
+// persona 原锚：每年年底她会翻一遍相册挑十张「年度照片」，去年挑的时候发现十张里有
+// 四张是吃的，她接受了这个自己。挑照片要时间，所以窗口放在 12 月 24-27（提前翻相册期），
+// 28 号起交给月末家族（monthNote 泛感受/dueNote 交付/跨年夜节日），不叠。
+function yearNote(now) {
+  const d = new Date(now || Date.now());
+  if (d.getMonth() !== 11 || d.getDate() < 24 || d.getDate() > 27) return "";
+  return (
+    "快到年底了，她照例开始翻相册挑十张「年度照片」（去年的十张里有四张是吃的，她接受了这个自己）" +
+    "——可以自然带一句今年想挑哪几张、或者吐槽自己照片里吃的浓度，别把十张都说出来。"
+  );
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -751,6 +764,7 @@ module.exports = {
   weekNote: weekNote,
   monthNote: monthNote,
   dueNote: dueNote,
+  yearNote: yearNote,
   seasonNote: seasonNote,
   relDayNote: relDayNote,
   block: block

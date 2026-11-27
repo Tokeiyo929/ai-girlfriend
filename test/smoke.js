@@ -3082,6 +3082,21 @@ asyncTests.push(async function testHisWeather() {
   delete storage[diaryM.ARC_KEY];
 })();
 
+// ---- 43.x 年底相册账（v1.343.0，手机相册「年度回顾」同构，monthNote/dueNote 姊妹期）----
+(function testYear() {
+  const schedM = require("../miniprogram/utils/schedule");
+  // 12 月 24-27 提前翻相册期激活；28+ 交月末家族（monthNote 泛感受/dueNote 交付）；11 月静默
+  const yb = schedM.yearNote(new Date(2026, 11, 25, 21, 0, 0).getTime());
+  ok("yn.in", yb.indexOf("年度照片") >= 0 && yb.indexOf("十张") >= 0 && yb.indexOf("吃的") >= 0);
+  eq("yn.d28", schedM.yearNote(new Date(2026, 11, 28, 21, 0, 0).getTime()), "");
+  eq("yn.d23", schedM.yearNote(new Date(2026, 11, 23, 21, 0, 0).getTime()), "");
+  eq("yn.nov", schedM.yearNote(new Date(2026, 10, 25, 21, 0, 0).getTime()), ""); // 只有 12 月才有年底账
+  eq("yn.cross", schedM.yearNote(new Date(2027, 0, 2, 21, 0, 0).getTime()), ""); // 跨年了也不提
+  // 接线审计
+  const cfa = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.year-wired", cfa.indexOf("schedule.yearNote(now0)") >= 0);
+})();
+
 // ---- 42.x 月末赶工账（v1.342.0，手机日历「本月剩余」同构，monthNote 姊妹期）----
 (function testDue() {
   const schedM = require("../miniprogram/utils/schedule");

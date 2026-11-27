@@ -53,4 +53,4 @@ node ci/upload-miniprogram.js --version 1.167.0 --desc "本次改动说明" --ro
 
 第一条命令生成 `ci/output/preview-qr.png`，供体验成员或管理员扫码。第二条命令上传开发版本，执行时填写本次的实际版本号和说明。本项目使用机器人 3，与山河手帖等项目共用 AppID。上传会更新后台开发版本，切换体验版会影响其他项目的体验成员。在公众平台「版本管理」选择本次开发版本时，清除上一个项目的体验路径，填写本项目首页 `pages/chat/chat`。
 
-最近的功能版本为 v1.342.0（时间感知第十八期·月末赶工账：monthNote 的月末段（最后 3 天）只有「这个月过得怎么样」的泛指导语，没有 persona 实锚——这期补具体交付账。persona 原锚三件：她手上有Q 版表情包月底交付（忙起来到晚上八九点）、金句「甲方不会主动想起 deadline 之前把意见给全」、平时「周五一般准点跑」+「加班可以，画饼不行」。schedule.dueNote(now) 窗口只取每月最后 2 天（就剩一两天=交付在即的紧迫感），与 monthNote 泛感受段错开一天（28 号泛感受、29/30 号赶工），2 月 28 天同样按 total-1 动态算。chatFlow sysSofts 在 monthNote 后接线。smoke 新增 8 项 dn.*/audit.due-wired 断言（30 天月 29/30 激活 27/28 静默/2 月 26 静默 27 激活/persona 锚在块内/接线字面量），全量 5676 pass 0 fail，逐版改动可在仓库根目录用 `git log --oneline` 查看。
+最近的功能版本为 v1.343.0（时间感知第十九期·年底相册账：手机相册每年 12 月会生成「年度回顾」，persona 原锚是她自己的版本——每年年底翻一遍相册挑十张「年度照片」，去年十张里有四张是吃的，她接受了这个自己。挑照片要时间，schedule.yearNote(now) 窗口放在 12 月 24-27（提前翻相册期），28 号起交给月末家族（monthNote 泛感受/dueNote 交付/festivals 跨年夜），互不叠、不同粒度不同层。chatFlow sysSofts 在 dueNote 后接线。smoke 新增 6 项 yn.*/audit.year-wired 断言（12/25 激活含三锚/28 静默/23 静默/11 月静默/跨年后静默/接线字面量），全量 5682 pass 0 fail，逐版改动可在仓库根目录用 `git log --oneline` 查看。
