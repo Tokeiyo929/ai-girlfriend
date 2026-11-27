@@ -6622,6 +6622,17 @@ asyncTests.push(async function testV1303() {
   // LLM 日程无晚睡段（f<20:00 的睡段不算）：宁缺勿错
   ok("sn.no-evening-sleep", schedule.sleepNote([{ a: "睡着", f: 300, t: 470 }, { a: "下午的活儿", f: 810, t: 960 }], new Date(2026, 10, 27, 23, 10, 0).getTime()) === "");
 
+  // ---- v1.345.0 睡前一条账（时间二十期，persona:887 固定节目④，sleepNote 姊妹期）----
+  ok("bn.in-2130", schedule.bedtimeNote(snLines, new Date(2026, 10, 27, 21, 30, 0).getTime()).indexOf("最好的事") >= 0);
+  ok("bn.in-2259", schedule.bedtimeNote(snLines, new Date(2026, 10, 27, 22, 59, 0).getTime()).indexOf("最后一眼是你") >= 0);
+  eq("bn.before", schedule.bedtimeNote(snLines, new Date(2026, 10, 27, 21, 29, 0).getTime()), "");
+  eq("bn.handoff", schedule.bedtimeNote(snLines, new Date(2026, 10, 27, 23, 0, 0).getTime()), ""); // sleepNote 收尾锚接管处止
+  eq("bn.midday", schedule.bedtimeNote(snLines, new Date(2026, 10, 27, 12, 30, 0).getTime()), "");
+  eq("bn.no-sleepseg", schedule.bedtimeNote([{ a: "下午的活儿", f: 810, t: 960 }], new Date(2026, 10, 27, 22, 0, 0).getTime()), "");
+  eq("bn.early-sleep", schedule.bedtimeNote([{ a: "睡着", f: 1260, t: 1440 }], new Date(2026, 10, 27, 21, 35, 0).getTime()), ""); // 21 点睡：窗口起不到
+  ok("bn.block-wired", schedule.block(new Date(2026, 10, 27, 22, 0, 0).getTime()).indexOf("最好的事") >= 0);
+  ok("bn.block-day", schedule.block(new Date(2026, 10, 27, 14, 0, 0).getTime()).indexOf("最好的事") < 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);

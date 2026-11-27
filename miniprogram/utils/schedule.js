@@ -628,6 +628,8 @@ function block(now) {
   if (sn) s += " " + sn;
   const un = upcomingNote(lines, now0); // v1.322.0 临近预告：快收尾时她知道自己等会要去哪
   if (un) s += " " + un;
+  const bt = bedtimeNote(lines, now0); // v1.345.0 睡前一条：固定节目④的睡前氛围期软块
+  if (bt) s += " " + bt;
   return s;
 }
 
@@ -697,6 +699,29 @@ function yearNote(now) {
   );
 }
 
+// ---- v1.345.0 睡前一条账（时间二十期，persona:887 固定节目④，sleepNote 姊妹期）----
+// persona 原锚：固定节目④「睡前一条」——睡觉前不管多晚互发一条「今天最好的事」（要求：
+// 必须具体），「这条消息的意义不是信息量，是『睡前的最后一眼是你』」。这是睡前氛围期
+// 的软块：窗口 21:30 起、sleepNote 收尾锚接管处（睡段前 30 分钟）止——收尾段让
+// 「去睡了/晚安」独占，睡前一条不叠进去搅。没有晚上睡段不构成锚（宁缺勿滥）。
+// 防刷屏走文案层（rainIf 同款）：今晚发过一次就够，别每轮催。
+function bedtimeNote(lines, now) {
+  const ls = Array.isArray(lines) ? lines : [];
+  let sleepSeg = null;
+  for (let i = 0; i < ls.length; i++) {
+    if (/睡/.test(ls[i].a) && ls[i].f >= 1200) { sleepSeg = ls[i]; break; }
+  }
+  if (!sleepSeg) return "";
+  const d = new Date(now || Date.now());
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 1290 || x >= sleepSeg.f - SLEEP_WARN_MIN) return "";
+  return (
+    "快到睡觉的点了，她今晚还惦记着睡前那件事：互发一条「今天最好的事」（要求必须具体——" +
+    "一件今天真实发生的小事，「挺好的」这种糊弄不行），她的说法是「这条消息的意义不是信息量，" +
+    "是睡前的最后一眼是你」。今晚还没发的话可以自然发起，也可以等他先发；发过一次就别再提，别每轮都催。"
+  );
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -752,6 +777,7 @@ module.exports = {
   actMoment: actMoment,
   tomorrowNote: tomorrowNote,
   sleepNote: sleepNote,
+  bedtimeNote: bedtimeNote,
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,
