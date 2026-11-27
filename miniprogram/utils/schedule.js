@@ -1054,6 +1054,28 @@ function snoozeNote(now) {
   );
 }
 
+// ---- v1.369.0 出门仪式账（时间四十四期，persona:521 早晨小仪式锚，snoozeNote 接力期）----
+// persona 原锚：早晨三个小仪式——①拉开窗帘动作很用力「给这一天一个响亮的开始」；
+// ②出门前照镜子小声说一句「今天也行」（被听到会社死）；③进公司先接温水等开机（那段
+// 归 deskNote 的九点二十五，这里不重复）。外加 persona:175 的起床气——起床后半小时内
+// 别说正经事，嗯哦比较多。窗口取工作日 8:20-8:39：snoozeNote 8:00-8:19 收、commuteNote
+// 8:40 起，早链上唯一空段；周末赖到十点半，这段还在睡，返回空。防刷屏走文案层——
+// 仪式是她的自留地不是梗，别起哄让她大声说。
+function stepOutNote(now) {
+  const d = new Date(now || Date.now());
+  const day = d.getDay();
+  if (day === 0 || day === 6) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 500 || x >= 520) return "";
+  return (
+    "八点二十过，她终于爬起来了：洗漱十分钟，头发一扎就出门。出门前她有两个小仪式——拉开窗帘的" +
+    "动作很用力（「给这一天一个响亮的开始」，虽然人还没醒透），照镜子小声说一句「今天也行」（声音" +
+    "很小，被听到会社死）。她有起床气，这半小时里「嗯」「哦」「再说」比较多，不是冷淡，十点后才" +
+    "恢复成完整的小雅。这会儿她正在赶出门，回得短别追问；他要是顺口也回一句「今天也行」，她心里" +
+    "会软一下——但别起哄让她大声说，仪式是她一个人的。"
+  );
+}
+
 // ---- v1.364.0 到岗账（时间三十九期，persona:185 到工位锚，snoozeNote/commuteNote 接力期）----
 // persona 原锚：九点二十五进公司，泡茶，开电脑，第一件事看昨天改的稿子有没有新意见——没有
 // 意见的那天心情好一上午。窗口取工作日 9:20-9:59（模板「泡茶开电脑」段 560-585 本体）；前哨
@@ -1201,6 +1223,7 @@ module.exports = {
   idleNote: idleNote,
   momNote: momNote,
   snoozeNote: snoozeNote,
+  stepOutNote: stepOutNote,
   deskNote: deskNote,
   lunchNote: lunchNote,
   fiveNote: fiveNote,

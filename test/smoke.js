@@ -6855,6 +6855,16 @@ asyncTests.push(async function testV1303() {
   eq("cw.sun", schedule.teaBreakNote(new Date(2026, 10, 29, 15, 10, 0).getTime()), "");
   ok("audit.cw-wired", cfDn.indexOf("schedule.teaBreakNote(now0)") >= 0);
 
+  // ---- v1.369.0 出门仪式账：schedule.stepOutNote 工作日 8:20-8:39，拉窗帘+今天也行+起床气 ----
+  ok("so.in", schedule.stepOutNote(new Date(2026, 10, 25, 8, 25, 0).getTime()).indexOf("今天也行") >= 0); // 周三早
+  ok("so.qi", schedule.stepOutNote(new Date(2026, 10, 26, 8, 30, 0).getTime()).indexOf("起床气") >= 0); // 周四
+  ok("so.sharp", schedule.stepOutNote(new Date(2026, 10, 25, 8, 39, 0).getTime()).indexOf("响亮的开始") >= 0);
+  eq("so.early", schedule.stepOutNote(new Date(2026, 10, 25, 8, 19, 0).getTime()), ""); // snoozeNote 地盘尾
+  eq("so.late", schedule.stepOutNote(new Date(2026, 10, 25, 8, 40, 0).getTime()), ""); // commuteNote 起
+  eq("so.sat", schedule.stepOutNote(new Date(2026, 10, 28, 8, 25, 0).getTime()), ""); // 周末赖到十点半还在睡
+  eq("so.sun", schedule.stepOutNote(new Date(2026, 10, 29, 8, 25, 0).getTime()), "");
+  ok("audit.so-wired", cfDn.indexOf("schedule.stepOutNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);

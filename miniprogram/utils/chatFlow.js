@@ -531,6 +531,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     schedule.idleNote(now0), // 她的浪费配额账（v1.361.0）：persona:810 每周半天不产出时间叫给自己的工资，周日下午激活
     schedule.momNote(now0), // 她的六十秒语音方阵账（v1.362.0）：persona:106 妈妈一周不视频就发语音方阵，周六晚激活
     schedule.snoozeNote(now0), // 她的第二个闹钟账（v1.363.0）：persona:185 闹钟响了就关赖到八点十分，工作日早八激活
+    schedule.stepOutNote(now0), // 她的出门仪式账（v1.369.0）：persona:521 拉窗帘用力照镜子说今天也行+起床气，工作日早八后半激活
     schedule.deskNote(now0), // 她的到岗账（v1.364.0）：persona:185 九点二十五泡茶开电脑看新意见，工作日九点半激活
     schedule.lunchNote(now0), // 她的食堂午饭账（v1.365.0）：persona:185 两荤一素十二块，工作日非周三午饭点激活
     schedule.fiveNote(now0), // 她的五分钟法账（v1.366.0）：persona:810 拖的是想想就累的事启动难惯性好，周六下午激活
