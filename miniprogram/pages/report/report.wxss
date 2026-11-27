@@ -1,0 +1,96 @@
+/* 我们的故事：年报卡片风。沿用 app 主题变量，深色底上白卡片。 */
+.wrap {
+  padding: 30rpx 30rpx 60rpx;
+}
+
+.head {
+  padding: 20rpx 8rpx 26rpx;
+}
+
+.head-title {
+  font-size: 44rpx;
+  font-weight: 700;
+  color: var(--txt, #333);
+}
+
+.head-sub {
+  margin-top: 12rpx;
+  font-size: 24rpx;
+  color: var(--txt-sub, #999);
+  line-height: 1.6;
+}
+
+.card {
+  background: var(--card-bg, #fff);
+  border-radius: 20rpx;
+  padding: 26rpx 28rpx;
+  margin-bottom: 20rpx;
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+}
+
+.icon {
+  font-size: 44rpx;
+  margin-right: 22rpx;
+  line-height: 1.2;
+}
+
+.body {
+  flex: 1;
+  min-width: 0;
+}
+
+.label {
+  font-size: 24rpx;
+  color: var(--txt-sub, #999);
+}
+
+.value {
+  margin-top: 6rpx;
+  font-size: 40rpx;
+  font-weight: 700;
+  color: var(--txt, #333);
+}
+
+.sub {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: var(--txt-sub, #999);
+  line-height: 1.5;
+}
+
+.closing {
+  margin-top: 34rpx;
+  padding: 30rpx 28rpx;
+  background: var(--card-bg, #fff);
+  border-radius: 20rpx;
+  font-size: 28rpx;
+  line-height: 1.8;
+  color: var(--txt, #333);
+}
+
+.empty {
+  padding: 140rpx 40rpx 0;
+  text-align: center;
+}
+
+.empty-icon {
+  font-size: 88rpx;
+}
+
+.empty-title {
+  margin-top: 26rpx;
+  font-size: 34rpx;
+  font-weight: 700;
+  color: var(--txt, #333);
+}
+
+.empty-sub {
+  margin-top: 14rpx;
+  font-size: 26rpx;
+  color: var(--txt-sub, #999);
+  line-height: 1.6;
+}

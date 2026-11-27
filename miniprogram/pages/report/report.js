@@ -1,0 +1,39 @@
+// 我们的故事（v1.398.0，Spotify Wrapped 同构）：把 history 账本现场统计成年报——
+// 天数/消息数/互发比/照片/深夜/最热的一天，底部她口吻结语。纯本地零网络零新 key。
+const store = require("../../utils/store");
+const report = require("../../utils/report");
+
+Page({
+  data: {
+    empty: false, // 空账：显示引导文案
+    stats: null, // analyzeStory 结果直接喂模板
+    rows: [], // 统计卡片行 [{icon,label,value,sub}]
+    closing: ""
+  },
+
+  onLoad() {
+    const now = Date.now();
+    const stats = report.analyzeStory(store.loadHistory(), now);
+    if (!stats) {
+      this.setData({ empty: true });
+      return;
+    }
+    const pct = stats.msgs ? Math.round((stats.his * 100) / stats.msgs) : 50;
+    this.setData({
+      stats,
+      rows: [
+        { icon: "📅", label: "一起聊过", value: stats.days + " 天", sub: "从第一天到今天，中间隔了 " + stats.sinceFirstDays + " 天" },
+        { icon: "💬", label: "所有消息", value: stats.msgs + " 条", sub: "你发了 " + pct + "%，剩下的都是她回的" },
+        { icon: "📷", label: "你发来的照片", value: stats.photos + " 张", sub: stats.photos ? "都替你收着" : "还没发过，试试发一张" },
+        { icon: "🌙", label: "深夜消息", value: stats.nights + " 条", sub: stats.nights ? "零点后还在聊，我记着这笔账" : "作息很好，一个熬夜的都没有" },
+        {
+          icon: "🔥",
+          label: "最热聊的一天",
+          value: stats.hotText || "—",
+          sub: stats.hotText ? "那天一口气 " + stats.hotCount + " 条" : ""
+        }
+      ],
+      closing: report.pickClosing(stats)
+    });
+  }
+});

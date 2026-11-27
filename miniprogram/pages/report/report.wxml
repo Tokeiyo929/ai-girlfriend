@@ -1,0 +1,26 @@
+<view class="wrap">
+  <block wx:if="{{empty}}">
+    <view class="empty">
+      <view class="empty-icon">📖</view>
+      <view class="empty-title">账本还是空的</view>
+      <view class="empty-sub">去聊天页说句话，这个故事就从今天开始记。</view>
+    </view>
+  </block>
+  <block wx:else>
+    <view class="head">
+      <view class="head-title">我们的故事</view>
+      <view class="head-sub">以下统计全部来自这台手机上的聊天记录，没有上传过任何地方。</view>
+    </view>
+    <view class="card" wx:for="{{rows}}" wx:key="label">
+      <view class="row">
+        <text class="icon">{{item.icon}}</text>
+        <view class="body">
+          <view class="label">{{item.label}}</view>
+          <view class="value">{{item.value}}</view>
+          <view class="sub" wx:if="{{item.sub}}">{{item.sub}}</view>
+        </view>
+      </view>
+    </view>
+    <view class="closing" wx:if="{{closing}}">{{closing}}</view>
+  </block>
+</view>

@@ -436,6 +436,11 @@ Page({
     wx.navigateTo({ url: "/pages/fontsize/fontsize" });
   },
 
+  // 我们的故事（v1.398.0，Spotify Wrapped 同构）：本地统计聊天账本成年报页
+  goReport() {
+    wx.navigateTo({ url: "/pages/report/report" });
+  },
+
   // 拍一拍后缀（v1.204.0，微信 我→头像→拍一拍 同构）：输入即存（微信也是即时保存），
   // 拍她时灰字「你拍了拍『小雅』+ 后缀」直接跟在名字后
   // ---- 我的资料（v1.303.0，微信「头像昵称填写能力」同构）：头像 chooseAvatar 临时文件落盘，

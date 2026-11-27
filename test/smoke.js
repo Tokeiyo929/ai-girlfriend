@@ -6443,6 +6443,56 @@ asyncTests.push(async function testFontSize() {
   ok("fs.chat-wxss", chatWxss.split("var(--chat-fs, 30rpx)").length - 1 === 2, "气泡与输入框同源跟随");
 });
 
+asyncTests.push(async function testReport() {
+  // v1.398.0 我们的故事（Spotify Wrapped 同构）：history 账本纯本地统计成年报页
+  const report = require("../miniprogram/utils/report");
+  // 空账 → null（页面走引导文案）
+  ok("rp.empty", report.analyzeStory([], Date.now()) === null && report.analyzeStory(null, Date.now()) === null);
+  ok("rp.empty-failed", report.analyzeStory([{ id: "m1", role: "user", content: "hi", ts: 1000, failed: true }], 2000) === null, "failed 消息不算数");
+  // 三天三夜账本：天数按日历日去重、互发比、照片、深夜（0-4 点）、最热的一天。
+  // 以本地零点为锚构造 ts——深夜判断走 getHours()，UTC 锚点在东八区会漂成上午（实测踩过）
+  const H = 3600000, DAY = 86400000;
+  const today0 = new Date(); today0.setHours(0, 0, 0, 0);
+  const T0 = today0.getTime();
+  const mk = (role, content, ts, extra) => Object.assign({ id: "m" + ts + role, role, content, ts }, extra || {});
+  const history = [
+    mk("user", "早", T0 + 9 * H),
+    mk("ai", "早呀", T0 + 9 * H + 1000),
+    mk("user", "", T0 + 10 * H, { imgPath: "/x/p1.jpg" }), // 发图无文字也计
+    mk("ai", "好看", T0 + 10 * H + 1000),
+    mk("user", "还没睡", T0 + DAY + 2 * H), // 次日 2:00 → 深夜
+    mk("ai", "我也没", T0 + DAY + 2 * H + 1000),
+    mk("user", "晚安", T0 + DAY * 2 + 22 * H)
+  ];
+  const s = report.analyzeStory(history, T0 + DAY * 3);
+  ok("rp.days", s.days === 3 && s.spanDays === 3, "日历日去重 3 天");
+  ok("rp.counts", s.msgs === 7 && s.his === 4 && s.hers === 3, "互发口径 4/3");
+  ok("rp.photos", s.photos === 1, "user 发图计数");
+  ok("rp.nights", s.nights === 2, "0-4 点两笔深夜账");
+  ok("rp.hot", s.hotKey === report.dayKey(history[0].ts), "最热一天=第一条消息所在日历日");
+  ok("rp.hot-count", s.hotCount === 4, "第一天 4 条最热");
+  ok("rp.hot-text", s.hotText === report.monthDayOfKey(s.hotKey) && /月.*日/.test(s.hotText), "hotText 由 hotKey 派生成中文日期");
+  ok("rp.month-day", /月/.test(report.monthDayOfKey("2026-2-5")) && report.monthDayOfKey("2026-2-5") === "3月5日", "0 基月份 +1 回人类月份");
+  // 结语：三档口吻、空账空串
+  ok("rp.closing-0", report.pickClosing(null) === "");
+  ok("rp.closing-thin", report.pickClosing({ days: 5 }).indexOf("记性好") >= 0);
+  ok("rp.closing-mid", report.pickClosing({ days: 90 }).indexOf("账本越来越厚") >= 0);
+  ok("rp.closing-long", report.pickClosing({ days: 400 }).indexOf("别停啊") >= 0);
+  // 页面：注册 + 设置入口 + 页源码消费链
+  const appJson = JSON.parse(require("fs").readFileSync(__dirname + "/../miniprogram/app.json", "utf-8"));
+  ok("rp.registered", appJson.pages.indexOf("pages/report/report") >= 0, "app.json 注册");
+  const sjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
+  ok("rp.settings", sjs.indexOf("goReport") >= 0 && sjs.indexOf('"/pages/report/report"') >= 0);
+  const swxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxml", "utf-8");
+  ok("rp.entry", swxml.indexOf('bindtap="goReport"') >= 0 && swxml.indexOf("我们的故事") >= 0, "设置页「我们的故事」入口");
+  const pjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.js", "utf-8");
+  ok("rp.page", pjs.indexOf("report.analyzeStory(store.loadHistory()") >= 0 && pjs.indexOf("report.pickClosing(stats)") >= 0 && pjs.indexOf("empty: true") >= 0, "页面现场统计+空账引导");
+  const pwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.wxml", "utf-8");
+  ok("rp.wxml", pwxml.indexOf('wx:if="{{empty}}"') >= 0 && pwxml.indexOf('wx:for="{{rows}}"') >= 0 && pwxml.indexOf("{{closing}}") >= 0, "统计卡+结语节点");
+  const tour = require("fs").readFileSync(__dirname + "/pages-tour.js", "utf-8");
+  ok("rp.tour", tour.indexOf('["report", "/pages/report/report"]') >= 0, "巡访器收编第十页");
+});
+
 asyncTests.push(async function testVariant() {
   // v1.195.0 回复变体切换（SillyTavern swipe 同构）：重新生成不丢旧答案
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
@@ -6705,7 +6755,7 @@ asyncTests.push(async function testTourPages() {
   const fsT = require("fs");
   const tourSrc = fsT.readFileSync("test/pages-tour.js", "utf8");
   const routes = tourSrc.match(/"\/pages\/[a-z]+\/[a-z]+"/g) || [];
-  eq("tour.routes", routes.length, 9); // 巡访清单九页（有意增页时同步改这里）
+  eq("tour.routes", routes.length, 10); // 巡访清单十页（v1.398.0 收编 report，有意增页时同步改这里）
   const missing = routes
     .map((r) => "miniprogram" + r.replace(/"/g, "") + ".json")
     .filter((p) => { try { JSON.parse(fsT.readFileSync(p, "utf8")); return false; } catch (e) { return true; } });

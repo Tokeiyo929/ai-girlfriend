@@ -19,7 +19,8 @@ const PAGES = [
   ["search", "/pages/search/search"],
   ["favorites", "/pages/favorites/favorites"],
   ["fontsize", "/pages/fontsize/fontsize"],
-  ["storage", "/pages/storage/storage"]
+  ["storage", "/pages/storage/storage"],
+  ["report", "/pages/report/report"]
 ];
 
 const consoleLines = [];
@@ -52,6 +53,21 @@ function fakeChatView() {
   ];
 }
 
+// 成型年报视图（v1.398.0）：统计卡五行 + 她口吻结语，目检 report 页统计分支（空账分支走 smoke 源码审计）
+function fakeReportView() {
+  return {
+    empty: false,
+    rows: [
+      { icon: "📅", label: "一起聊过", value: "128 天", sub: "从第一天到今天，中间隔了 214 天" },
+      { icon: "💬", label: "所有消息", value: "4,213 条", sub: "你发了 46%，剩下的都是她回的" },
+      { icon: "📷", label: "你发来的照片", value: "37 张", sub: "都替你收着" },
+      { icon: "🌙", label: "深夜消息", value: "89 条", sub: "零点后还在聊，我记着这笔账" },
+      { icon: "🔥", label: "最热聊的一天", value: "8月15日", sub: "那天一口气 62 条" }
+    ],
+    closing: "翻账本才发现，你已经占满我大半的日子了。别停啊。"
+  };
+}
+
 async function main() {
   const conn = await Connection.create("ws://127.0.0.1:9420");
   const miniProgram = new MiniProgram(conn);
@@ -76,6 +92,17 @@ async function main() {
         }, built).catch(async () => {
           // evaluate 传参老版本不支持时退化：不塞，只截空页
           console.log("CHAT_SEED_SKIPPED");
+        });
+        await page.waitFor(800);
+      }
+      if (name === "report") {
+        const view = fakeReportView();
+        await miniProgram.evaluate(function (data) {
+          const pages = getCurrentPages();
+          const pg = pages[pages.length - 1];
+          pg.setData(data);
+        }, view).catch(() => {
+          console.log("REPORT_SEED_SKIPPED");
         });
         await page.waitFor(800);
       }

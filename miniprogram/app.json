@@ -9,7 +9,8 @@
     "pages/favorites/favorites",
     "pages/fontsize/fontsize",
     "pages/storage/storage",
-    "pages/call/call"
+    "pages/call/call",
+    "pages/report/report"
   ],
   "window": {
     "navigationBarTitleText": "小雅",
