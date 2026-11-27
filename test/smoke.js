@@ -6775,6 +6775,16 @@ asyncTests.push(async function testV1303() {
   eq("ff.late", schedule.fateNote(new Date(2026, 10, 26, 19, 0, 0).getTime()), "");
   ok("audit.ff-wired", cfDn.indexOf("schedule.fateNote(now0)") >= 0);
 
+  // ---- v1.361.0 浪费配额账：schedule.idleNote 周日 13:00-15:59，不产出时间叫给自己的工资 ----
+  ok("fi.in", schedule.idleNote(new Date(2026, 10, 29, 13, 30, 0).getTime()).indexOf("浪费配额") >= 0); // 周日下午
+  ok("fi.slogan", schedule.idleNote(new Date(2026, 11, 6, 14, 0, 0).getTime()).indexOf("给自己的工资") >= 0); // 下周日
+  ok("fi.quote", schedule.idleNote(new Date(2026, 10, 29, 15, 59, 0).getTime()).indexOf("机器还要保养") >= 0);
+  eq("fi.sat", schedule.idleNote(new Date(2026, 10, 28, 14, 0, 0).getTime()), ""); // 周六是 weekendFormNote 地盘
+  eq("fi.morning", schedule.idleNote(new Date(2026, 10, 29, 12, 59, 0).getTime()), "");
+  eq("fi.dinner", schedule.idleNote(new Date(2026, 10, 29, 16, 0, 0).getTime()), ""); // 16 点起 dinnerNote 接管
+  eq("fi.mon", schedule.idleNote(new Date(2026, 11, 2, 14, 0, 0).getTime()), ""); // 周一不算
+  ok("audit.fi-wired", cfDn.indexOf("schedule.idleNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);

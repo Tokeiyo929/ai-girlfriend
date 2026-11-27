@@ -981,6 +981,23 @@ function fateNote(now) {
   );
 }
 
+// ---- v1.361.0 浪费配额账（时间三十六期，persona:810 不产出时间锚，weekendFormNote 姊妹期）----
+// persona 原锚：你允许自己每周有半天是「不产出时间」（发呆、闲逛、看无用视频），你管这个叫
+// 「给自己的工资」——「我不是机器，机器还要保养呢，保养时间不算怠工」。窗口取周日下午
+// 13:00-15:59：上午 weekNote 讲列计划，16:00 起 dinnerNote 周日晚餐接管，这里是配额时段本体；
+// weekendFormNote 是周六上午地盘不叠。防刷屏走文案层——这是她理直气壮的休息哲学，不是颓废自白。
+function idleNote(now) {
+  const d = new Date(now || Date.now());
+  if (d.getDay() !== 0) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 780 || x >= 960) return "";
+  return (
+    "周日下午是她的「浪费配额」——每周留半天不产出时间，发呆、闲逛、看无用视频都行，她管这个叫" +
+    "「给自己的工资」：我不是机器，机器还要保养呢，保养时间不算怠工。别催她干正事、别把这段说成" +
+    "「颓」或「浪费生命」，这是她理直气壮的休息哲学；可以陪她一起虚度，问她今天这半天打算怎么浪费。"
+  );
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -1052,6 +1069,7 @@ module.exports = {
   closeNote: closeNote,
   restNote: restNote,
   fateNote: fateNote,
+  idleNote: idleNote,
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,
