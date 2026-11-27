@@ -477,11 +477,30 @@ function outfitNote(temp) {
   return "羽绒服裹紧，暖手宝记得充电";
 }
 
+// ---- v1.333.0 体感温度账（空间十九期，iOS 天气「体感 X°」同构）----
+// 5 度+6 级风她只报 5 度，iOS 会说「体感 -1°」——风寒指数（加拿大 AT 公式）
+// 与闷热加成都是确定性换算。蒲福级→风速中点 km/h；差 >=3 度才值得提。
+const BEAUFORT_KMH = [1, 5, 15, 24, 34, 45, 55, 67, 80, 92];
+function feelsLike(temp, windLv, hum) {
+  if (!Number.isFinite(temp)) return null;
+  if (temp <= 10 && Number.isFinite(windLv) && windLv >= 3) {
+    const v = BEAUFORT_KMH[Math.min(windLv, 9)] || 5;
+    const f = 13.12 + 0.6215 * temp - 11.37 * Math.pow(v, 0.16) + 0.3965 * temp * Math.pow(v, 0.16);
+    return Math.round(f);
+  }
+  if (temp >= 30 && Number.isFinite(hum) && hum >= 70) {
+    return Math.round(temp + (hum - 60) / 5); // /10 时 80% 只 +2 够不着 ≥3 阈，闷热分支永静默
+  }
+  return null;
+}
+
 function weatherBlock(now) {
   const now0 = now || Date.now();
   const c = loadWeather(now0);
   if (!c || !c.city) return "";
   let s = "\n【此刻天气】你在" + c.city + "，现在" + c.cond + "、" + c.temp + " 度左右";
+  const fl = feelsLike(c.temp, c.wind && c.wind.lv, c.hum);
+  if (fl !== null && Math.abs(fl - c.temp) >= 3) s += "（体感 " + fl + " 度左右）";
   const on = outfitNote(c.temp);
   if (on) s += "，穿" + on;// v1.330.0 风大锚：5 级以上才值得说（4 级以下正常天），旧缓存无 wind 宁缺；
   // 尾句「出门/穿什么…跟这个对上」自然覆盖扎头发/戴帽子这类风感软指令。
@@ -589,6 +608,6 @@ module.exports = {
   defaultGeo, normalizeGeo, loadGeo, saveGeo, resetGeo,
   sameRelation, sinceFuzzy, userSinceFuzzy, spotOf, placeBlock, moveStamp, pickCityHits, cityBlock,
   userCityFromText, applyUserCity, startTrip, tickTravel, settleHome,
-  wishFromText, addWish, consumeWish, weatherFromRes, loadWeather, archiveWeatherTemp, yesterdayTemp, tempDiff, weatherBlock, outfitNote, refreshWeather,
+  wishFromText, addWish, consumeWish, weatherFromRes, loadWeather, archiveWeatherTemp, yesterdayTemp, tempDiff, weatherBlock, outfitNote, feelsLike, refreshWeather,
   geoMoodDelta, openTopic
 };

@@ -2931,6 +2931,31 @@ asyncTests.push(async function testMilestone() {
   delete storage["aigf_weather_hist"];
 })();
 
+// ---- 37.x 体感温度账（v1.333.0，iOS 天气「体感 X°」同构）----
+(function testFeelsLike() {
+  const geoM = require("../miniprogram/utils/geo");
+  const NOW = new Date(2026, 10, 27, 12, 0, 0).getTime();
+  delete storage["aigf_weather_hist"];
+  // 风寒（加拿大 AT 公式）：5 度+6 级风（45km/h）→ 约 -2；3 级风也差 4 度
+  ok("fl.windchill", geoM.feelsLike(5, 6) <= 0 && geoM.feelsLike(5, 6) >= -3);
+  ok("fl.windchill-mild", geoM.feelsLike(5, 3) >= 0 && geoM.feelsLike(5, 3) <= 2);
+  eq("fl.calm-null", geoM.feelsLike(5, 2), null);
+  // 闷热加成：33 度+80% → 35；干热/温和不修正
+  eq("fl.humid", geoM.feelsLike(33, undefined, 80), 37);
+  eq("fl.hot-dry-null", geoM.feelsLike(33, undefined, 40), null);
+  eq("fl.mild-null", geoM.feelsLike(22, 3, 50), null);
+  eq("fl.bad", geoM.feelsLike(NaN, 6, 80), null);
+  // 块接线：体感插实测温度后（差 ≥3 才提）；与风大/穿衣档共存
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW - 5 * 60 * 1000, city: "成都", cond: "晴", temp: 5, wind: { dir: "北风", lv: 6 } });
+  const bw = geoM.weatherBlock(NOW);
+  ok("fl.block", bw.indexOf("（体感 -2 度左右）") >= 0 && bw.indexOf("风大") >= 0 && bw.indexOf("穿厚外套") >= 0);
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW - 5 * 60 * 1000, city: "成都", cond: "晴", temp: 5, wind: { dir: "北风", lv: 1 } });
+  ok("fl.block-quiet", geoM.weatherBlock(NOW).indexOf("体感") < 0);
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW - 5 * 60 * 1000, city: "成都", cond: "晴", temp: 33, hum: 80 });
+  ok("fl.block-humid", geoM.weatherBlock(NOW).indexOf("（体感 37 度左右）") >= 0);
+  delete storage["aigf_weather_hist"];
+})();
+
 // ---- 37.x 晨间降温开场（v1.326.0，天气 App 晨间推送同构）----
 (function testTempDiffGreet() {
   const geoM = require("../miniprogram/utils/geo");
