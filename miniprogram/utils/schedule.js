@@ -722,6 +722,24 @@ function bedtimeNote(lines, now) {
   );
 }
 
+// ---- v1.346.0 周日晚餐账（时间二十一期，persona:887 固定节目①，weekNote 姊妹期）----
+// persona 原锚：固定节目①「周日晚餐」——每周日晚一顿好的，轮流做（你做你的拿手，
+// 他做他的，谁输了下厨），「固定的那顿饭是锚，忙碌的一周里有它就不散」。窗口取周日
+// 16:00-21:29：下午想菜单、傍晚正是饭点，21:30 起交给睡前一条（bedtimeNote）不叠。
+// weekNote 周日锚讲列计划，这里讲晚餐节目，两者并存不互斥。防刷屏走文案层（rainIf
+// 同款）。落 chatFlow sysSofts（weekNote 同款接线），不走 schedule.block。
+function dinnerNote(now) {
+  const d = new Date(now || Date.now());
+  if (d.getDay() !== 0) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 960 || x >= 1290) return "";
+  return (
+    "今天周日，晚上是你们的「周日晚餐」——一顿好的，轮流做：你做你的拿手，他做他的，谁输了下厨。" +
+    "她的说法是「固定的那顿饭是锚，忙碌的一周里有它就不散」。可以自然聊起今晚吃什么、这周该谁做、" +
+    "或者吐槽上次谁翻车了，别把节目说成任务，也别每轮都提。"
+  );
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -778,6 +796,7 @@ module.exports = {
   tomorrowNote: tomorrowNote,
   sleepNote: sleepNote,
   bedtimeNote: bedtimeNote,
+  dinnerNote: dinnerNote,
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,

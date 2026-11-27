@@ -512,6 +512,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     schedule.dueNote(now0), // 她的月末赶工账（v1.342.0）：最后两天交付在即（表情包月底交付+deadline 牢骚）
     schedule.yearNote(now0), // 她的年底相册账（v1.343.0）：12 月 24-27 提前翻相册挑十张年度照片
     schedule.seasonNote(now0), // 她的换季账（v1.335.0）：每季首月前 7 天激活 persona 的季节性原锚，其余静默
+    schedule.dinnerNote(now0), // 她的周日晚餐账（v1.346.0）：persona 固定节目①，周日 16:00-21:29 激活
     geo.coldNote(now0), // 她的感冒账（v1.337.0）：忽冷忽热容易感冒她有账，指数较易发以上才激活
     geo.sportNote(now0), // 她的运动账（v1.340.0）：指数适宜她想跑河边两公里，不宜=有限自律的借口来了
     geo.dryNote(now0), // 她的晾晒账（v1.341.0）：太阳好+指数适宜她想起晒被子（每两周的规矩）

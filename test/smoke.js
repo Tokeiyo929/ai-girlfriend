@@ -6633,6 +6633,17 @@ asyncTests.push(async function testV1303() {
   ok("bn.block-wired", schedule.block(new Date(2026, 10, 27, 22, 0, 0).getTime()).indexOf("最好的事") >= 0);
   ok("bn.block-day", schedule.block(new Date(2026, 10, 27, 14, 0, 0).getTime()).indexOf("最好的事") < 0);
 
+  // ---- v1.346.0 周日晚餐账（时间二十一期，persona:887 固定节目①，weekNote 姊妹期）----
+  ok("dn.sun-in", schedule.dinnerNote(new Date(2026, 10, 29, 17, 0, 0).getTime()).indexOf("周日晚餐") >= 0);
+  ok("dn.sun-menu", schedule.dinnerNote(new Date(2026, 10, 29, 19, 30, 0).getTime()).indexOf("谁输了下厨") >= 0);
+  eq("dn.sun-noon", schedule.dinnerNote(new Date(2026, 10, 29, 12, 0, 0).getTime()), "");
+  eq("dn.sun-1559", schedule.dinnerNote(new Date(2026, 10, 29, 15, 59, 0).getTime()), "");
+  eq("dn.sun-2130", schedule.dinnerNote(new Date(2026, 10, 29, 21, 30, 0).getTime()), ""); // 睡前一条接管处止
+  eq("dn.sat", schedule.dinnerNote(new Date(2026, 10, 28, 18, 0, 0).getTime()), "");
+  eq("dn.mon", schedule.dinnerNote(new Date(2026, 10, 30, 18, 0, 0).getTime()), "");
+  const cfDn = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.dinner-wired", cfDn.indexOf("schedule.dinnerNote(now0)") >= 0 && cfDn.indexOf("schedule.seasonNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);
