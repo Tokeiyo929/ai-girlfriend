@@ -57,7 +57,9 @@ function loadSettings() {
 }
 
 // 聊天可用判定（v1.422.0）：apiBase/chatV2 永远在（bridge 默认公网），真正的门是鉴权——公网
-// Worker 必须配 X-Pin（设置页「他的档案」里填，401 会在档案同步处提示）；本地 server 免鉴权。
+// Worker 校验 X-Pin。v1.425.0 起 PIN 有内置默认（hisData.DEFAULT_BRIDGE_PIN，与 Worker
+// secret 同值），门常态是开的；仅在用户换了密码且没同步 Worker secret 时拦下（401 同步处提示）。
+// 本地 server 免鉴权。保留这道门作为撤掉默认值时的安全网。
 function chatReady(s) {
   if (!s || !s.apiBase) return false;
   const b = s.apiBase;

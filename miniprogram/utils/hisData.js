@@ -15,6 +15,12 @@ const SYNC_TS_KEY = "aigf_his_sync_ts"; // 增量同步水位（v1.180.0）：�
 const BRIDGE_KEY = "aigf_bridge_base";
 const PIN_KEY = "aigf_bridge_pin";
 const DEFAULT_BRIDGE = "https://aigf.tuqingyu.xyz"; // 公网恒在（v1.384.0 起默认公网；本地调试在设置页改回 127.0.0.1:8787）
+// 内置默认访问密码（v1.425.0 零配置化，与 Worker secret AIGF_PIN 同值）：v1.422 起 PIN 全靠
+// 设置页手配，真机一个都没配——chatReady 门把每次发送拦在「去配置」，她永远不回话（真机
+// 反馈：发消息没有反应）。本版把 PIN 兜底内置：storage 没配/配空一律落默认，开箱即聊即同步；
+// 换密码在设置页覆盖（需同步 `wrangler secret put AIGF_PIN`）。包内可见=只防扫接口的脚本，
+// 不防有心人——真要私有就换 secret 并在设置页覆盖。
+const DEFAULT_BRIDGE_PIN = "47f10d24ea07808cbf9d6e588ba0efe1";
 
 // bridge 地址存取（默认公网，真机开箱可同步、需配 PIN；本地 server 地址在设置页手填）
 function loadBridgeBase() {
@@ -30,10 +36,11 @@ function saveBridgeBase(v) {
   }
 }
 
-// X-Pin 鉴权存取：本地 server 免鉴权可空；公网 Worker 校验 X-Pin
+// X-Pin 鉴权存取（v1.425.0 零配置化）：没配/配空一律落内置默认（同上，与 Worker AIGF_PIN
+// 同值）——设置页存空也不会把聊天掐死；本地 server 免鉴权，多发的头它不看。
 function loadBridgePin() {
   const v = wx.getStorageSync(PIN_KEY);
-  return typeof v === "string" ? v : "";
+  return typeof v === "string" && v ? v : DEFAULT_BRIDGE_PIN;
 }
 
 function saveBridgePin(v) {
@@ -285,6 +292,7 @@ module.exports = {
   VOLUME_LINES,
   VOLUME_BLOCKS,
   DEFAULT_BRIDGE,
+  DEFAULT_BRIDGE_PIN,
   loadBridgeBase,
   saveBridgeBase,
   loadBridgePin,

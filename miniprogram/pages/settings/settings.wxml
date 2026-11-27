@@ -57,12 +57,12 @@
       <input class="value" value="{{form.bridgeBase}}" data-field="bridgeBase" bindinput="onBind" placeholder="https://aigf.tuqingyu.xyz" />
     </view>
     <view class="field column">
-      <view class="label">访问密码（公网 bridge 必填，本地可空）</view>
-      <input class="value" value="{{form.bridgePin}}" data-field="bridgePin" bindinput="onBind" password placeholder="X-Pin 鉴权，与电脑端 AIGF_PIN 相同" />
+      <view class="label">访问密码（留空=用内置默认，无需填写）</view>
+      <input class="value" value="{{form.bridgePin}}" data-field="bridgePin" bindinput="onBind" password placeholder="留空即用内置默认密码（v1.425.0 起开箱即用）" />
     </view>
     <view class="link" bindtap="syncHisProfile">同步他的档案（从 bridge 拉取最新事实）</view>
     <view class="link" bindtap="clearHisProfile">清空他的档案</view>
-    <view class="hint">两条路都行：① 公网 https://aigf.tuqingyu.xyz + 访问密码（手机随时同步）；② 电脑上运行 node bridge/server.js，地址填 http://127.0.0.1:8787（工具）/电脑局域网 IP（真机，需开调试），密码可空。事实由各项目的 aigf-sdk 自动推送，只增不改、聊天时按话题检索注入。</view>
+    <view class="hint">零配置即用：地址与密码都有内置默认（公网桥 + 内置密码），不用填任何东西就能同步和聊天。两条路都行：① 公网 https://aigf.tuqingyu.xyz（默认，手机随时同步）；② 电脑上运行 node bridge/server.js，地址改填 http://127.0.0.1:8787（工具）/电脑局域网 IP（真机，需开调试），密码留空。换自定义密码需同步改 Worker secret（AIGF_PIN）。事实由各项目的 aigf-sdk 自动推送，只增不改、聊天时按话题检索注入。</view>
   </view>
 
   <view class="group-title">她现在的心情</view>

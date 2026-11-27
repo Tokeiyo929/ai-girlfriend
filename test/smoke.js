@@ -694,7 +694,7 @@ asyncTests.push(async function testSpot() {
   ok("ml.wire", cf.indexOf("geo.moveStamp(location, actNow, now0") >= 0 && cf.indexOf("if (moved.changed) location = geo.saveGeo(moved.geo);") >= 0 && cf.indexOf("geo.placeBlock(location, now0, actNow, moved.line)") >= 0, "chatFlow 接线：迁移记账落库 + 位置块带动线行（sp.wire/sp2.wire 字面量同步扩写）");
 });
 
-// ---- 4. config.js：v1.422.0 聊天上云 + v1.423.0 拼装上云双口——apiBase 恒指桥 /chat（小口）、chatV2 恒指 /chatv2（主聊天），PIN 跟档案，storage 旧值不顶 + 用户可调项保留 ----
+// ---- 4. config.js：v1.422.0 聊天上云 + v1.423.0 拼装上云双口 + v1.425.0 PIN 零配置化——apiBase 恒指桥 /chat（小口）、chatV2 恒指 /chatv2（主聊天），PIN 跟档案（没配落内置默认），storage 旧值不顶 + 用户可调项保留 ----
 (function testConfig() {
   storage.aigf_settings = { apiKey: "", apiBase: "https://old.example.com", chatV2: "https://old.example.com/v1", bridgePin: "old-pin", model: "old-model", temperature: 0.5 };
   const s = config.loadSettings();
@@ -703,6 +703,13 @@ asyncTests.push(async function testSpot() {
   eq("cfg.chatv2-forced", s.chatV2, hisData.loadBridgeBase().replace(/\/+$/, "") + "/chatv2"); // 拼装端点同桥（主聊天）
   eq("cfg.pin-from-his", s.bridgePin, hisData.loadBridgePin()); // 鉴权与档案同步同一把
   ok("cfg.old-base-dropped", s.apiBase.indexOf("old.example.com") < 0 && s.chatV2.indexOf("old.example.com") < 0, "storage 旧接口地址不顶——防换桥后残留");
+  // v1.425.0 零配置化：PIN 没配也落内置默认——chatReady 门常态是开的，开箱即聊
+  delete storage.aigf_bridge_pin; // 摘套件级 seed 还原零配置口径（块内摘块内还）
+  eq("cfg.pin-zero-default", hisData.loadBridgePin(), hisData.DEFAULT_BRIDGE_PIN);
+  ok("cfg.ready-zero-config", config.chatReady(config.loadSettings()), true, "零配置 loadSettings（无 PIN 存储）也能过 chatReady 门");
+  hisData.saveBridgePin("custom-pin-9"); // 换密码路径：设置页覆盖默认（需同步 Worker AIGF_PIN）
+  eq("cfg.pin-override", hisData.loadBridgePin(), "custom-pin-9");
+  storage.aigf_bridge_pin = "smoke-pin"; // seed 还原，后续用例继续放行
   eq("cfg.saved-temp-kept", s.temperature, 0.5);
   eq("cfg.effort-default", config.DEFAULTS.effort, "high");
   // chatReady：公网需 PIN，本地免鉴权，缺地址不行
@@ -4822,13 +4829,15 @@ asyncTests.push(async function testHisProfile() {
   hisData.saveBridgeBase("");
   eq("his.bridge-reset", hisData.loadBridgeBase(), "https://aigf.tuqingyu.xyz");
 
-  // 5) bridgePin 存取（v1.178.1 公网 X-Pin 鉴权；默认空串=本地免鉴权）
-  delete storage.aigf_bridge_pin; // 先摘掉套件级 seed（v1.422.0 起后面 guard 都要 PIN），还原"未配置"口径
-  eq("his.pin-default", hisData.loadBridgePin(), "");
+  // 5) bridgePin 存取（v1.425.0 零配置化：默认内置 DEFAULT_BRIDGE_PIN，没配/配空一律落
+  //    默认——设置页存空也不会把聊天掐死；换密码在设置页覆盖后需同步 Worker AIGF_PIN）
+  delete storage.aigf_bridge_pin; // 先摘掉套件级 seed，还原"未配置"口径
+  eq("his.pin-default", hisData.loadBridgePin(), hisData.DEFAULT_BRIDGE_PIN);
+  ok("his.pin-default-nonempty", typeof hisData.DEFAULT_BRIDGE_PIN === "string" && hisData.DEFAULT_BRIDGE_PIN.length >= 32, "内置默认非空（与 Worker secret AIGF_PIN 同值）");
   hisData.saveBridgePin("  abc123  ");
   eq("his.pin-save-trim", hisData.loadBridgePin(), "abc123");
   hisData.saveBridgePin("");
-  eq("his.pin-reset", hisData.loadBridgePin(), "");
+  eq("his.pin-reset", hisData.loadBridgePin(), hisData.DEFAULT_BRIDGE_PIN);
   storage.aigf_bridge_pin = "smoke-pin"; // seed 还原，后续 guard/chatReady 用例继续放行
   delete storage[hisData.SYNC_KEY];
 });
