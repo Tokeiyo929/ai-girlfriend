@@ -501,6 +501,52 @@
   color: var(--wx-fg-sub);
 }
 
+/* 她转的链接卡（v1.416.0，微信「对方分享文章/链接卡」同构）：白卡+标题两行截断+
+   底部来源灰字+右下角小缩略方块（微信卡右下缩略图同位），宽度对齐红包/名片/歌卡/
+   文件卡 320rpx 家族 */
+.link-card {
+  width: 320rpx;
+  padding: 20rpx 24rpx;
+  background: var(--wx-card, #f7f7f7);
+  border-radius: 14rpx;
+}
+.link-title {
+  font-size: 30rpx;
+  color: var(--wx-fg);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.link-foot {
+  margin-top: 14rpx;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+.link-from {
+  flex: 1;
+  min-width: 0;
+  font-size: 22rpx;
+  color: var(--wx-fg-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.link-thumb {
+  flex: none;
+  margin-left: 14rpx;
+  width: 52rpx;
+  height: 52rpx;
+  border-radius: 8rpx;
+  background: rgba(7, 193, 96, 0.12);
+  color: var(--wx-brand, #07c160);
+  font-size: 26rpx;
+  text-align: center;
+  line-height: 52rpx;
+}
+
 /* 文件预览浮层（v1.409.0，微信文件预览页 同构收窄）：复用 rp-mask/rp-card 底座，
    头部彩色角标+文件名+大小行，底部发送时间行；点遮罩或关闭收起 */
 .fo-card { padding: 30rpx 32rpx 24rpx; }
@@ -1709,4 +1755,22 @@
   text-overflow: ellipsis;
   font-size: 26rpx;
   color: #555;
+}
+
+/* 链接预览浮层（v1.416.0）：标题+来源+时间+豁免灰字，复用 rp-mask/rp-card/fo-time 底座 */
+.lk-ov-title {
+  font-size: 32rpx;
+  color: var(--wx-fg);
+  font-weight: 500;
+  line-height: 1.4;
+}
+.lk-ov-from {
+  margin-top: 10rpx;
+  font-size: 24rpx;
+  color: var(--wx-fg-sub);
+}
+.lk-ov-note {
+  margin-top: 16rpx;
+  font-size: 22rpx;
+  color: var(--wx-fg-weak);
 }

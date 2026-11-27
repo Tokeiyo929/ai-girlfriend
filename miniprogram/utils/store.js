@@ -176,6 +176,26 @@ function saveHerFileAt(ts) {
   }
 }
 
+// 她转发链接卡冷却账（v1.416.0）：独立键跨开关页仍有效，48h 内最多一次
+const HERLINK_KEY = "aigf_chat_herlink";
+
+function loadHerlinkAt() {
+  try {
+    const v = wx.getStorageSync(HERLINK_KEY);
+    return typeof v === "number" && v > 0 ? v : 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
+function saveHerlinkAt(ts) {
+  try {
+    wx.setStorageSync(HERLINK_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
+  } catch (e) {
+    // storage 异常静默
+  }
+}
+
 // 夜间挂账（v1.303.0）：她在睡觉窗（schedule.isAsleepAt）收到消息不回，挂个账，
 // 睡醒后下次打开补回一次。只记 {ts, count}——消息正文已在 aigf_history 里，账只是触发器。
 const SLEEP_PENDING_KEY = "aigf_sleep_pending";
@@ -574,6 +594,7 @@ module.exports = {
   loadUnsayAt, saveUnsayAt,
   loadRedpacketAt, saveRedpacketAt,
   loadHerFileAt, saveHerFileAt,
+  loadHerlinkAt, saveHerlinkAt,
   loadHerpatAt, saveHerpatAt,
   loadCallinAt, saveCallinAt,
   loadSleepPending, saveSleepPending,

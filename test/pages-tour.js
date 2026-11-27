@@ -51,7 +51,8 @@ function fakeChatView() {
     { id: "t1", role: "user", content: "早呀，昨晚睡得好吗", ts: now - 8 * 3600e3 },
     { id: "t2", role: "ai", content: "早呀！睡得还不错，就是梦到你半夜抢我被子，气得我半夜起来盖了三遍。你今天是不是又要赶工？先去吃早饭，别空腹画稿。", ts: now - 8 * 3600e3 + 60e3 },
     { id: "t3", role: "user", content: "对了，我下个月要去杭州出差，记得帮我留意那边的天气。", ts: now - 8 * 3600e3 + 4 * 60e3, quote: "你今天是不是又要赶工？", quoteId: "t2" }, // t2 后 3 分钟（<5min 阈值），全屏只一条时间条
-    { id: "t4", role: "ai", content: "好，我盯着杭州那边的天气，降温提前跟你说，记得把厚外套翻出来。", ts: now - 8 * 3600e3 + 5 * 60e3, quote: "对了，我下个月要去杭州出差", quoteId: "t3" } // 她引用他：AI 气泡顶出引用块
+    { id: "t4", role: "ai", content: "好，我盯着杭州那边的天气，降温提前跟你说，记得把厚外套翻出来。", ts: now - 8 * 3600e3 + 5 * 60e3, quote: "对了，我下个月要去杭州出差", quoteId: "t3" }, // 她引用他：AI 气泡顶出引用块
+    { id: "t5", role: "ai", content: "[链接] 把光画对：侧光、逆光和伦勃朗光", ts: now - 8 * 3600e3 + 6 * 60e3, link: { title: "把光画对：侧光、逆光和伦勃朗光", from: "插画星球" } } // 她转的链接卡（v1.416.0）：目检卡样式落位（tour 只截不点，浮层不展开）
   ];
   const built = tg.buildChatView(msgs);
   for (const it of built.renderList) if (it.kind === "msg") { it.md = null; it.typing = false; }

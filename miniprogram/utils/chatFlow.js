@@ -49,6 +49,7 @@ const herloc = require("./herloc");
 const song = require("./song");
 const herpay = require("./herpay");
 const herfile = require("./herfile");
+const herlink = require("./herlink");
 const { buildApiMessages } = require("./chatPayload");
 const { nowBlock, shouldGreet } = require("./timeGroup");
 
@@ -433,6 +434,23 @@ function maybeHerFile(opts) {
   });
 }
 
+// 她转发链接卡（v1.416.0，微信「对方分享文章/链接卡」同构）：刷到好文章顺手转给他
+//（插画/配色/展览，画师人设的分享欲），或者日常健康/手帐。门控与概率（情绪档位/轮数/
+// 48h 冷却/语境双轨）在 herlink.decide，编排层只管落链接卡和轻锚。
+function maybeHerLink(opts) {
+  const o = opts || {};
+  const m = mood.loadMood(o.now || Date.now());
+  return herlink.decide({
+    tier: mood.moodTier(m).key,
+    rand: o.rand,
+    pick: o.pick,
+    lastAt: o.lastAt,
+    now: o.now,
+    rounds: o.rounds,
+    content: o.content
+  });
+}
+
 // 组装请求 payload：系统提示词（人设+情绪+热点+地理+天气+时间+记忆+sysExtra）+ 最近 N 条（带图转 vision）
 async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
   const now0 = now || Date.now();
@@ -748,7 +766,7 @@ function pickHerQuote(rand, lastUser) {
 }
 
 module.exports = {
-  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay, maybeRedpacket, maybeHerpat, maybeDice, maybeCallin, maybeContact, maybeHerloc, maybeSong, maybeHerpay, maybeHerFile, typingLag, typingJitter, pickHerQuote,
+  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay, maybeRedpacket, maybeHerpat, maybeDice, maybeCallin, maybeContact, maybeHerloc, maybeSong, maybeHerpay, maybeHerFile, maybeHerLink, typingLag, typingJitter, pickHerQuote,
   buildPayload, consolidateRound, nextUndescribedPhoto, digestRound, loadLorePacks,
   pickDigest: digest.pickDigest
 };
