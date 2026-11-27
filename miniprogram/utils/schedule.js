@@ -514,8 +514,42 @@ function futureLines(lines, now) {
   return fut;
 }
 
+// ---- v1.329.0 周几/几号问答账（时间十五期，闹钟·日历 App「明天周几」问答同构）----
+// nowBlock 常驻带今天周几（v1.327 事实修正），但「明天周几/后天几号」要心算且
+// 跨月必错——模型算日期不可靠，这里给确定性事实锚。数字=日历事实例外口径
+// （同天气块温度数字），问法只收「今天/明天/后天/大后天+周几|星期几|几号」
+// 与裸「周几了/星期几了/几号了」（裸=今天）。
+const DAYQ = ["大后天周几", "大后天星期几", "大后天几号", // 长词前置：「大后天」含「后天」子串，find 顺序误命中
+  "今天周几", "今天星期几", "明天周几", "明天星期几", "后天周几", "后天星期几",
+  "今天几号", "明天几号", "后天几号",
+  "周几了", "星期几了", "几号了"];
+const CN_WEEK = ["日", "一", "二", "三", "四", "五", "六"];
+
+function relDayNote(text, now) {
+  const s = String(text || "");
+  if (!s) return "";
+  const hit = DAYQ.find((q) => s.indexOf(q) >= 0);
+  if (!hit) return "";
+  const now0 = now || Date.now();
+  let k = 0;
+  if (hit.indexOf("明天") >= 0) k = 1;
+  else if (hit.indexOf("大后天") >= 0) k = 3;
+  else if (hit.indexOf("后天") >= 0) k = 2;
+  const d = new Date(now0 + k * 24 * 3600 * 1000);
+  const md = (d.getMonth() + 1) + "月" + d.getDate() + "号";
+  const wk = "周" + CN_WEEK[d.getDay()];
+  const isDateQ = hit.indexOf("几号") >= 0;
+  const isWeekQ = hit.indexOf("周几") >= 0 || hit.indexOf("星期几") >= 0;
+  const fact = isDateQ && isWeekQ ? wk + "、" + md : isDateQ ? md : wk + "（" + md + "）";
+  const when = k === 0 ? "今天" : k === 1 ? "明天" : k === 3 ? "大后天" : "后天";
+  return "【日历】他随口问" + when + "的" + (isDateQ ? "日期" : "周几") + "。" +
+    when + "是" + fact + "。像顺手看了一眼手机答他，别念成播报。";
+}
+
 // 他问起之后的安排，给轻锚：当天剩余段列账；只问明天的给 tomorrowNote 一句话。
 function futureHint(text, now) {
+  const rd = relDayNote(text, now); // v1.329.0 周几/几号问答分流：日历事实应答优先于剩余段
+  if (rd) return rd;
   const s = String(text || "");
   if (!s) return null;
   if (!DAY_FUTURE_Q.some((q) => s.indexOf(q) >= 0)) return null;
@@ -605,9 +639,9 @@ function block(now) {
 const WEEK_NOTES = {
   1: "今天周一，新的一周刚开始——画画这行周一改稿意见最多，你多少有点打不起精神，可以顺口吐槽一句周一。",
   3: "今天周三，一周过半，可以自然带一句这一周过得快还是慢。",
-  5: "今天周五，你一般准点跑（加班可以，画饼不行），下班后的那种自由感可以自然带出来。",
+  5: "今天周五，你一般准点跑（加班可以，画饼不行），下班后的那种自由感可以自然带出来。明天就是周末，周末怎么过可以想想，跟他聊聊。",
   6: "今天周六，不用上班的日子，你的节奏会慢下来，状态比工作日松，可以想赖会就赖会。",
-  0: "今天周日，晚上你会照例列下周计划（绿色本子的习惯，坚持三年了），白天可以顺口提一句今晚要列计划。"
+  0: "今天周日，晚上你会照例列下周计划（绿色本子的习惯，坚持三年了），白天可以顺口提一句今晚要列计划。晚上那点明天又要上班了的小情绪也可以有。"
 };
 
 // 周几节奏常驻软块：有锚的周几给一句，其余空串（宁缺勿滥）
@@ -679,5 +713,6 @@ module.exports = {
   upcomingNote: upcomingNote,
   weekNote: weekNote,
   monthNote: monthNote,
+  relDayNote: relDayNote,
   block: block
 };

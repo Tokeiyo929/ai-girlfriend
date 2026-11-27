@@ -2769,6 +2769,37 @@ asyncTests.push(async function testMilestone() {
   ok("audit.monthnote-wired", cf2.indexOf("schedule.monthNote(now0)") >= 0 && cf2.indexOf("schedule.monthNote(now0)") < cf2.indexOf("(sysExtra || \"\")"));
 })();
 
+// ---- 37.y4 周几/几号问答账（v1.329.0，闹钟·日历 App「明天周几」问答同构）----
+(function testRelDayNote() {
+  const schedM = require("../miniprogram/utils/schedule");
+  const FRI = new Date(2026, 10, 27, 21, 0, 0).getTime(); // 11-27 周五晚
+  const at = (s, n) => schedM.relDayNote(s, n === undefined ? FRI : n);
+  // 明天/今天问答带周几+日期双事实
+  ok("rd.tomorrow-week", at("明天周几").indexOf("明天是周六（11月28号）") >= 0);
+  ok("rd.today-week", at("今天星期几").indexOf("今天是周五（11月27号）") >= 0);
+  ok("rd.tomorrow-date", at("明天几号").indexOf("11月28号") >= 0 && at("明天几号").indexOf("周") < 0);
+  // 大后天长词优先：「大后天」含「后天」子串，find 顺序曾误命中
+  ok("rd.dahou-first", at("大后天周几").indexOf("大后天是周一（11月30号）") >= 0);
+  ok("rd.hou", at("后天周几").indexOf("后天是周日（11月29号）") >= 0);
+  // 裸问=今天
+  ok("rd.bare-jihao", at("几号了").indexOf("11月27号") >= 0);
+  ok("rd.bare-zhouji", at("星期几了").indexOf("今天是周五") >= 0);
+  // 跨月/跨年
+  const d1 = new Date(2026, 11, 1, 20, 0, 0).getTime(); // 12-01 周二
+  ok("rd.cross-month", at("明天周几", d1).indexOf("12月2号") >= 0 && at("明天周几", d1).indexOf("周三") >= 0);
+  const d2 = new Date(2026, 11, 31, 20, 0, 0).getTime(); // 12-31 周四
+  ok("rd.cross-year", at("明天几号", d2).indexOf("1月1号") >= 0);
+  // 非问答不触发
+  eq("rd.no-hit", at("明天干嘛"), "");
+  eq("rd.empty", at(""), "");
+  // futureHint 顶部分流：日历问答优先于剩余段（三处 _futureHint 接线自动生效）
+  ok("rd.futurehint-redirect", schedM.futureHint("明天周几", FRI).indexOf("【日历】") === 0);
+  ok("rd.futurehint-normal", schedM.futureHint("明天干嘛", FRI).indexOf("【日历】") !== 0);
+  // weekNote 明天前瞻锚（周五/周日）
+  ok("wk.fri-tail", schedM.weekNote(FRI).indexOf("明天就是周末") >= 0);
+  ok("wk.sun-tail", schedM.weekNote(new Date(2026, 11, 6, 21, 0, 0).getTime()).indexOf("明天又要上班了") >= 0);
+})();
+
 // ---- 37.z 昨天账（v1.323.0，GA memory stream 同构）----
 (function testYesterdaySchedule() {
   const schedM = require("../miniprogram/utils/schedule");
