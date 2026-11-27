@@ -2595,6 +2595,41 @@ asyncTests.push(async function testMilestone() {
   store.clearHistory();
 });
 
+// ---- 38.x 关系时距问答（v1.313.0，duration humanize 同构：他问多久了，锚点算模糊档）----
+(function testSpanHint() {
+  const milestone = require("../miniprogram/utils/milestone");
+  const now = Date.now();
+  const D = 24 * 3600 * 1000;
+  const u = (ts) => ({ role: "user", content: "hi", ts });
+
+  // 档位表：边界两侧各断一档，全程无数字（卫生铁律）
+  eq("sp.d0", milestone.spanWord(0), "今天才认识");
+  eq("sp.d3", milestone.spanWord(3), "认识没几天");
+  eq("sp.d10", milestone.spanWord(10), "认识一周左右了");
+  eq("sp.d29", milestone.spanWord(29), "认识快一个月了");
+  eq("sp.d31", milestone.spanWord(31), "认识一个多月了");
+  eq("sp.d170", milestone.spanWord(170), "认识快半年了");
+  eq("sp.d300", milestone.spanWord(300), "认识大半年了");
+  eq("sp.d400", milestone.spanWord(400), "认识一年多了");
+  eq("sp.d800", milestone.spanWord(800), "认识两年多了");
+  eq("sp.d1500", milestone.spanWord(1500), "认识好几年了");
+  eq("sp.d5000", milestone.spanWord(5000), "认识好几年了");
+
+  // 触发词表：动词限定收，泛词「多久了」不收（「你睡多久了」误中防线）
+  const hist = [u(now - 180 * D), u(now)];
+  ok("sp.hit-renshi", milestone.spanHint("我们认识多久了呀", hist, now) !== null);
+  ok("sp.hit-liao", milestone.spanHint("咱俩聊了多久了", hist, now) !== null);
+  ok("sp.hit-zaiyiqi", milestone.spanHint("我们在一起多久了", hist, now) !== null);
+  eq("sp.miss-generic", milestone.spanHint("你睡了多久了", hist, now), null);
+  eq("sp.miss-plain", milestone.spanHint("今天好累啊", hist, now), null);
+
+  // 锚点算档：180 天前 → 快半年；轻锚串全文字无数字
+  const h180 = milestone.spanHint("我们认识多久了", hist, now);
+  ok("sp.anchor", h180 && h180.indexOf("认识快半年了") >= 0 && !/\d/.test(h180));
+  eq("sp.no-history", milestone.spanHint("我们认识多久了", [], now), null); // 没账不编
+  ok("sp.same-day", milestone.spanHint("我们聊多久了", [u(now - 3600000), u(now)], now).indexOf("今天才认识") >= 0);
+})();
+
 // ---- 39. diary.js：她的小日记（v1.5.10，GA reflection：当天一句没说出口的心里话，失败落空不重试）----
 asyncTests.push(async function testDiary() {
   const diary = require("../miniprogram/utils/diary");
@@ -4659,7 +4694,7 @@ asyncTests.push(async function testUnsay() {
   const usStoreSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/store.js", "utf-8");
   const usChatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   const usCfSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
-  ok("unsay.wire", usCfSrc.indexOf("const unsay = require(\"./unsay\")") >= 0 && usCfSrc.indexOf("mood.moodTier(m).key") >= 0 && usCfSrc.indexOf("pat, maybeUnsay,") >= 0 && usStoreSrc.indexOf("aigf_chat_unsay") >= 0 && usStoreSrc.indexOf("loadUnsayAt, saveUnsayAt") >= 0 && usChatSrc.indexOf("chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length })") >= 0 && usChatSrc.indexOf('role: "pat", content: "她撤回了一条消息"') >= 0 && usChatSrc.indexOf("store.saveUnsayAt(u.at)") >= 0 && usChatSrc.indexOf("(this._patPending || \"\") + (this._cityShift || \"\") + unsayNote +") >= 0 && usChatSrc.indexOf("!this._variantsPending") >= 0, "接线：chatFlow.maybeUnsay 档位取她当前心情；chat 回复前小概率落灰字行（pat 家族不进 LLM 历史）+note 并进本轮 sysExtra；重答/续写/自动重试不演；4h 冷却账 aigf_chat_unsay 独立键跨开关页有效");
+  ok("unsay.wire", usCfSrc.indexOf("const unsay = require(\"./unsay\")") >= 0 && usCfSrc.indexOf("mood.moodTier(m).key") >= 0 && usCfSrc.indexOf("pat, maybeUnsay,") >= 0 && usStoreSrc.indexOf("aigf_chat_unsay") >= 0 && usStoreSrc.indexOf("loadUnsayAt, saveUnsayAt") >= 0 && usChatSrc.indexOf("chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length })") >= 0 && usChatSrc.indexOf('role: "pat", content: "她撤回了一条消息"') >= 0 && usChatSrc.indexOf("store.saveUnsayAt(u.at)") >= 0 && usChatSrc.indexOf("(this._patPending || \"\") + (this._cityShift || \"\") + (this._spanHint || \"\") + unsayNote +") >= 0 && usChatSrc.indexOf("!this._variantsPending") >= 0, "接线：chatFlow.maybeUnsay 档位取她当前心情；chat 回复前小概率落灰字行（pat 家族不进 LLM 历史）+note 并进本轮 sysExtra；重答/续写/自动重试不演；4h 冷却账 aigf_chat_unsay 独立键跨开关页有效");
   // 她发红包（v1.264.0，微信 对方发红包 同构）：小概率回复前先落她发的红包卡（role:"ai"
   // 进 LLM 历史），sysExtra 轻锚「发了、等拆、别把钱挂嘴边」；72h 冷却账独立键
   const rp = require("../miniprogram/utils/redpacket.js");

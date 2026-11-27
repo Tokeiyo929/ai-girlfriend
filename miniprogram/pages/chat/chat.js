@@ -6,6 +6,7 @@ const mdParse = require("../../utils/markdown");
 const { cleanDir } = require("../../utils/cleanup");
 const chatFlow = require("../../utils/chatFlow");
 const schedule = require("../../utils/schedule");
+const milestone = require("../../utils/milestone");
 const rp = require("../../utils/redpacket");
 const game = require("../../utils/dice");
 const lorebook = require("../../utils/lorebook");
@@ -304,6 +305,8 @@ Page({
       const r = imgPath ? { mood: chatFlow.photoShare().mood } : chatFlow.onUserText(userMsg.content);
       this.mood = r.mood;
       if (r.cityShift) this._cityShift = r.cityShift; // 城市变迁轻锚（v1.312.0）本轮 sysExtra 用后即清
+      const spanH0 = milestone.spanHint(userMsg.content, this.messages); // 关系时距轻锚（v1.313.0）
+      if (spanH0) this._spanHint = spanH0;
       this.requestAi(messages);
     };
     if (!fav.imgPath) { send(""); return; }
@@ -965,6 +968,8 @@ Page({
     const r = chatFlow.onUserText(userMsg.content); // 转写就是他说的话，走话题引擎
     this.mood = r.mood;
     if (r.cityShift) this._cityShift = r.cityShift; // 城市变迁轻锚（v1.312.0）本轮 sysExtra 用后即清
+    const spanH1 = milestone.spanHint(userMsg.content, this.messages); // 关系时距轻锚（v1.313.0）
+    if (spanH1) this._spanHint = spanH1;
     this.requestAi(messages);
   },
 
@@ -1209,6 +1214,8 @@ Page({
     const r = chatFlow.onUserText(text);
     this.mood = r.mood;
     if (r.cityShift) this._cityShift = r.cityShift; // 城市变迁轻锚（v1.312.0）本轮 sysExtra 用后即清
+    const spanH2 = milestone.spanHint(text, messages); // 关系时距轻锚（v1.313.0）
+    if (spanH2) this._spanHint = spanH2;
     this.requestAi(messages, quoteExtra);
   },
 
@@ -1438,9 +1445,10 @@ Page({
     // 滚动摘要（v1.257.0，SillyTavern Summarize 同构）：窗口外旧对话的脉络每轮常驻注入，
     // 账本有摘要才拼（pickDigest 空串零影响），补上「今天聊了一天的整体线索」
     const digestBlock = chatFlow.pickDigest(store.loadDigestState());
-    const extra = (sysExtra || "") + (this._patPending || "") + (this._cityShift || "") + unsayNote + redSys + patSys + diceSys + contactSys + locSys + songSys + paySys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + lore + digestBlock;
+    const extra = (sysExtra || "") + (this._patPending || "") + (this._cityShift || "") + (this._spanHint || "") + unsayNote + redSys + patSys + diceSys + contactSys + locSys + songSys + paySys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + lore + digestBlock;
     this._patPending = "";
     this._cityShift = "";
+    this._spanHint = "";
     let finished = false;
     const version = this.historyVersion;
     const active = () => !finished && version === this.historyVersion;

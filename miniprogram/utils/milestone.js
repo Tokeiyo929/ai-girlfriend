@@ -45,10 +45,56 @@ function block(history, now) {
   );
 }
 
+// ---- 关系时距问答（v1.313.0，duration humanize 同构）----
+// 他问「我们认识多久了」她只能靠模型瞎编。聊天史锚点（firstTs）已经在手，
+// 从锚算模糊档时距轻锚：问的人才触发（pending 槽家族，与 _patPending/_cityShift 同款），
+// milestoneWord 管「今天满X了」，这里管「总共多久了」——同一锚两种问法。
+// 卫生铁律沿用：时距全用文字说（快X了/大半年了/好几年了），不报数字不报日期。
+// 触发词表：动词限定（认识/聊/在一起/处），泛词「多久了」不收（「你睡多久了」会误中）。
+const SPAN_Q = [
+  "认识多久", "聊了多久", "聊多久", "在一起多久", "处了多久",
+  "认识几天", "我们多久了", "认识多长时间", "聊多长时间"
+];
+
+// 天数 → 模糊档文字（档位对齐 persona 模糊时间风格：有手感没有数字）
+function spanWord(days) {
+  if (days < 1) return "今天才认识";
+  if (days < 7) return "认识没几天";
+  if (days < 14) return "认识一周左右了";
+  if (days < 30) return "认识快一个月了";
+  if (days < 60) return "认识一个多月了";
+  if (days < 90) return "认识两三个月了";
+  if (days < 183) return "认识快半年了"; // 半年=182.6 天，当天还归「快半年」档
+  if (days < 365) return "认识大半年了";
+  if (days < 730) return "认识一年多了";
+  if (days < 1095) return "认识两年多了";
+  return "认识好几年了";
+}
+
+// 他问了时距吗 + 算档 → 轻锚串；没问/没账返回 null（调用方零注入）
+function spanHint(text, history, now) {
+  const t = String(text || "");
+  let asked = false;
+  for (let i = 0; i < SPAN_Q.length; i += 1) {
+    if (t.indexOf(SPAN_Q[i]) >= 0) { asked = true; break; }
+  }
+  if (!asked) return null;
+  const first = firstTs(history);
+  if (!first) return null;
+  const d = Math.floor(((now || Date.now()) - first) / DAY);
+  return (
+    "〔他问你们认识/在一起多久了。按你们的账，你们" + spanWord(d) + "。用你自己的口吻答，" +
+    "别报数字也别报日期，带一点你们这段时间的私人感。〕"
+  );
+}
+
 module.exports = {
   DAY: DAY,
   MILESTONES: MILESTONES,
+  SPAN_Q: SPAN_Q,
   firstTs: firstTs,
   milestoneWord: milestoneWord,
+  spanWord: spanWord,
+  spanHint: spanHint,
   block: block
 };
