@@ -121,6 +121,8 @@
             bindtap="onBubbleTap"
             bindlongpress="onAiMsgLongPress"
           >
+            <!-- 她引用回复（v1.407.0）：AI 气泡顶挂他的原话摘录（quote-chip 类与跳转全复用他侧链路），点跳原文 -->
+            <view wx:if="{{item.msg.quote}}" class="quote-chip" data-id="{{item.msg.quoteId}}" bindtap="onQuoteJump">回应 {{item.msg.quote}}</view>
             <!-- 骰子/猜拳（v1.266.0，微信表情面板彩蛋同构）：她甩的骰面/拳面，镜像用户侧同款 -->
             <view wx:if="{{item.msg.type === 'dice' && !item.msg.recalled}}" class="dice-face">
               <view class="dice-grid pips-{{item.msg.value}}"><view class="d d1"/><view class="d d2"/><view class="d d3"/><view class="d d4"/><view class="d d5"/><view class="d d6"/><view class="d d7"/><view class="d d8"/><view class="d d9"/></view>

@@ -712,8 +712,21 @@ function typingJitter(rand, lagMs) {
   return { blink: true, quietMs: lag - onMs - offMs, onMs, offMs };
 }
 
+// 她引用回复（v1.407.0，微信引用回复同构）：他引用她的话来回应——对话惯性，一半概率她
+// 也引用他的原句回（对称回应）；或他甩来一段 ≥60 字的长文，偶发引用对准重点回
+//（rand<0.12）。摘录口径与他侧长按引用同款 40 字截断（超出带省略号），quoteId 指向他
+// 的消息本体，点引用块跳原文（onQuoteJump 通用）。没有可引用的纯文本就返回 null，纯
+// 函数只做决定，页面态与落账由编排层驱动。
+function pickHerQuote(rand, lastUser) {
+  if (!lastUser || !lastUser.id || !lastUser.content) return null;
+  const cut = lastUser.content.length > 40 ? lastUser.content.slice(0, 40) + "…" : lastUser.content;
+  if (lastUser.quote && rand < 0.5) return { quote: cut, quoteId: lastUser.id }; // 对称回应：他刚引用了她的某句话
+  if (!lastUser.quote && lastUser.content.length >= 60 && rand < 0.12) return { quote: cut, quoteId: lastUser.id }; // 长文偶发引用
+  return null;
+}
+
 module.exports = {
-  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay, maybeRedpacket, maybeHerpat, maybeDice, maybeCallin, maybeContact, maybeHerloc, maybeSong, maybeHerpay, typingLag, typingJitter,
+  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay, maybeRedpacket, maybeHerpat, maybeDice, maybeCallin, maybeContact, maybeHerloc, maybeSong, maybeHerpay, typingLag, typingJitter, pickHerQuote,
   buildPayload, consolidateRound, nextUndescribedPhoto, digestRound, loadLorePacks,
   pickDigest: digest.pickDigest
 };

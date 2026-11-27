@@ -40,7 +40,8 @@ function hookConsole(miniProgram) {
 }
 
 // 成型 renderList：时间条 + 他/她气泡 + 他带引用块（目检气泡/时间条/引用渲染，不碰后端）。
-// 引用块只在 user 气泡渲染（chat.wxml user 分支专属，AI 消息从不带 quote——chat.js 只给 userMsg 赋 quote）。
+// 引用块双向目检（v1.407.0）：他引用她（t3 user 气泡）+ 她引用他（t4 AI 气泡 quote-chip 挂
+// 他的原话摘录），点跳原文走同一条 onQuoteJump。
 // v1.405.0：她的回复换成 56 字四句长文本，走真实 buildChatView 装配——截图里应看到
 // 两条连发切片（33+23 字），第一条头像透明占位+行距收紧，第二条组尾恢复头像
 function fakeChatView() {
@@ -48,7 +49,8 @@ function fakeChatView() {
   const msgs = [
     { id: "t1", role: "user", content: "早呀，昨晚睡得好吗", ts: now - 8 * 3600e3 },
     { id: "t2", role: "ai", content: "早呀！睡得还不错，就是梦到你半夜抢我被子，气得我半夜起来盖了三遍。你今天是不是又要赶工？先去吃早饭，别空腹画稿。", ts: now - 8 * 3600e3 + 60e3 },
-    { id: "t3", role: "user", content: "对了，我下个月要去杭州出差，记得帮我留意那边的天气。", ts: now - 8 * 3600e3 + 4 * 60e3, quote: "你今天是不是又要赶工？", quoteId: "t2" } // t2 后 3 分钟（<5min 阈值），全屏只一条时间条
+    { id: "t3", role: "user", content: "对了，我下个月要去杭州出差，记得帮我留意那边的天气。", ts: now - 8 * 3600e3 + 4 * 60e3, quote: "你今天是不是又要赶工？", quoteId: "t2" }, // t2 后 3 分钟（<5min 阈值），全屏只一条时间条
+    { id: "t4", role: "ai", content: "好，我盯着杭州那边的天气，降温提前跟你说，记得把厚外套翻出来。", ts: now - 8 * 3600e3 + 5 * 60e3, quote: "对了，我下个月要去杭州出差", quoteId: "t3" } // 她引用他：AI 气泡顶出引用块
   ];
   const built = tg.buildChatView(msgs);
   for (const it of built.renderList) if (it.kind === "msg") { it.md = null; it.typing = false; }

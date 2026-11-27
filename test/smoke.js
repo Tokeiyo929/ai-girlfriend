@@ -5335,6 +5335,41 @@ asyncTests.push(async function testTypingJitter() {
   ok("gt.export", typeof cf.typingJitter === "function", "chatFlow 导出 typingJitter");
 });
 
+asyncTests.push(async function testHerQuote() {
+  // v1.407.0 她引用回复（微信引用回复他→她已有、她→他补齐同构）：他刚用引用块回应她
+  // （对称惯性一半概率她也引用他的原句回），或他甩来 ≥60 字长文偶发引用；摘录 40 字
+  // 截断口径与他侧长按引用同款；只演纯文本轮，家族戏码在演就放弃
+  const cf = require("../miniprogram/utils/chatFlow.js");
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const tgSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/timeGroup.js", "utf-8");
+
+  const sym = { id: "m1", content: "他引用回应时的原话", quote: "你刚才说的那句" };
+  ok("hq.sym", (function () { const r = cf.pickHerQuote(0.49, sym); return r && r.quoteId === "m1" && r.quote === sym.content; })(), "对称回应：lastUser.quote 在场 rand<0.5 她也引用他的原句（quoteId 指向他的消息本体）");
+  ok("hq.sym-miss", cf.pickHerQuote(0.5, sym) === null, "对称回应边界：rand≥0.5 不引用（一半概率封顶）");
+  const long40 = "一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十";
+  ok("hq.cut", (function () { return cf.pickHerQuote(0.4, sym).quote === sym.content; })() && (function () { const r = cf.pickHerQuote(0.1, { id: "m2", content: long40 + long40, quote: "q" }); return r.quote.length === 41 && r.quote.slice(-1) === "…"; })(), "摘录原样 40 字内不截，超出 40 字截断带省略号（与他侧长按引用同口径）");
+  ok("hq.long", (function () { const r = cf.pickHerQuote(0.1, { id: "m3", content: long40 + long40 }); return r && r.quoteId === "m3"; })() && cf.pickHerQuote(0.12, { id: "m3", content: long40 + long40 }) === null, "长文偶发引用：≥60 字 rand<0.12 命中，边界 0.12 归不演");
+  ok("hq.short", cf.pickHerQuote(0.05, { id: "m4", content: "短句子不引用" }) === null, "短文无 quote：再低的概率也不引用（长文才偶发）");
+  ok("hq.empty", cf.pickHerQuote(0, null) === null && cf.pickHerQuote(0, { id: "m5", content: "" }) === null && cf.pickHerQuote(0, { content: "没有id" }) === null, "没有可引用对象（null/空文/缺 id）一律返回 null");
+  ok("hq.wire", (function () {
+    const gate = src.indexOf("if (!cont && attempt0 === 0 && !this._variantsPending && !familyRound) {");
+    const mount = src.indexOf("aiMsg.quote = hq.quote;");
+    const before = src.indexOf("this.setMessages(cont ? hist : hist.concat(aiMsg), { streaming: true, ghostTyping: false })");
+    const sys = src.indexOf("+ herQuoteSys + lore + digestBlock;");
+    return gate >= 0 && gate < mount && mount < before && sys >= 0;
+  })(), "编排层：决策门拦家族戏码/续写/重试/变体轮，aiMsg 挂 quote 在流式开笔之前（首帧先出引用块再打字），轻锚并入 extra 注入本轮");
+  ok("hq.wxml", (function () {
+    const chip = '<view wx:if="{{item.msg.quote}}" class="quote-chip" data-id="{{item.msg.quoteId}}" bindtap="onQuoteJump">回应 {{item.msg.quote}}</view>';
+    const first = wxml.indexOf(chip);
+    const aiMark = wxml.indexOf("她引用回复（v1.407.0）"); // AI 分支专属注释锚（user 分支在前、AI 骰面在后，不能用全局 dice-face 定位）
+    const aiChip = aiMark >= 0 ? wxml.indexOf(chip, aiMark) : -1;
+    return first >= 0 && aiMark > 0 && aiChip > aiMark && aiChip < wxml.indexOf("dice-face", aiMark); // AI 气泡顶：chip 在骰面卡之前
+  })(), "AI 气泡顶挂 quote-chip（类与 onQuoteJump 跳转全复用他侧链路），与 user 分支同款节点共两处");
+  ok("hq.whole", tgSrc.indexOf('"quote"') >= 0, "REPLY_WHOLE_KEYS 含 quote——带引用的 AI 消息分条时整条保留（引用块不碎）");
+  ok("hq.export", typeof cf.pickHerQuote === "function", "chatFlow 导出 pickHerQuote");
+});
+
 asyncTests.push(async function testSplitReply() {
   // v1.405.0 分条回复（微信连发气泡同构）：长 AI 纯文本按句切 2–3 条连续气泡——
   // 账本零改动只切渲染层；短消息/带卡带态/markdown 结构整条保留
