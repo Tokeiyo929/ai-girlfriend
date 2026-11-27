@@ -1,0 +1,114 @@
+/* 零钱页：沿用 app 主题变量，深色底白卡片（sport/report 页同款底座）。 */
+.wrap {
+  padding: 30rpx 30rpx 60rpx;
+}
+
+.card {
+  background: var(--card-bg, #fff);
+  border-radius: 20rpx;
+  padding: 26rpx 28rpx;
+  margin-bottom: 20rpx;
+}
+
+.head {
+  text-align: center;
+}
+
+.label {
+  font-size: 24rpx;
+  color: var(--txt-sub, #999);
+}
+
+.big {
+  margin-top: 8rpx;
+  font-size: 72rpx;
+  font-weight: 700;
+  color: var(--txt, #333);
+  line-height: 1.2;
+}
+
+.sub {
+  margin-top: 10rpx;
+  font-size: 24rpx;
+  color: var(--txt-sub, #999);
+}
+
+.list-title {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: var(--txt, #333);
+  padding-bottom: 6rpx;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  padding: 20rpx 0;
+  border-bottom: 1rpx solid var(--line, rgba(0, 0, 0, 0.06));
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+.row-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.row-title {
+  font-size: 28rpx;
+  color: var(--txt, #333);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-note {
+  font-size: 26rpx;
+  color: var(--txt-sub, #999);
+}
+
+.row-date {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: var(--txt-sub, #999);
+}
+
+/* 金额：收入绿（微信零钱同款），支出深色带负号 */
+.row-amount {
+  margin-left: 20rpx;
+  font-size: 30rpx;
+  font-weight: 600;
+}
+
+.row-amount.in {
+  color: #07c160;
+}
+
+.row-amount.out {
+  color: var(--txt, #333);
+}
+
+.empty {
+  text-align: center;
+  padding: 60rpx 28rpx;
+}
+
+.empty-line {
+  font-size: 28rpx;
+  color: var(--txt, #333);
+}
+
+.empty-sub {
+  margin-top: 10rpx;
+  font-size: 24rpx;
+  color: var(--txt-sub, #999);
+}
+
+.note {
+  font-size: 22rpx;
+  color: var(--txt-sub, #999);
+  line-height: 1.7;
+  padding: 0 8rpx;
+}

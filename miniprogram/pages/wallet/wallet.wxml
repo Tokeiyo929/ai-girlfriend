@@ -1,0 +1,24 @@
+<view class="wrap">
+  <!-- 微信零钱同构：头部余额大数 + 收支小结 -->
+  <view class="card head">
+    <view class="label">零钱余额</view>
+    <view class="big">¥{{balance}}</view>
+    <view class="sub">收入 ¥{{income}} · 支出 ¥{{spend}}</view>
+  </view>
+  <!-- 零钱明细：ts 倒序最新在上（微信同款），收入绿 +、支出深 +负号 -->
+  <view class="card list" wx:if="{{!empty}}">
+    <view class="list-title">零钱明细</view>
+    <view class="row" wx:for="{{rows}}" wx:key="key">
+      <view class="row-main">
+        <view class="row-title">{{item.title}}<text wx:if="{{item.note}}" class="row-note"> · {{item.note}}</text></view>
+        <view class="row-date">{{item.date}}</view>
+      </view>
+      <view class="row-amount {{item.kind === 'in' ? 'in' : 'out'}}">{{item.amountText}}</view>
+    </view>
+  </view>
+  <view class="card empty" wx:if="{{empty}}">
+    <view class="empty-line">暂无零钱明细</view>
+    <view class="empty-sub">发个红包或转账，账会记在这里</view>
+  </view>
+  <view class="note">豁免说明：个人自用模拟账本 · 不动真钱（个人小程序拿不到支付能力，wx.requestPayment 要商户号）；红包/转账落卡即记，余额是聊天账本的汇总视图，随聊天记录清空而清空。</view>
+</view>

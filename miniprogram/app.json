@@ -11,7 +11,8 @@
     "pages/storage/storage",
     "pages/call/call",
     "pages/report/report",
-    "pages/sport/sport"
+    "pages/sport/sport",
+    "pages/wallet/wallet"
   ],
   "window": {
     "navigationBarTitleText": "小雅",

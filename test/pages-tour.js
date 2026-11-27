@@ -1,4 +1,4 @@
-// 全页面视觉回归巡访（v1.255.0，v1.413.0 十一页）：逐页截图 + console/异常收集。
+// 全页面视觉回归巡访（v1.255.0，v1.419.0 十二页）：逐页截图 + console/异常收集。
 // 前置同 automator.run.js：IDE 已开、服务端口已开（连接配方照抄，绕 checkVersion）。
 // 聊天页塞三条成型 renderList（时间条+他/她/引用）让气泡可目检，不依赖后端。
 // 运行：node test/pages-tour.js
@@ -9,6 +9,7 @@ const fs = require("fs");
 const Connection = require("miniprogram-automator/out/Connection").default;
 const MiniProgram = require("miniprogram-automator/out/MiniProgram").default;
 const tg = require("../miniprogram/utils/timeGroup.js");
+const wallet = require("../miniprogram/utils/wallet.js");
 
 const SHOT_DIR = path.resolve(__dirname, "..", "ci", "output", "uitest");
 const PAGES = [
@@ -22,7 +23,8 @@ const PAGES = [
   ["fontsize", "/pages/fontsize/fontsize"],
   ["storage", "/pages/storage/storage"],
   ["report", "/pages/report/report"],
-  ["sport", "/pages/sport/sport"]
+  ["sport", "/pages/sport/sport"],
+  ["wallet", "/pages/wallet/wallet"]
 ];
 
 const consoleLines = [];
@@ -73,6 +75,25 @@ function fakeWeek() {
   const order = [1, 2, 3, 4, 5, 6, 0];
   const bars = order.map((d, i) => ({ key: "w" + d, label: "一二三四五六日"[i], count: counts[i], h: Math.max(8, Math.round((counts[i] * 100) / 22)), best: d === 6 }));
   return { bars, total: counts.reduce((a, b) => a + b, 0), bestKey: "w6", bestCount: 22, bestText: "周六" };
+}
+
+// 成型钱包视图（v1.419.0）：余额大数 + 四笔收支流水（两进两出，日期用 wallet.fmtDate 同口径），
+// 目检 wallet 页明细分支（空态分支走 smoke 源码审计；账源是聊天记录，tour 直接塞视图层数据）
+function fakeWalletView() {
+  const now = Date.now();
+  const d = (ago) => wallet.fmtDate(now - ago);
+  return {
+    balance: "77.12",
+    income: "152.00",
+    spend: "74.88",
+    empty: false,
+    rows: [
+      { key: "r3", kind: "out", title: "转账", note: "请你吃火锅", amount: 88, date: d(2 * 3600e3), amountText: "-88.00" },
+      { key: "r2", kind: "in", title: "小雅的转账", note: "给你加鸡腿", amount: 52, date: d(6 * 3600e3), amountText: "+52.00" },
+      { key: "r1", kind: "out", title: "红包", note: "晚安", amount: 8.88, date: d(26 * 3600e3), amountText: "-8.88" },
+      { key: "r0", kind: "in", title: "红包", note: "生日快乐", amount: 100, date: d(50 * 3600e3), amountText: "+100.00" }
+    ]
+  };
 }
 
 // 成型年报视图（v1.398.0）：统计卡五行 + 她口吻结语，目检 report 页统计分支（空账分支走 smoke 源码审计）
@@ -167,6 +188,17 @@ async function main() {
           pg.setData({ strongAlert: null });
         }).catch(() => {});
         await page.waitFor(200);
+      }
+      if (name === "wallet") {
+        const wview = fakeWalletView();
+        await miniProgram.evaluate(function (data) {
+          const pages = getCurrentPages();
+          const pg = pages[pages.length - 1];
+          pg.setData(data);
+        }, wview).catch(() => {
+          console.log("WALLET_SEED_SKIPPED");
+        });
+        await page.waitFor(600);
       }
       if (name === "report") {
         const view = fakeReportView();

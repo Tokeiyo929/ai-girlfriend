@@ -7221,7 +7221,7 @@ asyncTests.push(async function testTourPages() {
   const fsT = require("fs");
   const tourSrc = fsT.readFileSync("test/pages-tour.js", "utf8");
   const routes = tourSrc.match(/"\/pages\/[a-z]+\/[a-z]+"/g) || [];
-  eq("tour.routes", routes.length, 11); // 巡访清单十一页（v1.413.0 收编 sport，有意增页时同步改这里）
+  eq("tour.routes", routes.length, 12); // 巡访清单十二页（v1.419.0 收编 wallet，有意增页时同步改这里）
   const missing = routes
     .map((r) => "miniprogram" + r.replace(/"/g, "") + ".json")
     .filter((p) => { try { JSON.parse(fsT.readFileSync(p, "utf8")); return false; } catch (e) { return true; } });
@@ -8300,6 +8300,44 @@ asyncTests.push(async function testHerlink() {
   const chxss = require("fs").readFileSync("miniprogram/pages/chat/chat.wxss", "utf8");
   ok("lk.page", chjs.indexOf("chatFlow.maybeHerLink(") >= 0 && chjs.indexOf("store.loadHerlinkAt()") >= 0 && chjs.indexOf("store.saveHerlinkAt(lk.at)") >= 0 && chjs.indexOf("link: lk.link") >= 0 && chjs.indexOf("content: lk.text") >= 0 && chjs.indexOf("paySys || fileSys || linkSys") >= 0 && chjs.indexOf("fileSys + linkSys + (myStatus") >= 0 && chjs.indexOf("onLinkTap(e)") >= 0 && chjs.indexOf("openLinkCard: { title: m.link.title") >= 0 && chjs.indexOf("openLinkCard: null") >= 0);
   ok("lk.wxml", chxml.indexOf("item.msg.link && !item.msg.recalled") >= 0 && chxml.indexOf('bindtap="onLinkTap"') >= 0 && chxml.indexOf("!item.msg.link}}") >= 0 && chxml.indexOf("openLinkCard") >= 0 && chxml.indexOf("个人小程序无法打开外部链接") >= 0 && chxss.indexOf(".link-card") >= 0 && chxss.indexOf(".link-title") >= 0 && chxss.indexOf(".lk-ov-note") >= 0);
+});
+
+// ---- v1.419.0 钱包·零钱（utils/wallet 三账本汇总 + wallet 页只读展示）----
+asyncTests.push(async function testWallet() {
+  const wallet = require("../miniprogram/utils/wallet");
+  ok("wl.export", typeof wallet.pick === "function" && typeof wallet.rows === "function" && typeof wallet.summarize === "function" && typeof wallet.fmtDate === "function");
+  // 金额守卫：正数两位小数收口，非法归零（0/负/NaN/非数不进账——零钱明细没有 0 元一笔）
+  ok("wl.pick", wallet.pick(88.885) === 88.89 && wallet.pick(0) === 0 && wallet.pick(-5) === 0 && wallet.pick("x") === 0 && wallet.pick(NaN) === 0 && wallet.pick(10) === 10);
+  // 三账本流水：red/transfer（role user）=我的支出，pay（role ai）=她的支出=我的收入；
+  // role 串位不收（ai 带 red / user 带 pay 都跳过），0 元不进账；ts 倒序最新在上（微信明细同款）
+  const T0 = new Date(2026, 10, 27, 20, 0).getTime();
+  const msgs = [
+    { id: "a", role: "user", red: { amount: 8.88, note: "晚安", state: "sent" }, ts: T0 },
+    { id: "b", role: "ai", pay: { amount: 52.00, note: "给你加鸡腿", state: "sent" }, ts: T0 + 60000 },
+    { id: "c", role: "user", transfer: { amount: 88, note: "请你吃火锅", state: "sent" }, ts: T0 + 120000 },
+    { id: "d", role: "ai", red: { amount: 66, note: "串位不收", state: "sent" }, ts: T0 + 130000 },
+    { id: "e", role: "user", pay: { amount: 77, note: "串位不收", state: "sent" }, ts: T0 + 140000 },
+    { id: "f", role: "user", transfer: { amount: 0, note: "零元不进", state: "sent" }, ts: T0 + 150000 }
+  ];
+  const rs = wallet.rows(msgs);
+  ok("wl.rows", rs.length === 3 && rs[0].key === "tc" && rs[0].kind === "out" && rs[0].title === "转账" && rs[0].note === "请你吃火锅" && rs[1].key === "pb" && rs[1].kind === "in" && rs[1].title === "小雅的转账" && rs[2].key === "ra" && rs[2].kind === "out" && rs[2].title === "红包" && rs.every((r, i) => i === 0 || rs[i - 1].ts >= r.ts));
+  ok("wl.rows-empty", wallet.rows([]).length === 0 && wallet.rows(null).length === 0);
+  // 汇总：收入 52 - 支出 8.88+88 = -44.88（负余额照实显示，模拟账允许透支）；收支分开计
+  const sm = wallet.summarize(msgs);
+  ok("wl.summarize", sm.balance === -44.88 && sm.income === 52 && sm.spend === 96.88 && sm.rows.length === 3);
+  // 日期行「11月27日 20:01」（微信明细同款格式）；非法 ts 空串
+  ok("wl.fmt", wallet.fmtDate(T0 + 60000) === "11月27日 20:01" && wallet.fmtDate(NaN) === "");
+  // wallet 页四件套：读账汇总+金额符号拼接；头部余额大数+明细行+空态+豁免说明；主题变量底座
+  const wjs = require("fs").readFileSync("miniprogram/pages/wallet/wallet.js", "utf8");
+  const wxml = require("fs").readFileSync("miniprogram/pages/wallet/wallet.wxml", "utf8");
+  const wxss = require("fs").readFileSync("miniprogram/pages/wallet/wallet.wxss", "utf8");
+  const wjson = require("fs").readFileSync("miniprogram/pages/wallet/wallet.json", "utf8");
+  ok("wl.page", wjs.indexOf("wallet.summarize(store.loadHistory()") >= 0 && wjs.indexOf('(r.kind === "in" ? "+" : "-")') >= 0 && wxml.indexOf("零钱余额") >= 0 && wxml.indexOf("零钱明细") >= 0 && wxml.indexOf("暂无零钱明细") >= 0 && wxml.indexOf("不动真钱") >= 0 && wjson.indexOf("零钱") >= 0 && wxss.indexOf(".row-amount.in") >= 0 && wxss.indexOf("#07c160") >= 0);
+  // 入口接线：settings 按钮流挂钱包（goSport 同款）+ app.json 注册
+  const cjs2 = require("fs").readFileSync("miniprogram/pages/settings/settings.js", "utf8");
+  const swxml2 = require("fs").readFileSync("miniprogram/pages/settings/settings.wxml", "utf8");
+  const awxml2 = require("fs").readFileSync("miniprogram/app.json", "utf8");
+  ok("wl.wire", cjs2.indexOf("goWallet") >= 0 && swxml2.indexOf('bindtap="goWallet"') >= 0 && swxml2.indexOf(">钱包<") >= 0 && awxml2.indexOf("pages/wallet/wallet") >= 0);
 });
 
 (async () => {

@@ -278,6 +278,7 @@
     <view class="btn" bindtap="goFontsize">字体大小</view>
     <view class="btn" bindtap="goReport">我们的故事</view>
     <view class="btn" bindtap="goSport">微信运动</view>
+    <view class="btn" bindtap="goWallet">钱包</view>
     <view class="btn" bindtap="goStorage">清理空间</view>
     <view class="btn danger" bindtap="clearChat">清空聊天记录</view>
   </view>
