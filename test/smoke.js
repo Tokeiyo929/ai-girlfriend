@@ -5185,7 +5185,7 @@ asyncTests.push(async function testHaptic() {
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   const count = (src.match(/wx\.vibrateShort\(\{ type: "light", fail\(\) \{\} \}\);/g) || []).length;
 
-  ok("hp.count", count === 8, "八口同款轻震动（两侧长按菜单/语音条/贴纸长按/多选勾选/拍一拍/回应浮条/点文件卡）");
+  ok("hp.count", count === 10, "十口同款轻震动（两侧长按菜单/语音条/贴纸长按/多选勾选/拍一拍/回应浮条/点文件卡/设提醒选定/到点出提醒行）");
   ok("hp.menu", src.indexOf('onUserMsgLongPress(e) {\n    wx.vibrateShort({ type: "light", fail() {} });') >= 0 && src.indexOf('onAiMsgLongPress(e) {\n    wx.vibrateShort({ type: "light", fail() {} });') >= 0, "两个长按菜单入口先震后判守卫（弹出必有触感）");
   ok("hp.tap", src.indexOf("toggleSel(e) {\n    if (!this.data.multiOpen) return;") >= 0 && src.indexOf('wx.vibrateShort({ type: "light", fail() {} }); // 勾选切换触感（v1.231.0，微信多选同款）') >= 0 && src.indexOf('wx.vibrateShort({ type: "light", fail() {} }); // 拍一拍触感（v1.231.0，微信拍一拍同款）') >= 0, "勾选与拍一拍在守卫后触发（无效操作不震动）");
 });
@@ -8112,6 +8112,54 @@ asyncTests.push(async function testHerPin() {
   const sjs2 = require("fs").readFileSync("miniprogram/utils/store.js", "utf8");
   ok("pn.wire", cjs.indexOf('require("./herpin")') >= 0 && cjs.indexOf("herpin.block(history, now0)") >= 0 && sjs2.indexOf("aigf_chat_pin") >= 0 && sjs2.indexOf("typeof v === \"number\" && v > 0 ? v : 0") >= 0);
   ok("pn.page", chjs.indexOf("togglePin(m)") >= 0 && chjs.indexOf("refreshPin()") >= 0 && chjs.indexOf("onPinJump()") >= 0 && chjs.indexOf("store.savePin(m.ts)") >= 0 && (chjs.match(/store\.loadPin\(\) === m\.ts/g) || []).length === 4 && chxml.indexOf('class="pin-bar"') >= 0 && chxml.indexOf('bindtap="onPinJump"') >= 0 && chxml.indexOf("置顶聊天") >= 0 && chxml.indexOf("{{pinPreview}}") >= 0 && chxss.indexOf(".pin-bar") >= 0 && chxss.indexOf(".pin-label") >= 0 && chxss.indexOf(".pin-txt") >= 0);
+});
+
+// ---- v1.415.0 消息提醒（utils/reminder 长按消息→提醒 到点灰字行）----
+asyncTests.push(async function testReminder() {
+  const reminder = require("../miniprogram/utils/reminder");
+  ok("pr.export", reminder.KEY === "aigf_reminders" && reminder.MAX_REMS === 20 && typeof reminder.presetsOf === "function" && typeof reminder.add === "function" && typeof reminder.due === "function" && typeof reminder.load === "function" && typeof reminder.save === "function");
+  // 预设四项（微信长按→提醒 同款）：1小时后/今晚21:00/明早9:00/明天此刻；21 点后无今晚项
+  const noon = new Date(2026, 0, 15, 12, 0, 0, 0).getTime();
+  const p1 = reminder.presetsOf(noon);
+  ok("pr.presets", p1.length === 4 && p1[0].label === "1小时后" && p1[0].at === noon + 3600000 && p1[1].label === "今晚 21:00" && p1[1].at === new Date(2026, 0, 15, 21, 0, 0, 0).getTime() && p1[2].label === "明早 9:00" && p1[2].at === new Date(2026, 0, 16, 9, 0, 0, 0).getTime() && p1[3].label === "明天此刻" && p1[3].at === noon + 86400000);
+  const late = new Date(2026, 0, 15, 22, 30, 0, 0).getTime();
+  const p2 = reminder.presetsOf(late);
+  ok("pr.presets-late", p2.length === 3 && p2[0].label === "1小时后" && p2[1].label === "明早 9:00" && p2[2].label === "明天此刻" && p2.every((p) => p.at > late));
+  // 加账守卫：消息 ts/到点时刻/预览三项齐全才落账；id 按落账时刻生成
+  const NOW = 1800000000000;
+  const a1 = reminder.add([], { msgTs: 1, preview: "记得带伞", at: NOW + 3600000 }, NOW);
+  ok("pr.add", a1.changed === true && a1.rec.id === "r" + NOW && a1.rec.msgTs === 1 && a1.rec.preview === "记得带伞" && a1.rec.at === NOW + 3600000 && a1.list.length === 1);
+  ok("pr.add-guard", reminder.add([], { msgTs: 0, preview: "x", at: NOW + 1 }, NOW).changed === false && reminder.add([], { msgTs: 1, preview: "x", at: NOW }, NOW).changed === false && reminder.add([], { msgTs: 1, preview: "  ", at: NOW + 1 }, NOW).changed === false && reminder.add([], null, NOW).changed === false);
+  // 上限 20 FIFO：第 21 条进来最早的一条被淘汰
+  let capList = [];
+  for (let i = 0; i < 21; i += 1) capList = reminder.add(capList, { msgTs: i + 1, preview: "p" + i, at: NOW + 3600000 + i }, NOW + i).list;
+  ok("pr.cap", capList.length === 20 && capList[0].preview === "p1" && capList[19].preview === "p20");
+  // 到点扫描：at<=now 全出（按 at 升序，先到先出），其余留账；空账零出
+  const led = [
+    { id: "r1", msgTs: 1, preview: "a", at: NOW + 5000 },
+    { id: "r2", msgTs: 2, preview: "b", at: NOW - 1000 },
+    { id: "r3", msgTs: 3, preview: "c", at: NOW - 9000 },
+    { id: "r4", msgTs: 4, preview: "d", at: NOW - 1000 }
+  ];
+  const d1 = reminder.due(led, NOW);
+  ok("pr.due", d1.fired.length === 3 && d1.fired[0].id === "r3" && d1.fired[1].id === "r2" && d1.fired[2].id === "r4" && d1.keep.length === 1 && d1.keep[0].id === "r1");
+  ok("pr.due-empty", reminder.due([], NOW).fired.length === 0 && reminder.due(null, NOW).keep.length === 0);
+  // wx 存档往返 + 非法归零
+  const prevWx = global.wx;
+  try {
+    const storage = {};
+    global.wx = { getStorageSync: (k) => storage[k], setStorageSync: (k, v) => { storage[k] = v; } };
+    reminder.save([a1.rec]);
+    ok("pr.wx", JSON.stringify(reminder.load()) === JSON.stringify([a1.rec]));
+    storage[reminder.KEY] = "junk";
+    ok("pr.wx-guard", JSON.stringify(reminder.load()) === "[]");
+  } finally { global.wx = prevWx; }
+  // chat 页接线：require/30s 步长+销毁收口/菜单两侧「提醒」/到点扫描落账/跳转按 ts 现解
+  const chjs = require("fs").readFileSync("miniprogram/pages/chat/chat.js", "utf8");
+  const chxml = require("fs").readFileSync("miniprogram/pages/chat/chat.wxml", "utf8");
+  const chxss = require("fs").readFileSync("miniprogram/pages/chat/chat.wxss", "utf8");
+  ok("pr.page", chjs.indexOf('require("../../utils/reminder")') >= 0 && chjs.indexOf("setInterval(() => this.refreshReminders(), REM_TICK_MS)") >= 0 && chjs.indexOf("clearInterval(this._remTimer)") >= 0 && chjs.indexOf("onRemind(m)") >= 0 && chjs.indexOf("reminder.presetsOf(Date.now())") >= 0 && chjs.indexOf("herpin.previewOf(m) || \"[消息]\"") >= 0 && chjs.indexOf("reminder.save(r.list)") >= 0 && chjs.indexOf("reminder.save(d.keep)") >= 0 && chjs.indexOf('concat(d.fired)') >= 0 && chjs.indexOf("到提醒时间了") >= 0 && chjs.indexOf("findIndex((x) => x.ts === ts)") >= 0 && (chjs.match(/items\.push\("提醒"\)/g) || []).length === 2);
+  ok("pr.wxml", chxml.indexOf("item.kind === 'rem'") >= 0 && chxml.indexOf('bindtap="onRemJump"') >= 0 && chxml.indexOf("⏰ 提醒：") >= 0 && chxss.indexOf(".rem-line") >= 0 && chxss.indexOf("var(--wx-fg-weak)") >= 0);
 });
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：

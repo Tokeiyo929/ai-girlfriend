@@ -136,6 +136,13 @@ async function main() {
           pg.setData({ pinId: "m2", pinPreview: "记得周六回来吃饭，说好了不见不散" });
         }).catch(() => {});
         await page.waitFor(300);
+        // 消息提醒行（v1.415.0）：塞一条已到点的提醒灰字行挂列表尾（目检行样式落位，msgTs 0 点行 no-op 不跳）
+        await miniProgram.evaluate(function () {
+          const pages = getCurrentPages();
+          const pg = pages[pages.length - 1];
+          pg.setData({ renderList: pg.data.renderList.concat([{ kind: "rem", key: "rem-tour", text: "记得周六回来吃饭，说好了不见不散", msgTs: 0 }]) });
+        }).catch(() => {});
+        await page.waitFor(300);
       }
       if (name === "report") {
         const view = fakeReportView();

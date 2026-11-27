@@ -92,6 +92,14 @@
   margin: 4rpx 0 12rpx;
 }
 
+/* 消息提醒（v1.415.0，微信长按消息→提醒 同构）：pat-line 同款居中弱灰，可点跳原消息 */
+.rem-line {
+  text-align: center;
+  font-size: 24rpx;
+  color: var(--wx-fg-weak);
+  margin: 4rpx 0 12rpx;
+}
+
 .row {
   display: flex;
   margin-bottom: 24rpx;

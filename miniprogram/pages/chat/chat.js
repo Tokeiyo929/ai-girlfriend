@@ -16,6 +16,8 @@ const tts = require("../../utils/tts");
 const meStore = require("../../utils/me");
 const { EMOJI_GROUPS, EMOJIS } = require("../../utils/emoji");
 const herpin = require("../../utils/herpin"); // 置顶预览共用一个口径（v1.414.0）
+const reminder = require("../../utils/reminder"); // 消息提醒（v1.415.0，微信长按消息→提醒 同构）
+const REM_TICK_MS = 30 * 1000; // 提醒到点扫描步长（v1.415.0）：前台 30s 扫一次，离开页面 onShow 补扫
 
 // 聊天照片持久化目录：压缩后拷进来（temp 路径会失效），气泡显示与发给模型同一份
 const fsm = wx.getFileSystemManager();
@@ -125,6 +127,8 @@ Page({
   onLoad() {
     this._inputText = ""; // 输入框真实内容镜像（v1.235.1）：打字路径不再 setData，防换行增高受控回写重建 textarea 收键盘
     this._mdCache = {}; // markdown 渲染缓存（v1.236.0）：id → {src, md}
+    this._firedRems = []; // 消息提醒（v1.415.0）：本轮页面存续里已到点的提醒行（消费态，只内存不落库）
+    this._remTimer = setInterval(() => this.refreshReminders(), REM_TICK_MS); // 前台 30s 扫一次到点
     const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
     this.setData({ statusBarH: win.statusBarHeight || 20 });
     // 引擎开屏：时间账+旅行落地+geo×mood+热点/天气刷新（编排层一手包办）
@@ -217,6 +221,13 @@ Page({
       for (const id in indexById) indexById[id] += 1;
       renderList.unshift({ kind: "more", key: "more" });
     }
+    // 消息提醒（v1.415.0，微信长按消息→提醒 同构）：已到点的提醒行挂列表尾（灰字
+    // 「⏰ 提醒：预览」），点行跳回原消息（onRemJump）；消费态只内存不落库重进即消
+    if (Array.isArray(this._firedRems) && this._firedRems.length) {
+      for (const r of this._firedRems) {
+        renderList.push({ kind: "rem", key: "rem" + r.id, text: r.preview, msgTs: r.msgTs });
+      }
+    }
     this._renderIndex = indexById;
     this.setData(Object.assign({ renderList }, pageData));
   },
@@ -261,6 +272,7 @@ Page({
       this.setData({ meAvatar: meInfo.avatar, meName: meInfo.nickname });
     }
     this.refreshPin(); // 置顶聊天（v1.414.0）：回来校验一遍（置顶消息被删/清空则置顶条静默消失）
+    this.refreshReminders(); // 消息提醒（v1.415.0）：离开期间到点的回来一并出（补扫）
     hisData.autoSync(); // 静默增量同步他的档案（限流 6h，失败零打扰，v1.181.0）
     // 夜间挂账补回（v1.303.0）：睡着时收的消息她没回，睡醒回到聊天页才看到，补回一次。
     // 账还在说明睡醒后没有正常回复接过它；账本尾条是他=确实有他睡前的消息等着她看。
@@ -383,6 +395,7 @@ Page({
 
   onUnload() {
     this.unloaded = true;
+    if (this._remTimer) { clearInterval(this._remTimer); this._remTimer = 0; } // 提醒扫描随页面销毁一并收（v1.415.0）
     this.clearTalkCountdown(); // 录音倒计时随页面销毁一并收（v1.223.0）
     if (this.data.recording && this.recorder) this.recorder.stop(); // 录到一半退出：停录，回调被 unloaded 守卫丢弃
     if (this.audio) {
@@ -1832,6 +1845,8 @@ Page({
     }
     // 置顶聊天（v1.414.0，微信 v8.0.24 长按消息→置顶聊天 同构）：置顶条点击跳原文，再点取消
     items.push(store.loadPin() === m.ts ? "取消置顶" : "置顶聊天"); // v1.414.0（微信长按消息→置顶聊天 同构）：置顶按 ts 定位（消息 id 跨会话重排会漂移）
+    // 提醒（v1.415.0，微信长按消息→提醒 同构）：选时间到点出提醒行（挂置顶后搜一搜前，不挪既有位次）
+    items.push("提醒");
     // 搜一搜（v1.263.0，微信长按→搜一搜 同构）：带这句话去聊天记录搜索页；挂菜单末尾
     // 不挪既有位次（引用在 2 重新生成在 3），流式中也可（微信同款不受「对方正在输入」限制）
     items.push("搜一搜");
@@ -1849,6 +1864,7 @@ Page({
         else if (pick === "编辑") this.onEditMsg(m);
         else if (pick === "删除") this.delReply(m);
         else if (pick === "置顶聊天" || pick === "取消置顶") this.togglePin(m);
+        else if (pick === "提醒") this.onRemind(m);
         else if (pick === "搜一搜") this.searchMsg(m);
         else if (pick === "收藏") this.favoriteMsg(m);
         else wx.setClipboardData({ data: m.content });
@@ -1880,6 +1896,7 @@ Page({
     items.push("贴表情"); // v1.225.0（微信长按消息→贴表情同构）：任何未撤回消息都可贴
     if (!this.data.streaming) items.push("多选"); // v1.226.0（微信长按→多选 同构）：流式中不进选择态
     items.push(store.loadPin() === m.ts ? "取消置顶" : "置顶聊天"); // v1.414.0（微信长按消息→置顶聊天 同构）：置顶按 ts 定位；置顶条点击跳原文
+    items.push("提醒"); // v1.415.0（微信长按消息→提醒 同构）：选时间到点出提醒行，挂置顶后搜一搜前
     items.push("搜一搜"); // v1.263.0（微信长按→搜一搜 同构）：纯文字消息带词去搜索页，挂末尾不挪撤回位次
     if (!items.length) return;
     wx.showActionSheet({
@@ -1891,6 +1908,7 @@ Page({
         else if (pick === "贴表情") this.openReact(m.id);
         else if (pick === "多选") this.enterMulti();
         else if (pick === "置顶聊天" || pick === "取消置顶") this.togglePin(m);
+        else if (pick === "提醒") this.onRemind(m);
         else if (pick === "搜一搜") this.searchMsg(m);
         else if (pick === "收藏") this.favoriteMsg(m);
         else if (pick === "保存图片") this.saveChatPhoto(m);
@@ -1947,6 +1965,53 @@ Page({
     const idx = this.messages.findIndex((x) => x.id === id);
     if (idx < 0) return;
     const rid = this.revealIndex(idx) || id;
+    if (this.data.scrollInto === rid) {
+      this.setData({ scrollInto: "" }, () => { this.setData({ scrollInto: rid }); });
+      return;
+    }
+    this.setData({ follow: false, scrollInto: rid });
+  },
+
+  // ---- 消息提醒（v1.415.0，微信 v8.0.24 长按消息→提醒 同构）：长按菜单选「提醒」→
+  // 选预设时间（1小时后/今晚21:00/明早9:00/明天此刻），到点聊天页出灰字提醒行
+  // 「⏰ 提醒：短预览」，点击跳回那条消息（onPinJump 同款路径），多条并存到一条消一条。
+  // 豁免说明见 utils/reminder.js 头注：个人小程序拿不到系统级通知，同构收窄为前台
+  // 灰字行+振动+toast，页面不在时 onShow 补扫；清空聊天记录后提醒账保留（跳转锚
+  // 不到原消息就静默 no-op，微信清空记录后服务通知照样弹同构）。
+  onRemind(m) {
+    if (!m || m.recalled) return;
+    const presets = reminder.presetsOf(Date.now());
+    wx.showActionSheet({
+      itemList: presets.map((p) => p.label),
+      success: (res) => {
+        const r = reminder.add(reminder.load(), { msgTs: m.ts, preview: herpin.previewOf(m) || "[消息]", at: presets[res.tapIndex].at }, Date.now());
+        if (!r.changed) return;
+        reminder.save(r.list);
+        wx.vibrateShort({ type: "light", fail() {} });
+        wx.showToast({ title: "已设提醒 " + presets[res.tapIndex].label, icon: "none" });
+      }
+    });
+  },
+
+  // 到点扫描（onLoad 挂 30s 步长 + onShow 补扫两路）：出一条少一条，提醒行挂列表尾；
+  // 消费态只内存不落库（同 v1.410 转写灰字先例），页面重进即消——系统通知弹过一次即消
+  refreshReminders() {
+    const d = reminder.due(reminder.load(), Date.now());
+    if (!d.fired.length) return;
+    reminder.save(d.keep);
+    this._firedRems = (this._firedRems || []).concat(d.fired);
+    this.setMessages(this.messages);
+    wx.vibrateShort({ type: "light", fail() {} });
+    wx.showToast({ title: "⏰ 到提醒时间了", icon: "none" });
+  },
+
+  // 点提醒行跳回原消息：账按 ts 定位（跨会话稳定，置顶同款），锚 id 每次现解；
+  // 原消息已被删/清空就静默 no-op（豁免说明③：清空后提醒照出、跳回自然失效）
+  onRemJump(e) {
+    const ts = Number(e.currentTarget.dataset.ts);
+    const idx = this.messages.findIndex((x) => x.ts === ts);
+    if (idx < 0) return;
+    const rid = this.revealIndex(idx) || this.messages[idx].id;
     if (this.data.scrollInto === rid) {
       this.setData({ scrollInto: "" }, () => { this.setData({ scrollInto: rid }); });
       return;
