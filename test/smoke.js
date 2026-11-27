@@ -3060,6 +3060,28 @@ asyncTests.push(async function testHisWeather() {
   delete storage[geoM.WEATHER_KEY]; delete storage["aigf_his_weather"];
 })();
 
+// ---- 41.x 自省账（v1.339.0，GA reflection 自传同构）----
+(function testReflect() {
+  const diaryM = require("../miniprogram/utils/diary");
+  delete storage[diaryM.ARC_KEY];
+  const D = (n, h) => new Date(2026, 10, 20 + n, h || 12, 0, 0).getTime();
+  const arc = (rows) => wx.setStorageSync(diaryM.ARC_KEY, rows.map((r) => ({ date: r[0], text: r[1] })));
+  eq("rf.few-skip", diaryM.reflectBlock(D(4)), ""); // 档案空 → 不足 3 条不构成走向
+  arc([["2026-11-20", "想画一张海"], ["2026-11-21", "画稿改烦了"], ["2026-11-22", "今天写的一句"]]);
+  eq("rf.excl-today", diaryM.reflectBlock(D(2)), ""); // 今天(11-22)那条排除后只剩 2 条 → 空
+  arc([["2026-11-20", "想画一张海，一直没动笔"], ["2026-11-21", "画稿改到第三版还是烦"], ["2026-11-22", "想到海边的光线就好一点"], ["2026-11-23", "他说的话我想了一晚上"]]);
+  const b = diaryM.reflectBlock(D(4));
+  ok("rf.block", b.indexOf("想画一张海，一直没动笔") >= 0 && b.indexOf("最近几天") >= 0 && b.indexOf("别逐条复述") >= 0);
+  ok("rf.order", b.indexOf("想画一张海") < b.indexOf("他说的话我想了一晚上")); // 旧→新保持档案顺序
+  arc([["2026-11-18", "旧账一"], ["2026-11-19", "旧账二"], ["2026-11-20", "想画一张海，一直没动笔"], ["2026-11-21", "画稿改到第三版还是烦"], ["2026-11-22", "想到海边的光线就好一点"], ["2026-11-23", "他说的话我想了一晚上"], ["2026-11-24", "旧账七"]]);
+  const b7 = diaryM.reflectBlock(D(4));
+  ok("rf.cap5", b7.indexOf("想画一张海") >= 0 && b7.indexOf("旧账一") < 0); // 6 条历史只取最近 5，最旧的 11-18 砍掉
+  ok("rf.excl-today2", b7.indexOf("旧账七") < 0 && b7.indexOf("旧账二") >= 0); // 今天(11-24)那条不入块
+  const cf6 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.reflect-wired", cf6.indexOf("diary.reflectBlock(now0)") >= 0);
+  delete storage[diaryM.ARC_KEY];
+})();
+
 // ---- 39.x 感冒账（v1.337.0，系统天气「感冒指数」同构）----
 (function testCold() {
   const geoM = require("../miniprogram/utils/geo");

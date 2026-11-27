@@ -501,6 +501,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     feed.block(now0),
     residue.block(now0),
     diary.block(now0),
+    diary.reflectBlock(now0),
     friends.block(now0),
     friends.selectBlock(triggerText),
     photoMemory.selectPhoto(triggerText, now0, spot),

@@ -138,6 +138,22 @@ function block(now) {
   );
 }
 
+// 自省块（v1.339.0，GA reflection 自传同构）：diary 是日粒度（今天一句），真人还会
+// 自己总结「最近这段时间的我」。零新增 LLM——日记档案就是现成的自传原料：排除今天
+// （block 已注入今天）取最近 5 条各截 40 字，聚合给 LLM 自己看走向；档案不足 3 条
+// 不构成走向，宁缺毋滥。与朋友圈档案同源，互不写坏。
+function reflectBlock(now) {
+  const now0 = now || Date.now();
+  const today = dayKey(now0);
+  const arc = loadArchive().filter((d) => d && d.date !== today && d.text);
+  if (arc.length < 3) return "";
+  const lines = arc.slice(-5).map((d) => "- " + d.text.slice(0, 40));
+  return (
+    "\n\n【你最近几天】你这几天没说出口的心里话连起来看：\n" + lines.join("\n") +
+    "\n这是你自己最近几天的内心走向，聊天时若自然相关可带一句「最近」的总感受，别逐条复述。"
+  );
+}
+
 module.exports = {
   KEY: KEY,
   ARC_KEY: ARC_KEY,
@@ -150,5 +166,6 @@ module.exports = {
   llmPrompt: llmPrompt,
   validDiary: validDiary,
   refresh: refresh,
-  block: block
+  block: block,
+  reflectBlock: reflectBlock
 };
