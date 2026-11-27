@@ -6979,6 +6979,22 @@ asyncTests.push(async function testV1303() {
   const cfBk = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
   ok("audit.bk-wired", cfBk.indexOf("schedule.bookNote(now0)") >= 0);
 
+  // ---- v1.379.0 今日饭况引擎：meal.factsBlock 答「吃了什么」的当顿动态素材源 ----
+  // 根因=food 卷静态菜名每次整体注入→回答雷同；修法=今日吃什么由日期确定性决定。
+  const meal = require("../miniprogram/utils/meal");
+  const mkD = (M, D, h, mi) => new Date(2026, M, D, h, mi, 0).getTime();
+  ok("me.wed-brisket", meal.factsBlock("吃了什么", mkD(10, 25, 12, 30)).indexOf("红烧肉") >= 0); // 周三信仰恒定
+  ok("me.canteen-anchor", meal.factsBlock("今天中午吃了什么", mkD(10, 26, 12, 30)).indexOf("两荤一素十二块") >= 0);
+  ok("me.two-days-differ", meal.factsBlock("吃了什么", mkD(10, 26, 12, 30)) !== meal.factsBlock("吃了什么", mkD(10, 27, 12, 30))); // 隔日轮换防连续同款
+  eq("me.det", meal.factsBlock("吃了什么", mkD(10, 26, 12, 30)), meal.factsBlock("吃了什么", mkD(10, 26, 15, 10))); // 同日一致
+  ok("me.evening-plan", meal.factsBlock("晚上吃什么", mkD(10, 26, 17, 0)).indexOf("还没吃，打算点") >= 0); // 18:30 前未吃语态
+  ok("me.evening-done", meal.factsBlock("晚饭吃了没", mkD(10, 26, 20, 30)).indexOf("晚饭") >= 0 && meal.factsBlock("晚饭吃了没", mkD(10, 26, 20, 30)).indexOf("点了") >= 0);
+  ok("me.morning-weekend", meal.factsBlock("早饭吃了吗", mkD(10, 28, 8, 30)).indexOf("牛奶") >= 0);
+  ok("me.weekend-lunch", meal.factsBlock("中午吃了什么", mkD(10, 28, 12, 30)).indexOf("中午自己") >= 0); // 周末开火口径
+  eq("me.skip", meal.factsBlock("今天好累啊", mkD(10, 26, 12, 30)), ""); // 非吃饭话题零注入
+  ok("me.fmt", meal.factsBlock("吃了什么", mkD(10, 26, 12, 30)).indexOf("拿手菜") >= 0); // 反重复指令在串
+  ok("audit.me-wired", cfBk.indexOf("meal.factsBlock(triggerText, now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);
