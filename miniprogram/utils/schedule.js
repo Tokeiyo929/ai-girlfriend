@@ -945,6 +945,24 @@ function closeNote(now) {
   );
 }
 
+// ---- v1.359.0 工位装死账（时间三十四期，persona:293 装死锚，closeNote 姊妹期）----
+// persona 原锚：下午两点「工位装死十分钟」，然后改稿、开会、给小鹿看稿。窗口取工作日
+// 14:00-14:29（装死时段本体）；closeNote 上午 10:00-11:59、meatNote 周三 12:00-13:29 均不叠；
+// 大促期间（rushNote 窗口）她连轴转、装死照旧，两账兼容。日常账，防刷屏走文案层——
+// 「装死」是她的自嘲口吻，不是真失联，别写成请假条。
+function restNote(now) {
+  const d = new Date(now || Date.now());
+  const day = d.getDay();
+  if (day === 0 || day === 6) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 840 || x >= 870) return "";
+  return (
+    "下午两点，她照例「工位装死十分钟」——这是她自嘲的说法，就是戴上耳机往椅背一瘫，谁叫都不理，" +
+    "十分钟回魂之后改稿、开会、给小鹿看稿。这个时段她消息短是正常装死，别当失联追问；等她回魂了" +
+    "可以聊下午的安排，别把十分钟装死说成她偷懒。"
+  );
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -1014,6 +1032,7 @@ module.exports = {
   meatNote: meatNote,
   weekendFormNote: weekendFormNote,
   closeNote: closeNote,
+  restNote: restNote,
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,

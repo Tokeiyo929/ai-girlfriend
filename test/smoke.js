@@ -6755,6 +6755,16 @@ asyncTests.push(async function testV1303() {
   eq("fc.late", schedule.closeNote(new Date(2026, 10, 25, 12, 0, 0).getTime()), ""); // 12 点闭关出，周三紧接 meatNote
   ok("audit.fc-wired", cfDn.indexOf("schedule.closeNote(now0)") >= 0);
 
+  // ---- v1.359.0 工位装死账：schedule.restNote 工作日 14:00-14:29，装死十分钟自嘲 ----
+  ok("fr.in", schedule.restNote(new Date(2026, 10, 26, 14, 10, 0).getTime()).indexOf("工位装死十分钟") >= 0); // 周四下午
+  ok("fr.slogan", schedule.restNote(new Date(2026, 10, 25, 14, 29, 0).getTime()).indexOf("自嘲") >= 0); // 周三边界内
+  ok("fr.after", schedule.restNote(new Date(2026, 10, 27, 14, 0, 0).getTime()).indexOf("小鹿看稿") >= 0); // 周五
+  eq("fr.sat", schedule.restNote(new Date(2026, 10, 28, 14, 10, 0).getTime()), ""); // 周六不算
+  eq("fr.sun", schedule.restNote(new Date(2026, 10, 29, 14, 10, 0).getTime()), "");
+  eq("fr.early", schedule.restNote(new Date(2026, 10, 26, 13, 59, 0).getTime()), "");
+  eq("fr.late", schedule.restNote(new Date(2026, 10, 26, 14, 30, 0).getTime()), "");
+  ok("audit.fr-wired", cfDn.indexOf("schedule.restNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);
