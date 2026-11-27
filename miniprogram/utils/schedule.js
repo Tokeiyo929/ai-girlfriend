@@ -1442,10 +1442,38 @@ function isAsleepAt(now) {
   return x >= 1410 || x < 480;
 }
 
+// 她的实时状态档（v1.408.0）：profile 页「更多信息」顶一行 emoji+短词，微信状态栏同构。
+// 粗粒度档，时段锚对齐本文件已有账（isAsleepAt 硬睡窗 23:30–8:00 最优先；
+// 工作日通勤/改稿/午饭/下班；周六傍晚跑步=herloc runNote 同窗、周日午间老城区=cityWalkNote 同窗）。
+// 豁免说明：这是 UI 读数不是 LLM 账——不进名册不进 *Note，粗档与精细内容账同向并存
+// （上班中 + 她说去买杯咖啡并不矛盾），故不参与名册守门冲突扫描。
+function herStatus(now) {
+  const d = new Date(now || Date.now());
+  if (isAsleepAt(d)) return { emoji: "💤", label: "睡觉中" };
+  const x = d.getHours() * 60 + d.getMinutes();
+  const dow = d.getDay();
+  if (dow === 0 || dow === 6) {
+    if (x < 12 * 60) return { emoji: "🛏", label: "赖床中" };
+    if (dow === 6 && x >= 18 * 60 && x < 20 * 60) return { emoji: "🏃", label: "跑步中" };
+    if (dow === 0 && x >= 12 * 60 && x < 13 * 60) return { emoji: "🚶", label: "老城区闲逛" };
+    if (x < 18 * 60) return { emoji: "📺", label: "宅家看剧" };
+    if (x < 23 * 60) return { emoji: "🏠", label: "在家" };
+    return { emoji: "🛁", label: "准备睡了" };
+  }
+  if (x < 9 * 60) return { emoji: "🚌", label: "上班路上" };
+  if (x < 12 * 60) return { emoji: "💻", label: "上班中" };
+  if (x < 13 * 60 + 30) return { emoji: "🍜", label: "午饭中" };
+  if (x < 18 * 60) return { emoji: "💻", label: "上班中" };
+  if (x < 20 * 60) return { emoji: "🚇", label: "下班路上" };
+  if (x < 23 * 60) return { emoji: "🏠", label: "在家" };
+  return { emoji: "🛁", label: "准备睡了" };
+}
+
 module.exports = {
   KEY: KEY,
   HIST_KEY: HIST_KEY,
   isAsleepAt: isAsleepAt,
+  herStatus: herStatus,
   dayKey: dayKey,
   isWeekend: isWeekend,
   templateLines: templateLines,

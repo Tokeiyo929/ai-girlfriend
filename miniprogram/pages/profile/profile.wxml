@@ -60,8 +60,9 @@
     </view>
   </view>
 
-  <!-- 更多信息：label 灰 value 黑，微信资料页经典两栏 -->
+  <!-- 更多信息：label 灰 value 黑，微信资料页经典两栏；顶行她的实时状态（v1.408.0，微信状态同构） -->
   <view class="cell">
+    <view class="row" wx:if="{{herStatus}}"><text class="label">状态</text><text class="value">{{herStatus.emoji}} {{herStatus.label}}</text></view>
     <view class="row"><text class="label">地区</text><text class="value">{{city}}</text></view>
     <view class="row"><text class="label">职业</text><text class="value">{{profile.job}}</text></view>
     <view class="row"><text class="label">生日</text><text class="value">{{profile.birth}}</text></view>

@@ -6,6 +6,7 @@ const mood = require("../../utils/mood");
 const geo = require("../../utils/geo");
 const diary = require("../../utils/diary");
 const store = require("../../utils/store");
+const schedule = require("../../utils/schedule");
 
 Page({
   data: {
@@ -15,6 +16,8 @@ Page({
     latestDiary: "",
     photoThumbs: [],
     photoCount: 0,
+    // 她的实时状态档（v1.408.0）：schedule.herStatus 粗粒度读数，每次进页刷新
+    herStatus: null,
     // 头像图源：assets/avatar.png 存在即启用，加载失败回退 🌸（与聊天页/朋友圈同款兜底）
     avatarSrc: "/assets/avatar.png"
   },
@@ -31,7 +34,8 @@ Page({
       city: g.herCity || persona.PROFILE.region,
       latestDiary: latest ? "「" + latest.text + "」" : "还没有动态",
       photoThumbs: photos.slice(0, 3),
-      photoCount: photos.length
+      photoCount: photos.length,
+      herStatus: schedule.herStatus(new Date())
     });
   },
 

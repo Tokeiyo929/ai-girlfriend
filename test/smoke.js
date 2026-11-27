@@ -2289,6 +2289,40 @@ asyncTests.push(async function testSchedule() {
   const THU = new Date("2026-11-26T21:00:00").getTime(); // 周四，21:00 → 1260 分钟
   const SAT = new Date("2026-11-28T20:00:00").getTime(); // 周六
 
+  // 她的状态档（v1.408.0）：schedule.herStatus 粗粒度读数，profile 页状态行。
+  // 时段锚与既有账同窗：周六傍晚跑步=herloc runNote 窗（18-20）、周日午间=cityWalkNote 窗（12-13）。
+  const stOf = (y, mo, d, h, mi) => schedule.herStatus(new Date(y, mo, d, h, mi, 0));
+  eq("hst.asleep", [stOf(2026, 10, 25, 23, 30), stOf(2026, 10, 26, 7, 59)], [
+    { emoji: "💤", label: "睡觉中" }, { emoji: "💤", label: "睡觉中" }
+  ]);
+  eq("hst.asleep-edge", stOf(2026, 10, 25, 23, 29), { emoji: "🛁", label: "准备睡了" });
+  eq("hst.morning", stOf(2026, 10, 26, 8, 0), { emoji: "🚌", label: "上班路上" });
+  eq("hst.work-noon", [stOf(2026, 10, 26, 9, 0), stOf(2026, 10, 26, 11, 59)], [
+    { emoji: "💻", label: "上班中" }, { emoji: "💻", label: "上班中" }
+  ]);
+  eq("hst.lunch", [stOf(2026, 10, 26, 12, 0), stOf(2026, 10, 26, 13, 29)], [
+    { emoji: "🍜", label: "午饭中" }, { emoji: "🍜", label: "午饭中" }
+  ]);
+  eq("hst.work-pm", [stOf(2026, 10, 26, 13, 30), stOf(2026, 10, 26, 17, 59)], [
+    { emoji: "💻", label: "上班中" }, { emoji: "💻", label: "上班中" }
+  ]);
+  eq("hst.evening", [stOf(2026, 10, 26, 18, 0), stOf(2026, 10, 26, 19, 59), stOf(2026, 10, 26, 20, 0), stOf(2026, 10, 26, 22, 59)], [
+    { emoji: "🚇", label: "下班路上" }, { emoji: "🚇", label: "下班路上" },
+    { emoji: "🏠", label: "在家" }, { emoji: "🏠", label: "在家" }
+  ]);
+  eq("hst.we-lazy", stOf(2026, 10, 28, 9, 0), { emoji: "🛏", label: "赖床中" });
+  eq("hst.we-run", [stOf(2026, 10, 28, 18, 0), stOf(2026, 10, 28, 19, 59)], [
+    { emoji: "🏃", label: "跑步中" }, { emoji: "🏃", label: "跑步中" }
+  ]);
+  eq("hst.we-run-off", stOf(2026, 10, 28, 20, 0), { emoji: "🏠", label: "在家" });
+  eq("hst.sun-walk", [stOf(2026, 10, 29, 12, 0), stOf(2026, 10, 29, 12, 59)], [
+    { emoji: "🚶", label: "老城区闲逛" }, { emoji: "🚶", label: "老城区闲逛" }
+  ]);
+  eq("hst.we-home", [stOf(2026, 10, 28, 15, 0), stOf(2026, 10, 29, 13, 0)], [
+    { emoji: "📺", label: "宅家看剧" }, { emoji: "📺", label: "宅家看剧" }
+  ]);
+  eq("hst.wk-eve", stOf(2026, 10, 26, 21, 0), { emoji: "🏠", label: "在家" });
+
   // 模板即骨架：工作日/周末都校验通过（铺满 0..1440、≥5 种活动、无数字）
   eq("sc.weekend-flag", [schedule.isWeekend(THU), schedule.isWeekend(SAT)], [false, true]);
   ok("sc.tpl-weekday", schedule.validateLines(schedule.templateLines(THU)));
@@ -4907,6 +4941,9 @@ asyncTests.push(async function testSearchHistory() {
   const profileJs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/profile/profile.js", "utf-8");
   const profileWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/profile/profile.wxml", "utf-8");
   ok("sh.entry", profileJs.indexOf("goSearch") >= 0 && profileWxml.indexOf('bindtap="goSearch"') >= 0 && profileWxml.indexOf("查找聊天内容") >= 0);
+  // 她的状态档接线（v1.408.0）：profile 页 onShow 吃 schedule.herStatus，wxml 状态行置顶「更多信息」
+  const schSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/schedule.js", "utf-8");
+  ok("hst.wire", profileJs.indexOf('require("../../utils/schedule")') >= 0 && profileJs.indexOf("herStatus: schedule.herStatus(new Date())") >= 0 && profileWxml.indexOf('wx:if="{{herStatus}}"') >= 0 && profileWxml.indexOf("{{herStatus.emoji}} {{herStatus.label}}") >= 0 && profileWxml.indexOf('wx:if="{{herStatus}}"><text class="label">状态</text>') >= 0 && schSrc.indexOf("herStatus: herStatus,") >= 0, "profile 页状态行：require schedule + onShow 刷新 + wxml 顶行 + 导出");
   // 聊天页：onShow 消费 searchJump 定位消息，气泡挂 id 供 scroll-into-view
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   ok("sh.jump-glue", src.indexOf("consumeSearchJump()") >= 0 && src.indexOf('wx.getStorageSync("searchJump")') >= 0 && src.indexOf('wx.removeStorageSync("searchJump")') >= 0 && src.indexOf("scrollInto: id || m.id") >= 0);
