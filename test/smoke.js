@@ -462,6 +462,44 @@ asyncTests.push(async function testPayload() {
   eq("pl.textonly", out3, [{ role: "user", content: "hi" }]);
 });
 
+// ---- 3a-2. chatPayload 转账/语音标注（v1.424.0）：转账卡 v1.417.0 起靠裸「[转账] ¥xx」
+// 文字层进上下文，模型不知是转账更不知收没收（真机反馈：转账后发消息她完全不接）——
+// 按卡状态注入「谁转的/收没收」；语音带转写标「她听到了」防她把转写当打字，没转写的
+// [语音] 占位注明听不到+自然接话（裸占位配 persona 语音方阵曾让她次次说没功夫听）。
+asyncTests.push(async function testPayloadTransferVoice() {
+  const outT = await buildApiMessages(
+    [
+      { role: "user", transfer: { amount: 52, note: "午饭", state: "sent" }, content: "[转账] ¥52.00（午饭）" },
+      { role: "user", transfer: { amount: 888, note: "", state: "got" }, content: "[转账] ¥888.00" },
+      { role: "ai", pay: { amount: 20, note: "", state: "got" }, content: "[转账] ¥20.00" },
+      { role: "ai", pay: { amount: 66, note: "", state: "returned" }, content: "[转账] ¥66.00" },
+      { role: "user", transfer: { amount: 30, note: "", state: "expired" }, content: "[转账] ¥30.00" }
+    ],
+    null,
+    3
+  );
+  eq("pl.tf-sent", outT[0].content, "[转账] ¥52.00（午饭）〔他给你转了 52.00 元，你还没点收〕");
+  eq("pl.tf-got", outT[1].content, "[转账] ¥888.00〔他给你转了 888.00 元，你已收下〕");
+  eq("pl.pay-got", outT[2].content, "[转账] ¥20.00〔你转给他 20.00 元，他已收下〕");
+  eq("pl.pay-returned", outT[3].content, "[转账] ¥66.00〔你转给他 66.00 元，他退还了〕");
+  eq("pl.tf-expired", outT[4].content, "[转账] ¥30.00〔他给你转了 30.00 元，你 24 小时没收，已退回他〕");
+  const outN = await buildApiMessages([{ role: "user", content: "普通话" }], null, 3);
+  eq("pl.tf-plain", outN[0].content, "普通话"); // 无卡消息不受影响
+
+  const outV = await buildApiMessages(
+    [
+      { role: "user", voicePath: "v1", content: "今晚吃火锅吗" },
+      { role: "ai", voicePath: "v2", content: "吃啊" },
+      { role: "user", voicePath: "v3", content: "[语音]" }
+    ],
+    null,
+    3
+  );
+  eq("pl.voice-heard", outV[0].content, "今晚吃火锅吗〔这条是他发的语音，你点开听到了〕");
+  eq("pl.voice-ai-skip", outV[1].content, "吃啊"); // 她自己的 TTS 语音不标
+  eq("pl.voice-blank", outV[2].content, "[语音]（他发来一条语音，你没转出文字听不到内容——自然接话，别每次都说没空听）");
+});
+
 // ---- 3b. chatPayload 时间前缀（v1.306.0）：载荷历史不带时间戳，昨夜对话里的「凌晨两点」
 // 会被她当成现在（真机反馈：早上九点她还以为在凌晨）——对齐聊天页时间条规则（间隔
 // >5 分钟插新时间条、措辞同 timeGroup.label），给每段 burst 首条挂〔时间〕前缀。

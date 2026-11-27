@@ -62,6 +62,32 @@ async function buildApiMessages(recent, readBase64, photoQuota, nowTs) {
       if (m.red && m.red.state === "got") {
         text = text + "〔她已领取了这个红包〕";
       }
+      // 语音（v1.424.0，微信语音条同构）：带转写的标明「她听到了」——否则她把转写当
+      // 打字，不知道刚才是语音；没转出来的（ASR 失败/没配 key）留 [语音] 占位并注明
+      // 听不到+自然接话——裸「[语音]」配 persona 的「讨厌语音方阵」曾让她每次都说
+      // 没功夫听（真机反馈：发语音她从来不听）。她自己的 TTS 语音（role ai）不标，
+      // 转写就是她的回复原文她自然知道。
+      if (m.role === "user" && m.voicePath) {
+        text = m.content && m.content !== "[语音]"
+          ? text + "〔这条是他发的语音，你点开听到了〕"
+          : text + "（他发来一条语音，你没转出文字听不到内容——自然接话，别每次都说没空听）";
+      }
+      // 转账卡（v1.424.0，红包领取态注入同构）：v1.417.0 起转账靠裸「[转账] ¥xx」文字层
+      // 进上下文——模型不知道这是转账、更不知道收没收（真机反馈：转账后发消息她完全不
+      // 接）。按卡状态把「谁转的/收没收」说破她才能接话；收钱延时回调只改卡不触发请求，
+      // 下一轮的标注就是她对这笔钱的全部记忆。方向：m.transfer=他转给她，m.pay=她转给他。
+      const card = m.transfer || m.pay;
+      if (card) {
+        const amt = Number(card.amount).toFixed(2);
+        const dir = m.transfer ? "他给你转了 " + amt + " 元" : "你转给他 " + amt + " 元";
+        const tails = {
+          got: m.transfer ? "，你已收下〕" : "，他已收下〕",
+          sent: m.transfer ? "，你还没点收〕" : "，他还没点收〕",
+          expired: m.transfer ? "，你 24 小时没收，已退回他〕" : "，他 24 小时没收，已退回你〕",
+          returned: "，他退还了〕"
+        };
+        text = text + "〔" + dir + (tails[card.state] || "〕");
+      }
       if (m.reaction) {
         text = m.role === "user"
           ? text + "〔他在这条消息上贴了个表情 " + m.reaction + "〕"

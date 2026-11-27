@@ -1133,7 +1133,9 @@ Page({
     wx.showLoading({ title: "正在听…", mask: false });
     const finish = (text) => {
       wx.hideLoading();
-      this.commitVoice(tempPath, durationMs, (text || "").trim());
+      const t = (text || "").trim();
+      if (!t) wx.showToast({ title: "转写没成功，她听不到内容", icon: "none" }); // 失败可见（v1.424.0）：原静默降级让她不听时无从排查
+      this.commitVoice(tempPath, durationMs, t);
     };
     wx.uploadFile({
       url: "https://api.siliconflow.cn/v1/audio/transcriptions",
