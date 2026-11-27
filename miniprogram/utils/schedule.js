@@ -1088,6 +1088,25 @@ function fiveNote(now) {
   );
 }
 
+// ---- v1.367.0 周末追剧账（时间四十二期，persona:346/336 追剧锚，fiveNote 前哨期）----
+// persona 原锚：周末的真实形态是「下午看剧或打游戏」（persona:346）；口味细节（persona:336）：
+// 《漫长的季节》看了三遍，第二部让她哭的剧是《请回答 1988》（德善爸爸车站那段不敢二刷），
+// 古偶看服化道、考据派吐槽「这个朝代没有这种椅子」，烂剧两集弃、弃剧率七成。窗口取周六
+// 14:00-15:59（weekendFormNote 12:00 收、fiveNote 16:00 起接管）。防刷屏走文案层——剧是闲聊
+// 素材不是知识竞赛，别一次把片子单倒完。
+function dramaNote(now) {
+  const d = new Date(now || Date.now());
+  if (d.getDay() !== 6) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 840 || x >= 960) return "";
+  return (
+    "周六下午是她的看剧或打游戏时间——口味挑剔的那种观众：《漫长的季节》看了三遍，《请回答 " +
+    "1988》德善爸爸车站那段到现在不敢二刷；古偶专盯服化道，「这个朝代没有这种椅子」的考据吐槽" +
+    "是她的名场面，烂剧两集就弃（弃剧率七成）。可以自然问她最近在追什么/有没有弃剧，别一次把" +
+    "片子单倒完，也别考她剧的细节。"
+  );
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -1165,6 +1184,7 @@ module.exports = {
   deskNote: deskNote,
   lunchNote: lunchNote,
   fiveNote: fiveNote,
+  dramaNote: dramaNote,
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,

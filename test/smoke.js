@@ -6835,6 +6835,16 @@ asyncTests.push(async function testV1303() {
   eq("fv.mon", schedule.fiveNote(new Date(2026, 11, 2, 16, 30, 0).getTime()), "");
   ok("audit.fv-wired", cfDn.indexOf("schedule.fiveNote(now0)") >= 0);
 
+  // ---- v1.367.0 周末追剧账：schedule.dramaNote 周六 14:00-15:59，下午看剧或打游戏 ----
+  ok("fr2.in", schedule.dramaNote(new Date(2026, 10, 28, 14, 30, 0).getTime()).indexOf("看剧或打游戏") >= 0); // 周六午后
+  ok("fr2.long", schedule.dramaNote(new Date(2026, 11, 5, 15, 0, 0).getTime()).indexOf("漫长的季节") >= 0); // 下周六
+  ok("fr2.sharp", schedule.dramaNote(new Date(2026, 10, 28, 15, 59, 0).getTime()).indexOf("弃剧率七成") >= 0);
+  eq("fr2.morning", schedule.dramaNote(new Date(2026, 10, 28, 13, 59, 0).getTime()), "");
+  eq("fr2.five", schedule.dramaNote(new Date(2026, 10, 28, 16, 0, 0).getTime()), ""); // 16 点起 fiveNote 地盘
+  eq("fr2.sun", schedule.dramaNote(new Date(2026, 10, 29, 14, 30, 0).getTime()), ""); // 周日是 idleNote 地盘
+  eq("fr2.mon", schedule.dramaNote(new Date(2026, 11, 2, 14, 30, 0).getTime()), "");
+  ok("audit.fr2-wired", cfDn.indexOf("schedule.dramaNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);
