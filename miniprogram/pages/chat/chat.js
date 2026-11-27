@@ -163,8 +163,9 @@ Page({
   // 守卫自然跳过（maybeSpeak/imgErr 同款），重装窗口时从全量账本带出
   // markdown 渲染缓存（v1.236.0，SillyTavern/ChatGPT-Web 同构）：content 做 src 指纹，
   // 变了才重算；md 挂 renderList item 层，不进 msg 对象防 saveHistory 持久化垃圾
-  mdOf(m) {
+  mdOf(m, skipCache) {
     if (!m || m.role !== "ai" || !m.content) return null;
+    if (skipCache) return mdParse.parse(m.content); // 切片条目（v1.405.0）不读写缓存防同 id 串染
     const hit = this._mdCache[m.id];
     if (hit && hit.src === m.content) return hit.md;
     const md = mdParse.parse(m.content);
@@ -192,10 +193,11 @@ Page({
     this.messages = messages;
     if (this._visibleFrom > messages.length) this._visibleFrom = 0; // 清空/重载防越界
     const from = Math.max(0, this._visibleFrom);
-    const { renderList, indexById } = buildChatView(messages.slice(from));
+    const { renderList, indexById } = buildChatView(messages.slice(from), null, null, { typingId: this._typingId });
     // markdown 渲染（v1.236.0）：AI 气泡逐条挂 md 到 item 层（缓存命中零重算）；
-    // 流式打字机光标（v1.241.0）同挂 item 层——正在流式的那条亮 typing，其余显式 false
-    for (const it of renderList) if (it.kind === "msg") { it.md = this.mdOf(it.msg); it.typing = it.msg.id === this._typingId; }
+    // 流式打字机光标（v1.241.0）同挂 item 层——正在流式的那条亮 typing，其余显式 false；
+    // 切片条目（v1.405.0，key 带 #）跳缓存直接解析，防片段内容串染整条缓存
+    for (const it of renderList) if (it.kind === "msg") { it.md = this.mdOf(it.msg, it.key.indexOf("#") >= 0); it.typing = it.msg.id === this._typingId; }
     if (from > 0) {
       for (const id in indexById) indexById[id] += 1;
       renderList.unshift({ kind: "more", key: "more" });
@@ -1066,8 +1068,7 @@ Page({
     if (this.unloaded || this._renderIndex[m.id] === undefined) return;
     m.voicePath = path;
     m.voiceSec = Math.max(1, Math.round(text.length / 4)); // TTS 无时长元数据，按字数粗估
-    const p = "renderList[" + this._renderIndex[m.id] + "].msg";
-    this.setData({ [p + ".voicePath"]: path, [p + ".voiceSec"]: m.voiceSec });
+    this.setMessages(this.messages); // 整条重装（v1.405.0）：带 voicePath 的消息不切片，语音气泡必是完整一条
     store.saveHistory(this.messages);
   },
 
@@ -1550,9 +1551,8 @@ Page({
         this.setMessages(clean, { streaming: false });
         store.saveHistory(clean);
       } else {
-        const tpath = "renderList[" + this._renderIndex[aiMsg.id] + "].typing";
-        this.setData({ streaming: false, [tpath]: false });
         store.saveHistory(this.messages);
+        this.setMessages(this.messages, { streaming: false }); // 落定重装（v1.405.0）：_typingId 已收，长回复此刻切成 2–3 条连发气泡
       }
       this.scrollBottom(true);
       if (!failed) {

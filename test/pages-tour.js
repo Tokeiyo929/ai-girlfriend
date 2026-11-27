@@ -8,6 +8,7 @@ const path = require("path");
 const fs = require("fs");
 const Connection = require("miniprogram-automator/out/Connection").default;
 const MiniProgram = require("miniprogram-automator/out/MiniProgram").default;
+const tg = require("../miniprogram/utils/timeGroup.js");
 
 const SHOT_DIR = path.resolve(__dirname, "..", "ci", "output", "uitest");
 const PAGES = [
@@ -39,19 +40,19 @@ function hookConsole(miniProgram) {
 }
 
 // 成型 renderList：时间条 + 他/她气泡 + 他带引用块（目检气泡/时间条/引用渲染，不碰后端）。
-// 引用块只在 user 气泡渲染（chat.wxml user 分支专属，AI 消息从不带 quote——chat.js 只给 userMsg 赋 quote）
+// 引用块只在 user 气泡渲染（chat.wxml user 分支专属，AI 消息从不带 quote——chat.js 只给 userMsg 赋 quote）。
+// v1.405.0：她的回复换成 56 字四句长文本，走真实 buildChatView 装配——截图里应看到
+// 两条连发切片（33+23 字），第一条头像透明占位+行距收紧，第二条组尾恢复头像
 function fakeChatView() {
   const now = Date.now();
-  const mk = (id, role, content, ago, extra) => ({
-    kind: "msg", key: id, md: null, typing: false,
-    msg: Object.assign({ id, role, content, ts: now - ago }, extra || {})
-  });
-  return [
-    { kind: "time", label: "今天 09:30", key: "t0" },
-    mk("t1", "user", "早呀，昨晚睡得好吗", 8 * 3600e3),
-    mk("t2", "ai", "早呀！睡得还不错，就是梦到你半夜抢我被子。你今天是不是又要赶工？", 8 * 3600e3 - 60e3),
-    mk("t3", "user", "对了，我下个月要去杭州出差，记得帮我留意那边的天气。", 7 * 3600e3, { quote: "你今天是不是又要赶工？", quoteId: "t2" })
+  const msgs = [
+    { id: "t1", role: "user", content: "早呀，昨晚睡得好吗", ts: now - 8 * 3600e3 },
+    { id: "t2", role: "ai", content: "早呀！睡得还不错，就是梦到你半夜抢我被子，气得我半夜起来盖了三遍。你今天是不是又要赶工？先去吃早饭，别空腹画稿。", ts: now - 8 * 3600e3 + 60e3 },
+    { id: "t3", role: "user", content: "对了，我下个月要去杭州出差，记得帮我留意那边的天气。", ts: now - 8 * 3600e3 + 4 * 60e3, quote: "你今天是不是又要赶工？", quoteId: "t2" } // t2 后 3 分钟（<5min 阈值），全屏只一条时间条
   ];
+  const built = tg.buildChatView(msgs);
+  for (const it of built.renderList) if (it.kind === "msg") { it.md = null; it.typing = false; }
+  return built.renderList;
 }
 
 // 成型心跳图（v1.400.0）：30 根伪随机柱子，高矮错落才像「节奏」，b28 最热高亮

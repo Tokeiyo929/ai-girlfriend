@@ -106,10 +106,11 @@
             <block wx:else>我</block>
           </view>
         </view>
-        <view wx:else class="row ai-row">
+        <view wx:else class="row ai-row {{item.groupTail === false ? 'group-mid' : ''}}">
           <!-- 多选（v1.226.0）：同款行首勾选圈 -->
           <view wx:if="{{multiOpen}}" class="sel-circle {{item.msg.selected ? 'on' : ''}}" data-id="{{item.msg.id}}" catchtap="toggleSel">✓</view>
-          <view class="avatar ai-avatar" bindtap="onAvatarTap">
+          <!-- 连发组（v1.405.0）：中间条头像透明占位（气泡与上条对齐，微信连发同构），组尾条恢复头像 -->
+          <view class="avatar ai-avatar {{item.groupTail === false ? 'ghost' : ''}}" bindtap="onAvatarTap">
             <image wx:if="{{avatarSrc}}" class="avatar-img" src="{{avatarSrc}}" binderror="onAvatarErr" />
             <block wx:else>🌸</block>
           </view>

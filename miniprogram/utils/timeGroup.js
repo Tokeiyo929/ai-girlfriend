@@ -65,10 +65,49 @@ function shouldGreet(lastTs, nowTs, gapMs) {
   return { hours: Math.floor(gap / 3600000) };
 }
 
+// 分条回复（v1.405.0）：长 AI 纯文本按句拆 2–3 条连续气泡（微信里她「连着发几条」的观感）。
+// 只切渲染层：账本仍是整条（搜索/引用/统计/备份零感知），切片是浅拷贝 content=片段。
+var REPLY_WHOLE_KEYS = [
+  "imgPath", "videoPath", "song", "red", "pay", "contact", "location",
+  "quote", "think", "variants", "recalled", "imgFail", "voicePath"
+];
+
+function splitReplyParts(m) {
+  if (!m || m.role !== "ai" || !m.content) return null;
+  // 带卡/带态的消息整条渲染（红包/歌卡/图片/思考中/变体库……切开就烂）
+  for (let i = 0; i < REPLY_WHOLE_KEYS.length; i += 1) if (m[REPLY_WHOLE_KEYS[i]]) return null;
+  if (m.type) return null; // dice/rps 表情面单列
+  const text = m.content;
+  if (text.length < 48) return null; // 短消息本来就是一条
+  // markdown 结构（代码块/表格/标题/列表）切开会碎，整条保留
+  if (text.indexOf("```") >= 0) return null;
+  if (/(^|\n)#{1,4} /.test(text) || /(^|\n)[-*>] /.test(text)) return null;
+  if (text.indexOf("|") >= 0 && text.indexOf("---") >= 0) return null;
+  // 按句收集：句末标点（含连标）后紧随的收尾引号/括号归前句
+  const sents = (text.match(/[^。！？!?~…\n]+[。！？!?~…]*[」』"）]*/g) || []).filter(function (s) { return s.length > 0; });
+  if (sents.length < 2) return null;
+  // 贪心打包：攒满 22 字封口；最多 3 条，剩余并入最后一条
+  const chunks = [];
+  let cur = "";
+  for (let i = 0; i < sents.length; i += 1) {
+    cur += sents[i];
+    if (cur.length >= 22 && chunks.length < 2) { chunks.push(cur); cur = ""; }
+  }
+  if (cur) chunks.push(cur);
+  // 尾条太短（<8 字）并回前一条（「好。」孤条不好看）
+  if (chunks.length >= 2 && chunks[chunks.length - 1].length < 8) {
+    const tail = chunks.pop();
+    chunks[chunks.length - 1] += tail;
+  }
+  if (chunks.length < 2) return null;
+  return chunks;
+}
+
 // 返回 {renderList, indexById}：
 // renderList 元素 = {kind:"time", label, key} | {kind:"msg", msg, key} | {kind:"pat", msg, key}
 // indexById: msg.id → renderList 下标（定位要刷新的气泡）
-function buildChatView(messages, nowTs, gapMs) {
+// opts.typingId：流式中的那条不切（content 未定，finish 落定重装时才切）
+function buildChatView(messages, nowTs, gapMs, opts) {
   const now = new Date(nowTs || Date.now());
   const gap = gapMs || 5 * 60 * 1000;
   const renderList = [];
@@ -92,10 +131,23 @@ function buildChatView(messages, nowTs, gapMs) {
     if (m.role === "pat") {
       renderList.push({ kind: "pat", msg: m, key });
     } else {
-      renderList.push({ kind: "msg", msg: m, key });
+      const parts = (opts && opts.typingId) === m.id ? null : splitReplyParts(m);
+      if (parts) {
+        for (let i = 0; i < parts.length; i += 1) {
+          if (i === 0) indexById[m.id] = renderList.length; // 指第一条，刷新流式标记落点
+          renderList.push({
+            kind: "msg",
+            msg: Object.assign({}, m, { content: parts[i] }),
+            key: key + "#" + i,
+            groupTail: i === parts.length - 1 // 组尾条带头像+完整间距，中间条收紧
+          });
+        }
+      } else {
+        renderList.push({ kind: "msg", msg: m, key });
+      }
     }
   }
   return { renderList, indexById };
 }
 
-module.exports = { buildChatView, label, dayKey, dayLabel, nowBlock, shouldGreet };
+module.exports = { buildChatView, label, dayKey, dayLabel, nowBlock, shouldGreet, splitReplyParts };

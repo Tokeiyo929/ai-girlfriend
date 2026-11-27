@@ -5066,7 +5066,7 @@ asyncTests.push(async function testAiVoice() {
 
   ok("ts.tts", ttsSrc.indexOf("api.siliconflow.cn/v1/audio/speech") >= 0 && ttsSrc.indexOf("CosyVoice2-0.5B") >= 0 && ttsSrc.indexOf('responseType: "arraybuffer"') >= 0 && ttsSrc.indexOf("resolve(null)") >= 0, "SiliconFlow TTS（CosyVoice2 固定女声）arraybuffer 拿 mp3，失败/非 200 resolve(null) 静默降级");
   ok("ts.store", storeSrc.indexOf('AI_VOICE_KEY = "aigf_ai_voice"') >= 0 && storeSrc.indexOf("loadAiVoice, saveAiVoice") >= 0 && storeSrc.indexOf("on === true") >= 0, "开关存布尔（读回 === true 防呆），导出成对");
-  ok("ts.glue", src.indexOf("this.maybeSpeak(aiMsg, finalText)") >= 0 && src.indexOf("tts.synthesize(text") >= 0 && src.indexOf("if (!text || !store.loadAiVoice() || this.unloaded) return;") >= 0 && src.indexOf('VOICE_DIR + "/v" + Date.now() + ".mp3"') >= 0 && src.indexOf('[p + ".voicePath"]: path') >= 0 && src.indexOf("store.saveHistory(this.messages)") >= 0, "finish 成功分支接 maybeSpeak，落 VOICE_DIR（与他共目录）挂气泡回存账本");
+  ok("ts.glue", src.indexOf("this.maybeSpeak(aiMsg, finalText)") >= 0 && src.indexOf("tts.synthesize(text") >= 0 && src.indexOf("if (!text || !store.loadAiVoice() || this.unloaded) return;") >= 0 && src.indexOf('VOICE_DIR + "/v" + Date.now() + ".mp3"') >= 0 && src.indexOf("this.setMessages(this.messages); // 整条重装") >= 0 && src.indexOf("store.saveHistory(this.messages)") >= 0, "finish 成功分支接 maybeSpeak，落 VOICE_DIR（与他共目录）挂气泡后整条重装回存账本（v1.405.0 起带 voicePath 的消息必是完整一条不切片）");
   ok("ts.silent", src.indexOf("if (!buf || this.unloaded || this._renderIndex[m.id] === undefined) return;") >= 0 && src.indexOf("text.length / 4") >= 0, "TTS 失败/退出/清空守卫静默不 toast（纯文字照常在），时长按字数粗估");
   ok("ts.wxml", wxml.indexOf('wx:if="{{item.msg.voicePath}}" class="voice-chip {{playingVoice === item.msg.id ? \'playing\' : \'\'}}"') >= 0, "她方气泡语音条 chip（与他侧共用样式与 playVoice 回放，v1.217.0 起挂播放波纹态）");
   ok("ts.set", settingsSrc.indexOf("onAiVoice()") >= 0 && settingsSrc.indexOf("store.saveAiVoice(!store.loadAiVoice())") >= 0 && setWxml.indexOf("她发语音") >= 0 && setWxml.indexOf('bindtap="onAiVoice"') >= 0, "设置页开关行点击翻转即存");
@@ -5230,7 +5230,7 @@ asyncTests.push(async function testPagedRender() {
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
 
-  ok("pg.window", src.indexOf("const PAGE_SIZE = 60;") >= 0 && src.indexOf("this._visibleFrom = Math.max(0, history.length - PAGE_SIZE);") >= 0 && src.indexOf("buildChatView(messages.slice(from))") >= 0, "首屏只装配尾部一页（PAGE_SIZE 60），窗口外账本仍在");
+  ok("pg.window", src.indexOf("const PAGE_SIZE = 60;") >= 0 && src.indexOf("this._visibleFrom = Math.max(0, history.length - PAGE_SIZE);") >= 0 && src.indexOf("buildChatView(messages.slice(from), null, null, { typingId") >= 0, "首屏只装配尾部一页（PAGE_SIZE 60），窗口外账本仍在");
   ok("pg.more", src.indexOf('renderList.unshift({ kind: "more", key: "more" });') >= 0 && src.indexOf("indexById[id] += 1") >= 0 && src.indexOf("if (this._visibleFrom > messages.length) this._visibleFrom = 0;") >= 0, "窗口头 more 条占位 + indexById 整体 +1 + 清空/重载防越界");
   ok("pg.load", src.indexOf("loadEarlier() {") >= 0 && src.indexOf("if (this._loadingEarlier || this._visibleFrom <= 0) return;") >= 0 && src.indexOf("this._visibleFrom = Math.max(0, this._visibleFrom - PAGE_SIZE);") >= 0 && src.indexOf("scrollInto: anchor ? anchor.id :") >= 0, "滚到顶向前扩一页并锚定原第一条不跳位，装载锁防重入，到头不再装");
   ok("pg.reveal", src.indexOf("revealIndex(idx) {") >= 0 && src.indexOf("if (idx < this._visibleFrom)") >= 0 && src.indexOf("this.revealIndex(jump.index)") >= 0 && src.indexOf("this.revealIndex(idx) || id") >= 0, "搜索/引用跳转窗口外先扩窗再锚定");
@@ -5290,7 +5290,7 @@ asyncTests.push(async function testTypingIndicator() {
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
 
   ok("ti.wxml", wxml.indexOf('nav-title">{{streaming ? "对方正在输入…" : personaName}}</view>') >= 0, "导航标题流式中显示对方正在输入…，收尾归位她");
-  ok("ti.live", src.indexOf("{ streaming: true }") >= 0 && src.indexOf("streaming: false, [tpath]: false") >= 0, "标题只挂既有 streaming 翻转点（开笔/收尾，收尾同帧清打字机光标 v1.241.0），自动重试期间保持不变，无新增计时器");
+  ok("ti.live", src.indexOf("{ streaming: true }") >= 0 && src.indexOf("this.setMessages(this.messages, { streaming: false }); // 落定重装") >= 0, "标题只挂既有 streaming 翻转点（开笔/收尾，收尾重装同帧清打字机光标 v1.241.0+v1.405.0），自动重试期间保持不变，无新增计时器");
 });
 
 asyncTests.push(async function testTypingLag() {
@@ -5307,6 +5307,47 @@ asyncTests.push(async function testTypingLag() {
   ok("ty.order", src.indexOf("chatFlow.typingLag(Math.random())") < src.indexOf("const aiMsg = cont ? cont.msg"), "迟滞在 aiMsg 创建之前——迟到作废时连气泡和家族卡都还没进 store，零孤儿");
   ok("ty.abort", src.indexOf("lagSeq !== this._lagSeq || lagVersion !== this.historyVersion || this.data.streaming") >= 0, "醒来三重对号：迟滞期被撞/离开页面/已开流，任一命中静默退出不 setData");
   ok("ty.export", typeof cf.typingLag === "function" && cf.typingLag(0.75) === 1000, "chatFlow 导出 typingLag（0.75→1000ms）");
+});
+
+asyncTests.push(async function testSplitReply() {
+  // v1.405.0 分条回复（微信连发气泡同构）：长 AI 纯文本按句切 2–3 条连续气泡——
+  // 账本零改动只切渲染层；短消息/带卡带态/markdown 结构整条保留
+  const tg = require("../miniprogram/utils/timeGroup.js");
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  const ai = (content, extra) => Object.assign({ id: "m1", role: "ai", content, ts: 1000 }, extra || {});
+
+  ok("sr.short", tg.splitReplyParts(ai("好呀。")) === null, "短消息（<48 字）不切——本来就是一条");
+  ok("sr.nopunct", tg.splitReplyParts(ai("一".repeat(60))) === null, "60 字无句界没处切，整条保留");
+  const two = tg.splitReplyParts(ai("好的！我明白你的意思了。明天早上我把画稿发你，你记得看邮箱，别又忘了。晚上要是改完了我再跟你说一声。"));
+  ok("sr.two", two && two.length === 2 && two[0].indexOf("好的！我明白") === 0 && two[1].indexOf("晚上要是改完了") === 0, "50 字四句按贪心 22 字封口切两条，片段顺序保序");
+  const cap = tg.splitReplyParts(ai("一二三四五六七。".repeat(12)));
+  ok("sr.cap3", cap && cap.length === 3 && cap[0].length === 24 && cap[2].length === 48, "96 字十二句封顶 3 条，剩余全并进最后一条（48 字收尾）");
+  const tail = tg.splitReplyParts(ai("画".repeat(23) + "。" + "改".repeat(23) + "。" + "改天见。"));
+  ok("sr.tailmerge", tail && tail.length === 2 && tail[1].indexOf("改天见。") >= 0, "尾条 4 字太短并回前一条，不出孤句气泡");
+  ok("sr.card", tg.splitReplyParts(ai("好长好长好长好长好长好长好长好长好长好长好长好长好长好长好长好长。", { red: { amt: 1 } })) === null
+    && tg.splitReplyParts(ai("好长好长好长好长好长好长好长好长好长好长好长好长好长好长好长好长。", { type: "dice" })) === null
+    && tg.splitReplyParts(ai("好长好长好长好长好长好长好长好长好长好长好长好长好长好长好长好长。", { think: "…", variants: ["a"], imgPath: "/x.png", quote: "q" })) === null, "带卡/带态（红包/骰面/思考/变体/图片/引用）整条渲染不切");
+  ok("sr.md", tg.splitReplyParts(ai("第一段内容说完了。\n```js\nconsole.log(1);\n```\n代码块后面的内容也要有五十个字以上才好呀。")) === null
+    && tg.splitReplyParts(ai("# 标题\n下面是列表内容，加起来也够五十个字了，切开会碎成一地，所以整条保留。")) === null, "markdown 代码块/标题结构切开就烂，整条保留");
+  ok("sr.role", tg.splitReplyParts({ id: "u1", role: "user", content: "好的！我明白你的意思了。明天早上我把画稿发你，你记得看邮箱，别又忘了。晚上要是改完了我再跟你说一声。" }) === null
+    && tg.splitReplyParts(null) === null && tg.splitReplyParts(ai("")) === null, "只有她的 ai 消息切——你的小作文永远是完整一条；空参防御");
+
+  const view = tg.buildChatView([ai("好的！我明白你的意思了。明天早上我把画稿发你，你记得看邮箱，别又忘了。晚上要是改完了我再跟你说一声。")]);
+  ok("sr.view", view.renderList.length === 3 && view.renderList[1].key === "m1#0" && view.renderList[2].key === "m1#1"
+    && view.renderList[1].groupTail === false && view.renderList[2].groupTail === true
+    && view.renderList[1].msg.content === two[0] && view.indexById["m1"] === 1
+    && view.renderList[1].msg.id === "m1", "装配层产出两条连发：key 带 #、中间条 groupTail=false、indexById 指第一条、账本原消息零改动");
+  const typed = tg.buildChatView([ai("好的！我明白你的意思了。明天早上我把画稿发你，你记得看邮箱，别又忘了。晚上要是改完了我再跟你说一声。")], null, null, { typingId: "m1" });
+  ok("sr.typing", typed.renderList.length === 2 && typed.renderList[1].key === "m1" && typed.renderList[1].groupTail === undefined, "流式中那条不切（content 未定）——finish 落定重装时才切");
+  ok("sr.wired", src.indexOf("buildChatView(messages.slice(from), null, null, { typingId: this._typingId })") >= 0
+    && src.indexOf('this.mdOf(it.msg, it.key.indexOf("#") >= 0)') >= 0
+    && src.indexOf("mdOf(m, skipCache)") >= 0
+    && src.indexOf("this.setMessages(this.messages, { streaming: false }); // 落定重装") >= 0
+    && src.indexOf("this.setMessages(this.messages); // 整条重装") >= 0
+    && wxml.indexOf("{{item.groupTail === false ? 'ghost' : ''}}") >= 0 && wxml.indexOf("{{item.groupTail === false ? 'group-mid' : ''}}") >= 0
+    && wxss.indexOf(".ai-avatar.ghost") >= 0 && wxss.indexOf(".row.group-mid") >= 0, "chat.js/wxml/wxss 接线：typingId 传参/切片跳 md 缓存/finish 落定重装/maybeSpeak 整条重装/组尾头像+组内间距");
 });
 
 asyncTests.push(async function testVoiceSlideCancel() {
@@ -5412,7 +5453,7 @@ asyncTests.push(async function testMarkdown() {
   ok("md.blocks", ls.map((b) => b.type).join(",") === "ul,ol,quote,h" && ls[0].items.length === 2 && ls[3].level === 2, "列表/引用/标题块级各归各类，连续行聚组");
   ok("md.safe", wxml.indexOf('<rich-text nodes="{{b.nodes}}" />') >= 0 && JSON.stringify(md.parse("<img>**x**")).indexOf('"name":"img"') < 0, "零 HTML 字符串产出——文本节点转义，标签仅 span/a 白名单");
 
-  ok("md.wire", src.indexOf("mdOf(m) {") >= 0 && src.split('["renderList[" + ').length - 1 >= 3 && wxml.indexOf('wx:for="{{item.md.blocks}}"') >= 0 && wxml.indexOf("<block wx:else>{{item.msg.content}}</block>") >= 0, "装配/流式/编辑/变体 content 落点全挂 md，无 md 退回纯文本");
+  ok("md.wire", src.indexOf("mdOf(m, skipCache) {") >= 0 && src.split('["renderList[" + ').length - 1 >= 3 && wxml.indexOf('wx:for="{{item.md.blocks}}"') >= 0 && wxml.indexOf("<block wx:else>{{item.msg.content}}</block>") >= 0, "装配/流式/编辑/变体 content 落点全挂 md，无 md 退回纯文本");
   ok("md.style", wxss.indexOf(".md-code") >= 0 && wxss.indexOf(".md-b") >= 0 && wxss.indexOf("@media (prefers-color-scheme: dark)") >= 0, "md-* 样式族亮暗双色 token 收口");
 
   const tb = md.parse("| 名字 | 数量 | 备注 |\n|:----|----:|:---:|\n| **猫** | 3 | `好` |\n| 狗 | 5 | 也行 |").blocks[0];
@@ -5490,7 +5531,7 @@ asyncTests.push(async function testMarkdown() {
   ok("ct.settle", src.indexOf("chatFlow.onAiReply(cont ? content.slice(cont.base.length) : finalText, Date.now());") >= 0 && src.indexOf("if (!cont) this.maybeSpeak(aiMsg, finalText);") >= 0 && src.indexOf('const msgs = cont ? this.messages.filter((x) => x.id !== "__cont") : this.messages.slice(0, -1);') >= 0, "承诺账本只吃纯续写文本；续写不触发语音；自动重试不切掉原气泡（只滤临时消息，续写指令随 sysExtra 重带）");
 
   // ---- 流式打字机光标（v1.241.0，ChatGPT-Web 同构）：正在流式的气泡尾随闪烁竖条，落定即收 ----
-  ok("cur.js", src.indexOf("this._typingId = aiMsg.id;") >= 0 && src.indexOf("this._typingId = null; // 光标随流式结束收掉") >= 0 && src.indexOf("it.typing = it.msg.id === this._typingId;") >= 0 && src.indexOf('[tpath]: false') >= 0, "_typingId 页面实例态驱动装配层 item.typing（不进 msg 防落库垃圾，同 md 铁律）；finish 落定即清，cont 分支重装自然归位");
+  ok("cur.js", src.indexOf("this._typingId = aiMsg.id;") >= 0 && src.indexOf("this._typingId = null; // 光标随流式结束收掉") >= 0 && src.indexOf("it.typing = it.msg.id === this._typingId;") >= 0 && src.indexOf("this.setMessages(this.messages, { streaming: false }); // 落定重装") >= 0, "_typingId 页面实例态驱动装配层 item.typing（不进 msg 防落库垃圾，同 md 铁律）；finish 落定即清+重装归位，cont 分支同帧自然归位");
   ok("cur.wxml", wxml.indexOf('wx:if="{{item.typing}}"') >= 0 && wxml.indexOf('class="stream-cursor"') >= 0 && wxml.indexOf("▍") >= 0, "content 区末尾（md 与纯文本分支之后）尾随光标，两种渲染模式都带");
   ok("cur.style", wxss.indexOf(".stream-cursor") >= 0 && wxss.indexOf("cursor-blink") >= 0 && wxss.indexOf("var(--wx-brand)") >= 0, "品牌色竖条 0.9s steps(1) 闪烁，--wx-brand token 收口亮暗同构");
 

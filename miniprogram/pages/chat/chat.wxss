@@ -124,6 +124,16 @@
   margin-right: 18rpx;
 }
 
+/* 连发组（v1.405.0，微信连发气泡同构）：组内中间条头像透明占位、行距收紧成一片，
+   组尾条（groupTail 非 false）恢复正常头像与行距 */
+.ai-avatar.ghost {
+  opacity: 0;
+}
+
+.row.group-mid {
+  margin-bottom: 6rpx;
+}
+
 .user-avatar {
   background: #e2e2e2;
   color: #8a8a8a;
