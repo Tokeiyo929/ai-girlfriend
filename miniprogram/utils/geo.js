@@ -26,6 +26,7 @@ function defaultGeo() {
     herSpot: "", // v1.314.0 动线事件：她上次记账所在 spot（家/公司/外面/路上）
     herSpotTs: 0,
     since: 0,
+    userSince: 0, // v1.318.0 他的城市久账：最近一次城市变化的时刻（异地久度叙事）
     trip: null,
     wishes: []
   };
@@ -46,6 +47,7 @@ function normalizeGeo(raw, now) {
     herSpot: PLACES.indexOf(g.herSpot) >= 0 ? g.herSpot : "",
     herSpotTs: Number(g.herSpotTs) || 0,
     since: Number(g.since) || 0,
+    userSince: Number(g.userSince) || 0,
     trip: g.trip && g.trip.dest ? { dest: city(g.trip.dest), arriveAt: Number(g.trip.arriveAt) || 0 } : null,
     wishes: Array.isArray(g.wishes)
       ? g.wishes.map((w) => String(w).trim()).filter((w) => w.length >= 2 && /[\u4e00-\u9fa5a-zA-Z]/.test(w)).slice(0, 8)
@@ -96,14 +98,16 @@ function userCityFromText(text, now) {
   return null;
 }
 
-// 应用他的城市变化：换城才算位置事件（时间锚重置无意义，他的城没有 since）。
-// 变迁感知（v1.312.0，mem0 fact-update 同构）：next 盖 prev（变化前城市）让调用方
-// 知道方向（来你的城市/从你的城市走/挪窝），首次报到盖 first（只是建档不算事件）。
+// 应用他的城市变化：换城才算位置事件（v1.318.0 修正 v1.312 的「时间锚重置无意义」：
+// 他的城没有建档时刻，异地久度就没账——他去了三天还是三个月，模型只能编。每次城市
+// 变化都是新事件：他去了/他回来了，userSince 都刷新）。变迁感知（v1.312.0）：
+// next 盖 prev 让调用方知道方向，首次报到盖 first（只是建档不算事件）。
 function applyUserCity(geo, city, now) {
   if (!city || geo.userCity === city) return null;
   const prev = geo.userCity || "";
   const next = normalizeGeo(geo, now);
   next.userCity = city;
+  next.userSince = now || Date.now();
   if (prev) next.prev = prev;
   else next.first = true;
   return next;
@@ -116,6 +120,16 @@ function sinceFuzzy(since, now) {
   if (d < 7 * 24 * 3600 * 1000) return "刚到没多久";
   if (d < 90 * 24 * 3600 * 1000) return "待了一阵子";
   return "住了很久";
+}
+
+// 他的城市久度 → 模糊档词（v1.318.0，GA 状态变更带 timestamp 同构）。三档只给词
+// 不给数字（卫生铁律同 sinceFuzzy），文案与她的区分（她「刚到」，他「过去/在那边」）。
+function userSinceFuzzy(since, now) {
+  if (!since) return "";
+  const d = (now || Date.now()) - since;
+  if (d < 7 * 24 * 3600 * 1000) return "刚过去不久";
+  if (d < 90 * 24 * 3600 * 1000) return "过去有一阵了";
+  return "在那边住了很久了";
 }
 
 const REL_TEXT = {
@@ -195,10 +209,13 @@ function placeBlock(geo, now, act, moveNote) {
     lines.push("她现在在" + g.herCity + (g.mode === "settled" ? "（长居）" : g.mode === "traveling" ? "（正在去" + g.trip.dest + "的路上）" : "（在外地玩）") + "·" + spot + (sinceFuzzy(g.since, now) ? "，" + sinceFuzzy(g.since, now) : ""));
   }
   if (moveNote) lines.push(moveNote); // v1.314.0 动线事件轻锚（moveStamp 产出）
-  if (g.userCity) {
-    lines.push("他现在在" + g.userCity);
-  }
   const relKey = sameRelation(g);
+  if (g.userCity) {
+    // v1.318.0 异地久账：只有异地才叙事他的久度（同城乡亲「他回来三天了」无意义）；
+    // 旧档无 userSince 宁缺勿错不注
+    const uFuzzy = relKey === "different" ? userSinceFuzzy(g.userSince, now) : "";
+    lines.push("他现在在" + g.userCity + (uFuzzy ? "，" + uFuzzy : ""));
+  }
   const rel = REL_TEXT[relKey];
   lines.push(rel + "。");
   if (g.wishes.length) {
@@ -439,7 +456,7 @@ module.exports = {
   GEO_KEY, MODES, PLACES, CITY_TABLE, TRAVEL_HOURS, WISH_INTENT, WEATHER_KEY, WEATHER_TTL,
   MOVE_FRESH, MOVE_WORDS,
   defaultGeo, normalizeGeo, loadGeo, saveGeo, resetGeo,
-  sameRelation, sinceFuzzy, spotOf, placeBlock, moveStamp, pickCityHits, cityBlock,
+  sameRelation, sinceFuzzy, userSinceFuzzy, spotOf, placeBlock, moveStamp, pickCityHits, cityBlock,
   userCityFromText, applyUserCity, startTrip, tickTravel, settleHome,
   wishFromText, addWish, weatherFromRes, loadWeather, weatherBlock, refreshWeather,
   geoMoodDelta, openTopic

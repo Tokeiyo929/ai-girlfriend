@@ -1786,6 +1786,31 @@ require("./topics")(asyncTests, { eq, ok });
   eq("uc.rel-after", geo.sameRelation(g1), "different"); // 他人在北京，今晚见不着
 })();
 
+// ---- 24.x 他的城市久账（v1.318.0，GA 状态变更带 timestamp 同构：异地久度有账不编）----
+(function testUserSince() {
+  const geo = require("../miniprogram/utils/geo");
+  const now = Date.now();
+  const H = 3600 * 1000;
+  // 城市变化落 userSince；同城不动作不刷
+  const g0 = { herCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: now, wishes: [] };
+  const gA = geo.applyUserCity(g0, "北京", now);
+  ok("us.apply", gA && gA.userSince === now && gA.userCity === "北京");
+  eq("us.apply-same", geo.applyUserCity(gA, "北京", now + 10 * H), null); // 同城重复=零事件
+  // 三档模糊词（只给词不给数字）
+  ok("us.fuzzy", geo.userSinceFuzzy(now - 5 * H, now) === "刚过去不久" && geo.userSinceFuzzy(now - 30 * 24 * H, now) === "过去有一阵了" && geo.userSinceFuzzy(now - 120 * 24 * H, now) === "在那边住了很久了" && geo.userSinceFuzzy(0, now) === "");
+  // 久账跨会话持久（userSince 进 normalizeGeo 白名单，与 prev/first 剥除相反）
+  geo.resetGeo();
+  geo.saveGeo(gA);
+  ok("us.persist", geo.loadGeo(now).userSince === now);
+  // placeBlock：异地他城行带久度词且无数字；旧档无账宁缺勿错；同城不带
+  const base = { herCity: "成都", sameCity: true, mode: "settled", place: "家", since: now, wishes: [] };
+  ok("us.place-diff", geo.placeBlock(Object.assign({}, base, { userCity: "北京", userSince: now - 3 * 24 * H }), now).indexOf("他现在在北京，刚过去不久") >= 0);
+  ok("us.place-old", geo.placeBlock(Object.assign({}, base, { userCity: "北京" }), now).indexOf("他现在在北京") >= 0 && geo.placeBlock(Object.assign({}, base, { userCity: "北京" }), now).indexOf("刚过去") < 0);
+  const pb = geo.placeBlock(Object.assign({}, base, { userCity: "成都", userSince: now - 3 * 24 * H }), now);
+  ok("us.place-same", pb.indexOf("他现在在成都") >= 0 && pb.indexOf("刚过去不久") < 0);
+  ok("us.place-clean", !/\d/.test(geo.placeBlock(Object.assign({}, base, { userCity: "北京", userSince: now - 3 * 24 * H }), now)));
+})();
+
 // ---- 25.x 城市变迁感知（v1.312.0，mem0 fact-update 同构）----
 (function testCityShift() {
   const geo = require("../miniprogram/utils/geo");
