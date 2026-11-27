@@ -2956,6 +2956,43 @@ asyncTests.push(async function testMilestone() {
   delete storage["aigf_weather_hist"];
 })();
 
+// ---- 37.x 两地天气账（v1.334.0，天气 App 多城市对比同构）----
+// 走 asyncTests 串行 thunk（v1.3.0 铁律：顶层 IIFE 装的 mock 跨微任务边界会与
+// testTidy 的 raw 收集器互踩——hw 的 pending 请求被喂画像响应、链尾把
+// wx.request 恢复成 undefined，testTidy 的第 2 轮整理当场炸）
+asyncTests.push(async function testHisWeather() {
+  const geoM = require("../miniprogram/utils/geo");
+  const NOW = new Date(2026, 10, 27, 12, 0, 0).getTime();
+  const herGeo = { herCity: "成都", userCity: "北京", sameCity: false, mode: "settled", place: "家", since: NOW - 30 * 24 * 3600 * 1000, wishes: [] };
+  const sameGeo = { herCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: NOW - 30 * 24 * 3600 * 1000, wishes: [] };
+  delete storage["aigf_weather_hist"]; delete storage[geoM.WEATHER_KEY]; delete storage["aigf_his_weather"];
+  const r1 = await geoM.refreshHisWeather(sameGeo, NOW);
+  ok("hw.same-skip", r1 === false && !storage["aigf_his_weather"]); // 同城不拉
+  wx.request = (o) => o.success({ data: { data: { weather: { condition: "晴", temperature: 10 } } } });
+  const r2 = await geoM.refreshHisWeather(herGeo, NOW);
+  delete wx.request;
+  ok("hw.diff-fetch", r2 === true && storage["aigf_his_weather"].city === "北京" && storage["aigf_his_weather"].temp === 10);
+  // 块：异地出；温差/雨/雪关怀；同城守卫；无她缓存不对比；TTL 过期宁缺（纯同步，不再碰网络）
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW, city: "成都", cond: "小雨", temp: 18 });
+  const b0 = geoM.hisWeatherBlock(herGeo, NOW);
+  ok("hw.block", b0.indexOf("【他那边天气】他在北京，现在晴、10 度左右") >= 0);
+  ok("hw.colder", b0.indexOf("他那边比这边冷不少，可以提醒他多穿点") >= 0);
+  wx.setStorageSync("aigf_his_weather", { at: NOW, city: "北京", cond: "小雨", temp: 12 });
+  ok("hw.rain", geoM.hisWeatherBlock(herGeo, NOW).indexOf("出门记得带伞的话可以说一句") >= 0);
+  wx.setStorageSync("aigf_his_weather", { at: NOW, city: "北京", cond: "小雪", temp: -2 });
+  ok("hw.snow", geoM.hisWeatherBlock(herGeo, NOW).indexOf("问问他冷不冷") >= 0);
+  wx.setStorageSync("aigf_his_weather", { at: NOW, city: "北京", cond: "晴", temp: 10 });
+  eq("hw.same-guard", geoM.hisWeatherBlock(sameGeo, NOW), ""); // 同城缓存残留也不出块
+  delete storage[geoM.WEATHER_KEY];
+  ok("hw.no-mine", geoM.hisWeatherBlock(herGeo, NOW).indexOf("比这边") < 0 && geoM.hisWeatherBlock(herGeo, NOW).indexOf("10 度左右") >= 0);
+  wx.setStorageSync("aigf_his_weather", { at: NOW - 40 * 60 * 1000, city: "北京", cond: "晴", temp: 10 });
+  eq("hw.expired", geoM.hisWeatherBlock(herGeo, NOW), "");
+  // 接线审计
+  const cf2 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.hisweather-wired", cf2.indexOf("geo.hisWeatherBlock(location, now0)") >= 0 && cf2.indexOf("geo.refreshHisWeather(location, now0)") >= 0);
+  delete storage[geoM.WEATHER_KEY]; delete storage["aigf_his_weather"]; delete storage["aigf_weather_hist"];
+});
+
 // ---- 37.x 晨间降温开场（v1.326.0，天气 App 晨间推送同构）----
 (function testTempDiffGreet() {
   const geoM = require("../miniprogram/utils/geo");

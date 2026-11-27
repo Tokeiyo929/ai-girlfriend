@@ -94,6 +94,7 @@ function pageOpen(now) {
   ); // 她发朋友圈：当天到点的动态惰性补发（确定性伪随机，v1.17.0）
   friends.refresh(now0); // 她的朋友：当天和朋友的日常惰性补记（确定性伪随机，v1.21.0）
   geo.refreshWeather(location, now0);
+  geo.refreshHisWeather(location, now0); // v1.334.0 两地天气账：异地才拉他那边的
   return { mood: m, arrived };
 }
 
@@ -472,6 +473,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     geo.placeBlock(location, now0, actNow, moved.line) +
     geo.cityBlock(location, lastUserMsg && lastUserMsg.content, now0) +
     geo.weatherBlock(now0) +
+    geo.hisWeatherBlock(location, now0) +
     nowBlock(new Date(now0)) +
     schedule.block(now0);
   const sysSofts = [

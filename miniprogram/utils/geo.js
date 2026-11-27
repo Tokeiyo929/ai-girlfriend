@@ -542,6 +542,52 @@ function refreshWeather(geo, now) {
   });
 }
 
+// ---- v1.334.0 两地天气账（空间二十期，天气 App 多城市对比同构）----
+// v1.4 起天气只在她侧，他的城市零覆盖——异地时她说不出「你那边下雨了
+// 记得带伞」（情侣高频关怀语域）。异地才拉（sameRelation 判 different），
+// 同城/在路上/unknown 都不拉（同城一个块就够，铁律禁止编造）。
+const HWEATHER_KEY = "aigf_his_weather";
+
+function refreshHisWeather(geo, now) {
+  const g = normalizeGeo(geo, now);
+  const now0 = now || Date.now();
+  const relKey = sameRelation(g);
+  if (relKey !== "different" || !g.userCity) return Promise.resolve(false);
+  const cached = wx.getStorageSync(HWEATHER_KEY);
+  if (cached && cached.city === g.userCity && now0 - cached.at < WEATHER_TTL) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    wx.request({
+      url: "https://60s.viki.moe/v2/weather?city=" + encodeURIComponent(g.userCity),
+      method: "GET",
+      timeout: 6000,
+      success: (res) => {
+        const w = weatherFromRes(res.data);
+        if (w) wx.setStorageSync(HWEATHER_KEY, Object.assign({ at: now0, city: g.userCity }, w));
+        resolve(!!w);
+      },
+      fail: () => resolve(false)
+    });
+  });
+}
+
+function hisWeatherBlock(geo, now) {
+  const now0 = now || Date.now();
+  // 异地守卫：同城/在路上/unknown 时缓存残留也不出块（关系判定以此刻事实为准）
+  if (sameRelation(normalizeGeo(geo, now0)) !== "different") return "";
+  const h = (function () { const c = wx.getStorageSync(HWEATHER_KEY); return c && c.at && (now0) - c.at < WEATHER_TTL && c.cond ? c : null; })();
+  if (!h || !h.city) return "";
+  let s = "\n【他那边天气】他在" + h.city + "，现在" + h.cond + "、" + h.temp + " 度左右";
+  const mine = loadWeather(now0);
+  if (mine && Number.isFinite(mine.temp)) {
+    if (h.temp - mine.temp <= -5) s += "，他那边比这边冷不少，可以提醒他多穿点";
+    else if (h.temp - mine.temp >= 5) s += "，他那边比这边暖和不少，可以顺口问问那边穿什么";
+  }
+  if (h.cond.indexOf("雨") >= 0) s += "，他在下雨，出门记得带伞的话可以说一句";
+  else if (h.cond.indexOf("雪") >= 0) s += "，他在下雪，可以问问他冷不冷";
+  s += "——聊到那边或者他要出门时自然接上，别念稿。\n";
+  return s;
+}
+
 // ---- v1.4.6 geo×mood：位置与天气是「有原因的无缘由」情绪来源 ----
 // 幅度全部 ≤0.08：走 mood.applyDelta 既有惯性体系（CAP/衰减），小幅度也不入伤痕账（life 同规则）。
 // why 全文字无数字（moodmotion prompt 卫生铁律）。一次只取一个主导影响：行程 > 到达新鲜劲 > 天气。
@@ -608,6 +654,6 @@ module.exports = {
   defaultGeo, normalizeGeo, loadGeo, saveGeo, resetGeo,
   sameRelation, sinceFuzzy, userSinceFuzzy, spotOf, placeBlock, moveStamp, pickCityHits, cityBlock,
   userCityFromText, applyUserCity, startTrip, tickTravel, settleHome,
-  wishFromText, addWish, consumeWish, weatherFromRes, loadWeather, archiveWeatherTemp, yesterdayTemp, tempDiff, weatherBlock, outfitNote, feelsLike, refreshWeather,
+  wishFromText, addWish, consumeWish, weatherFromRes, loadWeather, archiveWeatherTemp, yesterdayTemp, tempDiff, weatherBlock, outfitNote, feelsLike, refreshWeather, hisWeatherBlock, refreshHisWeather,
   geoMoodDelta, openTopic
 };
