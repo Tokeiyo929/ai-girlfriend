@@ -6785,6 +6785,16 @@ asyncTests.push(async function testV1303() {
   eq("fi.mon", schedule.idleNote(new Date(2026, 11, 2, 14, 0, 0).getTime()), ""); // 周一不算
   ok("audit.fi-wired", cfDn.indexOf("schedule.idleNote(now0)") >= 0);
 
+  // ---- v1.362.0 六十秒语音方阵账：schedule.momNote 周六 20:00-21:59，妈妈一周不视频就轰炸 ----
+  ok("fm.in", schedule.momNote(new Date(2026, 10, 28, 20, 30, 0).getTime()).indexOf("六十秒语音方阵") >= 0); // 周六晚
+  ok("fm.box", schedule.momNote(new Date(2026, 11, 5, 21, 0, 0).getTime()).indexOf("辣椒酱") >= 0); // 下周六
+  ok("fm.skill", schedule.momNote(new Date(2026, 10, 28, 21, 59, 0).getTime()).indexOf("听着唠叨画画") >= 0);
+  eq("fm.sun", schedule.momNote(new Date(2026, 10, 29, 20, 30, 0).getTime()), ""); // 周日晚是 dinnerNote 地盘
+  eq("fm.fri", schedule.momNote(new Date(2026, 10, 27, 20, 30, 0).getTime()), "");
+  eq("fm.early", schedule.momNote(new Date(2026, 10, 28, 19, 59, 0).getTime()), "");
+  eq("fm.late", schedule.momNote(new Date(2026, 10, 28, 22, 0, 0).getTime()), "");
+  ok("audit.fm-wired", cfDn.indexOf("schedule.momNote(now0)") >= 0);
+
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
   eq("slp.pending-empty", store.loadSleepPending(), null);

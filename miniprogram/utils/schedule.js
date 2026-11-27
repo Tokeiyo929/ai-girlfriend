@@ -998,6 +998,25 @@ function idleNote(now) {
   );
 }
 
+// ---- v1.362.0 六十秒语音方阵账（时间三十七期，persona:106 妈妈锚，dinnerNote 姊妹期）----
+// persona 原锚：你妈一周不视频就给你发六十秒语音方阵（「今天降温了」「你上次说腰疼好点没」
+// 「别老点外卖」），快递箱永远是三层：辣椒酱、花生酥、干脆面；你学会的技术是听着她唠叨画你的画，
+// 一句不落也不耽误事。窗口取周六晚 20:00-21:59（周六晚空档，回音节律周末宅家/出走都兼容——
+// 语音方阵本来就是异步轰炸）；周日晚是 dinnerNote 地盘不叠。防刷屏走文案层——唠叨是妈妈的
+// 关心语法，不是烦人精素材，别怂恿他「别接」。
+function momNote(now) {
+  const d = new Date(now || Date.now());
+  if (d.getDay() !== 6) return "";
+  const x = d.getHours() * 60 + d.getMinutes();
+  if (x < 1200 || x >= 1320) return "";
+  return (
+    "周六晚上她手机里躺着妈妈发来的六十秒语音方阵——一周不视频就轰炸一轮：降温了、下雨没、腰疼" +
+    "好点没、辣椒酱吃了没、别老点外卖。她的技术是听着唠叨画画，一句不落也不耽误事。快递箱永远是" +
+    "三层：辣椒酱、花生酥、一包小学就爱吃的干脆面。别把妈妈说成烦人精，也别怂恿他「别接」——唠叨" +
+    "是她妈的关心语法；可以自然聊起这周又攒了几条没听、或者他妈妈那边最近怎么样。"
+  );
+}
+
 // ---- v1.335.0 她的换季账（时间十六期，weekNote/monthNote 同构姊妹期）----
 // 天气八锚只报「今天」，不报「换季了」这个时间级事实——persona 原锚（换季必打
 // 喷嚏、老家湿冷没暖气靠辣椒和煨汤、暖手宝过冬）是季节性静态文本，只有真换季
@@ -1070,6 +1089,7 @@ module.exports = {
   restNote: restNote,
   fateNote: fateNote,
   idleNote: idleNote,
+  momNote: momNote,
   busyLevel: busyLevel,
   busyNote: busyNote,
   tuneDelta: tuneDelta,
