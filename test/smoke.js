@@ -2703,6 +2703,32 @@ asyncTests.push(async function testMilestone() {
   ok("bd.wired", cf.indexOf("birthday.fromText(text, now0)") >= 0 && cf.indexOf("birthday.note(now0)") >= 0);
 })();
 
+// ---- 37.y 未来日程账（v1.322.0，GA plan retrieval 同构）----
+(function testFutureSchedule() {
+  const schedM = require("../miniprogram/utils/schedule");
+  const THU = new Date(2026, 10, 26).getTime(); // 周四
+  const SAT = new Date(2026, 10, 28).getTime(); // 周六
+  // 临近预告：剩余≤30min 且下一段是具体活动
+  ok("uq.hit-weekday", schedM.upcomingNote(null, THU + (18 * 60 + 30) * 60000).indexOf("继续赶活儿") >= 0);
+  ok("uq.hit-weekend", schedM.upcomingNote(null, SAT + 13 * 3600 * 1000).indexOf("逛超市") >= 0);
+  eq("uq.quiet-idle-next", schedM.upcomingNote(null, THU + (15 * 60 + 50) * 60000), ""); // 下一段摸鱼收尾=闲档
+  eq("uq.quiet-short-next", schedM.upcomingNote(null, THU + (11 * 60 + 30) * 60000), ""); // 下一段午饭=太短
+  eq("uq.quiet-far", schedM.upcomingNote(null, THU + (19 * 60 + 50) * 60000), ""); // 剩余 70min 超窗
+  eq("uq.quiet-sleep-next", schedM.upcomingNote(null, THU + (23 * 60) * 60000), ""); // 下一段睡着归 sleepNote
+  ok("uq.block-wired", schedM.block(SAT + 13 * 3600 * 1000).indexOf("快弄完了，等会大约 13:30 前后") >= 0);
+  // 未来问法轻锚
+  const f9 = THU + 15 * 3600 * 1000;
+  ok("f.hit", schedM.futureHint("等会你要干嘛呀", f9).indexOf("下午摸鱼收尾") >= 0 && schedM.futureHint("等会你要干嘛呀", f9).indexOf("别报钟点") >= 0);
+  ok("f.hit-evening", schedM.futureHint("今天晚上干嘛呢", f9) !== null);
+  eq("f.veto", schedM.futureHint("下午天气怎么样", f9), null);
+  eq("f.miss", schedM.futureHint("你喜欢什么电影", f9), null);
+  const fLate = THU + 23 * 3600 * 1000;
+  ok("f.late-tomorrow", schedM.futureHint("接下来干嘛呢", fLate).indexOf("明天的话") >= 0); // 深夜无剩余段兜底明天
+  ok("f.no-digit", !/\d/.test(schedM.futureHint("下午干嘛", f9))); // 模糊叙述无数字卫生
+  const cj = require("fs").readFileSync("miniprogram/pages/chat/chat.js", "utf8");
+  ok("f.wired", cj.indexOf("schedule.futureHint(userMsg.content)") >= 0 && cj.indexOf("this._futureHint") >= 0);
+})();
+
 // ---- 38.x 关系时距问答（v1.313.0，duration humanize 同构：他问多久了，锚点算模糊档）----
 (function testSpanHint() {
   const milestone = require("../miniprogram/utils/milestone");
@@ -4882,7 +4908,7 @@ asyncTests.push(async function testUnsay() {
   const usStoreSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/store.js", "utf-8");
   const usChatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   const usCfSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
-  ok("unsay.wire", usCfSrc.indexOf("const unsay = require(\"./unsay\")") >= 0 && usCfSrc.indexOf("mood.moodTier(m).key") >= 0 && usCfSrc.indexOf("pat, maybeUnsay,") >= 0 && usStoreSrc.indexOf("aigf_chat_unsay") >= 0 && usStoreSrc.indexOf("loadUnsayAt, saveUnsayAt") >= 0 && usChatSrc.indexOf("chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length })") >= 0 && usChatSrc.indexOf('role: "pat", content: "她撤回了一条消息"') >= 0 && usChatSrc.indexOf("store.saveUnsayAt(u.at)") >= 0 && usChatSrc.indexOf("(this._patPending || \"\") + (this._cityShift || \"\") + (this._spanHint || \"\") + (this._dayArc || \"\") + (this._visitHint || \"\") + unsayNote +") >= 0 && usChatSrc.indexOf("!this._variantsPending") >= 0, "接线：chatFlow.maybeUnsay 档位取她当前心情；chat 回复前小概率落灰字行（pat 家族不进 LLM 历史）+note 并进本轮 sysExtra；重答/续写/自动重试不演；4h 冷却账 aigf_chat_unsay 独立键跨开关页有效");
+  ok("unsay.wire", usCfSrc.indexOf("const unsay = require(\"./unsay\")") >= 0 && usCfSrc.indexOf("mood.moodTier(m).key") >= 0 && usCfSrc.indexOf("pat, maybeUnsay,") >= 0 && usStoreSrc.indexOf("aigf_chat_unsay") >= 0 && usStoreSrc.indexOf("loadUnsayAt, saveUnsayAt") >= 0 && usChatSrc.indexOf("chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length })") >= 0 && usChatSrc.indexOf('role: "pat", content: "她撤回了一条消息"') >= 0 && usChatSrc.indexOf("store.saveUnsayAt(u.at)") >= 0 && usChatSrc.indexOf("(this._patPending || \"\") + (this._cityShift || \"\") + (this._spanHint || \"\") + (this._dayArc || \"\") + (this._futureHint || \"\") + (this._visitHint || \"\") + unsayNote +") >= 0 && usChatSrc.indexOf("!this._variantsPending") >= 0, "接线：chatFlow.maybeUnsay 档位取她当前心情；chat 回复前小概率落灰字行（pat 家族不进 LLM 历史）+note 并进本轮 sysExtra；重答/续写/自动重试不演；4h 冷却账 aigf_chat_unsay 独立键跨开关页有效");
   // 她发红包（v1.264.0，微信 对方发红包 同构）：小概率回复前先落她发的红包卡（role:"ai"
   // 进 LLM 历史），sysExtra 轻锚「发了、等拆、别把钱挂嘴边」；72h 冷却账独立键
   const rp = require("../miniprogram/utils/redpacket.js");

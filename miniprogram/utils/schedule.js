@@ -426,6 +426,75 @@ function dayArcHint(text, now) {
     "。像随口讲讲这一天，别报钟点，别背时刻表。";
 }
 
+// 未来日程账（v1.322.0，GA plan retrieval 同构）：她有现在账（block）和过去账
+// （dayArc），未来只有 progress.next 一嘴——他问「等会干嘛/下午干嘛」她没有日程
+// 依据，只能编。GA 的 daily plan 在 memory stream 可检索，agent 对话自然说
+// "I have a X later"；日历提前提醒惯例=临近才说，不全天剧透。两个口：
+// - futureHint：他问未来的轻锚（dayArcHint 镜像），只列当天剩余段，模糊叙述
+//   不报钟点（dayArc 同口径反向）；问明天的给 tomorrowNote 一句话（明天日程
+//   未生成，宁轻勿编）；没有剩余段宁缺勿错。
+// - upcomingNote：临近预告（提前量）。当前段剩余 ≤30 分钟且下一段是「值得
+//   预告的」具体活动才说——闲档（刷手机/看剧）段间预告会太吵，睡段归
+//   sleepNote 管不重复。
+const DAY_FUTURE_Q = [
+  "等会", "待会", "下午干嘛", "下午做啥", "下午干啥", "下午忙", "下午还有",
+  "晚上干嘛", "晚上做啥", "晚上干啥", "晚上忙", "晚上还有", "今天还要",
+  "接下来", "明天干嘛", "明天做啥", "明天干啥", "明天忙", "明天有什么", "明天有啥"
+];
+
+// 当天剩余段 → 模糊叙述数组；只收 f > x 的段（正在做的与完成的不入账），睡段排除。
+function futureLines(lines, now) {
+  const ls = Array.isArray(lines) ? lines : [];
+  const d = new Date(now || Date.now());
+  const x = d.getHours() * 60 + d.getMinutes();
+  const fut = [];
+  for (let i = 0; i < ls.length; i++) {
+    const l = ls[i];
+    if (l.f > x && !/睡/.test(l.a)) fut.push(dayPart(l.f) + l.a);
+  }
+  return fut;
+}
+
+// 他问起之后的安排，给轻锚：当天剩余段列账；只问明天的给 tomorrowNote 一句话。
+function futureHint(text, now) {
+  const s = String(text || "");
+  if (!s) return null;
+  if (!DAY_FUTURE_Q.some((q) => s.indexOf(q) >= 0)) return null;
+  if (DAY_VETO.some((v) => s.indexOf(v) >= 0)) return null;
+  const fut = futureLines(linesForNow(now), now);
+  if (fut.length) {
+    return "【接下来的安排】他问起你等会/之后要干嘛。今天接下来你还排了：" +
+      fut.join("、") + "。像随口讲讲打算，别报钟点，别背全天时刻表。";
+  }
+  const tm = tomorrowNote(now);
+  if (tm) return "【接下来的安排】他问起之后的安排。今天剩下的没什么特别的，" +
+    "明天的话：" + tm + " 像随口讲讲打算就好。";
+  return null;
+}
+
+// 临近预告（提前量）：当前段快收尾（剩余 ≤30 分钟）且下一段值得预告才给。
+// 闲档活动段间不预告（太吵），睡段由 sleepNote 管不重复。时刻走 clockText 口径。
+const UPCOMING_MIN = 30;
+function upcomingNote(lines, now) {
+  const ls = Array.isArray(lines) && lines.length ? lines : linesForNow(now);
+  const d = new Date(now || Date.now());
+  const x = d.getHours() * 60 + d.getMinutes();
+  for (let i = 0; i < ls.length; i++) {
+    const l = ls[i];
+    if (x >= l.f && x < l.t) {
+      const next = ls[i + 1];
+      if (!next || /睡/.test(next.a)) return "";
+      if (l.t - x > UPCOMING_MIN) return "";
+      if (l.t - x <= 0) return "";
+      if (/刷|看剧|追剧|瘫|坐坐|发呆|咖啡|摸鱼|收尾/.test(next.a)) return "";
+      if (next.a.length < 5) return ""; // 太短的活动名缺具体性，预告无信息量
+      return "快弄完了，等会大约 " + clockText(next.f) + " 前后你要 " + next.a +
+        "，快到点可以先跟他说一声，别到点突然没影。";
+    }
+  }
+  return "";
+}
+
 // 注入块（v1.5.1 进度版 + v1.5.2 忙碌节奏 + v1.153.0 时态账）：三态账——
 // 睡着=睡着了；刚换段（≤20 分钟）=刚忙完 X（几点收的尾）+现在刚开始 Y；
 // 段中=正在 X（几点就开始了）+快弄完时提一嘴+接下来。时刻只以 H:MM 出现，
@@ -464,6 +533,8 @@ function block(now) {
   if (tm) s += " " + tm;
   const sn = sleepNote(lines, now0); // v1.319.0 睡前预告：硬睡觉窗前的自然收尾锚
   if (sn) s += " " + sn;
+  const un = upcomingNote(lines, now0); // v1.322.0 临近预告：快收尾时她知道自己等会要去哪
+  if (un) s += " " + un;
   return s;
 }
 
@@ -503,5 +574,8 @@ module.exports = {
   dayPart: dayPart,
   dayArc: dayArc,
   dayArcHint: dayArcHint,
+  futureLines: futureLines,
+  futureHint: futureHint,
+  upcomingNote: upcomingNote,
   block: block
 };

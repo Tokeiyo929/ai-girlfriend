@@ -310,6 +310,8 @@ Page({
       if (spanH0) this._spanHint = spanH0;
       const dayA0 = schedule.dayArcHint(userMsg.content); // 她的一天轻锚（v1.315.0）
       if (dayA0) this._dayArc = dayA0;
+      const futA0 = schedule.futureHint(userMsg.content); // 未来日程账轻锚（v1.322.0）
+      if (futA0) this._futureHint = futA0;
       const visitH0 = visits.hint(userMsg.content); // 他提的地方轻锚（v1.316.0）
       if (visitH0) this._visitHint = visitH0;
       this.requestAi(messages);
@@ -978,6 +980,8 @@ Page({
     if (spanH1) this._spanHint = spanH1;
     const dayA1 = schedule.dayArcHint(userMsg.content); // 她的一天轻锚（v1.315.0）
     if (dayA1) this._dayArc = dayA1;
+    const futA1 = schedule.futureHint(userMsg.content); // 未来日程账轻锚（v1.322.0）
+    if (futA1) this._futureHint = futA1;
     const visitH1 = visits.hint(userMsg.content); // 他提的地方轻锚（v1.316.0）
     if (visitH1) this._visitHint = visitH1;
     this.requestAi(messages);
@@ -1228,6 +1232,8 @@ Page({
     if (spanH2) this._spanHint = spanH2;
     const dayA2 = schedule.dayArcHint(text); // 她的一天轻锚（v1.315.0）
     if (dayA2) this._dayArc = dayA2;
+    const futA2 = schedule.futureHint(text); // 未来日程账轻锚（v1.322.0）
+    if (futA2) this._futureHint = futA2;
     const visitH2 = visits.hint(text); // 他提的地方轻锚（v1.316.0）
     if (visitH2) this._visitHint = visitH2;
     this.requestAi(messages, quoteExtra);
@@ -1459,11 +1465,12 @@ Page({
     // 滚动摘要（v1.257.0，SillyTavern Summarize 同构）：窗口外旧对话的脉络每轮常驻注入，
     // 账本有摘要才拼（pickDigest 空串零影响），补上「今天聊了一天的整体线索」
     const digestBlock = chatFlow.pickDigest(store.loadDigestState());
-    const extra = (sysExtra || "") + (this._patPending || "") + (this._cityShift || "") + (this._spanHint || "") + (this._dayArc || "") + (this._visitHint || "") + unsayNote + redSys + patSys + diceSys + contactSys + locSys + songSys + paySys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + lore + digestBlock;
+    const extra = (sysExtra || "") + (this._patPending || "") + (this._cityShift || "") + (this._spanHint || "") + (this._dayArc || "") + (this._futureHint || "") + (this._visitHint || "") + unsayNote + redSys + patSys + diceSys + contactSys + locSys + songSys + paySys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + lore + digestBlock;
     this._patPending = "";
     this._cityShift = "";
     this._spanHint = "";
     this._dayArc = "";
+    this._futureHint = "";
     this._visitHint = "";
     let finished = false;
     const version = this.historyVersion;
