@@ -439,15 +439,25 @@ function yesterdayTemp(now) {
   return hit ? hit.temp : null;
 }
 
+// v1.326.0 抽共用：此刻温度 vs 昨天账的对比判定，weatherBlock 与 openTopic 共用。
+// 3 度内不值得说；没昨天账 null（宁缺勿错）。
+function tempDiff(c, now) {
+  const yt = yesterdayTemp(now || Date.now());
+  if (yt === null || !c || !Number.isFinite(c.temp)) return null;
+  if (c.temp - yt <= -WTEMP_DIFF) return { dir: "colder", yt: yt };
+  if (c.temp - yt >= WTEMP_DIFF) return { dir: "warmer", yt: yt };
+  return null;
+}
+
 // 天气块：有缓存才有；自然带过别念稿；跨天有账时带对比锚
 function weatherBlock(now) {
   const now0 = now || Date.now();
   const c = loadWeather(now0);
   if (!c || !c.city) return "";
   let s = "\n【此刻天气】你在" + c.city + "，现在" + c.cond + "、" + c.temp + " 度左右";
-  const yt = yesterdayTemp(now0);
-  if (yt !== null && c.temp - yt <= -WTEMP_DIFF) s += "，比昨天冷了不少（昨天 " + yt + " 度左右）";
-  else if (yt !== null && c.temp - yt >= WTEMP_DIFF) s += "，比昨天暖和了不少（昨天 " + yt + " 度左右）";
+  const d = tempDiff(c, now0);
+  if (d && d.dir === "colder") s += "，比昨天冷了不少（昨天 " + d.yt + " 度左右）";
+  else if (d && d.dir === "warmer") s += "，比昨天暖和了不少（昨天 " + d.yt + " 度左右）";
   s += "——出门/穿什么/想吃什么都可以跟这个对上，自然带过，别念稿。\n";
   return s;
 }
@@ -525,6 +535,14 @@ function openTopic(geo, weather, now) {
   if (weather && weather.cond) {
     if (weather.cond.indexOf("雪") >= 0) return "外面下雪了";
     if (weather.cond.indexOf("雨") >= 0) return "外面在下雨";
+    // v1.326.0 晨间降温开场（空间十期，天气 App 晨间推送同构）：她主动打招呼时
+    // 今天比昨天冷/暖得多，顺口提一句穿衣——对比账之前只有他先聊天气才用上。
+    const d = tempDiff(weather, now0);
+    if (d) {
+      return d.dir === "colder"
+        ? "今天比昨天冷多了，打招呼时可以顺口提醒他出门穿厚点"
+        : "今天比昨天暖和了不少，顺口说一句可以少穿点";
+    }
   }
   return "";
 }
@@ -535,6 +553,6 @@ module.exports = {
   defaultGeo, normalizeGeo, loadGeo, saveGeo, resetGeo,
   sameRelation, sinceFuzzy, userSinceFuzzy, spotOf, placeBlock, moveStamp, pickCityHits, cityBlock,
   userCityFromText, applyUserCity, startTrip, tickTravel, settleHome,
-  wishFromText, addWish, consumeWish, weatherFromRes, loadWeather, archiveWeatherTemp, yesterdayTemp, weatherBlock, refreshWeather,
+  wishFromText, addWish, consumeWish, weatherFromRes, loadWeather, archiveWeatherTemp, yesterdayTemp, tempDiff, weatherBlock, refreshWeather,
   geoMoodDelta, openTopic
 };

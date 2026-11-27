@@ -2794,6 +2794,30 @@ asyncTests.push(async function testMilestone() {
   delete storage["aigf_weather"];
 })();
 
+// ---- 37.x 晨间降温开场（v1.326.0，天气 App 晨间推送同构）----
+(function testTempDiffGreet() {
+  const geoM = require("../miniprogram/utils/geo");
+  delete storage["aigf_weather_hist"];
+  const THU = new Date(2026, 10, 26, 9, 0, 0).getTime(); // 早上 9 点主动开场
+  geoM.archiveWeatherTemp({ at: new Date(2026, 10, 25, 23, 40, 0).getTime(), temp: 18 }, THU);
+  const g0 = { herCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: THU - 30 * 24 * 3600 * 1000, wishes: [] };
+  // tempDiff 纯函数：降/升/差小/无账/缺 temp
+  eq("td.colder", JSON.stringify(geoM.tempDiff({ temp: 6 }, THU)), JSON.stringify({ dir: "colder", yt: 18 }));
+  eq("td.warmer", geoM.tempDiff({ temp: 26 }, THU).dir, "warmer");
+  eq("td.quiet", geoM.tempDiff({ temp: 20 }, THU), null);
+  delete storage["aigf_weather_hist"];
+  eq("td.no-hist", geoM.tempDiff({ temp: 6 }, THU), null);
+  geoM.archiveWeatherTemp({ at: new Date(2026, 10, 25, 23, 40, 0).getTime(), temp: 18 }, THU);
+  eq("td.bad-shape", geoM.tempDiff(null, THU), null);
+  eq("td.bad-temp", geoM.tempDiff({ temp: "x" }, THU), null);
+  // 主动开场：冷多了提醒穿衣 / 暖和了少穿 / 差小不提 / 雨雪特判优先于温度
+  ok("ot.colder-greet", geoM.openTopic(g0, { cond: "晴", temp: 6 }, THU).indexOf("今天比昨天冷多了") >= 0 && geoM.openTopic(g0, { cond: "晴", temp: 6 }, THU).indexOf("穿厚点") >= 0);
+  ok("ot.warmer-greet", geoM.openTopic(g0, { cond: "晴", temp: 26 }, THU).indexOf("暖和了不少") >= 0 && geoM.openTopic(g0, { cond: "晴", temp: 26 }, THU).indexOf("少穿") >= 0);
+  eq("ot.quiet-plain", geoM.openTopic(g0, { cond: "晴", temp: 20 }, THU), "");
+  eq("ot.rain-priority", geoM.openTopic(g0, { cond: "小雨", temp: 6 }, THU), "外面在下雨");
+  delete storage["aigf_weather_hist"];
+})();
+
 // ---- 38.x 关系时距问答（v1.313.0，duration humanize 同构：他问多久了，锚点算模糊档）----
 (function testSpanHint() {
   const milestone = require("../miniprogram/utils/milestone");
