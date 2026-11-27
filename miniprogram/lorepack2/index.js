@@ -47,6 +47,7 @@ const entries = [].concat(
   require("./lamp.js").entries,       // 白炽灯泡/台灯护眼/床头灯睡前/小夜灯感应灯（v1.299）
   require("./keyring.js").entries,    // 挂钥匙红绳/钥匙串配钥匙/门锁开锁/密码指纹（v1.300）
   require("./headphone.js").entries,  // 耳机降噪/单曲循环/外放音量/耳机线缠线（v1.301）
-  require("./fridge.js").entries      // 冰箱冰格/冷冻化霜/冰箱贴剩菜/保鲜膜保鲜（v1.302）
+  require("./fridge.js").entries,     // 冰箱冰格/冷冻化霜/冰箱贴剩菜/保鲜膜保鲜（v1.302）
+  require("./piggybank.js").entries   // 存钱罐硬币/开罐摔罐/三罐子储蓄罐/余额零钱（v1.304）
 );
 module.exports = { entries: entries };
