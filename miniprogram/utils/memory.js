@@ -264,7 +264,9 @@ function parseTidy(content) {
   }
 }
 
-// 整理一轮：把现行记忆列表交给模型合并去重，返回字符串数组；失败返回 null（静默跳过）
+// 整理一轮：把现行记忆列表交给模型合并去重，返回字符串数组；失败返回 null（静默跳过）。
+// v1.397.0 纠偏重试（v1.396.0 consolidate 同款）：坏 JSON 追加纠偏指令再请求一次（最多一次），
+// 整轮做梦整理白跑=60 条账白送 LLM；网络 fail 保持原语义不重试。
 function tidy(settings, memoryList) {
   return new Promise((resolve) => {
     const lines = (memoryList || []).map((m) => "- " + m.text).join("\n") || "（空）";
@@ -274,31 +276,43 @@ function tidy(settings, memoryList) {
       "整理规则：合并重复/互相包含的条目（保留信息更全的那条说法）；删掉寒暄琐事和已经过时的；" +
       "没有冲突的事实一字不改（地点专名、称呼、数字都不能变）；不发明列表里没有的新事实；" +
       "一条一句、用「他」开头的第三人称。只输出 JSON 字符串数组，如 [\"他在杭州做程序员\",\"他对花生过敏\"]。";
-    wx.request({
-      url: settings.apiBase,
-      method: "POST",
-      timeout: 60000,
-      header: {
-        "content-type": "application/json",
-        Authorization: "Bearer " + settings.apiKey
-      },
-      data: {
-        model: settings.model,
-        messages: [{ role: "user", content: prompt }],
-        stream: false,
-        temperature: 0.2
-      },
-      success(res) {
-        try {
-          resolve(parseTidy(res.data.choices[0].message.content));
-        } catch (e) {
+    const FIX =
+      "你上一条回复不是合法 JSON，无法解析。重新对照上面的规则，只输出 JSON 字符串数组，" +
+      "如 [\"他在杭州做程序员\",\"他对花生过敏\"]，不要任何解释或多余文字。";
+    let retried = false;
+    const ask = (msgs) => {
+      wx.request({
+        url: settings.apiBase,
+        method: "POST",
+        timeout: 60000,
+        header: {
+          "content-type": "application/json",
+          Authorization: "Bearer " + settings.apiKey
+        },
+        data: {
+          model: settings.model,
+          messages: msgs,
+          stream: false,
+          temperature: 0.2
+        },
+        success(res) {
+          let out = null;
+          try {
+            out = parseTidy(res.data.choices[0].message.content);
+          } catch (e) {
+            out = null;
+          }
+          if (out || retried) return resolve(out);
+          retried = true;
+          const bad = String((res.data.choices[0].message && res.data.choices[0].message.content) || "");
+          ask(msgs.concat([{ role: "assistant", content: bad }, { role: "user", content: FIX }]));
+        },
+        fail() {
           resolve(null);
         }
-      },
-      fail() {
-        resolve(null);
-      }
-    });
+      });
+    };
+    ask([{ role: "user", content: prompt }]);
   });
 }
 

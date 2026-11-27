@@ -232,6 +232,44 @@ asyncTests.push(async function testFixRetry() {
   }
 });
 
+// ---- 2b'. memory.tidy 纠偏重试（v1.397.0，v1.396.0 consolidate 同构铺满）：做梦整理坏 JSON
+// 追加纠偏指令再请求一次（最多一次）；好 JSON 不重试；网络 fail 不重试
+asyncTests.push(async function testTidyFixRetry() {
+  const memory = require("../miniprogram/utils/memory");
+  const previousRequest = wx.request;
+  const calls = [];
+  const settings = { apiBase: "http://x", apiKey: "k", model: "m" };
+  try {
+    let n = 0;
+    wx.request = (opts) => { calls.push(opts); n += 1; opts.success({ data: { choices: [{ message: { content: '["他在学吉他"]' } }] } }); };
+    const r1 = await memory.tidy(settings, [{ text: "他在学吉他" }]);
+    eq("tdy.fix-good-once", [calls.length, r1], [1, ["他在学吉他"]]); // 好 JSON 一次到位不重试
+
+    calls.length = 0; n = 0;
+    wx.request = (opts) => {
+      calls.push(opts);
+      n += 1;
+      opts.success({ data: { choices: [{ message: { content: n === 1 ? "好的我来整理一下！" : '["他在学吉他","他对花生过敏"]' } }] } });
+    };
+    const r2 = await memory.tidy(settings, [{ text: "他在学吉他" }, { text: "他对花生过敏" }]);
+    eq("tdy.fix-retry", [calls.length, r2], [2, ["他在学吉他", "他对花生过敏"]]); // 坏输出纠偏重试一次救回
+    ok("tdy.fix-retry-msg", calls[1].data.messages.length === 3 && calls[1].data.messages[1].role === "assistant" && calls[1].data.messages[1].content === "好的我来整理一下！" && calls[1].data.messages[2].content.indexOf("不是合法 JSON") >= 0); // 纠偏轮=assistant 坏输出+user 纠偏指令追加进对话
+
+    calls.length = 0;
+    wx.request = (opts) => { calls.push(opts); opts.success({ data: { choices: [{ message: { content: "还是不合法" } }] } }); };
+    const r3 = await memory.tidy(settings, []);
+    eq("tdy.fix-twice-null", [calls.length, r3], [2, null]); // 重试也坏=放弃，静默 null（原语义）
+
+    calls.length = 0;
+    wx.request = (opts) => { calls.push(opts); opts.fail({ errMsg: "request:fail" }); };
+    const r4 = await memory.tidy(settings, []);
+    eq("tdy.fix-fail-no-retry", [calls.length, r4], [1, null]); // 网络失败不重试
+  } finally {
+    if (previousRequest) wx.request = previousRequest;
+    else delete wx.request;
+  }
+});
+
 // ---- 2b. memory.tidy 记忆整理 + chatFlow 做梦接线（v1.19.0 她做梦，Letta dreaming 精神）----
 asyncTests.push(async function testTidy() {
   const memory = require("../miniprogram/utils/memory");
