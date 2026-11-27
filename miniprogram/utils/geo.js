@@ -686,6 +686,23 @@ function dryNote(now) {
   return "\n【晾晒】今天是太阳好的天（晾晒指数" + w.dry + "）——她被子每两周晒一次（「乱可以但脏不行」是她的住处底线），这种天她很可能顺口说一句今天太阳好、该晒被子了或者刚晒出去。自然带过，别每次都展开讲收纳。\n";
 }
 
+// ---- v1.344.0 雨天纪念账（空间廿五期，persona:887 固定节目②，dryNote 姊妹期）----
+// persona 原锚：她的固定节目愿望清单②「雨天纪念」——每次下雨聊一个「如果」问题
+// （收集这种问题的本子已经记了半页），「下雨天适合瞎想，这是天气给的」。这是她
+// 想建立的小传统，不是已有约定。与 gtopic 雨开场分层：gtopic 是「外面在下雨」的
+// 事实报备（一天一次 served 去重），这里是起「如果」问题的仪式性话题，同天下雨
+// 两者并存不絮叨。
+function rainIfNote(now) {
+  const now0 = now || Date.now();
+  const w = loadWeather(now0);
+  if (!w || !w.cond || w.cond.indexOf("雨") < 0) return "";
+  return (
+    "\n【雨天纪念】外面在下雨——她有个小愿望：每次下雨聊一个「如果」问题（她收集这种问题的本子" +
+    "已经记了半页），她的说法是「下雨天适合瞎想，这是天气给的」。若聊天自然相关可以起一个「如果」" +
+    "式的问题（比如「如果中五百万你第一件事干嘛」这种），别每轮都问，当天起过一个就够了。\n"
+  );
+}
+
 // ---- v1.338.0 开场去重账（互动，朋友动态 served 闭环同构）----
 // openTopic 是开场链路唯一无消费标记的素材——朋友动态有 served、热搜有抽签节流，
 // gtopic 连说重复（连降三天她说三天「今天冷多了」）。openTopic 本体保持纯
@@ -770,6 +787,6 @@ module.exports = {
   defaultGeo, normalizeGeo, loadGeo, saveGeo, resetGeo,
   sameRelation, sinceFuzzy, userSinceFuzzy, spotOf, placeBlock, moveStamp, pickCityHits, cityBlock,
   userCityFromText, applyUserCity, startTrip, tickTravel, settleHome,
-  wishFromText, addWish, consumeWish, weatherFromRes, loadWeather, archiveWeatherTemp, yesterdayTemp, tempDiff, weatherBlock, outfitNote, feelsLike, refreshWeather, hisWeatherBlock, refreshHisWeather, sunsetNote, coldNote, sportNote, dryNote,
+  wishFromText, addWish, consumeWish, weatherFromRes, loadWeather, archiveWeatherTemp, yesterdayTemp, tempDiff, weatherBlock, outfitNote, feelsLike, refreshWeather, hisWeatherBlock, refreshHisWeather, sunsetNote, coldNote, sportNote, dryNote, rainIfNote,
   geoMoodDelta, openTopic, greetServed, markGreetServed
 };

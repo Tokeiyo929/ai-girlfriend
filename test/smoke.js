@@ -3082,6 +3082,29 @@ asyncTests.push(async function testHisWeather() {
   delete storage[diaryM.ARC_KEY];
 })();
 
+// ---- 44.x 雨天纪念账（v1.344.0，persona:887 固定节目②「雨天纪念」同构，dryNote 姊妹期）----
+(function testRainIf() {
+  const geoM = require("../miniprogram/utils/geo");
+  const NOW_RAIN = new Date(2026, 10, 27, 15, 0, 0).getTime();
+  delete storage[geoM.WEATHER_KEY];
+  // 块：cond 含雨激活，锚=如果问题/本子/天气给的；晴/雪/多云静默
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_RAIN, city: "北京", cond: "小雨", temp: 8, hum: 90 });
+  const rb = geoM.rainIfNote(NOW_RAIN);
+  ok("ri.block", rb.indexOf("如果") >= 0 && rb.indexOf("本子") >= 0 && rb.indexOf("天气给的") >= 0);
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_RAIN, city: "北京", cond: "中雨转大雨", temp: 8, hum: 92 });
+  ok("ri.heavy", geoM.rainIfNote(NOW_RAIN).indexOf("如果") >= 0);
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_RAIN, city: "北京", cond: "晴", temp: 8, hum: 40 });
+  eq("ri.sun", geoM.rainIfNote(NOW_RAIN), "");
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_RAIN, city: "北京", cond: "小雪", temp: -2, hum: 60 });
+  eq("ri.snow", geoM.rainIfNote(NOW_RAIN), "");
+  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_RAIN, city: "北京", cond: "阴", temp: 8, hum: 70 });
+  eq("ri.cloudy", geoM.rainIfNote(NOW_RAIN), "");
+  // 接线审计
+  const cfb = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.rainif-wired", cfb.indexOf("geo.rainIfNote(now0)") >= 0);
+  delete storage[geoM.WEATHER_KEY];
+})();
+
 // ---- 43.x 年底相册账（v1.343.0，手机相册「年度回顾」同构，monthNote/dueNote 姊妹期）----
 (function testYear() {
   const schedM = require("../miniprogram/utils/schedule");
