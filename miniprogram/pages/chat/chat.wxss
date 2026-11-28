@@ -825,27 +825,25 @@
   transform: translateY(0);
 }
 
+/* 微信同款 4 列网格（v1.429.4 修 v1.429.2 遗留 bug）：此前无 flex-wrap，9 格挤一行
+   被 flex-shrink 压扁且后两格溢出视口外；改 25% 等宽 + 换行，9 格落成 4+4+1 三行 */
 .plus-grid {
   display: flex;
-  gap: 48rpx;
+  flex-wrap: wrap;
+  row-gap: 56rpx;
 }
 
 .plus-cell {
-  width: 132rpx;
+  width: 25%;
   display: flex;
   flex-direction: column;
   align-items: center;
 }
 
-.plus-icon {
-  width: 120rpx;
-  height: 120rpx;
-  border-radius: 24rpx;
-  background: var(--wx-card);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 56rpx;
+/* 微信同款灰色线性图标（v1.429.4）：emoji 弃用，内联 base64 SVG 裸图标（微信 ⊕ 面板无白块） */
+.plus-icon-svg {
+  width: 56rpx;
+  height: 56rpx;
 }
 
 .plus-label {

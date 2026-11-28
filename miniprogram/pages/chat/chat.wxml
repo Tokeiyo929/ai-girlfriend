@@ -307,40 +307,40 @@
   <view class="plus-panel {{plusOpen ? 'open' : ''}}">
     <view class="plus-grid">
       <view class="plus-cell" data-src="album" bindtap="onPlusPhoto">
-        <view class="plus-icon">🖼️</view>
+        <image class="plus-icon-svg" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iNiIgeT0iMTAiIHdpZHRoPSIzNiIgaGVpZ2h0PSIyOCIgcng9IjQiLz48Y2lyY2xlIGN4PSIxNyIgY3k9IjE5IiByPSIzLjUiLz48cGF0aCBkPSJNOCAzNCBMMjAgMjIgTDI5IDMxIEwzNSAyNiBMNDIgMzMiLz48L3N2Zz4=" />
         <view class="plus-label">相册</view>
       </view>
       <view class="plus-cell" data-src="camera" bindtap="onPlusPhoto">
-        <view class="plus-icon">📷</view>
+        <image class="plus-icon-svg" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iNiIgeT0iMTQiIHdpZHRoPSIzNiIgaGVpZ2h0PSIyNCIgcng9IjQiLz48Y2lyY2xlIGN4PSIyNCIgY3k9IjI2IiByPSI3Ii8+PHBhdGggZD0iTTE3IDE0IEwyMCA5IEgyOCBMMzEgMTQiLz48L3N2Zz4=" />
         <view class="plus-label">拍摄</view>
       </view>
       <view class="plus-cell" bindtap="toggleSticker">
-        <view class="plus-icon">😛</view>
+        <image class="plus-icon-svg" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PGNpcmNsZSBjeD0iMjQiIGN5PSIyNCIgcj0iMTYiLz48Y2lyY2xlIGN4PSIxOCIgY3k9IjIwIiByPSIyIiBmaWxsPSIjN2E3YTdhIiBzdHJva2U9Im5vbmUiLz48Y2lyY2xlIGN4PSIzMCIgY3k9IjIwIiByPSIyIiBmaWxsPSIjN2E3YTdhIiBzdHJva2U9Im5vbmUiLz48cGF0aCBkPSJNMTYuNSAyOCBRMjQgMzUgMzEuNSAyOCIvPjwvc3ZnPg==" />
         <view class="plus-label">表情包</view>
       </view>
       <view class="plus-cell" bindtap="onPlusLocation">
-        <view class="plus-icon">📍</view>
+        <image class="plus-icon-svg" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTI0IDQyIEMyNCA0MiAxMCAyOCAxMCAxOCBBMTQgMTQgMCAwIDEgMzggMTggQzM4IDI4IDI0IDQyIDI0IDQyIFoiLz48Y2lyY2xlIGN4PSIyNCIgY3k9IjE4IiByPSI1Ii8+PC9zdmc+" />
         <view class="plus-label">位置</view>
       </view>
       <view class="plus-cell" bindtap="onPlusRed">
-        <view class="plus-icon">🧧</view>
+        <image class="plus-icon-svg" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmE1MTUxIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iMTAiIHk9IjgiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzMiIgcng9IjMiLz48cGF0aCBkPSJNMTAgMTEgUTI0IDI2IDM4IDExIi8+PGNpcmNsZSBjeD0iMjQiIGN5PSIyMyIgcj0iMyIvPjwvc3ZnPg==" />
         <view class="plus-label">红包</view>
       </view>
       <view class="plus-cell" bindtap="onPlusTransfer">
-        <view class="plus-icon">💳</view>
+        <image class="plus-icon-svg" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iOCIgeT0iMTIiIHdpZHRoPSIzMiIgaGVpZ2h0PSIyNCIgcng9IjQiLz48cGF0aCBkPSJNMjAgMTkgTDI0IDI1IE0yOCAxOSBMMjQgMjUgTTI0IDI1IFYzMyIvPjwvc3ZnPg==" />
         <view class="plus-label">转账</view>
       </view>
       <view class="plus-cell" bindtap="onPlusCall">
-        <view class="plus-icon">📞</view>
+        <image class="plus-icon-svg" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTE0IDcgQzExLjUgNyA5LjUgOSA5LjUgMTEuNSBDOS41IDI4IDIwIDM4LjUgMzYuNSAzOC41IEMzOSAzOC41IDQxIDM2LjUgNDEgMzQgVjI5IEwzMiAyNSBMMjYuNSAzMC41IEMyMSAyNy41IDE3LjUgMjQgMTUuNSAxOC41IEwyMCAxNSBMMTYgNyBaIi8+PC9zdmc+" />
         <view class="plus-label">语音通话</view>
       </view>
       <!-- 特有功能收编（v1.429.2）：正版微信没有的功能全住加号栏，不散在外面做入口 -->
       <view class="plus-cell" bindtap="goGallery">
-        <view class="plus-icon">💗</view>
+        <image class="plus-icon-svg" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZjI0OTVjIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTI0IDQwIEMyNCA0MCA4IDMwIDggMTggQTggOCAwIDAgMSAyNCAxNCBBOCA4IDAgMCAxIDQwIDE4IEM0MCAzMCAyNCA0MCAyNCA0MCBaIi8+PC9zdmc+" />
         <view class="plus-label">心动相册</view>
       </view>
       <view class="plus-cell" bindtap="goReport">
-        <view class="plus-icon">📖</view>
+        <image class="plus-icon-svg" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTggMTAgSDE5IEE1IDUgMCAwIDEgMjQgMTUgQTUgNSAwIDAgMSAyOSAxMCBINDAgVjM3IEgyOSBBNSA1IDAgMCAwIDI0IDQyIEE1IDUgMCAwIDAgMTkgMzcgSDggWiIvPjxwYXRoIGQ9Ik0yNCAxNSBWNDIiLz48L3N2Zz4=" />
         <view class="plus-label">我们的故事</view>
       </view>
     </view>
