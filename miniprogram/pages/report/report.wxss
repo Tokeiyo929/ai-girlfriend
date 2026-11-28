@@ -10,18 +10,18 @@
 .head-title {
   font-size: 44rpx;
   font-weight: 700;
-  color: var(--txt, #333);
+  color: var(--wx-fg, #333);
 }
 
 .head-sub {
   margin-top: 12rpx;
   font-size: 24rpx;
-  color: var(--txt-sub, #999);
+  color: var(--wx-fg-sub, #999);
   line-height: 1.6;
 }
 
 .card {
-  background: var(--card-bg, #fff);
+  background: var(--wx-card, #fff);
   border-radius: 20rpx;
   padding: 26rpx 28rpx;
   margin-bottom: 20rpx;
@@ -45,20 +45,20 @@
 
 .label {
   font-size: 24rpx;
-  color: var(--txt-sub, #999);
+  color: var(--wx-fg-sub, #999);
 }
 
 .value {
   margin-top: 6rpx;
   font-size: 40rpx;
   font-weight: 700;
-  color: var(--txt, #333);
+  color: var(--wx-fg, #333);
 }
 
 .sub {
   margin-top: 8rpx;
   font-size: 24rpx;
-  color: var(--txt-sub, #999);
+  color: var(--wx-fg-sub, #999);
   line-height: 1.5;
 }
 
@@ -66,7 +66,7 @@
 .hb-title {
   font-size: 26rpx;
   font-weight: 600;
-  color: var(--txt, #333);
+  color: var(--wx-fg, #333);
 }
 
 .hb-chart {
@@ -89,7 +89,7 @@
 .hb-bar {
   width: 100%;
   min-height: 0;
-  background: var(--txt-sub, #999);
+  background: var(--wx-fg-sub, #999);
   border-radius: 4rpx 4rpx 0 0;
   opacity: 0.55;
 }
@@ -102,7 +102,7 @@
 .hb-sub {
   margin-top: 16rpx;
   font-size: 24rpx;
-  color: var(--txt-sub, #999);
+  color: var(--wx-fg-sub, #999);
   line-height: 1.5;
 }
 
@@ -111,7 +111,7 @@
   margin-top: 10rpx;
   font-size: 30rpx;
   font-weight: 600;
-  color: var(--txt, #333);
+  color: var(--wx-fg, #333);
   line-height: 1.8;
 }
 
@@ -125,7 +125,7 @@
 .season-title {
   font-size: 26rpx;
   font-weight: 600;
-  color: var(--txt, #333);
+  color: var(--wx-fg, #333);
 }
 
 .season-row {
@@ -143,7 +143,7 @@
 .season-name {
   font-size: 28rpx;
   font-weight: 600;
-  color: var(--txt, #333);
+  color: var(--wx-fg, #333);
 }
 
 /* 周节律卡（v1.403.0）：七根柱子周一→周日，柱下带星期小字。
@@ -168,7 +168,7 @@
 .wk-bar {
   width: 100%;
   min-height: 0;
-  background: var(--txt-sub, #999);
+  background: var(--wx-fg-sub, #999);
   border-radius: 4rpx 4rpx 0 0;
   opacity: 0.55;
 }
@@ -184,7 +184,7 @@
   font-size: 20rpx;
   line-height: 1.2;
   text-align: center;
-  color: var(--txt-sub, #999);
+  color: var(--wx-fg-sub, #999);
 }
 
 .wk-best .wk-label {
@@ -195,7 +195,7 @@
 .moments-title {
   margin: 10rpx 8rpx 18rpx;
   font-size: 26rpx;
-  color: var(--txt-sub, #999);
+  color: var(--wx-fg-sub, #999);
 }
 
 .moment {
@@ -209,11 +209,11 @@
 .closing {
   margin-top: 34rpx;
   padding: 30rpx 28rpx;
-  background: var(--card-bg, #fff);
+  background: var(--wx-card, #fff);
   border-radius: 20rpx;
   font-size: 28rpx;
   line-height: 1.8;
-  color: var(--txt, #333);
+  color: var(--wx-fg, #333);
 }
 
 .empty {
@@ -229,12 +229,12 @@
   margin-top: 26rpx;
   font-size: 34rpx;
   font-weight: 700;
-  color: var(--txt, #333);
+  color: var(--wx-fg, #333);
 }
 
 .empty-sub {
   margin-top: 14rpx;
   font-size: 26rpx;
-  color: var(--txt-sub, #999);
+  color: var(--wx-fg-sub, #999);
   line-height: 1.6;
 }

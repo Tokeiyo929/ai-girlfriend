@@ -4,7 +4,7 @@
 }
 
 .card {
-  background: var(--card-bg, #fff);
+  background: var(--wx-card, #fff);
   border-radius: 20rpx;
   padding: 26rpx 28rpx;
   margin-bottom: 20rpx;
@@ -16,27 +16,27 @@
 
 .label {
   font-size: 24rpx;
-  color: var(--txt-sub, #999);
+  color: var(--wx-fg-sub, #999);
 }
 
 .big {
   margin-top: 8rpx;
   font-size: 72rpx;
   font-weight: 700;
-  color: var(--txt, #333);
+  color: var(--wx-fg, #333);
   line-height: 1.2;
 }
 
 .sub {
   margin-top: 10rpx;
   font-size: 24rpx;
-  color: var(--txt-sub, #999);
+  color: var(--wx-fg-sub, #999);
 }
 
 .list-title {
   font-size: 26rpx;
   font-weight: 700;
-  color: var(--txt, #333);
+  color: var(--wx-fg, #333);
   padding-bottom: 6rpx;
 }
 
@@ -44,7 +44,7 @@
   display: flex;
   align-items: center;
   padding: 20rpx 0;
-  border-bottom: 1rpx solid var(--line, rgba(0, 0, 0, 0.06));
+  border-bottom: 1rpx solid var(--wx-line, rgba(0, 0, 0, 0.06));
 }
 
 .row:last-child {
@@ -58,7 +58,7 @@
 
 .row-title {
   font-size: 28rpx;
-  color: var(--txt, #333);
+  color: var(--wx-fg, #333);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -66,13 +66,13 @@
 
 .row-note {
   font-size: 26rpx;
-  color: var(--txt-sub, #999);
+  color: var(--wx-fg-sub, #999);
 }
 
 .row-date {
   margin-top: 6rpx;
   font-size: 22rpx;
-  color: var(--txt-sub, #999);
+  color: var(--wx-fg-sub, #999);
 }
 
 /* 金额：收入绿（微信零钱同款），支出深色带负号 */
@@ -87,7 +87,7 @@
 }
 
 .row-amount.out {
-  color: var(--txt, #333);
+  color: var(--wx-fg, #333);
 }
 
 .empty {
@@ -97,18 +97,18 @@
 
 .empty-line {
   font-size: 28rpx;
-  color: var(--txt, #333);
+  color: var(--wx-fg, #333);
 }
 
 .empty-sub {
   margin-top: 10rpx;
   font-size: 24rpx;
-  color: var(--txt-sub, #999);
+  color: var(--wx-fg-sub, #999);
 }
 
 .note {
   font-size: 22rpx;
-  color: var(--txt-sub, #999);
+  color: var(--wx-fg-sub, #999);
   line-height: 1.7;
   padding: 0 8rpx;
 }

@@ -4,7 +4,7 @@
 }
 
 .card {
-  background: var(--card-bg, #fff);
+  background: var(--wx-card, #fff);
   border-radius: 20rpx;
   padding: 26rpx 28rpx;
   margin-bottom: 20rpx;
@@ -16,35 +16,35 @@
 
 .label {
   font-size: 24rpx;
-  color: var(--txt-sub, #999);
+  color: var(--wx-fg-sub, #999);
 }
 
 .big {
   margin-top: 8rpx;
   font-size: 72rpx;
   font-weight: 700;
-  color: var(--txt, #333);
+  color: var(--wx-fg, #333);
   line-height: 1.2;
 }
 
 .sub {
   margin-top: 10rpx;
   font-size: 24rpx;
-  color: var(--txt-sub, #999);
+  color: var(--wx-fg-sub, #999);
 }
 
 /* 她赞了我的步数：微信运动通知同构灰字 */
 .her-like {
   margin-top: 16rpx;
   font-size: 24rpx;
-  color: var(--txt-sub, #999);
+  color: var(--wx-fg-sub, #999);
 }
 
 .row {
   display: flex;
   align-items: center;
   padding: 20rpx 0;
-  border-bottom: 1rpx solid var(--line, rgba(0, 0, 0, 0.06));
+  border-bottom: 1rpx solid var(--wx-line, rgba(0, 0, 0, 0.06));
 }
 
 .row:last-child {
@@ -54,19 +54,19 @@
 .rank {
   width: 64rpx;
   font-size: 28rpx;
-  color: var(--txt-sub, #999);
+  color: var(--wx-fg-sub, #999);
   text-align: center;
 }
 
 .rank.top {
   font-weight: 700;
-  color: var(--txt, #333);
+  color: var(--wx-fg, #333);
 }
 
 .name {
   flex: 1;
   font-size: 28rpx;
-  color: var(--txt, #333);
+  color: var(--wx-fg, #333);
 }
 
 .row.mine .name,
@@ -76,7 +76,7 @@
 
 .steps {
   font-size: 28rpx;
-  color: var(--txt, #333);
+  color: var(--wx-fg, #333);
   margin-right: 24rpx;
 }
 
@@ -85,7 +85,7 @@
   width: 72rpx;
   text-align: center;
   font-size: 40rpx;
-  color: var(--txt-sub, #999);
+  color: var(--wx-fg-sub, #999);
 }
 
 .btn-like.on {
@@ -94,7 +94,7 @@
 
 .note {
   font-size: 22rpx;
-  color: var(--txt-sub, #999);
+  color: var(--wx-fg-sub, #999);
   line-height: 1.7;
   padding: 0 8rpx;
 }
