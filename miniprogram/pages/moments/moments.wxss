@@ -272,21 +272,27 @@
 
 /* ---- v1.303.0 朋友圈原生化：右上相机 / 我的动态九宫格 / 长按删除 / 发动态面板 ---- */
 
-/* 右上相机（微信同款常驻）：压在封面上白色、滚过后深色；右缘让位系统胶囊（wxml 内联 cameraRight） */
+/* 右上相机（微信同款常驻）：压在封面上白色、滚过后深色；右缘让位系统胶囊（wxml 内联 cameraRight）。
+   v1.429.5 图标换内联 SVG 线稿相机，白/深两态仍走 filter 调色（灰线压封面上被 brightness(1.8) 提亮近白） */
 .camera {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
   width: 34px;
   height: 34px;
-  line-height: 34px;
-  text-align: center;
-  font-size: 40rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   filter: grayscale(1) brightness(1.8);
 }
 
 .camera.dark {
   filter: grayscale(1) brightness(0.3);
+}
+
+.camera-ico {
+  width: 44rpx;
+  height: 44rpx;
 }
 
 /* 我的动态头像/署名：本人视角，未设头像回退绿底「我」（与聊天右气泡同款） */

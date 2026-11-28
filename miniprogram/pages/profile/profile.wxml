@@ -64,14 +64,14 @@
   </view>
 
   <!-- 底部操作格（v1.429.2，微信好友资料页同构）：发消息/音视频通话 两格并排白底细线，
-       不再是自造绿色大按钮 -->
+       不再是自造绿色大按钮；v1.429.5 图标换内联 SVG 线性灰图（emoji 弃用） -->
   <view class="footer-btns">
     <view class="f-btn" bindtap="goChat">
-      <view class="f-icon">💬</view>
+      <image class="f-icon-svg" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iNiIgeT0iMTAiIHdpZHRoPSIzNiIgaGVpZ2h0PSIyNiIgcng9IjUiLz48cGF0aCBkPSJNMTQgMzYgTDE0IDQyIEwyMSAzNiIvPjxjaXJjbGUgY3g9IjE2IiBjeT0iMjMiIHI9IjEuNSIgZmlsbD0iIzdhN2E3YSIgc3Ryb2tlPSJub25lIi8+PGNpcmNsZSBjeD0iMjQiIGN5PSIyMyIgcj0iMS41IiBmaWxsPSIjN2E3YTdhIiBzdHJva2U9Im5vbmUiLz48Y2lyY2xlIGN4PSIzMiIgY3k9IjIzIiByPSIxLjUiIGZpbGw9IiM3YTdhN2EiIHN0cm9rZT0ibm9uZSIvPjwvc3ZnPg==" />
       <view class="f-label">发消息</view>
     </view>
     <view class="f-btn f-divider" bindtap="goCall">
-      <view class="f-icon">📹</view>
+      <image class="f-icon-svg" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iNSIgeT0iMTQiIHdpZHRoPSIyNCIgaGVpZ2h0PSIyMCIgcng9IjQiLz48cGF0aCBkPSJNMjkgMjEgTDQxIDE1IEw0MSAzMyBMMjkgMjciLz48L3N2Zz4=" />
       <view class="f-label">音视频通话</view>
     </view>
   </view>

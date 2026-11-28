@@ -4,7 +4,10 @@
     <view class="nav-bar">
       <view class="nav-back {{navSolid ? 'dark' : ''}}" bindtap="goBack">‹</view>
       <view wx:if="{{navSolid}}" class="nav-title">朋友圈</view>
-      <view class="camera {{navSolid ? 'dark' : ''}}" style="right: {{cameraRight}}px;" bindtap="onCamera">📷</view>
+      <!-- v1.429.5：emoji 弃用换内联 SVG 线稿相机（与聊天 ⊕ 拍摄同款），白/深两态仍走 .camera filter 调色 -->
+      <view class="camera {{navSolid ? 'dark' : ''}}" style="right: {{cameraRight}}px;" bindtap="onCamera">
+        <image class="camera-ico" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iNiIgeT0iMTQiIHdpZHRoPSIzNiIgaGVpZ2h0PSIyNCIgcng9IjQiLz48Y2lyY2xlIGN4PSIyNCIgY3k9IjI2IiByPSI3Ii8+PHBhdGggZD0iTTE3IDE0IEwyMCA5IEwyOCA5IEwzMSAxNCIvPjwvc3ZnPg==" />
+      </view>
     </view>
   </view>
 

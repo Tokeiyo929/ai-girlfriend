@@ -166,9 +166,10 @@
   border-left: 1rpx solid var(--wx-line);
 }
 
-.f-icon {
-  font-size: 44rpx;
-  line-height: 1.2;
+/* v1.429.5：emoji 弃用，内联 base64 SVG 线性灰图（微信好友资料页底部灰线图标同款） */
+.f-icon-svg {
+  width: 56rpx;
+  height: 56rpx;
 }
 
 .f-label {
