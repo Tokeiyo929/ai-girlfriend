@@ -1,4 +1,5 @@
 "use strict";
+const storage = require("../platform/storage");
 
 // 他在忙的事（v1.5.3 起，Mirrai openLoops 机制）：他随口提到的事（明天面试/最近在加班/感冒了）
 // 记下来，过一阵自然问一句「后来怎么样了」。铁律：一次只提一件、提完冷却三天、
@@ -50,7 +51,7 @@ function kw(c) {
 
 function load() {
   try {
-    const v = wx.getStorageSync(KEY);
+    const v = storage.get(KEY);
     return Array.isArray(v) ? v : [];
   } catch (e) {
     return [];
@@ -59,7 +60,7 @@ function load() {
 
 function save(list) {
   try {
-    wx.setStorageSync(KEY, list);
+    storage.set(KEY, list);
   } catch (e) {}
 }
 

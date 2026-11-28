@@ -1,3 +1,5 @@
+const storage = require("../platform/storage");
+const http = require("../platform/http");
 // 情绪状态引擎（v1.2.0 地基）：状态结构 + 持久化 + 时间衰减回基线。
 // 取向（情感计算通行做法）：valence（心情好坏）× energy（活力）两轴 + closeness（亲密度，长线慢变量）；
 // 衰减用指数回基线（虚拟宠物类的成熟模式）：距上次更新的时间越久，越靠近她的性格基线。
@@ -552,7 +554,7 @@ function appraiseWithLlm(settings, text, reply, moodState) {
     "dismiss(否定感受) compare(拿人比较) cold(冷淡) none(没有冲击)\n" +
     "字面意思明显的消息输出 none。只输出 JSON：{\"kind\":\"类别\",\"intensity\":0到1的小数,\"why\":\"10字内原因，可空\"}";
   return new Promise((resolve) => {
-    wx.request({
+    http.request({
       url: settings.apiBase,
       method: "POST",
       timeout: 30000,
@@ -650,7 +652,7 @@ function latestLifeTopic(m, nowTs) {
 // ---- 持久化（wx storage；读取时校验/补默认，脏数据不炸）----
 
 function loadMood(nowTs) {
-  const raw = wx.getStorageSync(MOOD_KEY);
+  const raw = storage.get(MOOD_KEY);
   if (!raw || typeof raw !== "object") return defaultMood(nowTs);
   return clampMood(raw);
 }
@@ -659,7 +661,7 @@ function saveMood(m) {
   try {
     const c = clampMood(m);
     c.tier = moodTier({ valence: c.valence, energy: c.energy, tier: m.tier }).index; // 滞回后的档位落库
-    wx.setStorageSync(MOOD_KEY, c);
+    storage.set(MOOD_KEY, c);
   } catch (e) {
     // storage 异常静默：情绪状态丢了也不能影响聊天
   }
@@ -677,7 +679,7 @@ function refreshMood(nowTs, rng) {
 }
 
 function resetMood() {
-  wx.removeStorageSync(MOOD_KEY);
+  storage.remove(MOOD_KEY);
 }
 
 module.exports = {

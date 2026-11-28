@@ -1,4 +1,6 @@
 "use strict";
+const storage = require("../platform/storage");
+const http = require("../platform/http");
 
 const config = require("./config"); // v1.422.0 聊天上云：聊天可用判定统一走 config.chatReady
 
@@ -144,7 +146,7 @@ function validateLines(lines) {
 
 function loadSchedule() {
   try {
-    const s = wx.getStorageSync(KEY);
+    const s = storage.get(KEY);
     return s || null;
   } catch (e) {
     return null;
@@ -153,7 +155,7 @@ function loadSchedule() {
 
 function saveSchedule(s) {
   try {
-    wx.setStorageSync(KEY, s);
+    storage.set(KEY, s);
   } catch (e) {}
 }
 
@@ -178,7 +180,7 @@ function llmPrompt(now) {
 
 function llmAsk(settings, prompt) {
   return new Promise((resolve) => {
-    wx.request({
+    http.request({
       url: settings.apiBase,
       method: "POST",
       timeout: 60000,
@@ -305,7 +307,7 @@ const HIST_MAX = 3;
 
 function loadHist() {
   try {
-    const v = wx.getStorageSync(HIST_KEY);
+    const v = storage.get(HIST_KEY);
     return Array.isArray(v) ? v : [];
   } catch (e) {
     return [];
@@ -314,7 +316,7 @@ function loadHist() {
 
 function saveHist(h) {
   try {
-    wx.setStorageSync(HIST_KEY, h);
+    storage.set(HIST_KEY, h);
   } catch (e) {}
 }
 

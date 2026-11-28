@@ -1,4 +1,5 @@
 // 用户目录照片文件对账清理（防 200MB 配额被孤儿文件吃光）。
+const files = require("../platform/files");
 // cleanDir: 删除 dir 下不在 keepSet（完整路径集合）里的文件，返回删除数；目录不存在视为 0。
 function cleanDir(dir, keepSet) {
   return new Promise((resolve) => {
@@ -6,7 +7,7 @@ function cleanDir(dir, keepSet) {
       resolve(0);
       return;
     }
-    const fsm = wx.getFileSystemManager();
+    const fsm = files.manager();
     fsm.readdir({
       dirPath: dir,
       success: (r) => {
@@ -36,7 +37,7 @@ function walkDir(dir) {
       resolve({ size: 0, files: 0 });
       return;
     }
-    const fsm = wx.getFileSystemManager();
+    const fsm = files.manager();
     fsm.readdir({
       dirPath: dir,
       success: (r) => {

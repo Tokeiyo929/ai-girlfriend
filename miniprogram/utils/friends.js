@@ -1,4 +1,5 @@
 "use strict";
+const storage = require("../platform/storage");
 
 // 她的朋友（v1.21.0）：她的社交圈有了固定的人——不再是只有他一个社交对象的孤岛。
 // 调研锚定（子智能体源码级核实，四家无一让 LLM 自由起名）：
@@ -84,7 +85,7 @@ function dayKey(now) {
 
 function load() {
   try {
-    const v = wx.getStorageSync(KEY);
+    const v = storage.get(KEY);
     return Array.isArray(v) ? v : [];
   } catch (e) {
     return [];
@@ -93,7 +94,7 @@ function load() {
 
 function save(list) {
   try {
-    wx.setStorageSync(KEY, list);
+    storage.set(KEY, list);
   } catch (e) {}
 }
 

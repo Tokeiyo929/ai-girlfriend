@@ -4,11 +4,11 @@
 // 幂等 id = sha1(source\0key\0fact).slice(0,20)，与本地账本同算法——两端互推不重复。
 import { createHash } from "node:crypto";
 import { assemble } from "../../assemble.js";
+import { CATEGORIES, factId, normFact } from "../../shared/facts.js";
+import { toUpstreamBody } from "../../shared/chat.js";
 
 const VERSION = "1.423.0";
 const DEEPSEEK_CHAT = "https://api.deepseek.com/chat/completions";
-const CATEGORIES = ["body", "food", "travel", "work", "social", "blog", "style", "contact", "misc"];
-const MAX_FACT_LEN = 500;
 const INSERT_CHUNK = 14; // 每条 INSERT 的 VALUES 行数上限：D1 单语句 100 绑定参数上限（14 行×7 列=98）
 
 const json = (data, status = 200) =>
@@ -16,25 +16,6 @@ const json = (data, status = 200) =>
     status,
     headers: { "Content-Type": "application/json; charset=utf-8" },
   });
-
-function factId(f) {
-  return createHash("sha1")
-    .update(String(f.source) + "\u0000" + String(f.key || "") + "\u0000" + String(f.fact))
-    .digest("hex")
-    .slice(0, 20);
-}
-
-// 单条清洗：与本地 normFact 同规则。source/category/fact 必填合法；ts 缺省补当下；key 缺省空串。
-function normFact(raw) {
-  if (!raw || typeof raw !== "object") return null;
-  const source = String(raw.source || "").trim().slice(0, 40);
-  const fact = String(raw.fact || "").trim().slice(0, MAX_FACT_LEN);
-  const category = CATEGORIES.indexOf(raw.category) >= 0 ? raw.category : "misc";
-  const key = String(raw.key || "").trim().slice(0, 80);
-  if (!source || !fact) return null;
-  const ts = Number.isFinite(raw.ts) && raw.ts > 0 ? Math.floor(raw.ts) : Date.now();
-  return { source, category, key, fact, ts };
-}
 
 function checkPin(request, env) {
   if (typeof env.AIGF_PIN !== "string" || !env.AIGF_PIN) {
@@ -69,7 +50,7 @@ export default {
       for (const raw of rawList) {
         const f = normFact(raw);
         if (!f) { rejected++; continue; }
-        rows.push({ ...f, id: factId(f) });
+        rows.push({ ...f, id: factId(f, createHash) });
       }
 
       // 多值 INSERT OR IGNORE 分片：D1 单语句参数有上限，100 行/条安全
@@ -140,13 +121,12 @@ export default {
         return json({ error: "DEEPSEEK_KEY missing" }, 500);
       }
       const body = await request.json().catch(() => null);
-      const ing = body && body.ingredients;
-      if (!ing || !Array.isArray(ing.softs) || !Array.isArray(ing.messages)) {
-        return json({ error: "需要 {ingredients:{core,softs,messages}}" }, 400);
+      const converted = toUpstreamBody(body, assemble);
+      if (!converted.ok) {
+        return json({ error: converted.error }, 400);
       }
-      const assembled = assemble(ing.core, ing.softs, body.sysBudget);
       const out = Object.assign({}, body, {
-        messages: [{ role: "system", content: assembled.sys }].concat(ing.messages)
+        messages: converted.body.messages
       });
       delete out.ingredients;
       delete out.sysBudget;

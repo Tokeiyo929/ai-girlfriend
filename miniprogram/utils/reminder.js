@@ -1,4 +1,5 @@
 "use strict";
+const storage = require("../platform/storage");
 
 // 微信「长按消息→提醒」（v1.415.0，微信 v8.0.24 长按消息→提醒 同构）：会话里可以给某条
 // 消息设一个提醒（1小时后/今晚21:00/明早9:00/明天此刻），到点系统弹「服务通知」。
@@ -68,7 +69,7 @@ function due(list, now) {
 // ---- wx 编排层（chat 页用，Node 测试走纯函数）----
 function load() {
   try {
-    const v = wx.getStorageSync(KEY);
+    const v = storage.get(KEY);
     return Array.isArray(v) ? v : [];
   } catch (e) {
     return [];
@@ -77,7 +78,7 @@ function load() {
 
 function save(list) {
   try {
-    wx.setStorageSync(KEY, Array.isArray(list) ? list : []);
+    storage.set(KEY, Array.isArray(list) ? list : []);
   } catch (e) {}
 }
 

@@ -105,21 +105,26 @@ platform/
 
 ### 阶段一：建立端口
 
-- [x] 抽出同步存储适配器，并接入 `store`、`config`、`hisData`。
-- [x] 抽出 HTTP 适配器。
-- [ ] 抽出文件、时钟适配器。
+- [x] 抽出同步存储适配器，并接入所有仍需本地账本的领域模块。
+- [x] 抽出 HTTP 适配器，并接入聊天、记忆、天气、日程、热点、TTS 和向量检索。
+- [x] 抽出文件适配器并接入聊天、通话、收藏、相册、设置和存储空间页面。
+- [ ] 抽出时钟适配器。
 - [ ] 给适配器补 Node mock，领域测试不再依赖全局 `wx`。
 
 ### 阶段二：收拢聊天用例
 
-- [ ] 将 `chat.js` 中的发送、重试、重新生成、流式收尾迁移到 `application/chatSession.js`。
-- [ ] 将照片、语音、位置和卡片消息迁移到 `application/messageComposer.js`。
-- [ ] 页面保留渲染索引、弹层状态和微信事件处理。
+- [x] 建立 `application/chatSession.js`，收拢发送消息、引用、重新生成和继续生成的纯状态转换。
+- [ ] 将 `chat.js` 中的自动重试、流式收尾和后台结算迁移到 `application/chatSession.js`。
+- [x] 建立 `application/messageComposer.js`，统一位置、红包、转账和未接来电消息构造。
+- [ ] 继续迁移照片、语音、表情和游戏消息构造。
+- [x] 建立 `application/handoffs.js` 和 `application/searchSession.js`，统一页面间一次性交接和搜索历史。
+- [ ] 页面只保留渲染索引、弹层状态和微信事件处理。
 
 ### 阶段三：统一 bridge 协议
 
 - [x] 让本地 bridge 与 Worker 复用同一份纯提示词拼装函数。
-- [ ] 建立 `bridge/shared/` 的无运行时依赖协议模块，统一事实协议和聊天校验。
+- [x] 建立 `bridge/shared/facts.js`，统一事实清洗、分类和幂等 ID。
+- [ ] 继续把聊天校验和响应形状收进 `bridge/shared/`，覆盖两条运行时。
 - [ ] Node bridge 与 Worker 只实现 HTTP、文件/D1 和上游网络适配。
 - [ ] 用同一组契约测试覆盖两条运行时。
 

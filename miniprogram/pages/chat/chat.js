@@ -19,24 +19,28 @@ const herpin = require("../../utils/herpin"); // 置顶预览共用一个口径�
 const reminder = require("../../utils/reminder"); // 消息提醒（v1.415.0，微信长按消息→提醒 同构）
 const redexp = require("../../utils/redexp"); // 红包/转账过期退回（v1.420.0 红包起步，v1.421.0 收口转账，微信 24h 未领取自动退回 同构）
 const strong = require("../../utils/strong"); // 强提醒（v1.418.0，微信聊天详情→强提醒 同构）
+const chatSession = require("../../application/chatSession");
+const handoffs = require("../../application/handoffs");
+const messageComposer = require("../../application/messageComposer");
+const files = require("../../platform/files");
 const REM_TICK_MS = 30 * 1000; // 提醒到点扫描步长（v1.415.0）：前台 30s 扫一次，离开页面 onShow 补扫
 
 // 聊天照片持久化目录：压缩后拷进来（temp 路径会失效），气泡显示与发给模型同一份
-const fsm = wx.getFileSystemManager();
-const CHAT_PHOTO_DIR = wx.env.USER_DATA_PATH + "/aigf_chat";
+const fsm = files.manager();
+const CHAT_PHOTO_DIR = files.root() + "/aigf_chat";
 
 // 表情包持久化目录：贴纸图拷进来（选图 temp 路径会失效），清单存 storage，图与清单分离同收藏页
-const STICKER_DIR = wx.env.USER_DATA_PATH + "/aigf_sticker";
+const STICKER_DIR = files.root() + "/aigf_sticker";
 
 // 快捷回应六格（v1.235.0，微信双击消息→回应 同构）：与微信回应条同组六 emoji，点同款取消
 const REACT_QUICK = ["👍", "❤️", "😂", "😮", "😢", "🎉"];
 
 // 视频消息持久化目录（v1.203.0）：独立于 /aigf_chat——清账本的 keepSet 只收照片路径，
 // 视频混进去会被当孤儿清掉；与收藏/表情包同构各占一目录，清空间页可单独看占用
-const VIDEO_DIR = wx.env.USER_DATA_PATH + "/aigf_video";
+const VIDEO_DIR = files.root() + "/aigf_video";
 
 // 语音消息持久化目录（v1.206.0）：录音拷进来（temp 路径会失效），独立于 /aigf_chat 同视频理由
-const VOICE_DIR = wx.env.USER_DATA_PATH + "/aigf_voice";
+const VOICE_DIR = files.root() + "/aigf_voice";
 
 // 分页渲染窗口（v1.210.0，微信翻聊天记录同构）：首屏与每次上滑装载的消息条数
 const PAGE_SIZE = 60;
@@ -317,9 +321,8 @@ Page({
   // 查找聊天内容跳转（v1.188.0，微信搜索结果点按回跳同构）：搜索页点结果把历史下标
   // 存进 searchJump，这里消费——定位到那条消息、把 follow 关掉（在看旧消息，不再贴底）。
   consumeSearchJump() {
-    const jump = wx.getStorageSync("searchJump");
+    const jump = handoffs.take("searchJump");
     if (!jump || jump.index == null) return;
-    wx.removeStorageSync("searchJump");
     const m = this.messages[jump.index];
     if (!m || this.unloaded) return;
     const id = this.revealIndex(jump.index); // 分页渲染（v1.210.0）：目标在窗口外先扩窗
@@ -331,9 +334,8 @@ Page({
   // 拷回 /aigf_chat——账本引用的图必须在聊天图目录，cleanDir 的 keepSet 才罩得住；
   // 图没拷成也把文字部分发出去。流式/无密钥时一次性交接静默放弃，不重投。
   consumeFavResend() {
-    const fav = wx.getStorageSync("favResend");
+    const fav = handoffs.take("favResend");
     if (!fav) return;
-    wx.removeStorageSync("favResend");
     if (this.data.streaming || this.unloaded || !this.checkApiKey()) return;
     const send = (imgPath) => {
       const userMsg = { id: "m" + this.msgSeq++, role: "user", content: fav.content || "", imgPath: imgPath || "", ts: Date.now() };
@@ -377,9 +379,8 @@ Page({
   // 聊了什么），尾部落一条灰字「通话时长 xx:xx」（pat 家族不进 LLM，微信通话后只留
   // 一条通话记录同构）。流式中不插（交接键留着，下轮 onShow 再消费，零丢失）。
   consumeCallTranscript() {
-    const call = wx.getStorageSync("callTranscript");
+    const call = handoffs.take("callTranscript");
     if (!call || !Array.isArray(call.messages) || !call.messages.length) return;
-    wx.removeStorageSync("callTranscript");
     if (this.data.streaming || this.unloaded) return;
     let hist = this.messages.slice();
     call.messages.forEach((m) => {
@@ -473,13 +474,14 @@ Page({
       success: (loc) => {
         const name = (loc && loc.name) || (loc && loc.address) || "";
         if (!name) return;
-        const messages = this.messages.concat({
+        const location = messageComposer.location({
           id: "m" + this.msgSeq++,
-          role: "user",
-          location: { name, address: (loc && loc.address) || "" },
-          content: "[位置] " + name + (loc.address && loc.address !== name ? "（" + loc.address + "）" : ""),
+          name,
+          address: (loc && loc.address) || "",
           ts: Date.now()
         });
+        if (!location) return;
+        const messages = this.messages.concat(location);
         visits.record(name); // 他的到访账（v1.316.0）：位置卡落账，他再提这地名她能回指
         store.saveHistory(messages);
         this.requestAi(messages);
@@ -525,14 +527,9 @@ Page({
       wx.showToast({ title: "她正在回复，稍等", icon: "none" });
       return;
     }
-    const note = (this.data.redNote || "").trim();
-    const messages = this.messages.concat({
-      id: "m" + this.msgSeq++,
-      role: "user",
-      red: { amount: Math.round(amt * 100) / 100, note: note, state: "sent" },
-      content: "[红包]" + (note ? " 「" + note + "」" : ""),
-      ts: Date.now()
-    });
+    const red = messageComposer.redPacket({ id: "m" + this.msgSeq++, amount: amt, note: this.data.redNote, ts: Date.now() });
+    if (!red) return;
+    const messages = this.messages.concat(red);
     store.saveHistory(messages);
     this.setData({ redOpen: false, redAmount: "", redNote: "" });
     this.requestAi(messages);
@@ -619,14 +616,9 @@ Page({
       wx.showToast({ title: "她正在回复，稍等", icon: "none" });
       return;
     }
-    const note = (this.data.transferNote || "").trim();
-    const messages = this.messages.concat({
-      id: "m" + this.msgSeq++,
-      role: "user",
-      transfer: { amount: Math.round(amt * 100) / 100, note: note, state: "sent" },
-      content: "[转账] ¥" + (Math.round(amt * 100) / 100).toFixed(2) + (note ? "（" + note + "）" : ""),
-      ts: Date.now()
-    });
+    const transfer = messageComposer.transfer({ id: "m" + this.msgSeq++, amount: amt, note: this.data.transferNote, ts: Date.now() });
+    if (!transfer) return;
+    const messages = this.messages.concat(transfer);
     store.saveHistory(messages);
     this.setData({ transferOpen: false, transferAmount: "", transferNote: "" });
     this.requestAi(messages);
@@ -1349,12 +1341,12 @@ Page({
   callinAnswer() {
     const c = this.data.callin || {};
     this.setData({ callin: { open: false, opener: "", note: "" } });
-    wx.setStorageSync("callIncoming", { opener: c.opener || "喂？", note: c.note || "" });
+    handoffs.put("callIncoming", { opener: c.opener || "喂？", note: c.note || "" });
     wx.navigateTo({ url: "/pages/call/call?mode=incoming" });
   },
   callinDecline() {
     this.setData({ callin: { open: false, opener: "", note: "" } });
-    const hist = this.messages.concat({ id: "m" + this.msgSeq++, role: "pat", content: "未接听——她给你打了个语音通话", ts: Date.now() });
+    const hist = this.messages.concat(messageComposer.missedCall({ id: "m" + this.msgSeq++, ts: Date.now() }));
     store.saveHistory(hist);
     this.setMessages(hist);
     this.scrollBottom(true);
@@ -1432,14 +1424,16 @@ Page({
   send() {
     const text = ((this._inputText != null ? this._inputText : this.data.inputText) || "").trim(); // v1.235.1 读真实输入镜像
     if (!text || !this.checkApiKey()) return;
-    const userMsg = { id: "m" + this.msgSeq++, role: "user", content: text, ts: Date.now() };
-    if (this._quotePending) {
-      userMsg.quote = this._quotePending; // 引用块随气泡显示+进账本
-      userMsg.quoteId = this._quotePendingId || ""; // 原消息 id（v1.208.0）：点引用块跳原文用
-    }
-    const quoteExtra = this._quotePending
-      ? (this._quoteWho === "self" ? "他引用了自己说的「" : "他引用了你说的「")
-        + this._quotePending + "」来回应：" : "";
+    const draft = chatSession.createUserMessage({
+      id: "m" + this.msgSeq++,
+      text,
+      ts: Date.now(),
+      quote: this._quotePending,
+      quoteId: this._quotePendingId,
+      quoteWho: this._quoteWho
+    });
+    if (!draft) return;
+    const userMsg = draft.message;
     const messages = this.messages.concat(userMsg);
     this.setData({ inputText: "", quote: "" });
     this._inputText = ""; // 清空同步镜像（v1.235.1）
@@ -1464,7 +1458,7 @@ Page({
     if (futA2) this._futureHint = futA2;
     const visitH2 = visits.hint(text); // 他提的地方轻锚（v1.316.0）
     if (visitH2) this._visitHint = visitH2;
-    this.requestAi(messages, quoteExtra);
+    this.requestAi(messages, draft.quoteExtra);
   },
 
   async requestAi(history, sysExtra, attempt) {
@@ -2415,8 +2409,8 @@ Page({
       done();
       return;
     }
-    const fsm = wx.getFileSystemManager();
-    const DIR = wx.env.USER_DATA_PATH + "/aigf_fav";
+    const fsm = files.manager();
+    const DIR = files.root() + "/aigf_fav";
     const dest = DIR + "/f" + Date.now() + ".jpg";
     fsm.mkdir({
       dirPath: DIR,
@@ -2521,11 +2515,11 @@ Page({
     if (this.data.streaming || !this.checkApiKey()) return;
     const last = this.messages[this.messages.length - 1];
     if (!last || last.id !== m.id) return;
-    const kept = m.variants ? m.variants.slice(0, m.variantIndex == null ? m.variants.length : m.variantIndex + 1) : [m.content];
-    this._variantsPending = { variants: kept, turnId: this.messages[this.messages.length - 2] ? this.messages[this.messages.length - 2].id : "" };
-    const history = this.messages.slice(0, -1);
-    store.saveHistory(history);
-    this.requestAi(history);
+    const next = chatSession.prepareRegeneration(this.messages, m);
+    if (!next) return;
+    this._variantsPending = next.variantsPending;
+    store.saveHistory(next.history);
+    this.requestAi(next.history);
   },
 
   // 继续生成（v1.239.0，SillyTavern/ChatGPT-Web Continue 同构）：她最后一条回复像被截断时
@@ -2537,8 +2531,10 @@ Page({
     if (this.data.streaming || !this.checkApiKey()) return;
     const last = this.messages[this.messages.length - 1];
     if (!last || last.id !== m.id || !m.content) return;
-    this._continuePending = { msg: m, base: m.content };
-    this.requestAi(this.messages, "〔他按了继续——你上一条回复没说完。接着你上面最后那条消息从中断处直接往下写：不要重复已说过的内容，不要另起话头，语气自然衔接，写完就收〕");
+    const next = chatSession.prepareContinuation(this.messages, m);
+    if (!next) return;
+    this._continuePending = next.pending;
+    this.requestAi(next.history, next.note);
   },
 
   // 切换回复变体（SillyTavern swipe 同构）：气泡下缘 ‹ n/m › 前后翻她同一轮的多个答案，

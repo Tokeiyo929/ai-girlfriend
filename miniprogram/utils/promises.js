@@ -1,4 +1,5 @@
 "use strict";
+const storage = require("../platform/storage");
 
 // 她的承诺账本（v1.11.0，Mirrai openLoops 反向镜像）：followup 是「他说的他的事她
 // 惦记」（v1.5.3），这个是「**她**答应**他**的事她得记得」——AI 伴侣最大的穿帮之一
@@ -19,7 +20,7 @@ const RE_COND = /(如果|要是|万一|吧\?|吧？|\?|？)/; // 条件句/疑�
 
 function load() {
   try {
-    const v = wx.getStorageSync(KEY);
+    const v = storage.get(KEY);
     return Array.isArray(v) ? v : [];
   } catch (e) {
     return [];
@@ -28,7 +29,7 @@ function load() {
 
 function save(list) {
   try {
-    wx.setStorageSync(KEY, list);
+    storage.set(KEY, list);
   } catch (e) {}
 }
 

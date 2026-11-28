@@ -9,6 +9,8 @@ const { buildChatMarkdown } = require("../../utils/exporter");
 const { buildBackup, parseBackup } = require("../../utils/backup");
 const me = require("../../utils/me");
 const { cleanDir } = require("../../utils/cleanup");
+const http = require("../../platform/http");
+const files = require("../../platform/files");
 
 const EFFORTS = ["low", "high", "max"];
 const EFFORT_LABELS = { low: "快", high: "均衡", max: "深想" };
@@ -130,7 +132,7 @@ Page({
     const header = pin ? { "X-Pin": pin } : {};
     const sinceTs = hisData.loadFacts().length ? hisData.loadSyncTs() : 0;
     wx.showLoading({ title: "同步中" });
-    wx.request({
+    http.request({
       url: base + "/profile" + (sinceTs ? "?since=" + sinceTs : ""),
       method: "GET",
       header,
@@ -276,14 +278,14 @@ Page({
     const two = (n) => (n < 10 ? "0" : "") + n;
     const name =
       "聊天记录-" + d.getFullYear() + two(d.getMonth() + 1) + two(d.getDate()) + "-" + two(d.getHours()) + two(d.getMinutes()) + ".md";
-    const path = wx.env.USER_DATA_PATH + "/" + name;
+    const path = files.root() + "/" + name;
     const copyFallback = () => {
       wx.setClipboardData({
         data: md,
         success: () => wx.showToast({ title: "已复制到剪贴板", icon: "none" })
       });
     };
-    wx.getFileSystemManager().writeFile({
+    files.manager().writeFile({
       filePath: path,
       data: md,
       encoding: "utf8",
@@ -314,14 +316,14 @@ Page({
     const d = new Date();
     const two = (n) => (n < 10 ? "0" : "") + n;
     const name = "小雅记忆备份-" + d.getFullYear() + two(d.getMonth() + 1) + two(d.getDate()) + ".json";
-    const path = wx.env.USER_DATA_PATH + "/" + name;
+    const path = files.root() + "/" + name;
     const copyFallback = () => {
       wx.setClipboardData({
         data: json,
         success: () => wx.showToast({ title: "备份已复制到剪贴板", icon: "none" })
       });
     };
-    wx.getFileSystemManager().writeFile({
+    files.manager().writeFile({
       filePath: path,
       data: json,
       encoding: "utf8",
@@ -341,7 +343,7 @@ Page({
       success: (res) => {
         const f = res.tempFiles && res.tempFiles[0];
         if (!f) return;
-        wx.getFileSystemManager().readFile({
+        files.manager().readFile({
           filePath: f.path,
           encoding: "utf8",
           success: (r) => {
@@ -393,9 +395,9 @@ Page({
           store.saveDigestState({}); // v1.259.0：清空聊天连对话脉络一起忘（清空=忘掉过去，摘要不能还记得已删对话）
           this.setData({ "stats.historyCount": 0 });
           // 聊天照片/视频/语音随账本一起清（keepSet 为空 = 全删，v1.203.0 补视频、v1.206.0 补语音）
-          cleanDir(wx.env.USER_DATA_PATH + "/aigf_chat", new Set());
-          cleanDir(wx.env.USER_DATA_PATH + "/aigf_video", new Set());
-          cleanDir(wx.env.USER_DATA_PATH + "/aigf_voice", new Set());
+          cleanDir(files.root() + "/aigf_chat", new Set());
+          cleanDir(files.root() + "/aigf_video", new Set());
+          cleanDir(files.root() + "/aigf_voice", new Set());
           wx.showToast({ title: "已清空", icon: "success" });
         }
       }
@@ -412,8 +414,8 @@ Page({
       success: (res) => {
         const src = res.tempFiles && res.tempFiles[0] && res.tempFiles[0].tempFilePath;
         if (!src) return;
-        const fsm = wx.getFileSystemManager();
-        const DIR = wx.env.USER_DATA_PATH + "/aigf_chatbg";
+        const fsm = files.manager();
+        const DIR = files.root() + "/aigf_chatbg";
         const dest = DIR + "/bg.jpg";
         fsm.mkdir({
           dirPath: DIR,

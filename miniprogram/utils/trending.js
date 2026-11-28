@@ -6,6 +6,8 @@
 // 无自建服务器，手机端直连官方实例——域名大概率不在合法域名白名单（.moe 未备案），
 // 真机需体验版开调试模式；拉不到就静默降级（她只是"这会儿没刷手机"），绝不阻塞聊天。
 "use strict";
+const storage = require("../platform/storage");
+const http = require("../platform/http");
 
 const secret = (() => { try { return require("./secret"); } catch (e) { return {}; } })();
 
@@ -38,7 +40,7 @@ function normalizeItems(items) {
 // 拉单榜（fail-silent：任何异常都返回空数组）
 function fetchBoard(board) {
   return new Promise((resolve) => {
-    wx.request({
+    http.request({
       url: API_BASE + "/v2/" + board,
       method: "GET",
       timeout: REQ_TIMEOUT,
@@ -64,7 +66,7 @@ function mergeTopics(lists) {
 }
 
 function loadCache() {
-  const c = wx.getStorageSync(CACHE_KEY);
+  const c = storage.get(CACHE_KEY);
   return c && c.at && Array.isArray(c.topics) ? c : null;
 }
 
@@ -121,7 +123,7 @@ const USED_MAX = 60;                  // 消费账本容量（榜 30 分钟换�
 
 function loadShare() {
   try {
-    const v = wx.getStorageSync(SHARE_KEY);
+    const v = storage.get(SHARE_KEY);
     return v && typeof v === "object" ? v : { at: 0, misses: 0, day: "", dayCount: 0 };
   } catch (e) {
     return { at: 0, misses: 0, day: "", dayCount: 0 };
@@ -130,7 +132,7 @@ function loadShare() {
 
 function loadUsed() {
   try {
-    const v = wx.getStorageSync(USED_KEY);
+    const v = storage.get(USED_KEY);
     return Array.isArray(v) ? v : [];
   } catch (e) {
     return [];
@@ -162,7 +164,7 @@ function greetShare(now, rand) {
   const roll = typeof rand === "number" ? rand : Math.random();
   if (roll >= chance) {
     st.misses += 1; // 没发出去的尝试给下次加注（whale missed attempt 机制）
-    try { wx.setStorageSync(SHARE_KEY, st); } catch (e) {}
+    try { storage.set(SHARE_KEY, st); } catch (e) {}
     return "";
   }
   const used = loadUsed();
@@ -176,9 +178,9 @@ function greetShare(now, rand) {
   st.at = now0;
   st.misses = 0; // 发出去了就清加注
   st.dayCount += 1;
-  try { wx.setStorageSync(SHARE_KEY, st); } catch (e) {}
+  try { storage.set(SHARE_KEY, st); } catch (e) {}
   used.push(pick.t.toLowerCase());
-  try { wx.setStorageSync(USED_KEY, used.slice(-USED_MAX)); } catch (e) {}
+  try { storage.set(USED_KEY, used.slice(-USED_MAX)); } catch (e) {}
   return (
     "\n\n【刷到的热点】你刚看到一条热点「" + pick.t + "」（" + BOARD_NAMES[pick.p] + "榜上的）。" +
     "打招呼时可以顺口把这条分享给他，带上你自己的看法（该吐槽就吐槽，别像播报员念新闻；" +
@@ -209,7 +211,7 @@ function refresh(now) {
       boards.forEach((b, i) => { lists[b] = rs[i]; });
       const topics = mergeTopics(lists);
       if (!topics.length) return false; // 全挂：留旧缓存，别清空
-      wx.setStorageSync(CACHE_KEY, { at: now0, topics });
+      storage.set(CACHE_KEY, { at: now0, topics });
       return true;
     })
     .catch(() => { refreshing = false; return false; });

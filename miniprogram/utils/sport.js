@@ -1,4 +1,5 @@
 "use strict";
+const storage = require("../platform/storage");
 
 // 微信运动（v1.413.0，微信「微信运动·步数排行榜」同构）：两人的一天多了一块共同社交场——
 // 此前的互动都在动态里（v1.411 她给我点赞评论 / v1.412 楼中楼），真实微信里还有微信运动
@@ -164,7 +165,7 @@ function blockText(acc, stepsOfMine) {
 // ---- wx 编排层（页面/注入用，Node 测试走纯函数）----
 function load() {
   try {
-    const v = wx.getStorageSync(KEY);
+    const v = storage.get(KEY);
     return v && typeof v === "object" ? v : null;
   } catch (e) {
     return null;
@@ -173,7 +174,7 @@ function load() {
 
 function save(acc) {
   try {
-    wx.setStorageSync(KEY, acc);
+    storage.set(KEY, acc);
   } catch (e) {}
 }
 

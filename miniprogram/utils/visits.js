@@ -1,4 +1,5 @@
 "use strict";
+const storage = require("../platform/storage");
 
 // 他的到访账（v1.316.0，GA movement event 感知侧同构 + mem0 spatial metadata）：
 // v1.314 做了她自己的动线（movement event 自报侧），这期是另一半——旁人对移动的
@@ -14,7 +15,7 @@ const MAX_KEEP = 6;
 
 function load() {
   try {
-    const v = wx.getStorageSync(KEY);
+    const v = storage.get(KEY);
     return Array.isArray(v) ? v : [];
   } catch (e) {
     return [];
@@ -23,7 +24,7 @@ function load() {
 
 function save(list) {
   try {
-    wx.setStorageSync(KEY, list);
+    storage.set(KEY, list);
   } catch (e) {}
 }
 

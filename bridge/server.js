@@ -17,37 +17,17 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const asm = require("./assemble");
+const facts = require("./shared/facts");
+const chatContract = require("./shared/chat");
 
 const PORT = Number(process.env.AIGF_BRIDGE_PORT) || 8787;
 const HOST = process.argv.includes("--lan") ? "0.0.0.0" : "127.0.0.1";
 const DATA_DIR = process.env.AIGF_BRIDGE_DATA || path.join(__dirname, "data");
 const DATA_FILE = path.join(DATA_DIR, "facts.jsonl");
 
-// category 枚举：对齐七项目 → 小程序 hisData.js 组卷映射。misc 兜底。
-const CATEGORIES = ["body", "food", "travel", "work", "social", "blog", "style", "contact", "misc"];
-const MAX_FACT_LEN = 500;
+// category 枚举和事实清洗规则由 Node bridge 与 Worker 共用。
+const { CATEGORIES, normFact } = facts;
 const MAX_BODY = 2 * 1024 * 1024;
-
-// id = sha1(source+key+fact)：同一事实重复推送幂等；key 用于同主题归组（如 body:back）
-function factId(f) {
-  return crypto
-    .createHash("sha1")
-    .update(String(f.source) + "\u0000" + String(f.key || "") + "\u0000" + String(f.fact))
-    .digest("hex")
-    .slice(0, 20);
-}
-
-// 单条清洗：source/category/fact 必填合法；ts 缺省补当下；key 缺省空串。非法返回 null。
-function normFact(raw) {
-  if (!raw || typeof raw !== "object") return null;
-  const source = String(raw.source || "").trim().slice(0, 40);
-  const fact = String(raw.fact || "").trim().slice(0, MAX_FACT_LEN);
-  const category = CATEGORIES.indexOf(raw.category) >= 0 ? raw.category : "misc";
-  const key = String(raw.key || "").trim().slice(0, 80);
-  if (!source || !fact) return null;
-  const ts = Number.isFinite(raw.ts) && raw.ts > 0 ? Math.floor(raw.ts) : Date.now();
-  return { source, category, key, fact, ts };
-}
 
 function ensureDataFile() {
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -197,19 +177,13 @@ const server = http.createServer((req, res) => {
         send(res, 400, { ok: false, error: "bad json" });
         return;
       }
-      const ing = body && body.ingredients;
-      if (!ing || !Array.isArray(ing.softs) || !Array.isArray(ing.messages)) {
-        send(res, 400, { ok: false, error: "body 需为 {ingredients:{core,softs,messages}}" });
+      const converted = chatContract.toUpstreamBody(body, asm.assemble);
+      if (!converted.ok) {
+        send(res, 400, { ok: false, error: converted.error });
         return;
       }
-      const assembled = asm.assemble(ing.core, ing.softs, body.sysBudget);
-      if (assembled.dropped) console.log("[budget] 系统块超预算，已放弃", assembled.dropped, "块");
-      const out = Object.assign({}, body, {
-        messages: [{ role: "system", content: assembled.sys }].concat(ing.messages)
-      });
-      delete out.ingredients;
-      delete out.sysBudget;
-      forwardUpstream(res, Buffer.from(JSON.stringify(out)));
+      if (converted.dropped) console.log("[budget] 系统块超预算，已放弃", converted.dropped, "块");
+      forwardUpstream(res, Buffer.from(JSON.stringify(converted.body)));
     });
     return;
   }
@@ -224,7 +198,7 @@ const server = http.createServer((req, res) => {
       body.facts.forEach((raw, i) => {
         const f = normFact(raw);
         if (f) {
-          f.id = factId(f);
+          f.id = facts.factId(f, crypto.createHash);
           list.push(f);
         } else {
           bad.push(i);
@@ -252,4 +226,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { normFact, factId, loadAll, appendFacts, CATEGORIES, PORT, HOST };
+module.exports = { normFact, factId: (f) => facts.factId(f, crypto.createHash), loadAll, appendFacts, CATEGORIES, PORT, HOST };

@@ -7,6 +7,8 @@
 //    否则「上周在北京」会被当成现居地。
 // 她的位置永远来自状态机（设置/旅行事件），模型只能消费不能发明——这是防穿帮的根本。
 "use strict";
+const storage = require("../platform/storage");
+const http = require("../platform/http");
 
 const GEO_KEY = "aigf_geo";
 
@@ -62,16 +64,16 @@ function normalizeGeo(raw, now) {
 }
 
 function loadGeo(now) {
-  return normalizeGeo(wx.getStorageSync(GEO_KEY), now);
+  return normalizeGeo(storage.get(GEO_KEY), now);
 }
 
 function saveGeo(geo) {
-  wx.setStorageSync(GEO_KEY, normalizeGeo(geo));
+  storage.set(GEO_KEY, normalizeGeo(geo));
   return geo;
 }
 
 function resetGeo() {
-  wx.removeStorageSync(GEO_KEY);
+  storage.remove(GEO_KEY);
   return defaultGeo();
 }
 
@@ -427,7 +429,7 @@ function weatherFromRes(body) {
 }
 
 function loadWeather(now) {
-  const c = wx.getStorageSync(WEATHER_KEY);
+  const c = storage.get(WEATHER_KEY);
   return c && c.at && (now || Date.now()) - c.at < WEATHER_TTL && c.cond ? c : null;
 }
 
@@ -451,7 +453,7 @@ function geoDayKey(ts) {
 
 function loadWTemp() {
   try {
-    const v = wx.getStorageSync(WTEMP_KEY);
+    const v = storage.get(WTEMP_KEY);
     return Array.isArray(v) ? v : [];
   } catch (e) {
     return [];
@@ -460,7 +462,7 @@ function loadWTemp() {
 
 function saveWTemp(h) {
   try {
-    wx.setStorageSync(WTEMP_KEY, h);
+    storage.set(WTEMP_KEY, h);
   } catch (e) {}
 }
 
@@ -569,10 +571,10 @@ function refreshWeather(geo, now) {
   const g = normalizeGeo(geo, now);
   const now0 = now || Date.now();
   if (!g.herCity || g.mode === "traveling") return Promise.resolve(false);
-  const cached = wx.getStorageSync(WEATHER_KEY);
+  const cached = storage.get(WEATHER_KEY);
   if (cached && cached.city === g.herCity && now0 - cached.at < WEATHER_TTL) return Promise.resolve(false);
   return new Promise((resolve) => {
-    wx.request({
+    http.request({
       url: "https://60s.viki.moe/v2/weather?city=" + encodeURIComponent(g.herCity),
       method: "GET",
       timeout: 6000,
@@ -580,7 +582,7 @@ function refreshWeather(geo, now) {
         const w = weatherFromRes(res.data);
         if (w) {
           archiveWeatherTemp(cached, now0); // v1.324.0 跨天归档刷新前的温度
-          wx.setStorageSync(WEATHER_KEY, Object.assign({ at: now0, city: g.herCity }, w));
+          storage.set(WEATHER_KEY, Object.assign({ at: now0, city: g.herCity }, w));
         }
         resolve(!!w);
       },
@@ -600,16 +602,16 @@ function refreshHisWeather(geo, now) {
   const now0 = now || Date.now();
   const relKey = sameRelation(g);
   if (relKey !== "different" || !g.userCity) return Promise.resolve(false);
-  const cached = wx.getStorageSync(HWEATHER_KEY);
+  const cached = storage.get(HWEATHER_KEY);
   if (cached && cached.city === g.userCity && now0 - cached.at < WEATHER_TTL) return Promise.resolve(false);
   return new Promise((resolve) => {
-    wx.request({
+    http.request({
       url: "https://60s.viki.moe/v2/weather?city=" + encodeURIComponent(g.userCity),
       method: "GET",
       timeout: 6000,
       success: (res) => {
         const w = weatherFromRes(res.data);
-        if (w) wx.setStorageSync(HWEATHER_KEY, Object.assign({ at: now0, city: g.userCity }, w));
+        if (w) storage.set(HWEATHER_KEY, Object.assign({ at: now0, city: g.userCity }, w));
         resolve(!!w);
       },
       fail: () => resolve(false)
@@ -621,7 +623,7 @@ function hisWeatherBlock(geo, now) {
   const now0 = now || Date.now();
   // 异地守卫：同城/在路上/unknown 时缓存残留也不出块（关系判定以此刻事实为准）
   if (sameRelation(normalizeGeo(geo, now0)) !== "different") return "";
-  const h = (function () { const c = wx.getStorageSync(HWEATHER_KEY); return c && c.at && (now0) - c.at < WEATHER_TTL && c.cond ? c : null; })();
+  const h = (function () { const c = storage.get(HWEATHER_KEY); return c && c.at && (now0) - c.at < WEATHER_TTL && c.cond ? c : null; })();
   if (!h || !h.city) return "";
   let s = "\n【他那边天气】他在" + h.city + "，现在" + h.cond + "、" + h.temp + " 度左右";
   const mine = loadWeather(now0);
@@ -658,7 +660,7 @@ function sunsetNote(geo, now) {
   if (delta <= 0) s += "，天黑得也太早了";
   else s += "，才过没多久就全黑透了，白天短得离谱";
   if (sameRelation(normalizeGeo(geo, now0)) === "different") {
-    const h = wx.getStorageSync(HWEATHER_KEY);
+    const h = storage.get(HWEATHER_KEY);
     if (h && h.at && now0 - h.at < WEATHER_TTL && h.sunset) {
       const hm = /^(\d{1,2}):(\d{2})$/.exec(h.sunset);
       if (hm) {
@@ -767,13 +769,13 @@ const GREET_SERVED_KEY = "aigf_greet_served";
 
 // 当天已用 gtopic 开过场 → 返回记录；没说过/跨天 → null
 function greetServed(now) {
-  const c = wx.getStorageSync(GREET_SERVED_KEY);
+  const c = storage.get(GREET_SERVED_KEY);
   if (!c || !c.dayKey) return null;
   return c.dayKey === geoDayKey(now || Date.now()) ? c : null;
 }
 
 function markGreetServed(now) {
-  wx.setStorageSync(GREET_SERVED_KEY, { dayKey: geoDayKey(now || Date.now()) });
+  storage.set(GREET_SERVED_KEY, { dayKey: geoDayKey(now || Date.now()) });
 }
 
 // ---- v1.4.6 geo×mood：位置与天气是「有原因的无缘由」情绪来源 ----

@@ -8,8 +8,10 @@ const chatFlow = require("../../utils/chatFlow");
 const store = require("../../utils/store");
 const tts = require("../../utils/tts");
 const ai = require("../../utils/ai");
+const handoffs = require("../../application/handoffs");
+const files = require("../../platform/files");
 
-const fsm = wx.getFileSystemManager();
+const fsm = files.manager();
 // 通语境叮嘱（sysExtra 每轮带）：电话里不长篇大论，一句一句说
 const CALL_EXTRA =
   "\n\n【你们正在语音通话中】这不是打字聊天：回复要像打电话时说的话——口语、短句，" +
@@ -45,9 +47,8 @@ Page({
     // （opener）直出上屏+TTS，语境轻锚（note）并进这轮通语境叮嘱，消费即删交接键。
     this.callinExtra = "";
     const incoming = options && options.mode === "incoming";
-    const ci = incoming ? wx.getStorageSync("callIncoming") : null;
+    const ci = incoming ? handoffs.take("callIncoming") : null;
     if (ci && ci.opener) {
-      try { wx.setStorageSync("callIncoming", ""); } catch (e2) { /* 静默 */ }
       this.callinExtra = ci.note || "";
       this.setData({ ringing: false });
       this.connect();
@@ -135,7 +136,7 @@ Page({
     if (!text || this.destroyed) return;
     const buf = await tts.synthesize(text, this.settings.siliconKey || "");
     if (!buf || this.destroyed) return;
-    const dir = wx.env.USER_DATA_PATH + "/aigf_call";
+    const dir = files.root() + "/aigf_call";
     await new Promise((resolve) => {
       fsm.mkdir({ dirPath: dir, recursive: true, complete: resolve });
     });
@@ -161,7 +162,7 @@ Page({
     try { this.audio.destroy(); } catch (e) { /* 未播放 */ }
     const duration = this.data.ringing ? "" : this.data.timeLabel; // 振铃中挂断=没接通，无时长
     if (this.transcript.length) {
-      wx.setStorageSync("callTranscript", { messages: this.transcript, duration });
+      handoffs.put("callTranscript", { messages: this.transcript, duration });
     }
     if (!silent) wx.navigateBack({ fail() {} });
   }

@@ -1,4 +1,5 @@
 "use strict";
+const storage = require("../platform/storage");
 
 // 微信「置顶聊天消息」（v1.414.0，微信 v8.0.24 长按消息→置顶聊天 同构）：会话里可以
 // 把某条消息置顶，聊天页顶部出一条「置顶聊天」条，点击跳到那条消息，每个会话同时只有
@@ -124,7 +125,7 @@ function blockText(acc) {
 // ---- wx 编排层（chatFlow 注入链用，Node 测试走纯函数）----
 function load() {
   try {
-    const v = wx.getStorageSync(KEY);
+    const v = storage.get(KEY);
     return v && typeof v === "object" ? v : null;
   } catch (e) {
     return null;
@@ -133,7 +134,7 @@ function load() {
 
 function save(acc) {
   try {
-    wx.setStorageSync(KEY, acc);
+    storage.set(KEY, acc);
   } catch (e) {}
 }
 

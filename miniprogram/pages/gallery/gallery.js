@@ -2,9 +2,10 @@
 // 纯本地：不上传任何服务器。
 const store = require("../../utils/store");
 const { cleanDir } = require("../../utils/cleanup");
+const files = require("../../platform/files");
 
-const fsm = wx.getFileSystemManager();
-const DIR = wx.env.USER_DATA_PATH + "/aigf_gallery";
+const fsm = files.manager();
+const DIR = files.root() + "/aigf_gallery";
 
 function ensureDir() {
   return new Promise((resolve) => {

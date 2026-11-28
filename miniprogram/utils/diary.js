@@ -1,4 +1,6 @@
 "use strict";
+const storage = require("../platform/storage");
+const http = require("../platform/http");
 
 const config = require("./config"); // v1.422.0 聊天上云：聊天可用判定统一走 config.chatReady
 
@@ -23,7 +25,7 @@ function dayKey(now) {
 
 function load() {
   try {
-    const v = wx.getStorageSync(KEY);
+    const v = storage.get(KEY);
     return v || null;
   } catch (e) {
     return null;
@@ -32,14 +34,14 @@ function load() {
 
 function save(v) {
   try {
-    wx.setStorageSync(KEY, v);
+    storage.set(KEY, v);
   } catch (e) {}
 }
 
 // 归档（朋友圈动态源）：新的成功日记追加进档案，同日期只留一条，超量从头砍
 function loadArchive() {
   try {
-    const v = wx.getStorageSync(ARC_KEY);
+    const v = storage.get(ARC_KEY);
     return Array.isArray(v) ? v : [];
   } catch (e) {
     return [];
@@ -52,7 +54,7 @@ function archiveOne(date, text) {
   arc.push({ date: date, text: text });
   while (arc.length > ARC_CAP) arc.shift();
   try {
-    wx.setStorageSync(ARC_KEY, arc);
+    storage.set(ARC_KEY, arc);
   } catch (e) {}
 }
 
@@ -75,7 +77,7 @@ function llmPrompt(exchange) {
 
 function llmAsk(settings, prompt) {
   return new Promise((resolve) => {
-    wx.request({
+    http.request({
       url: settings.apiBase,
       method: "POST",
       timeout: 60000,

@@ -1,17 +1,19 @@
+const storage = require("../platform/storage");
 // 我的资料（v1.303.0）：用户本人的头像+昵称。微信「头像昵称填写能力」同构——
 // 头像走 button open-type="chooseAvatar" 拿临时文件后落盘到用户目录，昵称走 input type="nickname"。
 // 纯本地：聊天右侧头像、朋友圈署名/评论名/点赞名、导出署名全 app 通用；不上传任何服务器。
+const files = require("../platform/files");
 const ME_KEY = "aigf_me";
-const AVATAR_PATH = wx.env.USER_DATA_PATH + "/aigf_avatar.png";
+const AVATAR_PATH = files.root() + "/aigf_avatar.png";
 const DEFAULT_NICK = "我";
 
 function fsm() {
-  return wx.getFileSystemManager();
+  return files.manager();
 }
 
 function loadMe() {
   try {
-    const v = wx.getStorageSync(ME_KEY);
+    const v = storage.get(ME_KEY);
     if (v && typeof v === "object") {
       return {
         nickname: typeof v.nickname === "string" && v.nickname.trim() ? v.nickname.trim() : DEFAULT_NICK,
@@ -49,7 +51,7 @@ function saveMe(nickname, tempAvatarPath) {
   return pickAvatar.then((avatar) => {
     const next = { nickname: nick, avatar: avatar };
     try {
-      wx.setStorageSync(ME_KEY, next);
+      storage.set(ME_KEY, next);
     } catch (e) {
       // storage 异常静默
     }

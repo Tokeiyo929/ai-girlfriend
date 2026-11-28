@@ -7,6 +7,7 @@ const store = require("../../utils/store");
 const hs = require("../../utils/historySearch");
 const exporter = require("../../utils/exporter");
 const { dayKey, dayLabel } = require("../../utils/timeGroup");
+const searchSession = require("../../application/searchSession");
 
 Page({
   data: {
@@ -20,7 +21,7 @@ Page({
   },
 
   onLoad(options) {
-    this.setData({ hist: wx.getStorageSync("searchHist") || [] });
+    this.setData({ hist: searchSession.loadHistory() });
     // 带词跳入（v1.263.0，微信长按→搜一搜 同构）：带 q 参数进页直接查一发（微信搜一搜
     // 同款直出结果），并按确认搜索同款入历史
     if (options && options.q) {
@@ -49,10 +50,7 @@ Page({
   pushHist(q) {
     const word = String(q).trim();
     if (!word) return;
-    const list = (wx.getStorageSync("searchHist") || []).filter((x) => x !== word);
-    list.unshift(word);
-    const cut = list.slice(0, 10);
-    wx.setStorageSync("searchHist", cut);
+    const cut = searchSession.remember(word);
     this.setData({ hist: cut });
   },
 
@@ -70,7 +68,7 @@ Page({
       content: "确定清空全部搜索历史？",
       success: (r) => {
         if (!r.confirm) return;
-        wx.setStorageSync("searchHist", []);
+        searchSession.clearHistory();
         this.setData({ hist: [] });
       }
     });
@@ -103,7 +101,7 @@ Page({
 
   // 点结果/点图/点日子共用的跳转通道：把目标消息的历史下标交给聊天页（onShow 消费），原路返回
   jumpBack(index) {
-    wx.setStorageSync("searchJump", { index });
+    searchSession.putJump(index);
     wx.navigateBack({ delta: 2, fail: () => wx.navigateBack({ fail: () => wx.redirectTo({ url: "/pages/chat/chat" }) }) });
   },
 

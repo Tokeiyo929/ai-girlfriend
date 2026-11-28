@@ -2,8 +2,9 @@
 // 可清的只有聊天图片与聊天视频（微信同款语义：清媒体留字，账本不动，气泡变灰块占位）；
 // 收藏图片/表情包/聊天背景是主动资产，只显示不给清。
 const { cleanDir, fmtSize, walkDir } = require("../../utils/cleanup");
+const files = require("../../platform/files");
 
-const ROOT = wx.env.USER_DATA_PATH;
+const ROOT = files.root();
 // 目录清单单点维护：key 同时是清理入口的 dataset
 const DIRS = [
   { key: "chat", name: "聊天图片", dir: ROOT + "/aigf_chat", clearable: true },

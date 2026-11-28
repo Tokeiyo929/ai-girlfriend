@@ -1,4 +1,5 @@
 "use strict";
+const storage = require("../platform/storage");
 
 // 他的承诺账本（v1.32.0，promises.js 的镜像方向）：v1.11.0 记的是「她答应他的」——
 // 她自律兑现；这个是「**他**答应**她**的」——她上心等着。AI 伴侣另一半穿帮：他说
@@ -26,7 +27,7 @@ const RE_NOT = /(上次|之前|本来|差点|早知道|要不是)/; // 回忆/�
 
 function load() {
   try {
-    const v = wx.getStorageSync(KEY);
+    const v = storage.get(KEY);
     return Array.isArray(v) ? v : [];
   } catch (e) {
     return [];
@@ -35,7 +36,7 @@ function load() {
 
 function save(list) {
   try {
-    wx.setStorageSync(KEY, list);
+    storage.set(KEY, list);
   } catch (e) {}
 }
 

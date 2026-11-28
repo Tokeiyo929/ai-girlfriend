@@ -3,9 +3,11 @@
 const store = require("../../utils/store");
 const exporter = require("../../utils/exporter");
 const { cleanDir } = require("../../utils/cleanup");
+const handoffs = require("../../application/handoffs");
+const files = require("../../platform/files");
 
 // 收藏图目录：与聊天图（/aigf_chat）分开，清账本删不到这里
-const DIR = wx.env.USER_DATA_PATH + "/aigf_fav";
+const DIR = files.root() + "/aigf_fav";
 
 Page({
   data: {
@@ -48,7 +50,7 @@ Page({
   // 再发一次（微信收藏→转发到聊天同构）：内容存进一次性交接键返回聊天页，
   // 由聊天页 onShow 消费发出；这里只交接不落库
   resend(target) {
-    wx.setStorageSync("favResend", { content: target.content, imgPath: target.imgPath });
+    handoffs.put("favResend", { content: target.content, imgPath: target.imgPath });
     wx.navigateBack();
   },
 

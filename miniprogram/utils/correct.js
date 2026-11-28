@@ -1,4 +1,5 @@
 "use strict";
+const storage = require("../platform/storage");
 
 // 她记错会改口（v1.16.0）：他纠正她记错的事（「你记错了，是阳朔不是桂林」）时，
 // 纠正原话即时入账、下轮起注入让她按对的版本说——不用等每 6 轮的 memory.consolidate
@@ -18,7 +19,7 @@ const RE_CORRECT = /(记错|说错|搞错|弄错|听错|不对啦|才不是)/;
 
 function load() {
   try {
-    const v = wx.getStorageSync(KEY);
+    const v = storage.get(KEY);
     return Array.isArray(v) ? v : [];
   } catch (e) {
     return [];
@@ -27,7 +28,7 @@ function load() {
 
 function save(list) {
   try {
-    wx.setStorageSync(KEY, list);
+    storage.set(KEY, list);
   } catch (e) {}
 }
 

@@ -1,4 +1,6 @@
 "use strict";
+const storage = require("../platform/storage");
+const http = require("../platform/http");
 
 const config = require("./config"); // v1.422.0 聊天上云：聊天可用判定统一走 config.chatReady
 
@@ -27,7 +29,7 @@ const SIGNALS = ["哈哈", "笑死", "hhh", "233", "绝了", "救命", "乐死",
 
 function load() {
   try {
-    const v = wx.getStorageSync(KEY);
+    const v = storage.get(KEY);
     return Array.isArray(v) ? v : [];
   } catch (e) {
     return [];
@@ -36,7 +38,7 @@ function load() {
 
 function save(list) {
   try {
-    wx.setStorageSync(KEY, list);
+    storage.set(KEY, list);
   } catch (e) {}
 }
 
@@ -54,7 +56,7 @@ function llmPrompt(msg) {
 
 function llmAsk(settings, prompt) {
   return new Promise((resolve) => {
-    wx.request({
+    http.request({
       url: settings.apiBase,
       method: "POST",
       timeout: 60000,
@@ -137,10 +139,10 @@ async function mine(settings, msg, now) {
   const text = String(msg || "").trim();
   if (!text || text.length < MIN_MSG || !hasSignal(text)) return false;
   if (!config.chatReady(settings)) return false;
-  const lm = Number(wx.getStorageSync(KEY_LM) || 0);
+  const lm = Number(storage.get(KEY_LM) || 0);
   if (now0 - lm < THROTTLE) return false;
   try {
-    wx.setStorageSync(KEY_LM, now0);
+    storage.set(KEY_LM, now0);
     const cap = parseJoke(text, await llmAsk(settings, llmPrompt(text)));
     if (!cap) return false;
     const list = load();

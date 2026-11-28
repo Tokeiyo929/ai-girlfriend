@@ -1,4 +1,5 @@
 "use strict";
+const storage = require("../platform/storage");
 
 // 他的生日账（v1.321.0，mem0 user profile birthday 同构：人物档案的生日字段惯例）。
 // 全 app 从没人问过「他生日是哪天」——hisData 铁律只存 bridge 推送的事实（不收聊天
@@ -16,7 +17,7 @@ const KEY = "aigf_his_bday";
 
 function load() {
   try {
-    const v = wx.getStorageSync(KEY);
+    const v = storage.get(KEY);
     return v && typeof v === "object" ? v : null;
   } catch (e) {
     return null;
@@ -25,7 +26,7 @@ function load() {
 
 function save(v) {
   try {
-    wx.setStorageSync(KEY, v);
+    storage.set(KEY, v);
   } catch (e) {}
 }
 

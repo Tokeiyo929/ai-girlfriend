@@ -1,5 +1,8 @@
 "use strict";
 
+const storage = require("../platform/storage");
+const http = require("../platform/http");
+
 // 语义检索信号（v1.7.0，对齐 SillyTavern vectorized / mem0 multi-signal）：
 // SiliconFlow bge-m3（免费档）把人物志各卷预埋成向量缓存本地，每轮把他的话嵌入
 // 一次，cosine 召回最相关的卷。定位是关键词激活的「附加路径」——只在关键词一无所
@@ -30,7 +33,7 @@ function cosine(a, b) {
 
 function cacheGet() {
   try {
-    return wx.getStorageSync(KEY) || null;
+    return storage.get(KEY) || null;
   } catch (e) {
     return null;
   }
@@ -38,17 +41,17 @@ function cacheGet() {
 
 function cachePut(data) {
   try {
-    wx.setStorageSync(KEY, data);
+    storage.set(KEY, data);
   } catch (e) {
     // 存不进去就不缓存：语义照常工作，只是每次多花首建的请求量
   }
 }
 
 // OpenAI 兼容 /embeddings：input 传数组返回同序向量。任何失败 resolve null。
-// requestFn 可注入（smoke 用），默认 wx.request。
+// requestFn 可注入（smoke 用），默认平台 HTTP 适配器。
 function embedBatch(texts, settings, requestFn) {
   return new Promise(function (resolve) {
-    const req = requestFn || (typeof wx !== "undefined" ? wx.request : null);
+    const req = requestFn || http.request;
     if (!req || !settings || !settings.siliconKey) return resolve(null);
     try {
       req({
@@ -74,7 +77,7 @@ function embedBatch(texts, settings, requestFn) {
       fail: function () { resolve(null); }
       });
     } catch (e) {
-      resolve(null); // 连 wx.request 本体都同步炸了也不能带崩聊天
+      resolve(null); // 连平台请求适配器都同步炸了也不能带崩聊天
     }
   });
 }

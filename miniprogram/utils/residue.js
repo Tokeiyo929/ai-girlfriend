@@ -1,4 +1,5 @@
 "use strict";
+const storage = require("../platform/storage");
 
 // 回复卫生（v1.5.5，Mirrai assistant-residue 移植 + v1.5.7 防复读）：她每轮回复出站后体检 AI 味——
 // 问句结尾（客服收尾）、情绪确认套话开头、列表体、超长（超她自己历史长度 P90）、复读（MaiBot 表达多样性）。
@@ -34,7 +35,7 @@ const TELL_TEXT = {
 
 function load() {
   try {
-    return wx.getStorageSync(KEY) || null;
+    return storage.get(KEY) || null;
   } catch (e) {
     return null;
   }
@@ -42,8 +43,8 @@ function load() {
 
 function save(v) {
   try {
-    if (v) wx.setStorageSync(KEY, v);
-    else wx.removeStorageSync(KEY);
+    if (v) storage.set(KEY, v);
+    else storage.remove(KEY);
   } catch (e) {}
 }
 

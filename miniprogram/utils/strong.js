@@ -5,13 +5,14 @@
 // 全屏通知（wx.requestSubscribeMessage 需一次性授权且模板受限，开发者工具恒失败），全屏
 // 提醒收窄为应用内浮层——应用开着才见。
 "use strict";
+const storage = require("../platform/storage");
 
 const KEY = "aigf_strong_remind";
 const ARM_MS = 3 * 3600 * 1000; // 微信同款 3 小时窗
 
 function load() {
   try {
-    const v = wx.getStorageSync(KEY);
+    const v = storage.get(KEY);
     if (!v || typeof v !== "object") return { on: 0, at: 0 };
     return {
       on: v.on === 1 ? 1 : 0,
@@ -24,7 +25,7 @@ function load() {
 
 function save(rec) {
   try {
-    wx.setStorageSync(KEY, { on: rec.on === 1 ? 1 : 0, at: rec.at || 0 });
+    storage.set(KEY, { on: rec.on === 1 ? 1 : 0, at: rec.at || 0 });
   } catch (e) {
     // storage 异常静默
   }

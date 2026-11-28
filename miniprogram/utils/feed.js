@@ -1,4 +1,5 @@
 "use strict";
+const storage = require("../platform/storage");
 
 // 她发朋友圈（v1.17.0）：她的一天有了社交外显——午休/晚上各一个发帖时点，确定性
 // 伪随机（日期+时段 hash）决定发不发，一天 0-2 条，不是机器人式每天准点播报。
@@ -41,7 +42,7 @@ function dayKey(now) {
 
 function load() {
   try {
-    const v = wx.getStorageSync(KEY);
+    const v = storage.get(KEY);
     return Array.isArray(v) ? v : [];
   } catch (e) {
     return [];
@@ -50,7 +51,7 @@ function load() {
 
 function save(list) {
   try {
-    wx.setStorageSync(KEY, list);
+    storage.set(KEY, list);
   } catch (e) {}
 }
 

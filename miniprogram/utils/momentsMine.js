@@ -1,15 +1,17 @@
+const storage = require("../platform/storage");
 // 我的动态（v1.303.0，朋友圈原生化）：他自己在朋友圈发的图文（文字 + 最多 9 图），
 // 与她的动态（utils/feed）按时间混排展示。纯本地：图落盘 USER_DATA_PATH/aigf_moment/
 // （chooseMedia 的 temp 路径会失效，必须拷贝；同 me.js 头像落盘先例）。
 // 她的互动注入块只接她动态上的点赞/评论（feed.block）。
 // v1.411.0 双向互动：我的动态带 hr 账（她给我点赞/评论，utils/hermoments 决策，
 // sanitize 白名单收 hr 字段），朋友圈从单向变双向。
+const files = require("../platform/files");
 const KEY = "aigf_moments_mine";
-const DIR = wx.env.USER_DATA_PATH + "/aigf_moment";
+const DIR = files.root() + "/aigf_moment";
 const CAP = 200; // storage 保险丝（自己发动态频率远低于她，够用）
 
 function fsm() {
-  return wx.getFileSystemManager();
+  return files.manager();
 }
 
 // 她的互动账白名单化（v1.411.0，hermoments.react 落的 hr；v1.412.0 收楼中楼 reply/ans）：
@@ -58,7 +60,7 @@ function sanitize(v) {
 
 function load() {
   try {
-    const v = wx.getStorageSync(KEY);
+    const v = storage.get(KEY);
     if (!Array.isArray(v)) return [];
     return v.map(sanitize).filter(Boolean);
   } catch (e) {
@@ -68,7 +70,7 @@ function load() {
 
 function save(list) {
   try {
-    wx.setStorageSync(KEY, list);
+    storage.set(KEY, list);
   } catch (e) {}
 }
 
