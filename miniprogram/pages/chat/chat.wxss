@@ -366,8 +366,10 @@
   border-radius: 12rpx;
 }
 .red-emoji {
-  font-size: 56rpx;
+  width: 56rpx;
+  height: 56rpx;
   margin-right: 20rpx;
+  flex-shrink: 0;
 }
 .red-main {
   display: flex;

@@ -662,7 +662,7 @@ Page({
       return;
     }
     wx.showModal({
-      title: "🧧 心意红包",
+      title: "心意红包",
       content: "金额 ¥" + m.red.amount + " · " + (m.red.state === "got" ? "已领取" : m.red.state === "expired" ? "已过期 · 金额已退回" : "待领取") + "（个人自用模拟，不动真钱）",
       showCancel: false
     });

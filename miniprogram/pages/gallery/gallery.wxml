@@ -19,7 +19,8 @@
   </view>
 
   <view wx:if="{{photos.length === 0}}" class="empty">
-    <view class="empty-emoji">💝</view>
+    <!-- 空态图标内联 SVG（v1.429.7，v1.429.4 同族去 emoji）：红心填充 #f2495c 与 ⊕ 面板心动相册红点缀同源 -->
+    <image class="empty-emoji" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2YyNDk1YyI+PHBhdGggZD0iTTEyIDIxLjM1bC0xLjQ1LTEuMzJDNS40IDE1LjM2IDIgMTIuMjggMiA4LjUgMiA1LjQyIDQuNDIgMyA3LjUgM2MxLjc0IDAgMy40MS44MSA0LjUgMi4wOUMxMy4wOSAzLjgxIDE0Ljc2IDMgMTYuNSAzIDE5LjU4IDMgMjIgNS40MiAyMiA4LjVjMCAzLjc4LTMuNCA2Ljg2LTguNTUgMTEuNTRMMTIgMjEuMzV6Ii8+PC9zdmc+" />
     <view class="empty-text">看到心动类型的照片，就存到这里</view>
   </view>
 </view>

@@ -60,7 +60,8 @@
 }
 
 .empty-emoji {
-  font-size: 88rpx;
+  width: 88rpx;
+  height: 88rpx;
 }
 
 .empty-text {

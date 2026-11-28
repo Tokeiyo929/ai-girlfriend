@@ -222,7 +222,8 @@
 }
 
 .empty-icon {
-  font-size: 88rpx;
+  width: 88rpx;
+  height: 88rpx;
 }
 
 .empty-title {

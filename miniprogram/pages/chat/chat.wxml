@@ -94,7 +94,8 @@
             </view>
             <!-- 心意红包（v1.232.0，微信 ⊕→红包 同构）：橙卡（🧧+留言+状态字），点卡看金额详情 -->
             <view wx:if="{{item.msg.red && !item.msg.recalled}}" class="red-card" data-id="{{item.msg.id}}" bindtap="onRedTap">
-              <view class="red-emoji">🧧</view>
+                            <!-- 红包卡图标内联 SVG（v1.429.7，去 emoji）：白线稿红包（封盖弧+封印圆）在橙卡上 -->
+              <image class="red-emoji" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iNC41IiB5PSIyLjUiIHdpZHRoPSIxNSIgaGVpZ2h0PSIxOSIgcng9IjIiLz48cGF0aCBkPSJNNC41IDYuNWMyLjMgMyA0LjggNC41IDcuNSA0LjVzNS4yLTEuNSA3LjUtNC41Ii8+PGNpcmNsZSBjeD0iMTIiIGN5PSIxNC41IiByPSIyIi8+PC9zdmc+" />
               <view class="red-main">
                 <view class="red-note">{{item.msg.red.note || "恭喜发财，大吉大利"}}</view>
                 <view class="red-state">{{item.msg.red.state === 'got' ? "小雅已领取" : item.msg.red.state === 'expired' ? "已过期" : "待领取"}}</view>
@@ -153,7 +154,8 @@
                  点卡进拆红包浮层（onRedTap 按 role 分流）；content "[红包] 「留言」" 是给模型/搜索看的
                  文字层，卡在就不渲染防双份 -->
             <view wx:if="{{item.msg.red && !item.msg.recalled}}" class="red-card" data-id="{{item.msg.id}}" bindtap="onRedTap">
-              <view class="red-emoji">🧧</view>
+                            <!-- 红包卡图标内联 SVG（v1.429.7，去 emoji）：白线稿红包（封盖弧+封印圆）在橙卡上 -->
+              <image class="red-emoji" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iNC41IiB5PSIyLjUiIHdpZHRoPSIxNSIgaGVpZ2h0PSIxOSIgcng9IjIiLz48cGF0aCBkPSJNNC41IDYuNWMyLjMgMyA0LjggNC41IDcuNSA0LjVzNS4yLTEuNSA3LjUtNC41Ii8+PGNpcmNsZSBjeD0iMTIiIGN5PSIxNC41IiByPSIyIi8+PC9zdmc+" />
               <view class="red-main">
                 <view class="red-note">{{item.msg.red.note || "恭喜发财，大吉大利"}}</view>
                 <view class="red-state">{{item.msg.red.state === 'got' ? "我已领取" : item.msg.red.state === 'expired' ? "已过期" : "待领取"}}</view>
@@ -349,7 +351,7 @@
   <!-- 红包面板（v1.232.0，微信 ⊕→红包 同构）：金额+留言+塞钱进红包，纯本地模拟零支付 -->
   <view wx:if="{{redOpen}}" class="plus-mask" bindtap="onRedCancel"></view>
   <view class="plus-panel red-panel {{redOpen ? 'open' : ''}}">
-    <view class="red-title">🧧 心意红包</view>
+    <view class="red-title">心意红包</view>
     <input class="red-amount" type="digit" value="{{redAmount}}" bindinput="onRedAmount" placeholder="金额（0-888 元）" maxlength="6" />
     <input class="red-note" value="{{redNote}}" bindinput="onRedNote" placeholder="恭喜发财，大吉大利" maxlength="20" />
     <view class="red-send" bindtap="onRedSend">塞钱进红包（模拟）</view>
@@ -360,7 +362,7 @@
        微信转账是实打实的「给你打钱」（红包是节日心意），卡镜像她侧 herpay 橙卡 -->
   <view wx:if="{{transferOpen}}" class="plus-mask" bindtap="onTransferCancel"></view>
   <view class="plus-panel red-panel {{transferOpen ? 'open' : ''}}">
-    <view class="red-title">💳 转账</view>
+    <view class="red-title">转账</view>
     <input class="red-amount" type="digit" value="{{transferAmount}}" bindinput="onTransferAmount" placeholder="金额（0-888 元）" maxlength="6" />
     <input class="red-note" value="{{transferNote}}" bindinput="onTransferNote" placeholder="添加转账说明" maxlength="20" />
     <view class="red-send" bindtap="onTransferSend">确认转账（模拟）</view>

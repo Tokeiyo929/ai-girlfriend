@@ -1,7 +1,8 @@
 <view class="wrap">
   <block wx:if="{{empty}}">
     <view class="empty">
-      <view class="empty-icon">📖</view>
+      <!-- 空态图标内联 SVG（v1.429.7，v1.429.4 同族去 emoji）：书本裸线灰稿与 ⊕ 面板同族 -->
+      <image class="empty-icon" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTQgMTkuNUEyLjUgMi41IDAgMCAxIDYuNSAxN0gyMCIvPjxwYXRoIGQ9Ik02LjUgMkgyMHYyMEg2LjVBMi41IDIuNSAwIDAgMSA0IDE5LjV2LTE1QTIuNSAyLjUgMCAwIDEgNi41IDJ6Ii8+PC9zdmc+" />
       <view class="empty-title">账本还是空的</view>
       <view class="empty-sub">去聊天页说句话，这个故事就从今天开始记。</view>
     </view>

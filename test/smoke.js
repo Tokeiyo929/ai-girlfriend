@@ -5292,7 +5292,7 @@ asyncTests.push(async function testRedPacket() {
   const composer = read("application/messageComposer.js");
   const payload = read("utils/chatPayload.js");
 
-  ok("rd.cell", wxml.indexOf('bindtap="onPlusRed"') >= 0 && wxml.indexOf("🧧") >= 0, "⊕ 第五格红包入口");
+  ok("rd.cell", wxml.indexOf('bindtap="onPlusRed"') >= 0 && wxml.indexOf("class=\"plus-icon-svg\"") >= 0, "⊕ 第五格红包入口（v1.429.7 图标锚随去 emoji 口径反转）");
   ok("rd.panel", wxml.indexOf('bindinput="onRedAmount"') >= 0 && wxml.indexOf('bindinput="onRedNote"') >= 0 && wxml.indexOf('bindtap="onRedSend"') >= 0, "红包面板：金额+留言+塞钱进红包");
   ok("rd.send", (src.indexOf('if (!(amt > 0) || amt > 888)') >= 0 && src.indexOf('red: { amount: Math.round(amt * 100) / 100, note: note, state: "sent" }') >= 0 && src.indexOf('content: "[红包]"') >= 0) || (src.indexOf("messageComposer.redPacket") >= 0 && composer.indexOf("function redPacket") >= 0 && composer.indexOf('content: "[红包]"') >= 0), "发送校验 0-888 + red 结构落库 + content 文字承载（载荷/搜索零改）");
   ok("rd.got", src.indexOf('msg.red.state !== "sent") return;') >= 0 && src.indexOf('msg.red.state = "got";') >= 0 && src.indexOf("receiveRed(mid)") >= 0 && src.indexOf("if (this.unloaded) return;") >= 0, "延时 2-5s 领取翻转 state（unloaded 守卫），只改卡零打扰");
@@ -5852,7 +5852,7 @@ asyncTests.push(async function testUnsay() {
   ok("rp.wxml", rpWxml.indexOf('wx:if="{{item.msg.red && !item.msg.recalled}}" class="red-card" data-id="{{item.msg.id}}" bindtap="onRedTap"') >= 1 && rpWxml.indexOf("我已领取") >= 0 && rpWxml.indexOf("item.msg.content !== '' && !item.msg.voicePath && !item.msg.red") >= 0, "她侧橙卡镜像（我已领取/待领取状态字），content 文字层避让防双份；v1.410.0 起语音同链排除（语音正文收进长按转文字）");
   ok("rp.flip", rpWxml.indexOf('wx:if="{{openRed}}" class="rp-mask"') >= 0 && rpWxml.indexOf('catchtap="onRedOpen"') >= 0 && rpWxml.indexOf("rp-amt") >= 0 && rpWxml.indexOf("onRedClose") >= 0, "拆红包浮层：封面「開」钮→点开→金额落袋，遮罩/关闭收起");
   ok("rp.wxss", rpWxss.indexOf(".rp-flip") >= 0 && rpWxss.indexOf(".rp-amt") >= 0 && rpWxss.indexOf("#e6543c") >= 0, "浮层样式：橙红封面+金额落袋");
-  ok("rp.split", rpChatSrc.indexOf('if (m.role !== "user") {') >= 0 && rpChatSrc.indexOf('title: "🧧 心意红包"') >= 0, "onRedTap 按 role 分流：她发的进拆红包浮层，我发的保持金额详情");
+  ok("rp.split", rpChatSrc.indexOf('if (m.role !== "user") {') >= 0 && rpChatSrc.indexOf('title: "心意红包"') >= 0, "onRedTap 按 role 分流：她发的进拆红包浮层，我发的保持金额详情");
 });
 
 asyncTests.push(async function testHerpat() {
