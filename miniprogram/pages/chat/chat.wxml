@@ -334,6 +334,15 @@
         <view class="plus-icon">📞</view>
         <view class="plus-label">语音通话</view>
       </view>
+      <!-- 特有功能收编（v1.429.2）：正版微信没有的功能全住加号栏，不散在外面做入口 -->
+      <view class="plus-cell" bindtap="goGallery">
+        <view class="plus-icon">💗</view>
+        <view class="plus-label">心动相册</view>
+      </view>
+      <view class="plus-cell" bindtap="goReport">
+        <view class="plus-icon">📖</view>
+        <view class="plus-label">我们的故事</view>
+      </view>
     </view>
   </view>
 

@@ -54,10 +54,11 @@
   color: var(--wx-fg);
 }
 
-/* 封面：CSS 暮色渐变（无需图片素材），右下她头像溢出封面下缘 */
+/* 封面：冷灰山景渐变（v1.429.2，微信默认封面同款阴天灰蓝调；自造紫粉暮色弃用），
+   右下她头像溢出封面下缘 */
 .cover {
   height: 560rpx;
-  background: linear-gradient(165deg, #8ea5c8 0%, #b48fc2 42%, #e8a2a0 76%, #f3c8a6 100%);
+  background: linear-gradient(180deg, #a2adb9 0%, #8b98a7 48%, #66737f 100%);
   position: relative;
   margin-bottom: 130rpx; /* 给溢出的头像留视觉空间 */
 }

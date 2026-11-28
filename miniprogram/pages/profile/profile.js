@@ -64,6 +64,10 @@ Page({
     wx.navigateBack({ fail: () => wx.redirectTo({ url: "/pages/chat/chat" }) });
   },
 
+  goCall() {
+    wx.navigateTo({ url: "/pages/call/call", fail() {} });
+  },
+
   goMoments() {
     wx.navigateTo({ url: "/pages/moments/moments" });
   },

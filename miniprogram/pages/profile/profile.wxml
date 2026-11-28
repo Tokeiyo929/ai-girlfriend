@@ -22,22 +22,7 @@
     </view>
   </view>
 
-  <!-- 心动相册入口：前三张缩略图 + 计数 -->
-  <view class="cell link" bindtap="goGallery">
-    <view class="row">
-      <text class="label">心动相册</text>
-      <view class="preview">
-        <view class="thumbs">
-          <view wx:for="{{photoThumbs}}" wx:key="*this" class="thumb">
-            <image src="{{item}}" mode="aspectFill" />
-          </view>
-          <text wx:if="{{!photoThumbs.length}}" class="empty-hint">还没有照片</text>
-        </view>
-        <text wx:if="{{photoCount}}" class="count">{{photoCount}}张</text>
-        <text class="chevron">›</text>
-      </view>
-    </view>
-  </view>
+  <!-- 心动相册入口（v1.429.2 收编）：正版微信没有的功能全搬进聊天加号栏，资料页只留微信同款 -->
 
   <view class="cell link" bindtap="goSearch">
     <view class="row">
@@ -78,5 +63,16 @@
     <view class="row"><text class="label">个性签名</text><text class="value sign">{{profile.sign}}</text></view>
   </view>
 
-  <view class="chat-btn" bindtap="goChat">发消息</view>
+  <!-- 底部操作格（v1.429.2，微信好友资料页同构）：发消息/音视频通话 两格并排白底细线，
+       不再是自造绿色大按钮 -->
+  <view class="footer-btns">
+    <view class="f-btn" bindtap="goChat">
+      <view class="f-icon">💬</view>
+      <view class="f-label">发消息</view>
+    </view>
+    <view class="f-btn f-divider" bindtap="goCall">
+      <view class="f-icon">📹</view>
+      <view class="f-label">音视频通话</view>
+    </view>
+  </view>
 </view>

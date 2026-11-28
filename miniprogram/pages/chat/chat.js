@@ -497,6 +497,18 @@ Page({
     wx.navigateTo({ url: "/pages/call/call", fail() {} });
   },
 
+  // 特有功能收编进 ⊕ 面板（v1.429.2）：正版微信没有的功能不再散在设置页/资料页做
+  // 不三不四的入口，全部收进聊天加号栏——心动相册、我们的故事
+  goGallery() {
+    this.setData({ plusOpen: false });
+    wx.navigateTo({ url: "/pages/gallery/gallery", fail() {} });
+  },
+
+  goReport() {
+    this.setData({ plusOpen: false });
+    wx.navigateTo({ url: "/pages/report/report", fail() {} });
+  },
+
   onRedCancel() {
     this.setData({ redOpen: false });
   },

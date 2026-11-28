@@ -3897,8 +3897,8 @@ asyncTests.push(async function testRetrieval() {
     try { return fs.readFileSync(p, "utf8"); } catch (e) { return ""; }
   };
   const cw = read("miniprogram/pages/chat/chat.wxml");
-  // 特有功能入口外迁：聊天页 wxml 不再有相册/设置直入（⊕ 面板只管消息能力）
-  ok("audit.chat-no-gallery-entry", cw.indexOf("goGallery") < 0);
+  // 特有功能全收编（v1.429.2）：正版微信没有的功能全住聊天 ⊕ 面板，不散在外面
+  ok("audit.chat-plus-special", cw.indexOf('bindtap="goGallery"') >= 0 && cw.indexOf('bindtap="goReport"') >= 0, "⊕ 面板收心动相册+我们的故事");
   ok("audit.chat-no-settings-entry", cw.indexOf("goSettings") < 0);
   ok("audit.chat-no-welcome", cw.indexOf("welcome") < 0);
   ok("audit.chat-plus-panel", cw.indexOf("togglePlus") >= 0 && cw.indexOf("onPlusPhoto") >= 0);
@@ -3906,11 +3906,11 @@ asyncTests.push(async function testRetrieval() {
   ok("audit.chat-custom-nav", read("miniprogram/pages/chat/chat.json").indexOf("navigationStyle") >= 0);
   ok("audit.moments-custom-nav", read("miniprogram/pages/moments/moments.json").indexOf("navigationStyle") >= 0);
   ok("audit.moments-scroll-nav", read("miniprogram/pages/moments/moments.js").indexOf("onPageScroll") >= 0);
-  // 特有功能新家：资料页承载朋友圈/心动相册/设置入口
+  // 特有功能搬走后（v1.429.2）：资料页只留微信同款入口，心动相册已进聊天 ⊕ 面板
   const pw = read("miniprogram/pages/profile/profile.wxml");
   ok("audit.profile-settings-entry", pw.indexOf("bindtap=\"goSettings\"") >= 0);
   ok("audit.profile-moments-entry", pw.indexOf("bindtap=\"goMoments\"") >= 0);
-  ok("audit.profile-gallery-entry", pw.indexOf("bindtap=\"goGallery\"") >= 0);
+  ok("audit.profile-no-gallery-entry", pw.indexOf("goGallery") < 0, "心动相册入口已收编");
   // WeUI token 层在位 + 聊天页颜色一律 token（气泡绿不许硬编码）
   const aw = read("miniprogram/app.wxss");
   ok("audit.wx-token-layer", aw.indexOf("--wx-bubble-me") >= 0 && aw.indexOf("#95ec69") >= 0);
@@ -6860,7 +6860,8 @@ asyncTests.push(async function testReport() {
   const sjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
   ok("rp.settings", sjs.indexOf("goReport") >= 0 && sjs.indexOf('"/pages/report/report"') >= 0);
   const swxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxml", "utf-8");
-  ok("rp.entry", swxml.indexOf('bindtap="goReport"') >= 0 && swxml.indexOf("我们的故事") >= 0, "设置页「我们的故事」入口");
+  const cjswxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  ok("rp.entry", swxml.indexOf("goReport") < 0 && cjswxml.indexOf('bindtap="goReport"') >= 0, "「我们的故事」入口收进聊天 ⊕ 面板");
   const pjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.js", "utf-8");
   ok("rp.page", pjs.indexOf("report.analyzeStory(history, now)") >= 0 && pjs.indexOf("report.pickClosing(stats)") >= 0 && pjs.indexOf("empty: true") >= 0, "页面现场统计+空账引导");
   const pwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.wxml", "utf-8");

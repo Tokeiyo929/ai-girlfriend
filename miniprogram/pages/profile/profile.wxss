@@ -144,24 +144,38 @@
   font-size: 32rpx;
 }
 
-/* 发消息：微信绿主按钮 48px 高、8px 圆角 */
-.chat-btn {
-  margin: 48rpx 32rpx 0;
-  height: 96rpx;
-  line-height: 96rpx;
+/* 底部操作格（v1.429.2，微信好友资料页同构）：两格并排白底细线、图标+黑字，
+   弃自造绿大按钮 */
+.footer-btns {
+  display: flex;
+  margin: 48rpx 24rpx 40rpx;
+  border: 1rpx solid var(--wx-line);
+  border-radius: 8rpx;
+  background: var(--wx-card);
+  overflow: hidden;
+}
+
+.f-btn {
+  flex: 1;
+  padding: 24rpx 0;
   text-align: center;
-  background: var(--wx-brand);
-  color: #ffffff;
-  font-size: 32rpx;
-  border-radius: 16rpx;
+  color: var(--wx-fg);
 }
 
-.chat-btn:active {
-  background: #06ad56;
+.f-divider {
+  border-left: 1rpx solid var(--wx-line);
 }
 
-@media (prefers-color-scheme: dark) {
-  .chat-btn:active {
-    background: #059a4c;
-  }
+.f-icon {
+  font-size: 44rpx;
+  line-height: 1.2;
+}
+
+.f-label {
+  margin-top: 8rpx;
+  font-size: 28rpx;
+}
+
+.f-btn:active {
+  background: var(--wx-panel);
 }
