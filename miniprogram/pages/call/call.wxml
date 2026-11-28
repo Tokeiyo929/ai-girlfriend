@@ -4,7 +4,7 @@
   <view class="call-top">
     <view class="call-avatar-wrap">
       <image wx:if="{{avatarSrc}}" class="call-avatar" src="{{avatarSrc}}" mode="aspectFill" binderror="avatarFail" />
-      <view wx:else class="call-avatar call-avatar-fallback">{{name[0] || "她"}}</view>
+      <image wx:else class="call-avatar call-avatar-fb" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSI4LjgiIHI9IjQuMSIgZmlsbD0iI0IyQjJCMiIvPjxwYXRoIGQ9Ik0xMiAxNS4yYy00LjQgMC03LjggMi43LTcuOCA2LjZ2LjZoMTUuNnYtLjZjMC0zLjktMy40LTYuNi03LjgtNi42eiIgZmlsbD0iI0IyQjJCMiIvPjwvc3ZnPg==" />
     </view>
     <view class="call-name">{{name}}</view>
     <view class="call-status">{{ringing ? "等待对方接听…" : (thinking ? "对方正在说话…" : timeLabel)}}</view>

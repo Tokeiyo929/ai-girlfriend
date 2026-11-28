@@ -27,12 +27,9 @@
   border-radius: 24rpx;
 }
 
-.call-avatar-fallback {
-  background: #3a3a3a;
-  color: #d9d9d9;
-  font-size: 84rpx;
-  line-height: 200rpx;
-  text-align: center;
+/* 头像兜底灰人像（v1.429.11，微信默认头像同构）：本页恒深底，兜底铺微信默认头像同款浅灰瓦 + 灰剪影 SVG */
+.call-avatar-fb {
+  background: #f2f2f2;
 }
 
 .call-name {

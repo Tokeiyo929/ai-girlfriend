@@ -25,6 +25,7 @@ function fmt(sec) {
 
 Page({
   data: {
+    // 头像图源：assets/avatar.png 存在即启用，加载失败回退灰人像 SVG（同聊天页）
     avatarSrc: "/assets/avatar.png",
     name: "",
     ringing: true, // 振铃中（两秒后她接起）
@@ -83,7 +84,7 @@ Page({
   },
 
   avatarFail() {
-    this.setData({ avatarSrc: "" }); // 加载失败回退首字母头像（同聊天页降级）
+    this.setData({ avatarSrc: "" }); // 加载失败回退灰人像 SVG（同聊天页降级）
   },
 
   // 免提翻档（v1.429.6，微信语音通话免提键同构）：与设置页「听筒播放语音」同一
