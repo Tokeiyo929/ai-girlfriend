@@ -66,6 +66,11 @@ const PIN = process.env.AIGF_PIN;
     };
   });
   console.log("RESULT", JSON.stringify(out));
+  // 默认只验证同步有数据，历史总数可按环境注入，避免数据增长后诊断脚本失效。
+  const expected = process.env.AIGF_EXPECTED_FACTS;
+  const countOk = expected == null
+    ? out.count > 0
+    : out.count === Number(expected);
   await mp.disconnect();
-  process.exit(out.count === 1379 ? 0 : 2);
+  process.exit(countOk ? 0 : 2);
 })().catch((e) => { console.error("FATAL", e && e.message); process.exit(1); });
