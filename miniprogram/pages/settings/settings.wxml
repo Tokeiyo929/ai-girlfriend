@@ -30,10 +30,11 @@
   </view>
   <view class="weui-cells__tips">她每轮能看到的：人设 + 画像 + 全部记忆 + 最近 {{form.contextLimit}} 条聊天；照片只带最近 3 张进上下文；热榜话题刚刷到的也认得。</view>
   <view class="weui-cells">
-    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="exportChat"><view class="weui-cell__bd">导出聊天记录</view><view class="weui-cell__ft">Markdown 文件，发给文件传输助手可传电脑</view></view>
-    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="backupMemory"><view class="weui-cell__bd">备份她的记忆</view><view class="weui-cell__ft">画像 + 记忆 + 设置 → JSON 文件</view></view>
+    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="exportChat"><view class="weui-cell__bd">导出聊天记录</view><view class="weui-cell__ft">Markdown 文件</view></view>
+    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="backupMemory"><view class="weui-cell__bd">备份她的记忆</view><view class="weui-cell__ft">JSON 文件</view></view>
     <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="restoreBackup"><view class="weui-cell__bd">从备份文件恢复</view></view>
   </view>
+  <view class="weui-cells__tips">导出：发给文件传输助手可传电脑；备份：画像 + 记忆 + 设置一并存档，可从备份文件恢复。</view>
 
   <view class="weui-cells__title">他的档案</view>
   <view class="weui-cells">
