@@ -4,7 +4,7 @@
   <!-- 我的资料（v1.303.0，微信「头像昵称填写能力」同构）：头像昵称全 app 通用，纯本地 -->
   <view class="weui-cells__title">我的资料</view>
   <view class="weui-cells">
-    <view class="weui-cell">
+    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active">
       <view class="weui-cell__hd"><view class="weui-label">头像</view></view>
       <view class="weui-cell__ft avatar-ft">
         <button class="me-avatar-btn" open-type="chooseAvatar" bindchooseavatar="onMeAvatar">
@@ -15,7 +15,7 @@
     </view>
     <view class="weui-cell">
       <view class="weui-cell__hd"><view class="weui-label">昵称</view></view>
-      <view class="weui-cell__bd"><input class="weui-input" type="nickname" value="{{me.nickname}}" bindinput="onMeNickname" placeholder="我" maxlength="12" /></view>
+      <view class="weui-cell__bd"><input class="weui-input input-r" type="nickname" value="{{me.nickname}}" bindinput="onMeNickname" placeholder="我" maxlength="12" /></view>
     </view>
   </view>
   <view class="weui-cells__tips">昵称点输入框可直接选用微信昵称；用在聊天里你的气泡、朋友圈你的署名和评论；只存在这台手机，不上传。</view>

@@ -16,6 +16,12 @@
   margin-bottom: 8rpx;
 }
 
+/* 微信 v8 设置页右值规格：15px（30rpx）浅灰，比 WeUI 默认 17px 深灰更轻 */
+.weui-cell__ft {
+  font-size: 30rpx;
+  color: var(--weui-FG-2);
+}
+
 .weui-cell__ft.stat {
   font-size: 24rpx;
   color: var(--weui-FG-1);
@@ -58,10 +64,14 @@
   color: var(--weui-RED);
 }
 
-/* 头像 cell：右侧头像块 112rpx 方 */
+/* 头像 cell：右侧头像块微信 64px（128rpx）方 + access 行箭头同显 */
 .avatar-ft {
   display: flex;
   align-items: center;
+}
+
+.weui-input.input-r {
+  text-align: right;
 }
 
 /* 她在哪（v1.4.8）：目的地输入 + 出发小按钮同行 */
@@ -209,8 +219,8 @@
 .me-avatar-btn {
   padding: 0;
   margin: 0;
-  width: 112rpx;
-  height: 112rpx;
+  width: 128rpx;
+  height: 128rpx;
   background: transparent;
   border-radius: 8rpx;
   overflow: hidden;
@@ -221,16 +231,16 @@
 }
 .me-avatar {
   display: block;
-  width: 112rpx;
-  height: 112rpx;
+  width: 128rpx;
+  height: 128rpx;
   border-radius: 8rpx;
 }
 .me-avatar-ph {
   background: var(--wx-bubble-me, #95ec69);
   color: #fff;
-  font-size: 40rpx;
+  font-size: 44rpx;
   text-align: center;
-  line-height: 112rpx;
+  line-height: 128rpx;
 }
 
 .foot-tips {

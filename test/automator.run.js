@@ -128,7 +128,8 @@ async function main() {
     await miniProgram.navigateTo("/pages/settings/settings");
     const settingsPage = await miniProgram.currentPage();
     await settingsPage.waitFor(1500);
-    const statsText = await (await settingsPage.$(".card")).text();
+    // v1.429 WeUI 重写后无 .card，统计行在 .weui-cell__ft.stat
+    const statsText = await (await settingsPage.$(".weui-cell__ft.stat")).text();
     console.log("STATS", statsText.replace(/\n+/g, " | ").slice(0, 200));
     await miniProgram.screenshot({ path: path.join(SHOT_DIR, "03-settings.png") });
 
