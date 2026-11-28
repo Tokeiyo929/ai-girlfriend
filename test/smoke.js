@@ -6886,7 +6886,7 @@ asyncTests.push(async function testReportMoments() {
     mk("user", "你说啥", T0 + 10 * H + 1000)
   ];
   const m1 = report.pickMoments(plain);
-  ok("rm.longest-only", m1.length === 1 && m1[0].icon === "💭" && m1[0].sub.indexOf("这句话长一点所以胜出") >= 0, "无图无深夜只剩最长话卡");
+  ok("rm.longest-only", m1.length === 1 && m1[0].icon.indexOf("data:image/svg+xml;base64,") === 0 && m1[0].sub.indexOf("这句话长一点所以胜出") >= 0, "无图无深夜只剩最长话卡（v1.429.8 图标锚随去 emoji 口径反转：行首内联 SVG data URI）");
   ok("rm.longest-user-skip", m1[0].sub.indexOf("你说啥") < 0, "最长话只挑 ai 的");
   // 超 42 字截断加省略号
   const longText = "一".repeat(50);
@@ -6901,7 +6901,7 @@ asyncTests.push(async function testReportMoments() {
     mk("ai", "陪你", T0 + 2 * H + 4 * 60000)
   ];
   const m3 = report.pickMoments(full);
-  ok("rm.full-count", m3.length === 3 && m3.map((x) => x.icon).join("") === "💭🌙📷", "三时刻齐发");
+  ok("rm.full-count", m3.length === 3 && m3.every((x) => x.icon.indexOf("data:image/svg+xml;base64,") === 0) && new Set(m3.map((x) => x.icon)).size === 3, "三时刻齐发（v1.429.8：三枚行首均为内联 SVG data URI 且互不相同）");
   ok("rm.night-clock", /0[23]:0[34]/.test(m3[1].sub), "深夜钟点 02:03 补零格式");
   ok("rm.photo-first", m3[2].sub === report.monthDayOfKey(report.dayKey(T0)) + "，你发来了它", "首图取最早一条的日历日");
   // 页面消费链：report.js 调 pickMoments + wxml 时刻区 + 巡访器塞 moments

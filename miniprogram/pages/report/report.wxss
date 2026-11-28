@@ -32,10 +32,13 @@
   align-items: flex-start;
 }
 
+/* 行首图标 SVG（v1.429.8）：尺寸化防拉伸，top 对齐 label 行基线 */
 .icon {
-  font-size: 44rpx;
+  width: 40rpx;
+  height: 40rpx;
   margin-right: 22rpx;
-  line-height: 1.2;
+  margin-top: 2rpx;
+  flex-shrink: 0;
 }
 
 .body {
@@ -135,9 +138,11 @@
 }
 
 .season-icon {
-  font-size: 36rpx;
+  width: 36rpx;
+  height: 36rpx;
   margin-right: 18rpx;
-  line-height: 1.4;
+  margin-top: 4rpx;
+  flex-shrink: 0;
 }
 
 .season-name {

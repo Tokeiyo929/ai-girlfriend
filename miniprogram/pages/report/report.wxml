@@ -14,7 +14,8 @@
     </view>
     <view class="card" wx:for="{{rows}}" wx:key="label">
       <view class="row">
-        <text class="icon">{{item.icon}}</text>
+        <!-- 行首图标内联 SVG（v1.429.8，v1.429.4 灰线同族去 emoji） -->
+        <image class="icon" src="{{item.icon}}" mode="aspectFit" />
         <view class="body">
           <view class="label">{{item.label}}</view>
           <view class="value">{{item.value}}</view>
@@ -33,7 +34,7 @@
     </view>
     <view class="card" wx:if="{{tics.length}}">
       <view class="row">
-        <text class="icon">🗣</text>
+        <image class="icon" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTIxIDE1YTIgMiAwIDAgMS0yIDJIN2wtNCA0VjVhMiAyIDAgMCAxIDItMmgxNGEyIDIgMCAwIDEgMiAyeiIvPjxjaXJjbGUgY3g9IjguNSIgY3k9IjEwIiByPSIxIiBmaWxsPSIjN2E3YTdhIiBzdHJva2U9Im5vbmUiLz48Y2lyY2xlIGN4PSIxMiIgY3k9IjEwIiByPSIxIiBmaWxsPSIjN2E3YTdhIiBzdHJva2U9Im5vbmUiLz48Y2lyY2xlIGN4PSIxNS41IiBjeT0iMTAiIHI9IjEiIGZpbGw9IiM3YTdhN2EiIHN0cm9rZT0ibm9uZSIvPjwvc3ZnPg==" mode="aspectFit" />
         <view class="body">
           <view class="label">她的口头禅</view>
           <view class="tics-line"><text class="tics-item" wx:for="{{tics}}" wx:key="text">「{{item.text}}」×{{item.n}}</text></view>
@@ -43,7 +44,7 @@
     <view class="card" wx:if="{{seasons.length}}">
       <view class="season-title">一年四季</view>
       <view class="season-row" wx:for="{{seasons}}" wx:key="name">
-        <text class="season-icon">{{item.icon}}</text>
+        <image class="season-icon" src="{{item.icon}}" mode="aspectFit" />
         <view class="body">
           <view class="season-name">{{item.name}} · {{item.span}}</view>
           <view class="sub">{{item.count}} 条消息{{item.hotText ? "，最忙的是 " + item.hotText + "（" + item.hotCount + " 条）" : ""}}</view>
@@ -64,7 +65,7 @@
       <view class="moments-title">几个值得记住的时刻</view>
       <view class="card moment" wx:for="{{moments}}" wx:key="title">
         <view class="row">
-          <text class="icon">{{item.icon}}</text>
+          <image class="icon" src="{{item.icon}}" mode="aspectFit" />
           <view class="body">
             <view class="label">{{item.title}}</view>
             <view class="sub">{{item.sub}}</view>

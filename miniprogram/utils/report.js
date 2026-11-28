@@ -89,7 +89,8 @@ function pickMoments(history) {
   }
   if (longest) {
     const txt = longest.content.length > MOMENT_TEXT_MAX ? longest.content.slice(0, MOMENT_TEXT_MAX) + "…" : longest.content;
-    moments.push({ icon: "💭", title: "最长的一段话", sub: monthDayOfKey(dayKey(longest.ts)) + "，她说：「" + txt + "」" });
+    // 时刻卡行首图标内联 SVG（v1.429.8，灰线同族去 emoji）：引号=最长的话
+    moments.push({ icon: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTEwIDExSDZhMSAxIDAgMCAxLTEtMVY3YTEgMSAwIDAgMSAxLTFoM2ExIDEgMCAwIDEgMSAxdjdhMyAzIDAgMCAxLTMgMyIvPjxwYXRoIGQ9Ik0xOSAxMWgtNGExIDEgMCAwIDEtMS0xVjdhMSAxIDAgMCAxIDEtMWgzYTEgMSAwIDAgMSAxIDF2N2EzIDMgMCAwIDEtMyAzIi8+PC9zdmc+", title: "最长的一段话", sub: monthDayOfKey(dayKey(longest.ts)) + "，她说：「" + txt + "」" });
   }
 
   let latestNight = null;
@@ -99,7 +100,7 @@ function pickMoments(history) {
   if (latestNight) {
     const d = new Date(latestNight.ts);
     const clock = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
-    moments.push({ icon: "🌙", title: "最晚的深夜", sub: monthDayOfKey(dayKey(latestNight.ts)) + " " + clock + "，你们还没睡" });
+    moments.push({ icon: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTIxIDEyLjc5QTkgOSAwIDEgMSAxMS4yMSAzIDcgNyAwIDAgMCAyMSAxMi43OXoiLz48L3N2Zz4=", title: "最晚的深夜", sub: monthDayOfKey(dayKey(latestNight.ts)) + " " + clock + "，你们还没睡" });
   }
 
   let firstPhoto = null;
@@ -107,7 +108,7 @@ function pickMoments(history) {
     if (m.role === "user" && m.imgPath && (!firstPhoto || m.ts < firstPhoto.ts)) firstPhoto = m;
   }
   if (firstPhoto) {
-    moments.push({ icon: "📷", title: "第一张照片", sub: monthDayOfKey(dayKey(firstPhoto.ts)) + "，你发来了它" });
+    moments.push({ icon: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTIzIDE5YTIgMiAwIDAgMS0yIDJIM2EyIDIgMCAwIDEtMi0yVjhhMiAyIDAgMCAxIDItMmg0bDItM2g2bDIgM2g0YTIgMiAwIDAgMSAyIDJ6Ii8+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMyIgcj0iNCIvPjwvc3ZnPg==", title: "第一张照片", sub: monthDayOfKey(dayKey(firstPhoto.ts)) + "，你发来了它" });
   }
   return moments;
 }
@@ -167,11 +168,12 @@ function zeroOfTs(ts) {
 
 // 四季账（v1.402.0，年报深化）：把账本按春夏秋冬分四章——每季总条数 + 该季最忙的一天。
 // 月份驱动（3-5 春/6-8 夏/9-11 秋/12-2 冬），空季不放章；与时刻卡（三个点）互补的是「每季的量感」。
+// 四季行首图标内联 SVG（v1.429.8，灰线同族去 emoji）：花/日/叶/雪花裸线稿
 const SEASONS = [
-  { name: "春", icon: "🌸", months: [2, 3, 4], span: "3月-5月" },
-  { name: "夏", icon: "☀️", months: [5, 6, 7], span: "6月-8月" },
-  { name: "秋", icon: "🍂", months: [8, 9, 10], span: "9月-11月" },
-  { name: "冬", icon: "❄️", months: [11, 0, 1], span: "12月-2月" }
+  { name: "春", icon: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMiIvPjxjaXJjbGUgY3g9IjEyIiBjeT0iNyIgcj0iMi42Ii8+PGNpcmNsZSBjeD0iNy4yIiBjeT0iMTAuNSIgcj0iMi42Ii8+PGNpcmNsZSBjeD0iOS4xIiBjeT0iMTYuMSIgcj0iMi42Ii8+PGNpcmNsZSBjeD0iMTQuOSIgY3k9IjE2LjEiIHI9IjIuNiIvPjxjaXJjbGUgY3g9IjE2LjgiIGN5PSIxMC41IiByPSIyLjYiLz48L3N2Zz4=", months: [2, 3, 4], span: "3月-5月" },
+  { name: "夏", icon: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iNSIvPjxsaW5lIHgxPSIxMiIgeTE9IjEiIHgyPSIxMiIgeTI9IjMiLz48bGluZSB4MT0iMTIiIHkxPSIyMSIgeDI9IjEyIiB5Mj0iMjMiLz48bGluZSB4MT0iNC4yMiIgeTE9IjQuMjIiIHgyPSI1LjY0IiB5Mj0iNS42NCIvPjxsaW5lIHgxPSIxOC4zNiIgeTE9IjE4LjM2IiB4Mj0iMTkuNzgiIHkyPSIxOS43OCIvPjxsaW5lIHgxPSIxIiB5MT0iMTIiIHgyPSIzIiB5Mj0iMTIiLz48bGluZSB4MT0iMjEiIHkxPSIxMiIgeDI9IjIzIiB5Mj0iMTIiLz48bGluZSB4MT0iNC4yMiIgeTE9IjE5Ljc4IiB4Mj0iNS42NCIgeTI9IjE4LjM2Ii8+PGxpbmUgeDE9IjE4LjM2IiB5MT0iNS42NCIgeDI9IjE5Ljc4IiB5Mj0iNC4yMiIvPjwvc3ZnPg==", months: [5, 6, 7], span: "6月-8月" },
+  { name: "秋", icon: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTExIDIwQTcgNyAwIDAgMSA5LjggNi4xQzE1LjUgNSAxNyA0LjQ4IDE5IDJjMSAyIDIgNC4xOCAyIDggMCA1LjUtNC43OCAxMC0xMCAxMFoiLz48cGF0aCBkPSJNMiAyMWMwLTMgMS44NS01LjM2IDUuMDgtNkM5LjUgMTQuNTIgMTIgMTMgMTMgMTIiLz48L3N2Zz4=", months: [8, 9, 10], span: "9月-11月" },
+  { name: "冬", icon: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMS41Ii8+PGxpbmUgeDE9IjEyIiB5MT0iMiIgeDI9IjEyIiB5Mj0iMjIiLz48bGluZSB4MT0iMy4zNCIgeTE9IjciIHgyPSIyMC42NiIgeTI9IjE3Ii8+PGxpbmUgeDE9IjMuMzQiIHkxPSIxNyIgeDI9IjIwLjY2IiB5Mj0iNyIvPjwvc3ZnPg==", months: [11, 0, 1], span: "12月-2月" }
 ];
 
 function pickSeasons(history) {
