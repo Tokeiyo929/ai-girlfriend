@@ -22,6 +22,7 @@ const strong = require("../../utils/strong"); // 强提醒（v1.418.0，微信�
 const chatSession = require("../../application/chatSession");
 const handoffs = require("../../application/handoffs");
 const messageComposer = require("../../application/messageComposer");
+const chatLifecycle = require("../../application/chatLifecycle");
 const files = require("../../platform/files");
 const REM_TICK_MS = 30 * 1000; // 提醒到点扫描步长（v1.415.0）：前台 30s 扫一次，离开页面 onShow 补扫
 
@@ -338,26 +339,17 @@ Page({
     if (!fav) return;
     if (this.data.streaming || this.unloaded || !this.checkApiKey()) return;
     const send = (imgPath) => {
-      const userMsg = { id: "m" + this.msgSeq++, role: "user", content: fav.content || "", imgPath: imgPath || "", ts: Date.now() };
+      const userMsg = messageComposer.userMedia({ id: "m" + this.msgSeq++, path: imgPath, content: fav.content || "", ts: Date.now() });
       const messages = this.messages.concat(userMsg);
       store.saveHistory(messages);
-      const settled = chatFlow.absenceSettle(this.mood, this.messages, this._absenceSettledAt);
-      if (settled) {
-        this.mood = settled.mood;
-        this._absenceSettledAt = settled.settledAt;
-      }
-      // 重发照片=分享照片走照片描述管线（同发照片/表情包），纯文字走话题引擎
-      const r = imgPath ? { mood: chatFlow.photoShare().mood } : chatFlow.onUserText(userMsg.content);
-      this.mood = r.mood;
-      if (r.cityShift) this._cityShift = r.cityShift; // 城市变迁轻锚（v1.312.0）本轮 sysExtra 用后即清
-      const spanH0 = milestone.spanHint(userMsg.content, this.messages); // 关系时距轻锚（v1.313.0）
-      if (spanH0) this._spanHint = spanH0;
-      const dayA0 = schedule.dayArcHint(userMsg.content); // 她的一天轻锚（v1.315.0）
-      if (dayA0) this._dayArc = dayA0;
-      const futA0 = schedule.futureHint(userMsg.content); // 未来日程账轻锚（v1.322.0）
-      if (futA0) this._futureHint = futA0;
-      const visitH0 = visits.hint(userMsg.content); // 他提的地方轻锚（v1.316.0）
-      if (visitH0) this._visitHint = visitH0;
+      const turn = chatLifecycle.applyUserTurn({ mood: this.mood, previousMessages: this.messages, messages, absenceSettledAt: this._absenceSettledAt, text: userMsg.content, mode: imgPath ? "photo" : "text" });
+      this.mood = turn.mood;
+      this._absenceSettledAt = turn.absenceSettledAt;
+      if (turn.cityShift) this._cityShift = turn.cityShift;
+      if (turn.spanHint) this._spanHint = turn.spanHint;
+      if (turn.dayArc) this._dayArc = turn.dayArc;
+      if (turn.futureHint) this._futureHint = turn.futureHint;
+      if (turn.visitHint) this._visitHint = turn.visitHint;
       this.requestAi(messages);
     };
     if (!fav.imgPath) { send(""); return; }
@@ -801,13 +793,12 @@ Page({
     const res = chatFlow.pat();
     this.mood = res.mood;
     this._patPending = (this._patPending || "") + res.note;
-    const patMsg = {
+    const patMsg = messageComposer.pat({
       id: "m" + this.msgSeq++,
-      role: "pat",
       // 后缀（v1.204.0，微信 我→头像→拍一拍 同构）：设置页配的尾巴直接跟在名字后
       content: "你拍了拍『" + (this.settings.personaName || "小雅") + "』" + (store.loadPatSuffix() || ""),
       ts: Date.now()
-    };
+    });
     const messages = this.messages.concat(patMsg);
     this.setMessages(messages);
     store.saveHistory(messages);
@@ -848,9 +839,7 @@ Page({
         }
         let messages = this.messages;
         for (const p of pending) {
-          messages = p.kind === "video"
-            ? messages.concat({ id: "m" + this.msgSeq++, role: "user", videoPath: p.path, content: "[视频]", ts: Date.now() })
-            : messages.concat({ id: "m" + this.msgSeq++, role: "user", imgPath: p.path, content: "", ts: Date.now() });
+          messages = messages.concat(messageComposer.userMedia({ id: "m" + this.msgSeq++, kind: p.kind, path: p.path, content: p.kind === "video" ? "[视频]" : "", ts: Date.now() }));
         }
         store.saveHistory(messages);
         this.mood = chatFlow.photoShare().mood; // 给她看照片/视频=分享，正向互动
@@ -1162,27 +1151,16 @@ Page({
   },
 
   pushVoice(dest, durationMs, text) {
-    const userMsg = {
-      id: "m" + this.msgSeq++,
-      role: "user",
-      content: text || "[语音]",
-      voicePath: dest,
-      voiceSec: Math.max(1, Math.round(durationMs / 1000)),
-      ts: Date.now()
-    };
+    const userMsg = messageComposer.voice({ id: "m" + this.msgSeq++, content: text || "[语音]", path: dest, durationMs, ts: Date.now() });
     const messages = this.messages.concat(userMsg);
     store.saveHistory(messages);
-    const r = chatFlow.onUserText(userMsg.content); // 转写就是他说的话，走话题引擎
-    this.mood = r.mood;
-    if (r.cityShift) this._cityShift = r.cityShift; // 城市变迁轻锚（v1.312.0）本轮 sysExtra 用后即清
-    const spanH1 = milestone.spanHint(userMsg.content, this.messages); // 关系时距轻锚（v1.313.0）
-    if (spanH1) this._spanHint = spanH1;
-    const dayA1 = schedule.dayArcHint(userMsg.content); // 她的一天轻锚（v1.315.0）
-    if (dayA1) this._dayArc = dayA1;
-    const futA1 = schedule.futureHint(userMsg.content); // 未来日程账轻锚（v1.322.0）
-    if (futA1) this._futureHint = futA1;
-    const visitH1 = visits.hint(userMsg.content); // 他提的地方轻锚（v1.316.0）
-    if (visitH1) this._visitHint = visitH1;
+    const turn = chatLifecycle.applyUserTurn({ mood: this.mood, previousMessages: this.messages, messages, text: userMsg.content, settleAbsence: false });
+    this.mood = turn.mood;
+    if (turn.cityShift) this._cityShift = turn.cityShift;
+    if (turn.spanHint) this._spanHint = turn.spanHint;
+    if (turn.dayArc) this._dayArc = turn.dayArc;
+    if (turn.futureHint) this._futureHint = turn.futureHint;
+    if (turn.visitHint) this._visitHint = turn.visitHint;
     this.requestAi(messages);
   },
 
@@ -1322,7 +1300,7 @@ Page({
     if (!path) return;
     this.setData({ stickerOpen: false });
     // 模型看图走的是照片描述管线，表情包不是给她看的照片：内容固定 [表情] 占位（账本照常保留，撤回/搜索/导出与文字消息同构）
-    const userMsg = { id: "m" + this.msgSeq++, role: "user", imgPath: path, content: "[表情]", sticker: true, ts: Date.now() };
+    const userMsg = messageComposer.userMedia({ id: "m" + this.msgSeq++, path, content: "[表情]", sticker: true, ts: Date.now() });
     const messages = this.messages.concat(userMsg);
     store.saveHistory(messages);
     this.mood = chatFlow.photoShare().mood; // 发表情包=分享，正向互动
@@ -1355,11 +1333,11 @@ Page({
   sendGame(kind) {
     if (this.data.streaming || !this.checkApiKey()) return;
     const value = game.rollValue(kind, Math.random());
-    const userMsg = {
-      id: "m" + this.msgSeq++, role: "user", type: kind, value,
+    const userMsg = messageComposer.game({
+      id: "m" + this.msgSeq++, kind, value,
       content: kind === "rps" ? "[猜拳] " + game.RPS[value - 1] : "[骰子] " + value,
       ts: Date.now()
-    };
+    });
     this.setData({ smileOpen: false });
     const messages = this.messages.concat(userMsg);
     store.saveHistory(messages);
@@ -1442,22 +1420,14 @@ Page({
     this._quotePendingId = "";
     store.saveHistory(messages);
     // 缺席结算 + 情绪/位置/愿望结算（直接发消息也可能隔了大半天）
-    const settled = chatFlow.absenceSettle(this.mood, this.messages, this._absenceSettledAt);
-    if (settled) {
-      this.mood = settled.mood;
-      this._absenceSettledAt = settled.settledAt;
-    }
-    const r = chatFlow.onUserText(text);
-    this.mood = r.mood;
-    if (r.cityShift) this._cityShift = r.cityShift; // 城市变迁轻锚（v1.312.0）本轮 sysExtra 用后即清
-    const spanH2 = milestone.spanHint(text, messages); // 关系时距轻锚（v1.313.0）
-    if (spanH2) this._spanHint = spanH2;
-    const dayA2 = schedule.dayArcHint(text); // 她的一天轻锚（v1.315.0）
-    if (dayA2) this._dayArc = dayA2;
-    const futA2 = schedule.futureHint(text); // 未来日程账轻锚（v1.322.0）
-    if (futA2) this._futureHint = futA2;
-    const visitH2 = visits.hint(text); // 他提的地方轻锚（v1.316.0）
-    if (visitH2) this._visitHint = visitH2;
+    const turn = chatLifecycle.applyUserTurn({ mood: this.mood, previousMessages: this.messages, messages, absenceSettledAt: this._absenceSettledAt, text });
+    this.mood = turn.mood;
+    this._absenceSettledAt = turn.absenceSettledAt;
+    if (turn.cityShift) this._cityShift = turn.cityShift;
+    if (turn.spanHint) this._spanHint = turn.spanHint;
+    if (turn.dayArc) this._dayArc = turn.dayArc;
+    if (turn.futureHint) this._futureHint = turn.futureHint;
+    if (turn.visitHint) this._visitHint = turn.visitHint;
     this.requestAi(messages, draft.quoteExtra);
   },
 
@@ -1679,7 +1649,7 @@ Page({
     if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys && !paySys) {
       const u = chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length });
       if (u) {
-        hist = hist.concat({ id: "m" + this.msgSeq++, role: "pat", content: "她撤回了一条消息", ts: Date.now() });
+        hist = hist.concat(messageComposer.pat({ id: "m" + this.msgSeq++, content: "她撤回了一条消息", ts: Date.now() }));
         unsayNote = u.note;
         store.saveUnsayAt(u.at);
       }
@@ -1711,7 +1681,7 @@ Page({
     if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys && !paySys) {
       const p = chatFlow.maybeHerpat({ rand: Math.random(), pick: Math.random(), lastAt: store.loadHerpatAt(), rounds: hist.length });
       if (p) {
-        hist = hist.concat({ id: "m" + this.msgSeq++, role: "pat", content: p.text, ts: Date.now() });
+        hist = hist.concat(messageComposer.pat({ id: "m" + this.msgSeq++, content: p.text, ts: Date.now() }));
         store.saveHerpatAt(p.at);
         patSys = p.note;
       }
@@ -1789,12 +1759,12 @@ Page({
     this._dayArc = "";
     this._futureHint = "";
     this._visitHint = "";
-    let finished = false;
     const version = this.historyVersion;
-    const active = () => !finished && version === this.historyVersion;
+    const lifecycle = chatSession.createRequestLifecycle(version, () => this.historyVersion);
+    const active = () => lifecycle.active();
     const finish = (finalText, failed, reason) => {
       if (!active()) return;
-      finished = true;
+      lifecycle.finish();
       clearTimeout(this.flushTimer);
       this.flushTimer = null;
       this.streamHandle = null;
@@ -1802,10 +1772,10 @@ Page({
       // 后静默重发同一轮（去掉未落库的失败气泡），重试仍失败才落「网络开小差」
       // 气泡——网络抖动多数一次就好，省去他手点重试。重试期间 streaming 保持
       // true（UI 还在转）；主动停止（ai 层 reason=已取消）与退出页面不重试。
-      if (failed && reason !== "已取消" && attempt0 < 1) {
+      if (chatSession.shouldRetry(failed, reason, attempt0)) {
         // 继续生成轮：原气泡还在账本里（复用不新建），只滤临时「继续」消息；
         // 普通失败气泡未落库才切掉最后一条
-        const msgs = cont ? this.messages.filter((x) => x.id !== "__cont") : this.messages.slice(0, -1);
+        const msgs = chatSession.retryHistory(this.messages, !!cont);
         setTimeout(() => {
           if (version !== this.historyVersion) return;
           store.saveHistory(msgs);
@@ -1815,11 +1785,7 @@ Page({
       }
       // 继续生成（v1.239.0）：ai 层 full 只累积纯续写文本，气泡内容=原文前缀+续写；
       // 失败/取消落「原文+已出部分」（原文永远在，不落失败气泡），成功落「原文+续写全文」
-      const content = cont
-        ? cont.base + (finalText || "")
-        : failed
-          ? (finalText || "呜……网络好像开小差了，点我重试")
-          : finalText;
+      const content = chatSession.finalContent({ continuing: !!cont, base: cont && cont.base, finalText, failed });
       // 变体库落定（v1.195.0）：重新生成轮成功才追加——同一轮（turnId 对得上）就挂，
       // 他没重答直接发了新消息则整组丢弃（待挂库滞留即清，不污染下一轮）；
       // 继续生成轮有变体库则把合并后的全文写回当前选中版（swipe 天然跟随）
@@ -1848,7 +1814,7 @@ Page({
       if (ti != null) this.setData({ ["renderList[" + ti + "].thinking"]: false, ["renderList[" + ti + "].thinkOpen"]: false });
       if (cont) {
         // 临时「继续」user 消息不入账本（渲染窗口一并滤除重装），账本=原文气泡合并续写全文
-        const clean = this.messages.filter((x) => x.id !== "__cont");
+        const clean = chatSession.stripContinue(this.messages);
         this.messages = clean;
         this.setMessages(clean, { streaming: false, ghostTyping: false });
         store.saveHistory(clean);
@@ -1858,22 +1824,25 @@ Page({
       }
       this.scrollBottom(true);
       if (!failed) {
-        this.consolidate();
-        // 承诺账本只吃纯续写文本（续写里她答应的事照常入账）；续写不触发语音（不另起一轮）
-        chatFlow.onAiReply(cont ? content.slice(cont.base.length) : finalText, Date.now());
-        if (!cont) this.maybeSpeak(aiMsg, finalText); // 她发语音（v1.207.0）：开关开着就转语音挂气泡
-        // 强提醒消费（v1.418.0，微信聊天详情→强提醒 同构）：资料页武装 3 小时窗内，她这轮
-        // 回复落定即触发全屏浮层+振动，提醒一次自动关闭（consume 内部 disarm，微信同款）。
-        // 预览共用 previewOf 一个口径（账本尾条=这轮最后落地的她侧消息，家族卡/正文都接得住）
-        const sr = strong.consume(Date.now());
-        if (sr) {
-          const last = this.messages[this.messages.length - 1];
-          this.setData({ strongAlert: { preview: last ? (herpin.previewOf(last) || "[消息]") : "[消息]" } });
-          wx.vibrateLong();
-        }
-        // 滚动摘要（v1.257.0，SillyTavern Summarize non-blocking 同构）：后台非阻塞跑，
-        // 窗口外旧段攒批由模型增量重摘；失败静默，聊天回复不等它（不 await）
-        chatFlow.digestRound(this.settings, hist);
+        chatSession.settleReply({
+          continuing: !!cont,
+          base: cont && cont.base,
+          content,
+          finalText,
+          consolidate: () => this.consolidate(),
+          onAiReply: (reply) => chatFlow.onAiReply(reply, Date.now()),
+          speak: () => this.maybeSpeak(aiMsg, finalText),
+          afterReply: () => {
+            // 强提醒消费（v1.418.0）：回复落定即触发全屏浮层，提醒一次自动关闭。
+            const sr = strong.consume(Date.now());
+            if (sr) {
+              const last = this.messages[this.messages.length - 1];
+              this.setData({ strongAlert: { preview: last ? (herpin.previewOf(last) || "[消息]") : "[消息]" } });
+              wx.vibrateLong();
+            }
+          },
+          digest: () => chatFlow.digestRound(this.settings, hist)
+        });
       }
     };
 

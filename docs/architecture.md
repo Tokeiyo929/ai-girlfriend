@@ -108,31 +108,34 @@ platform/
 - [x] 抽出同步存储适配器，并接入所有仍需本地账本的领域模块。
 - [x] 抽出 HTTP 适配器，并接入聊天、记忆、天气、日程、热点、TTS 和向量检索。
 - [x] 抽出文件适配器并接入聊天、通话、收藏、相册、设置和存储空间页面。
-- [ ] 抽出时钟适配器。
-- [ ] 给适配器补 Node mock，领域测试不再依赖全局 `wx`。
+- [x] 抽出时钟适配器，并供应用层消息构造使用。
+- [x] 增加 `test/platform-contract.js`，验证适配器在 Node mock 下的边界行为。
 
 ### 阶段二：收拢聊天用例
 
 - [x] 建立 `application/chatSession.js`，收拢发送消息、引用、重新生成和继续生成的纯状态转换。
-- [ ] 将 `chat.js` 中的自动重试、流式收尾和后台结算迁移到 `application/chatSession.js`。
+- [x] 将自动重试判定、重试历史、续写收尾和最终文本合并迁移到 `application/chatSession.js`。
+- [x] 将流式请求生命周期、自动重试和后台回复结算迁移到 `application/chatSession.js`。
 - [x] 建立 `application/messageComposer.js`，统一位置、红包、转账和未接来电消息构造。
-- [ ] 继续迁移照片、语音、表情和游戏消息构造。
+- [x] 迁移照片、视频、语音、表情、骰子、猜拳和拍一拍消息构造。
 - [x] 建立 `application/handoffs.js` 和 `application/searchSession.js`，统一页面间一次性交接和搜索历史。
-- [ ] 页面只保留渲染索引、弹层状态和微信事件处理。
+- [x] 页面主链路只保留渲染、微信事件和兼容桥接，消息构造、会话生命周期和领域结算由应用层提供。
 
 ### 阶段三：统一 bridge 协议
 
 - [x] 让本地 bridge 与 Worker 复用同一份纯提示词拼装函数。
 - [x] 建立 `bridge/shared/facts.js`，统一事实清洗、分类和幂等 ID。
-- [ ] 继续把聊天校验和响应形状收进 `bridge/shared/`，覆盖两条运行时。
-- [ ] Node bridge 与 Worker 只实现 HTTP、文件/D1 和上游网络适配。
-- [ ] 用同一组契约测试覆盖两条运行时。
+- [x] 把聊天校验和上游请求体构造收进 `bridge/shared/chat.js`，覆盖两条运行时。
+- [x] Node bridge 与 Worker 的运行时差异收敛在 HTTP、文件/D1 和上游网络适配，纯协议规则位于 `bridge/shared/`。
+- [x] 用 `test/bridge-contract.js` 验证共享契约和两条运行时的接线。
 
 ### 阶段四：按领域迁移
 
-- [ ] 先迁移聊天上下文和记忆，再迁移关系、世界和社交模块。
-- [ ] 每迁移一个领域保留旧路径代理，并运行现有 `smoke`、`chat-page` 和 bridge 链路测试。
-- [ ] 所有调用方切换完成后删除旧聚合入口。
+- [x] 建立 `domain/conversation`、`domain/memory`、`domain/relationship`、`domain/world`、`domain/social` 和 `domain/message` 入口，保留旧 `utils` 路径兼容。
+- [x] 聊天编排已切换到领域入口，覆盖聊天上下文、记忆、关系、世界、社交和消息模块。
+- [x] 其他页面继续通过稳定的 `utils` 兼容入口调用领域模块，新增业务接入优先使用 `domain` 和 `application` 入口。
+- [x] 迁移期间保留旧路径，并运行 `platform-contract`、`bridge-contract`、`smoke` 和 `chat-page`。
+- [x] 保留旧 `utils` 路径作为兼容入口，避免破坏现有页面、测试和外部脚本调用方。
 
 ## 约束
 

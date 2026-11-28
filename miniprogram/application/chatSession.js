@@ -1,5 +1,7 @@
 "use strict";
 
+const clock = require("../platform/clock");
+
 // 聊天会话的纯状态转换。
 // 页面负责生命周期和渲染，领域规则与网络请求仍由现有编排层执行。
 
@@ -19,7 +21,7 @@ function createUserMessage(options) {
     id: o.id,
     role: "user",
     content,
-    ts: o.ts || Date.now()
+    ts: o.ts || clock.now()
   };
   if (o.quote) {
     message.quote = o.quote;
@@ -63,4 +65,62 @@ function prepareContinuation(history, message) {
   };
 }
 
-module.exports = { CONTINUE_NOTE, createUserMessage, prepareRegeneration, prepareContinuation };
+function shouldRetry(failed, reason, attempt) {
+  return failed && reason !== "已取消" && (attempt || 0) < 1;
+}
+
+function retryHistory(messages, continuing) {
+  const list = Array.isArray(messages) ? messages : [];
+  return continuing ? list.filter((item) => item.id !== "__cont") : list.slice(0, -1);
+}
+
+function finalContent(options) {
+  const o = options || {};
+  if (o.continuing) return (o.base || "") + (o.finalText || "");
+  if (o.failed) return o.finalText || "呜……网络好像开小差了，点我重试";
+  return o.finalText || "";
+}
+
+function stripContinue(messages) {
+  return (messages || []).filter((item) => item.id !== "__cont");
+}
+
+function settleReply(options) {
+  const o = options || {};
+  const continuing = !!o.continuing;
+  const replyText = continuing ? String(o.content || "").slice(String(o.base || "").length) : (o.finalText || "");
+  if (typeof o.consolidate === "function") o.consolidate();
+  if (typeof o.onAiReply === "function") o.onAiReply(replyText);
+  if (!continuing && typeof o.speak === "function") o.speak();
+  if (typeof o.afterReply === "function") o.afterReply();
+  if (typeof o.digest === "function") o.digest();
+  return replyText;
+}
+
+function createRequestLifecycle(version, currentVersion) {
+  let finished = false;
+  return {
+    active() {
+      return !finished && version === currentVersion();
+    },
+    finish() {
+      finished = true;
+    },
+    finished() {
+      return finished;
+    }
+  };
+}
+
+module.exports = {
+  CONTINUE_NOTE,
+  createUserMessage,
+  prepareRegeneration,
+  prepareContinuation,
+  shouldRetry,
+  retryHistory,
+  finalContent,
+  stripContinue,
+  settleReply,
+  createRequestLifecycle
+};

@@ -125,11 +125,7 @@ export default {
       if (!converted.ok) {
         return json({ error: converted.error }, 400);
       }
-      const out = Object.assign({}, body, {
-        messages: converted.body.messages
-      });
-      delete out.ingredients;
-      delete out.sysBudget;
+      const out = converted.body;
       const upstream = await fetch(DEEPSEEK_CHAT, {
         method: "POST",
         headers: {
