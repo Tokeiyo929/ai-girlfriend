@@ -1,3 +1,4 @@
+@import "styles/weui.wxss";
 /* 微信原生 token（v1.9.0）：取值全部来自 WeUI 官方 CSS v2.6.26 变量
    （#EDEDED 页面底 / #95EC69 自己气泡 / #576B95 链接 / #07C160 品牌绿 / 暗色 #111 等）。
    外围三页（聊天/朋友圈/资料）专用；settings/gallery 粉色主题走各自硬编码不受影响。 */
@@ -32,17 +33,19 @@ page {
   }
 }
 
+/* v1.428.0 微信化：全局底色弃粉皮、跟微信灰白体系（浅 #EDEDED / 深 #111）。
+   页面内容色走各页 --wx-* token；粉调点缀全部收口为微信绿/链接蓝。 */
 page {
-  background: #fff6f7;
+  background: #ededed;
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
-  font-size: 30rpx;
-  color: #3d2b32;
+  font-size: 34rpx;
+  color: rgba(0, 0, 0, 0.9);
 }
 
 @media (prefers-color-scheme: dark) {
   page {
-    background: #231c28;
-    color: #f0e6ee;
+    background: #111111;
+    color: rgba(255, 255, 255, 0.8);
   }
 }
 

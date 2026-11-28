@@ -4825,12 +4825,22 @@ asyncTests.push(async function testHisProfile() {
   ok("his.block-misc-fallback", miss.indexOf("【他的近况】") >= 0 && miss.indexOf("缺 id 也收") >= 0);
   ok("his.block-nofact", hisData.hisLoreBlock(["腰疼"], []) === "");
 
-  // 4) bridgeBase 存取（v1.384.0 默认公网恒在，本地调试手填 127.0.0.1:8787）
+  // 4) bridgeBase（v1.427.0 地址零配置收口）：真机一律内置公网、不读 storage——老版本把
+  //    127.0.0.1:8787 存进 storage 后被设置页固化，真机上指手机自己永远连不上（真机反馈：
+  //    说什么都「请重试」）。开发者工具保留 storage 覆盖口（本地 wrangler 调试）。
+  delete storage.aigf_bridge_base;
   eq("his.bridge-default", hisData.loadBridgeBase(), "https://aigf.tuqingyu.xyz");
+  storage.aigf_bridge_base = "http://127.0.0.1:8787"; // 老残留（v1.384 前默认值被固化）
+  eq("his.bridge-residue-ignored", hisData.loadBridgeBase(), "https://aigf.tuqingyu.xyz"); // 真机不认残留
+  eq("cfg.apibase-ignores-residue", config.loadSettings().apiBase, "https://aigf.tuqingyu.xyz/chat"); // 聊天 URL 端到端不吃残留
+  global.wx.getDeviceInfo = () => ({ platform: "devtools" }); // 工具里才放行覆盖口
+  eq("his.bridge-devtools-honored", hisData.loadBridgeBase(), "http://127.0.0.1:8787");
   hisData.saveBridgeBase("http://127.0.0.1:9001/");
-  eq("his.bridge-save", hisData.loadBridgeBase(), "http://127.0.0.1:9001/");
+  eq("his.bridge-save-devtools", hisData.loadBridgeBase(), "http://127.0.0.1:9001/");
   hisData.saveBridgeBase("");
   eq("his.bridge-reset", hisData.loadBridgeBase(), "https://aigf.tuqingyu.xyz");
+  delete global.wx.getDeviceInfo; // 摘桩回真机口径
+  delete storage.aigf_bridge_base; // 清残留，后续用例不受影响
 
   // 5) bridgePin 存取（v1.425.0 零配置化：默认内置 DEFAULT_BRIDGE_PIN，没配/配空一律落
   //    默认——设置页存空也不会把聊天掐死；换密码在设置页覆盖后需同步 Worker AIGF_PIN）
@@ -5261,7 +5271,7 @@ asyncTests.push(async function testDarkMode() {
   // v1.253.0 设置页深色收口（v1.234.0 状态面板的暗色补全）：浮层面板硬编码亮色随主题收，
   // 页面主体 --wx-* 变量已自动跟随；遮罩半透明黑天然双色不收
   const setWxss = read("pages/settings/settings.wxss");
-  ok("dk.settings", setWxss.indexOf("@media (prefers-color-scheme: dark)") >= 0 && setWxss.indexOf(".status-panel {\n    background: #2a2230;") >= 0 && setWxss.indexOf(".status-cell {\n    background: rgba(255, 255, 255, 0.08);") >= 0 && setWxss.indexOf(".status-clear {\n    border-color: rgba(255, 255, 255, 0.16);") >= 0, "设置页状态浮层面板深色收口：面板底/标题与cell反白字/半透明白cell底/清除按钮边字/hint 暗灰全随主题");
+  ok("dk.settings", setWxss.indexOf("@media (prefers-color-scheme: dark)") >= 0 && setWxss.indexOf(".status-panel {\n    background: var(--wx-panel, #1f1f1f);") >= 0 && setWxss.indexOf(".status-cell {\n    background: rgba(255, 255, 255, 0.08);") >= 0 && setWxss.indexOf(".status-clear {\n    border-color: rgba(255, 255, 255, 0.16);") >= 0, "设置页状态浮层面板深色收口：面板底走 --wx-panel token、标题与cell反白字/半透明白cell底/清除按钮边字/hint 暗灰全随主题");
 });
 
 asyncTests.push(async function testHaptic() {
@@ -5336,7 +5346,7 @@ asyncTests.push(async function testQuoteJump() {
   ok("qj.jump", src.indexOf("onQuoteJump(e)") >= 0 && src.indexOf("if (!id || this.data.streaming || this.unloaded) return;") >= 0 && src.indexOf("if (idx < 0) return;") >= 0 && src.indexOf("this.revealIndex(idx) || id") >= 0, "点击滚回原文（关跟随同搜索跳转语义），流式/退出/找不到守卫");
   ok("qj.flash", src.indexOf("flashMessage(id)") >= 0 && src.indexOf("_flashTimer") >= 0 && src.indexOf("1200") >= 0, "外圈闪光 1.2s 自退，连点重置计时器");
   ok("qj.wxml", wxml.indexOf('data-id="{{item.msg.quoteId}}" bindtap="onQuoteJump"') >= 0 && (wxml.match(/flashId === item.msg.id \? 'flash' : ''/g) || []).length === 2, "quote-chip 挂跳转，user/ai 两气泡都接 flash 态");
-  ok("qj.wxss", wxss.indexOf(".bubble.flash") >= 0 && wxss.indexOf("@keyframes bubble-flash") >= 0 && wxss.indexOf("rgba(255, 126, 157") >= 0, "品牌浅光 keyframes（不动背景色两种气泡通用）");
+  ok("qj.wxss", wxss.indexOf(".bubble.flash") >= 0 && wxss.indexOf("@keyframes bubble-flash") >= 0 && wxss.indexOf("rgba(7, 193, 96") >= 0, "品牌浅光 keyframes（v1.428.0 微信化转品牌绿，不动背景色两种气泡通用）");
 });
 
 asyncTests.push(async function testPreviewSwipe() {
@@ -6783,7 +6793,7 @@ asyncTests.push(async function testFontSize() {
   ok("fs.clamp-high", store.loadFontSize() === 1, "越界回落标准档");
   store.saveFontSize(-1);
   ok("fs.clamp-low", store.loadFontSize() === 1);
-  eq("fs.map", store.FONT_SIZES.join(","), "26,30,34,38,42");
+  eq("fs.map", store.FONT_SIZES.join(","), "30,34,38,42,46");
   eq("fs.labels", store.FONT_LABELS.join(","), "小,标准,大,超大,特大");
   // 设置页入口：按钮进独立预览页
   const sjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
@@ -6801,7 +6811,12 @@ asyncTests.push(async function testFontSize() {
   const chatWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   ok("fs.chat-wxml", chatWxml.indexOf('style="--chat-fs: {{chatFs}}rpx;"') >= 0);
   const chatWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
-  ok("fs.chat-wxss", chatWxss.split("var(--chat-fs, 30rpx)").length - 1 === 2, "气泡与输入框同源跟随");
+  ok("fs.chat-wxss", chatWxss.split("var(--chat-fs, 34rpx)").length - 1 === 2, "气泡与输入框同源跟随（v1.428.0 标准档 34rpx=微信 17px）");
+  // v1.428.0 微信化钉子：输入栏控件抬到微信 40px（80rpx）规格 + 全局灰底 + settings 绿 slider/cell 按钮组
+  ok("wx.inputbar-40px", /\.plus-btn\s*\{[^}]*width: 80rpx/.test(chatWxss) && /\.smile-btn\s*\{[^}]*width: 80rpx/.test(chatWxss) && /\.voice-btn\s*\{[^}]*width: 80rpx/.test(chatWxss) && /\.input\s*\{[^}]*min-height: 80rpx/.test(chatWxss) && chatWxss.split("height: 80rpx").length - 1 >= 4, "⊕/笑脸/话筒/按住/发送/输入框全部 80rpx（微信 40px 同款）");
+  ok("wx.app-bg", (() => { const aw = require("fs").readFileSync(__dirname + "/../miniprogram/app.wxss", "utf-8"); return aw.indexOf("background: #ededed") >= 0 && aw.indexOf("background: #111111") >= 0 && aw.indexOf("ff7e9d") < 0; })(), "全局底色跟微信灰白体系（浅 #EDEDED/深 #111），粉点缀清零");
+  ok("wx.settings-green", swxml.indexOf('activeColor="#07c160"') >= 0 && swxml.indexOf("ff7e9d") < 0, "设置页 slider 转微信品牌绿");
+  ok("wx.settings-weui", (() => { const w = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxml", "utf-8"); const s = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxss", "utf-8"); const aw = require("fs").readFileSync(__dirname + "/../miniprogram/app.wxss", "utf-8"); const weui = require("fs").readFileSync(__dirname + "/../miniprogram/styles/weui.wxss", "utf-8"); return aw.indexOf('@import "styles/weui.wxss"') >= 0 && weui.indexOf(".weui-cell_access .weui-cell__ft::after") >= 0 && w.indexOf("weui-cell_access") >= 0 && w.indexOf('class="weui-btn weui-btn_primary"') >= 0 && w.indexOf('class="weui-btn weui-btn_warn"') >= 0 && w.indexOf("weui-cells__title") >= 0 && w.indexOf("weui-cells__tips") >= 0 && s.indexOf(".danger-text") >= 0 && s.indexOf("#3a2e39") < 0 && s.indexOf("#f7f4f8") < 0; })(), "设置页布局直接抄官方开源 WeUI（weui.wxss 全局引入 + weui-cells/weui-cell_access/weui-btn 原生结构，箭头/按压态/暗色全官方），旧手造壳清零");
 });
 
 asyncTests.push(async function testReport() {
@@ -7255,7 +7270,7 @@ asyncTests.push(async function testHisAutoSync() {
   eq("auto.rate-limit-req", calls.length, 0);
   // 超窗 → 发请求：带 since 水位与 X-Pin；成功落库并更新水位
   wx.setStorageSync("aigf_his_autosync_ts", Date.now() - 7 * 3600 * 1000);
-  wx.setStorageSync(hisData.BRIDGE_KEY, "https://aigf.example");
+  wx.setStorageSync(hisData.BRIDGE_KEY, "https://aigf.example"); // v1.427.0 真机口径：storage 残留不生效，同步恒走内置公网
   wx.setStorageSync(hisData.PIN_KEY, "p9"); // saveBridgePin 已 trim，这里存净值
   wx.request = (opts) => {
     calls.push(opts);
@@ -7263,7 +7278,7 @@ asyncTests.push(async function testHisAutoSync() {
   };
   await hisData.autoSync().then((v) => { done = v; });
   eq("auto.fired", done, true);
-  eq("auto.url", calls[0].url, "https://aigf.example/profile?since=500");
+  eq("auto.url", calls[0].url, hisData.DEFAULT_BRIDGE + "/profile?since=500"); // 残留 base 不顶默认（端到端）
   ok("auto.pin-header", calls[0].header && calls[0].header["X-Pin"] === "p9");
   eq("auto.merged", hisData.loadFacts().find((f) => f.id === "y") ? 1 : 0, 1);
   eq("auto.ts-saved", hisData.loadSyncTs(), 900);
@@ -8518,6 +8533,56 @@ asyncTests.push(async function testPayReturn() {
   const cwxml = require("fs").readFileSync("miniprogram/pages/chat/chat.wxml", "utf8");
   ok("py.chat-wxml", cwxml.indexOf('item.msg.pay.state === \'expired\' ? "已过期" : item.msg.pay.state === \'returned\' ? "已退还" : "收钱"') >= 0, "她侧转账卡状态字四态：已收钱/已过期（24h 未收钱退回她）/已退还（长按退还）/收钱——微信转账详情收钱/立即退还两钮同构，点卡直收保 v1.271 手感退还走长按菜单");
 });
+
+// 微信模块系统不做 Node 式 index.js 目录解析（v1.426.1 白屏实修）：目录 require 在
+// Node/smoke 全绿，真机/IDE 编译期 module 'domain/memory.js' is not defined → 首页
+// Page() 注册失败 → 整页白屏（chat-page/巡访的 evaluate 注入全被 catch 吞了，假绿放过）。
+// 全仓扫描钉死：relative require 不带扩展名时必须落到文件，落目录一律抓出来。
+{
+  const fsMod = require("fs");
+  const pathMod = require("path");
+  const extRe = /\.(js|json|wxs)$/;
+  // 先剥注释再扫：注释常引用「反例」require 路径（如 chatFlow v1.426.1 白屏注释原样写出坏写法），
+  // 注释里的字面量不该触发断言。行注释按引号状态截断，避免把字符串里的 "https://" 当注释。
+  const stripLineComment = (line) => {
+    let q = null;
+    for (let i = 0; i < line.length; i += 1) {
+      const ch = line[i];
+      if (q) {
+        if (ch === "\\") { i += 1; continue; }
+        if (ch === q) q = null;
+        continue;
+      }
+      if (ch === "'" || ch === '"' || ch === "`") { q = ch; continue; }
+      if (ch === "/" && line[i + 1] === "/") return line.slice(0, i);
+    }
+    return line;
+  };
+  const stripComments = (src) =>
+    src.replace(/\/\*[\s\S]*?\*\//g, " ").split("\n").map(stripLineComment).join("\n");
+  const bad = [];
+  const walk = (dir) => {
+    for (const f of fsMod.readdirSync(dir)) {
+      const p = dir + "/" + f;
+      if (fsMod.statSync(p).isDirectory()) walk(p);
+      else if (/\.js$/.test(f)) {
+        const src = stripComments(fsMod.readFileSync(p, "utf8"));
+        const re = /require\((["'])([^"']+)\1\)/g;
+        let m;
+        while ((m = re.exec(src))) {
+          const t = m[2];
+          if (!t.startsWith(".") || extRe.test(t)) continue;
+          const resolved = pathMod.resolve(dir, t);
+          if (fsMod.existsSync(resolved) && fsMod.statSync(resolved).isDirectory()) {
+            bad.push(p.replace(/\\/g, "/") + " -> " + t);
+          }
+        }
+      }
+    }
+  };
+  walk("miniprogram");
+  ok("rq.dir-require-none", bad.length === 0, "relative require 不得指向目录——微信无 index.js 目录解析，Node 能过但真机/IDE 编译期 module not defined 白屏。当前违例：" + (bad.join(", ") || "无"));
+}
 
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：

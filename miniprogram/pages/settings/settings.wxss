@@ -1,63 +1,95 @@
-/* v1.9.0 轻度换肤：跟随资料页微信灰主题（--wx-* token 化，暗色自动跟随），功能零改动。 */
+/* v1.429.0 布局抄官方开源 WeUI（styles/weui.wxss 全局引入）：weui-cells/weui-cell/按钮全部
+   用官方类，本文件只剩页内专属（头像、出发小按钮、状态浮层面板、暗色补全），壳零手造。 */
 .wrap {
-  padding: 28rpx 28rpx 80rpx;
+  padding: 0 24rpx 80rpx;
   min-height: 100vh;
   box-sizing: border-box;
-  background: var(--wx-bg);
 }
 
-.group-title {
-  font-size: 26rpx;
-  color: var(--wx-fg-weak);
-  margin: 28rpx 8rpx 12rpx;
+/* cell 变体补充：block 布局给大段编辑行，灰小字 ft 给状态统计行 */
+.weui-cell.cell-block {
+  display: block;
 }
 
-.card {
-  background: var(--wx-card);
-  border-radius: 16rpx;
-  padding: 8rpx 28rpx;
-}
-
-.field {
-  padding: 22rpx 0;
-  border-bottom: 1rpx solid var(--wx-line);
-}
-
-.field:last-child {
-  border-bottom: none;
-}
-
-.field.column {
-  display: flex;
-  flex-direction: column;
-}
-
-.label {
-  font-size: 26rpx;
-  color: var(--wx-fg-sub);
+.weui-cell.cell-block .weui-label {
+  width: auto;
   margin-bottom: 8rpx;
-  flex-shrink: 0;
 }
 
-.value {
-  font-size: 30rpx;
-  color: var(--wx-fg);
+.weui-cell__ft.stat {
+  font-size: 24rpx;
+  color: var(--weui-FG-1);
+  max-width: 480rpx;
+  text-align: right;
+  word-break: break-all;
+  line-height: 1.5;
 }
 
-.value.readonly {
-  color: var(--wx-fg-sub);
+.weui-input.ro {
+  color: var(--weui-FG-2);
   word-break: break-all;
 }
 
-.textarea {
-  min-height: 160rpx;
-  line-height: 1.6;
-  width: 100%;
-  box-sizing: border-box;
+.tap-value {
+  color: var(--weui-FG-1);
+  font-size: 28rpx;
+  text-align: right;
 }
 
-.memory-textarea {
-  min-height: 200rpx;
+.cell-desc {
+  font-size: 24rpx;
+  color: var(--weui-FG-2);
+  line-height: 1.6;
+  margin-top: 8rpx;
+}
+
+.cell-slider {
+  width: 100%;
+  margin: 16rpx 4rpx 8rpx;
+}
+
+.link-row {
+  font-size: 26rpx;
+  color: var(--wx-link);
+  margin-top: 12rpx;
+}
+
+.danger-text .weui-cell__bd {
+  color: var(--weui-RED);
+}
+
+/* 头像 cell：右侧头像块 112rpx 方 */
+.avatar-ft {
+  display: flex;
+  align-items: center;
+}
+
+/* 她在哪（v1.4.8）：目的地输入 + 出发小按钮同行 */
+.row-flex {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.row-flex .weui-input {
+  flex: 1;
+}
+
+.btn.mini {
+  flex: 0 0 auto;
+  width: 140rpx;
+  height: 72rpx;
+  border-radius: 12rpx;
+  background: var(--wx-brand);
+  color: #ffffff;
+  font-size: 28rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn.mini:active {
+  background: #06ad56;
 }
 
 /* 对话脉络（v1.258.0，Summarize UI 同构）：只读全文块+清除钮（同 multiDelete 红字家族） */
@@ -83,100 +115,8 @@
   line-height: 1.6;
 }
 
-.hint,
-.foot-hint {
-  font-size: 24rpx;
-  color: var(--wx-fg-weak);
-  line-height: 1.6;
-  margin-top: 10rpx;
-}
-
-.foot-hint {
-  margin-top: 36rpx;
-  text-align: center;
-}
-
-.link {
-  font-size: 26rpx;
-  color: var(--wx-link);
-  margin-top: 14rpx;
-  align-self: flex-start;
-}
-
-.stat-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 18rpx 0;
-  border-bottom: 1rpx solid var(--wx-line);
-}
-
-.stat-row:last-of-type {
-  border-bottom: none;
-}
-
-.stat-k {
-  font-size: 28rpx;
-  color: var(--wx-fg);
-  flex-shrink: 0;
-}
-
-.stat-v {
-  font-size: 24rpx;
-  color: var(--wx-fg-weak);
-  text-align: right;
-}
-
-.actions {
-  margin-top: 44rpx;
-  display: flex;
-  gap: 20rpx;
-}
-
-.btn {
-  flex: 1;
-  height: 88rpx;
-  border-radius: 16rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 30rpx;
-}
-
-.btn.primary {
-  background: var(--wx-brand);
-  color: #ffffff;
-}
-
-.btn.danger {
-  background: var(--wx-card);
-  color: #fa5151;
-  border: 1rpx solid rgba(250, 81, 81, 0.4);
-}
-
-.btn.primary:active,
-.btn.mini:active {
-  background: #06ad56;
-}
-
-/* 她在哪（v1.4.8）：目的地输入 + 出发小按钮同行 */
-.row-flex {
-  display: flex;
-  align-items: center;
-  gap: 16rpx;
-}
-
-.row-flex .value {
-  flex: 1;
-}
-
-.btn.mini {
-  flex: 0 0 auto;
-  width: 140rpx;
-  height: 72rpx;
-  border-radius: 12rpx;
-  background: var(--wx-brand);
-  color: #ffffff;
+.memory-textarea {
+  min-height: 200rpx;
 }
 
 /* 我的状态面板（v1.234.0，微信 我→状态 同构）：半屏 4 列预设网格，激活品牌淡底 */
@@ -205,7 +145,7 @@
   margin-bottom: 24rpx;
   text-align: center;
   font-size: 32rpx;
-  color: #3a2e39;
+  color: rgba(0, 0, 0, 0.9);
 }
 .status-grid {
   display: grid;
@@ -217,10 +157,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #f7f4f8;
+  background: #f7f7f7;
   border-radius: 12rpx;
   font-size: 26rpx;
-  color: #3a2e39;
+  color: rgba(0, 0, 0, 0.9);
 }
 .status-cell.on {
   background: var(--wx-brand);
@@ -231,37 +171,37 @@
   height: 72rpx;
   line-height: 72rpx;
   text-align: center;
-  border: 2rpx solid #e5e0e8;
+  border: 2rpx solid rgba(0, 0, 0, 0.1);
   border-radius: 12rpx;
   font-size: 28rpx;
-  color: #8a7f8e;
+  color: rgba(0, 0, 0, 0.55);
 }
 .status-hint {
   margin-top: 16rpx;
   text-align: center;
   font-size: 22rpx;
-  color: #b3aab5;
+  color: rgba(0, 0, 0, 0.3);
 }
 
 /* 深色补全（v1.253.0，v1.230.0 聊天页深色收口的设置页同构续作）：状态浮层面板硬编码
    亮色在暗页面上是刺眼白块，随主题收口；页面主体走 --wx-* 变量已自动跟随 */
 @media (prefers-color-scheme: dark) {
   .status-panel {
-    background: #2a2230;
+    background: var(--wx-panel, #1f1f1f);
   }
   .status-title,
   .status-cell {
-    color: #f0e6ee;
+    color: rgba(255, 255, 255, 0.8);
   }
   .status-cell {
     background: rgba(255, 255, 255, 0.08);
   }
   .status-clear {
     border-color: rgba(255, 255, 255, 0.16);
-    color: #b8aebc;
+    color: rgba(255, 255, 255, 0.55);
   }
   .status-hint {
-    color: #7a7080;
+    color: rgba(255, 255, 255, 0.3);
   }
 }
 
@@ -291,4 +231,9 @@
   font-size: 40rpx;
   text-align: center;
   line-height: 112rpx;
+}
+
+.foot-tips {
+  margin-top: 24rpx;
+  text-align: center;
 }

@@ -503,13 +503,13 @@ async function run() {
   assert.equal(fpage.data.level, 3, "拖动实时换档（changing/change 同 handler）");
   assert.equal(store.loadFontSize(), 3, "拖动即存");
   other.onShow();
-  assert.equal(other.data.chatFs, 38, "超大档 38rpx 换算进聊天页");
+  assert.equal(other.data.chatFs, 42, "超大档 42rpx 换算进聊天页");
   const fpage2 = openPage(fontsizePage);
   assert.equal(fpage2.data.level, 3, "再进字号页读回已存档位");
   fpage2.onLevelChange({ detail: { value: 1 } });
   assert.equal(store.loadFontSize(), 1);
   other.onShow();
-  assert.equal(other.data.chatFs, 30, "回标准档");
+  assert.equal(other.data.chatFs, 34, "回标准档");
   assert.equal(typeof settingsPage.goFontsize, "function", "设置页入口按钮就位");
 
   // v1.195.0 回复变体切换（SillyTavern swipe 同构）：重新生成的旧答案保留可切回

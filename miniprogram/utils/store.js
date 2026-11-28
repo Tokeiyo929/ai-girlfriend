@@ -541,8 +541,8 @@ function saveRecentEmoji(emoji) {
 // ---- 聊天字号（v1.196.0，微信 设置→聊天→字体大小 同构）：存档位 0-4，rpx 映射两边共用 ----
 
 const FONT_KEY = "aigf_fontsize";
-// 微信同款五档：小/标准/大/超大/特大（标准 30rpx 即现状默认）
-const FONT_SIZES = [26, 30, 34, 38, 42];
+// 微信同款五档：小/标准/大/超大/特大（微信 17px=34rpx 标准，v1.428.0 全表抬一档）
+const FONT_SIZES = [30, 34, 38, 42, 46];
 const FONT_LABELS = ["小", "标准", "大", "超大", "特大"];
 
 function loadFontSize() {

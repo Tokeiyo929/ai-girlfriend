@@ -1388,12 +1388,13 @@ Page({
   },
 
   checkApiKey() {
-    // v1.422.0 聊天上云：key 不在包里了，门改到 bridge——公网 Worker 必须在设置页
-    // 「他的档案」里配访问密码（X-Pin），本地 server 免鉴权。
+    // v1.422.0 聊天上云：key 不在包里了，门改到 bridge——公网 Worker 校验 X-Pin，本地
+    // server 免鉴权。v1.427.0 地址零配置收口后地址不可配、PIN 也有内置默认，这道门只剩
+    // 「用户换了密码且没同步 Worker secret」时会拦（安全网性质，常态放行）。
     if (config.chatReady(this.settings)) return true;
     wx.showModal({
-      title: "还未配置聊天桥",
-      content: "请在设置页「他的档案」里填桥地址和访问密码（X-Pin），保存后重试。",
+      title: "聊天桥没通过",
+      content: "访问密码不对：默认密码被换过的话，去设置页「他的档案」改访问密码，并同步 wrangler secret AIGF_PIN 后重试。",
       showCancel: false
     });
     return false;

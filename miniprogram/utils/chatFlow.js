@@ -3,12 +3,15 @@
 // 调用约定：页面持有 moodState（渲染无关，纯透传），chatFlow 负责落库与状态迁移。
 "use strict";
 
-const memoryDomain = require("../domain/memory");
-const conversationDomain = require("../domain/conversation");
-const relationshipDomain = require("../domain/relationship");
-const worldDomain = require("../domain/world");
-const socialDomain = require("../domain/social");
-const messageDomain = require("../domain/message");
+// 目录 require 必须写到文件：微信模块系统不做 Node 式 index.js 目录解析（v1.426.1
+// 实修——require("../domain/memory") 在 Node/smoke 全绿，真机/IDE 编译期 module
+// 'domain/memory.js' is not defined，首页注册失败白屏）
+const memoryDomain = require("../domain/memory/index");
+const conversationDomain = require("../domain/conversation/index");
+const relationshipDomain = require("../domain/relationship/index");
+const worldDomain = require("../domain/world/index");
+const socialDomain = require("../domain/social/index");
+const messageDomain = require("../domain/message/index");
 const mood = relationshipDomain.mood;
 const persona = memoryDomain.persona;
 const trending = worldDomain.trending;

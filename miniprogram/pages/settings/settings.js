@@ -86,7 +86,7 @@ Page({
         wishes: g.wishes.join("、"),
         tripInput: ""
       },
-      form: Object.assign({}, form, { bridgeBase: hisData.loadBridgeBase(), bridgePin: hisData.loadBridgePin() }),
+      form: Object.assign({}, form, { bridgePin: hisData.loadBridgePin() }), // v1.427.0 地址零配置：表单不再带 bridgeBase（真机恒内置公网）
       memoryText: entries.map((x) => x.text).join("\n"),
       profileText,
       bridgeStatus,
@@ -125,9 +125,10 @@ Page({
   // 增量：本地有档案且带水位时带 ?since= 只拉新数据（两端 ts >= since 同语义）；
   // 本地空/刚清过则全量。落库统一 mergeProfile（本地空时等价全量替换），按 factId 幂等。
   syncHisProfile() {
-    const base = (this.data.form.bridgeBase || "").trim().replace(/\/+$/, "");
+    // v1.427.0 地址零配置：base 不再从表单取/存——真机恒走 loadBridgeBase（内置公网锁死），
+    // 表单里连地址字段都没了，老版本存过的 127 残留在这里也翻不了案
+    const base = hisData.loadBridgeBase().replace(/\/+$/, "");
     const pin = (this.data.form.bridgePin || "").trim();
-    hisData.saveBridgeBase(base);
     hisData.saveBridgePin(pin);
     const header = pin ? { "X-Pin": pin } : {};
     const sinceTs = hisData.loadFacts().length ? hisData.loadSyncTs() : 0;

@@ -18,7 +18,7 @@
   height: 100rpx;
   border-radius: 10rpx;
   overflow: hidden;
-  background: #ffe1ea;
+  background: var(--wx-panel);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -161,9 +161,6 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  .avatar {
-    background: #3a3042;
-  }
   .chat-btn:active {
     background: #059a4c;
   }

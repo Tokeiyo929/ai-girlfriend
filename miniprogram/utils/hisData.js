@@ -16,7 +16,7 @@ const http = require("../platform/http");
 const SYNC_TS_KEY = "aigf_his_sync_ts"; // 增量同步水位（v1.180.0）：本次返回 facts 的最大 ts
 const BRIDGE_KEY = "aigf_bridge_base";
 const PIN_KEY = "aigf_bridge_pin";
-const DEFAULT_BRIDGE = "https://aigf.tuqingyu.xyz"; // 公网恒在（v1.384.0 起默认公网；本地调试在设置页改回 127.0.0.1:8787）
+const DEFAULT_BRIDGE = "https://aigf.tuqingyu.xyz"; // 公网恒在（v1.384.0 起默认公网；v1.427.0 起真机锁死此值，本地调试走 devtools storage 覆盖口）
 // 内置默认访问密码（v1.425.0 零配置化，与 Worker secret AIGF_PIN 同值）：v1.422 起 PIN 全靠
 // 设置页手配，真机一个都没配——chatReady 门把每次发送拦在「去配置」，她永远不回话（真机
 // 反馈：发消息没有反应）。本版把 PIN 兜底内置：storage 没配/配空一律落默认，开箱即聊即同步；
@@ -24,10 +24,26 @@ const DEFAULT_BRIDGE = "https://aigf.tuqingyu.xyz"; // 公网恒在（v1.384.0 �
 // 不防有心人——真要私有就换 secret 并在设置页覆盖。
 const DEFAULT_BRIDGE_PIN = "47f10d24ea07808cbf9d6e588ba0efe1";
 
-// bridge 地址存取（默认公网，真机开箱可同步、需配 PIN；本地 server 地址在设置页手填）
+// 真机/工具判定（v1.427.0）：bridge 地址覆盖口只对开发者工具放行，判不了按真机办
+function isDevtools() {
+  try {
+    const d = wx.getDeviceInfo ? wx.getDeviceInfo() : wx.getSystemInfoSync();
+    return !!(d && d.platform === "devtools");
+  } catch (e) {
+    return false;
+  }
+}
+
+// bridge 地址（v1.427.0 地址零配置收口）：真机一律内置公网、不读 storage——老版本把
+// 127.0.0.1:8787 存进 storage 后（v1.384 前默认值被设置页一保存就固化），默认改公网也
+// 轮不到它，真机上 127 指手机自己永远连不上（真机反馈：说什么都「请重试」）。
+// 开发者工具保留 storage 覆盖口：本地 wrangler 调试在 storage 设 aigf_bridge_base。
 function loadBridgeBase() {
-  const v = storage.get(BRIDGE_KEY);
-  return typeof v === "string" && v ? v : DEFAULT_BRIDGE;
+  if (isDevtools()) {
+    const v = storage.get(BRIDGE_KEY);
+    if (typeof v === "string" && v) return v;
+  }
+  return DEFAULT_BRIDGE;
 }
 
 function saveBridgeBase(v) {

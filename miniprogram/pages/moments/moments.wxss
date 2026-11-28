@@ -83,7 +83,7 @@
   border: 4rpx solid #cccccc;
   box-sizing: border-box;
   overflow: hidden;
-  background: #ffe1ea;
+  background: var(--wx-panel);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -107,7 +107,7 @@
   height: 84rpx;
   border-radius: 8rpx;
   overflow: hidden;
-  background: #ffe1ea;
+  background: var(--wx-panel);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -255,10 +255,6 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  .post-avatar,
-  .cover-avatar {
-    background: #3a3042;
-  }
 
   .menu-pop {
     background: #2c2c2c;
