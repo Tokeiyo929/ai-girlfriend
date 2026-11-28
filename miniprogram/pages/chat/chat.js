@@ -126,7 +126,7 @@ Page({
     kbH: 0,
     // 引用回复挂起态（v1.186.0）：她的摘录显示在输入栏上方，发送时进气泡与上下文
     quote: "",
-    // 头像图源：assets/avatar.png 存在即启用，加载失败回退 🌸（换头像只需丢一张图进 assets）
+    // 头像图源：assets/avatar.png 存在即启用，加载失败回退灰人像 SVG（换头像只需丢一张图进 assets）
     avatarSrc: "/assets/avatar.png",
     // 聊天背景（v1.190.0）：设置页选图后的路径，空串=默认底色
     chatBg: "",

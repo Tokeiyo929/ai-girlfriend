@@ -37,7 +37,7 @@ Page({
     menuKey: "", // 当前展开「…」浮层的动态 id
     commentKey: "", // 当前显示评论输入框的动态 id
     draft: "",
-    // 头像图源：assets/avatar.png 存在即启用，加载失败回退 🌸（换头像只需丢一张图进 assets）
+    // 头像图源：assets/avatar.png 存在即启用，加载失败回退灰人像 SVG（换头像只需丢一张图进 assets）
     avatarSrc: "/assets/avatar.png",
     // 发动态面板（相机入口）：文字 + 图片暂存 temp 路径预览，发表时才落盘
     pubOpen: false,

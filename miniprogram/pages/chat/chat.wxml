@@ -134,7 +134,7 @@
           <!-- 连发组（v1.405.0）：中间条头像透明占位（气泡与上条对齐，微信连发同构），组尾条恢复头像 -->
           <view class="avatar ai-avatar {{item.groupTail === false ? 'ghost' : ''}}" bindtap="onAvatarTap">
             <image wx:if="{{avatarSrc}}" class="avatar-img" src="{{avatarSrc}}" binderror="onAvatarErr" />
-            <block wx:else>🌸</block>
+            <image wx:else class="avatar-fb" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSI4LjgiIHI9IjQuMSIgZmlsbD0iI0IyQjJCMiIvPjxwYXRoIGQ9Ik0xMiAxNS4yYy00LjQgMC03LjggMi43LTcuOCA2LjZ2LjZoMTUuNnYtLjZjMC0zLjktMy40LTYuNi03LjgtNi42eiIgZmlsbD0iI0IyQjJCMiIvPjwvc3ZnPg==" />
           </view>
           <view
             class="bubble ai-bubble {{item.msg.failed ? 'failed' : ''}} {{item.msg.content === '' ? 'pending' : ''}} {{flashId === item.msg.id ? 'flash' : ''}}"
@@ -439,7 +439,7 @@
     <view class="rp-card" catchtap="">
       <view class="rp-head">
         <image wx:if="{{avatarSrc}}" class="rp-avatar" src="{{avatarSrc}}" />
-        <view wx:else class="rp-avatar rp-avatar-fb">🌸</view>
+        <image wx:else class="rp-avatar rp-avatar-fb" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSI4LjgiIHI9IjQuMSIgZmlsbD0iI0IyQjJCMiIvPjxwYXRoIGQ9Ik0xMiAxNS4yYy00LjQgMC03LjggMi43LTcuOCA2LjZ2LjZoMTUuNnYtLjZjMC0zLjktMy40LTYuNi03LjgtNi42eiIgZmlsbD0iI0IyQjJCMiIvPjwvc3ZnPg==" />
         <view class="rp-name">{{personaName}}</view>
         <view class="rp-title">{{openRed.note}}</view>
       </view>

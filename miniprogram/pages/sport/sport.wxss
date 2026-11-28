@@ -40,6 +40,14 @@
   color: var(--wx-fg-sub, #999);
 }
 
+/* 她赞红心图标（v1.429.9，内联 SVG 与心动相册红心同源） */
+.her-like-ic {
+  width: 24rpx;
+  height: 24rpx;
+  margin-right: 6rpx;
+  vertical-align: -3rpx;
+}
+
 .row {
   display: flex;
   align-items: center;

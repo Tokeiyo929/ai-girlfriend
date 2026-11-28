@@ -19,7 +19,7 @@ Page({
     photoCount: 0,
     // 她的实时状态档（v1.408.0）：schedule.herStatus 粗粒度读数，每次进页刷新
     herStatus: null,
-    // 头像图源：assets/avatar.png 存在即启用，加载失败回退 🌸（与聊天页/朋友圈同款兜底）
+    // 头像图源：assets/avatar.png 存在即启用，加载失败回退灰人像 SVG（与聊天页/朋友圈同款兜底）
     avatarSrc: "/assets/avatar.png",
     // 强提醒武装态（v1.418.0）：聊天详情同位开关，每次进页按窗刷新（超 3h 自动失效）
     strongOn: false

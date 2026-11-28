@@ -117,6 +117,12 @@
   flex-shrink: 0;
 }
 
+/* 头像兜底灰人像（v1.429.9，微信默认头像同构）：槽位灰底 + 灰剪影 SVG */
+.avatar-fb {
+  width: 100%;
+  height: 100%;
+}
+
 .post-main {
   flex: 1;
   min-width: 0;
