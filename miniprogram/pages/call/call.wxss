@@ -85,7 +85,7 @@
   text-align: center;
 }
 
-/* 底部：免提输入行 + 挂断红键（微信挂断键同款） */
+/* 底部：免提输入行 + 微信同款双圆钮（挂断红左、免提白右） */
 .call-bottom {
   display: flex;
   align-items: center;
@@ -122,29 +122,41 @@
   color: #fff;
 }
 
-.call-hangup-wrap {
+/* 双圆钮（v1.429.6，微信语音通话同款）：挂断红钮在左、免提白钮在右并排，
+   图标内联 SVG（挂断=白色听筒手柄下置、免提=深色扬声器）；免提关=半透白淡态 */
+.call-btns {
   padding: 40rpx 0 calc(60rpx + env(safe-area-inset-bottom));
-  text-align: center;
+  display: flex;
+  justify-content: center;
+  gap: 64rpx;
 }
 
-.call-hangup {
-  display: inline-block;
+.call-btn {
   width: 132rpx;
   height: 132rpx;
   border-radius: 50%;
-  background: #fa5151;
-  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-/* 挂键听筒图标：白色圆角横杠斜置（微信挂断键同款） */
-.call-hangup::after {
-  content: "";
-  position: absolute;
-  left: 26rpx;
-  top: 58rpx;
-  width: 80rpx;
-  height: 16rpx;
-  border-radius: 8rpx;
-  background: #fff;
-  transform: rotate(135deg);
+.call-hangup {
+  background: #fa5151;
+}
+
+.call-spk {
+  background: #ffffff;
+}
+
+.call-spk.off {
+  background: rgba(255, 255, 255, 0.32);
+}
+
+.call-spk.off .call-btn-ico {
+  opacity: 0.4;
+}
+
+.call-btn-ico {
+  width: 60rpx;
+  height: 60rpx;
 }

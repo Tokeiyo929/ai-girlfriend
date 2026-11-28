@@ -5960,6 +5960,7 @@ asyncTests.push(async function testCall() {
   ok("call.consume", chatSrc.indexOf("consumeCallTranscript() {") >= 0 && (chatSrc.indexOf('wx.removeStorageSync("callTranscript")') >= 0 || chatSrc.indexOf('handoffs.take("callTranscript")') >= 0) && chatSrc.indexOf('(m.role === "user" || m.role === "ai") && m.content') >= 0 && chatSrc.indexOf('role: "pat", content: "通话时长 " + call.duration') >= 0 && chatSrc.indexOf("if (this.data.streaming || this.unloaded) return;") >= 0 && chatSrc.indexOf("this.consumeCallTranscript();") >= 0, "聊天页 onShow 统一入账（唯一写入门）：通话原话逐条进账本（她记得聊过什么），尾落灰字「通话时长 xx:xx」（pat 家族不进 LLM，微信通话记录行同构）；流式中不插交接键留着下轮再消费零丢失");
   ok("call.no-write", callSrc.indexOf("saveHistory") < 0 && callSrc.indexOf("store.loadHistory()") >= 0, "通话页零直写账本：只读 loadHistory 快照，写入只发生在聊天页 setMessages 门（铁律）；写入门断言防后续改挂");
   eq("call.fmt", (callSrc.indexOf('return (m < 10 ? "0" + m : "" + m) + ":" + (s < 10 ? "0" + s : "" + s);') >= 0), true); // 时长两位补零 mm:ss（微信通话计时同款）
+  ok("call.speaker", callWxml.indexOf("call-btns") >= 0 && callWxml.indexOf('bindtap="onSpeaker"') >= 0 && callWxml.indexOf("data:image/svg+xml;base64") >= 0 && callSrc.indexOf("onSpeaker() {") >= 0 && callSrc.indexOf("store.saveEarpiece(!on)") >= 0 && callSrc.indexOf("store.loadEarpiece()") >= 0 && callSrc.indexOf("wx.setInnerAudioOption({ speakerOn: on, fail() {} })") >= 0, "底部双圆钮（v1.429.6，微信语音通话同款：挂断红左+免提白右，图标内联 SVG）：免提态与设置页「听筒播放语音」同一 storage 键反相，进通话按存量生效+翻转即存+setInnerAudioOption 即时切换（下句 TTS 跟随），微信式静默换态不弹 toast");
 });
 
 asyncTests.push(async function testContactShare() {
@@ -7336,7 +7337,7 @@ asyncTests.push(async function testTourPages() {
   const fsT = require("fs");
   const tourSrc = fsT.readFileSync("test/pages-tour.js", "utf8");
   const routes = tourSrc.match(/"\/pages\/[a-z]+\/[a-z]+"/g) || [];
-  eq("tour.routes", routes.length, 12); // 巡访清单十二页（v1.419.0 收编 wallet，有意增页时同步改这里）
+  eq("tour.routes", routes.length, 13); // 巡访清单十三页（v1.429.6 收编 call 补盲区，有意增页时同步改这里）
   const missing = routes
     .map((r) => "miniprogram" + r.replace(/"/g, "") + ".json")
     .filter((p) => { try { JSON.parse(fsT.readFileSync(p, "utf8")); return false; } catch (e) { return true; } });

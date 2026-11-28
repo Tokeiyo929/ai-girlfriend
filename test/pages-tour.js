@@ -14,6 +14,7 @@ const wallet = require("../miniprogram/utils/wallet.js");
 const SHOT_DIR = path.resolve(__dirname, "..", "ci", "output", "uitest");
 const PAGES = [
   ["chat", "/pages/chat/chat"],
+  ["call", "/pages/call/call"],
   ["gallery", "/pages/gallery/gallery"],
   ["settings", "/pages/settings/settings"],
   ["profile", "/pages/profile/profile"],

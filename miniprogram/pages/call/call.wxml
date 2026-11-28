@@ -23,7 +23,13 @@
       bindconfirm="onSend" placeholder="说给她听…" placeholder-class="call-ph" disabled="{{ringing}}" />
     <view class="call-send {{draft ? 'on' : ''}}" bindtap="onSend">发送</view>
   </view>
-  <view class="call-hangup-wrap">
-    <view class="call-hangup" bindtap="hangup"></view>
+  <!-- 底部双圆钮（v1.429.6，微信语音通话同款）：挂断红钮在左、免提白钮在右，图标内联 SVG -->
+  <view class="call-btns">
+    <view class="call-hangup call-btn" bindtap="hangup">
+      <image class="call-btn-ico" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZmZmZiI+PHBhdGggZD0iTTEyIDljLTEuNiAwLTMuMTUuMjUtNC42LjcydjMuMWMwIC4zOS0uMjMuNzQtLjU2LjktLjk4LjQ5LTEuODcgMS4xMi0yLjY2IDEuODUtLjE4LjE4LS40My4yOC0uNy4yOC0uMjggMC0uNTMtLjExLS43MS0uMjlMLjI5IDEzLjA4Yy0uMTgtLjE3LS4yOS0uNDItLjI5LS43IDAtLjI4LjExLS41My4yOS0uNzFDMy4zNCA4Ljc4IDcuNDYgNyAxMiA3czguNjYgMS43OCAxMS43MSA0LjY3Yy4xOC4xOC4yOS40My4yOS43MSAwIC4yOC0uMTEuNTMtLjI5LjdsLTIuNDggMi40OGMtLjE4LjE4LS40My4yOS0uNzEuMjktLjI3IDAtLjUyLS4xLS43LS4yOC0uNzktLjczLTEuNjgtMS4zNi0yLjY2LTEuODUtLjMzLS4xNi0uNTYtLjUxLS41Ni0uOXYtMy4xQzE1LjE1IDkuMjUgMTMuNiA5IDEyIDl6Ii8+PC9zdmc+" />
+    </view>
+    <view class="call-spk call-btn {{speakerOn ? '' : 'off'}}" bindtap="onSpeaker">
+      <image class="call-btn-ico" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iIzE5MTkxOSI+PHBhdGggZD0iTTMgOXY2aDRsNSA1VjRMNyA5SDN6bTEzLjUgM2MwLTEuNzctMS4wMi0zLjI5LTIuNS00LjAzdjguMDVjMS40OC0uNzMgMi41LTIuMjUgMi41LTQuMDJ6TTE0IDMuMjN2Mi4wNmMyLjg5Ljg2IDUgMy41NCA1IDYuNzFzLTIuMTEgNS44NS01IDYuNzF2Mi4wNmM0LjAxLS45MSA3LTQuNDkgNy04Ljc3cy0yLjk5LTcuODYtNy04Ljc3eiIvPjwvc3ZnPg==" />
+    </view>
   </view>
 </view>

@@ -33,7 +33,8 @@ Page({
     lines: [], // 通话对话 [{who:"me"|"her", text}]
     draft: "",
     thinking: false, // 她正在说（流式接收中）
-    broken: false // 这轮没送出去/没收到（通话中断线提示，再说话即重试）
+    broken: false, // 这轮没送出去/没收到（通话中断线提示，再说话即重试）
+    speakerOn: true // 免提开（v1.429.6，与设置页「听筒播放语音」同一 storage 键反相）
   },
 
   onLoad(options) {
@@ -41,7 +42,10 @@ Page({
     this.hist = store.loadHistory(); // 进通话时的账本快照（通话中聊天页被覆盖不会有新消息）
     this.transcript = []; // 通话整段，挂断统一交接回聊天页
     this.audio = wx.createInnerAudioContext();
-    this.setData({ name: this.settings.personaName || "她" });
+    // 免提态与设置页听筒开关同源（v1.429.6）：进通话按存量开免提，音频选项即时生效
+    const ear = store.loadEarpiece();
+    this.setData({ name: this.settings.personaName || "她", speakerOn: !ear });
+    wx.setInnerAudioOption({ speakerOn: !ear, fail() {} });
     // 她主动打来的电话（v1.267.0）：聊天页来电浮条接听后带 mode=incoming 进来，
     // 接通即聊（不振铃——她拨的，接听这个动作在聊天页浮条上已发生）；她的开场白
     // （opener）直出上屏+TTS，语境轻锚（note）并进这轮通语境叮嘱，消费即删交接键。
@@ -80,6 +84,16 @@ Page({
 
   avatarFail() {
     this.setData({ avatarSrc: "" }); // 加载失败回退首字母头像（同聊天页降级）
+  },
+
+  // 免提翻档（v1.429.6，微信语音通话免提键同构）：与设置页「听筒播放语音」同一
+  // storage 键反相存储，翻转即存 + setInnerAudioOption 即时生效（下句 TTS 跟随）。
+  // 不弹 toast——微信免提键点了就换态，无字样提示。
+  onSpeaker() {
+    const on = !this.data.speakerOn;
+    this.setData({ speakerOn: on });
+    store.saveEarpiece(!on);
+    wx.setInnerAudioOption({ speakerOn: on, fail() {} });
   },
 
   // 说话（免提打字）：他这句立即上屏 + 进 transcript，她听完再答
