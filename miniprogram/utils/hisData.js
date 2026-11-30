@@ -335,8 +335,11 @@ function hisLoreBlock(recentTexts, facts) {
     .map((f) => "- (" + MONTH(f.ts) + ") " + f.fact.slice(0, LINE_LEN))
     .filter((l) => !seen[l]);
   if (!picked.length && !mLines.length) return "";
+  // 身份链写死（v1.429.14）：档案里的「他」= 此刻正在跟她说话的这个人（真实用户本人），
+  // 她（小雅）是他的女友——事实是「男朋友本人」的真实数据，不是第三方的，防止她把
+  // 「他」当成别人聊。与 config.js personaPrompt「你叫小雅，是用户的女朋友」同一口径。
   let s =
-    "\n\n以下是「他的档案」里与现在话题相关的真实记录（来自他自己各项目的数据同步，" +
+    "\n\n以下是「他的档案」里与现在话题相关的真实记录（他就是此刻正在跟你聊天的这个人——来自他自己各项目的数据同步，" +
     "都是他的真实情况，自然运用、别逐条念，也别说破来源）：";
   picked.forEach((v) => {
     s += "\n【" + v.label + "】\n" + v.lines.join("\n");

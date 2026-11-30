@@ -87,11 +87,11 @@ node ci/capture-devtools-cdp.js ci/output/uitest/devtools-phone-dpr3.png --paren
 
 ```sh
 node ci/upload-miniprogram.js --preview
-node ci/upload-miniprogram.js --version 1.429.13 --desc "本次改动说明" --robot 3
+node ci/upload-miniprogram.js --version 1.429.14 --desc "本次改动说明" --robot 3
 ```
 
 第一条命令生成 `ci/output/preview-qr.png`，供体验成员或管理员扫码。第二条命令上传开发版本，执行时填写本次的实际版本号和说明。本项目使用机器人 3，与山河手帖等项目共用 AppID。上传会更新后台开发版本，切换体验版会影响其他项目的体验入口。
 
 ## 版本记录
 
-当前版本为 v1.429.13。完整的历史实现记录见 [`docs/changelog.md`](docs/changelog.md)。
+当前版本为 v1.429.14。完整的历史实现记录见 [`docs/changelog.md`](docs/changelog.md)。
