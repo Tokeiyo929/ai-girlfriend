@@ -63,12 +63,12 @@ await aigf.flush(); // 返回 false = 没送出去；失败退避重试，重试
 
 ## 各项目接入
 
-- **已接入**：Neon 库四表（MyFood foods/quotes、contacts 族记、friends 好友、outfits 穿搭）由 `bridge/watchers/push-neon.mjs` 全量幂等推送，默认推公网：`AIGF_PIN=xxx node bridge/watchers/push-neon.mjs`（`--local` 切推本地 server；`--foods|--quotes|--contacts|--friends|--outfits` 只推指定表）。blog（`create_post.py` 发布时挂钩）与 travel-articles（`create_trip.py` 建程时挂钩）是事件驱动自动推。
+- **已接入**：Neon 库十三表（MyFood foods/quotes/ingredients/categories/music、contacts 族记、friends 好友、outfits 穿搭全家、resume 履历、track_points 轨迹按天聚合）由 `bridge/watchers/push-neon.mjs` 全量幂等推送，默认推公网：`AIGF_PIN=xxx node bridge/watchers/push-neon.mjs`（`--local` 切推本地 server；`--foods|--quotes|--ingredients|--categories|--contacts|--friends|--outfits|--garments|--outfit-garments|--outfit-inspirations|--music|--resume|--tracks` 只推指定表）。blog（`create_post.py` 发布时挂钩）与 travel-articles（`create_trip.py` 建程时挂钩）是事件驱动自动推。
 - **未接入**（health-log）：接入手册见 `bridge/HANDBOOK.md`，含可照抄的推送模板与挂钩点。
 
-## 自动新鲜度（Neon 四表定时推）
+## 自动新鲜度（Neon 十三表定时推）
 
-Neon 四表没有事件钩子（App 直接写库），靠定时全量幂等推保鲜（ActivityWatch watcher 模式：定期采集推送，重复推无害）。本机已注册 Windows 计划任务 `AIGF push-neon am/pm`（每日 10:00 / 21:30，各闪一次控制台窗口）：
+Neon 十三表没有事件钩子（App 直接写库），靠定时全量幂等推保鲜（ActivityWatch watcher 模式：定期采集推送，重复推无害）。本机已注册 Windows 计划任务 `AIGF push-neon am/pm`（每日 10:00 / 21:30，各闪一次控制台窗口）：
 
 ```sh
 powershell -ExecutionPolicy Bypass -File bridge/watchers/install-schedule.ps1   # 注册（可改 -Time1/-Time2）

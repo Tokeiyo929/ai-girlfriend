@@ -84,7 +84,8 @@ function saveSyncTs(ts) {
     // storage 异常静默
   }
 }
-const STORAGE_CAP = 2000; // storage 保险丝：同步总量上限（超了保留最新）
+const STORAGE_CAP = 3000; // storage 保险丝：同步总量上限（超了保留最新）。v1.429.13 Neon 全库
+// 接入后总量约 2100 条，放宽到 3000 留增长余量；wx 单 key 1MB 上限内（3000×~230B≈700KB）
 const AUTO_KEY = "aigf_his_autosync_ts"; // 自动同步节拍（v1.181.0）
 const AUTO_MIN_MS = 6 * 3600 * 1000; // 限流：距上次自动同步 ≥6h 才发请求（ActivityWatch 式数据自动流动）
 const VOLUME_LINES = 12; // 注入时每卷行数上限（取最新）
@@ -275,13 +276,51 @@ function buildVolumes(facts) {
     .filter(Boolean);
 }
 
-// 检索注入：最近消息文本对每卷词表做子串命中，命中卷才注入（misc 卷在零命中时兜底）。
+// 检索注入（v1.429.13 双通道）：①卷级——最近消息文本对每卷词表做子串命中，命中卷才注入
+// （misc 卷在零命中时兜底）；②事实级——最近一条用户消息对全部事实做 2-gram 实体重叠命中
+// （见 matchedFacts），卷词表没聊到但点名了库里实体也能捞出。
 // 返回系统提示词块；零数据/零命中返回空串——她不知道的就不出现。
+// 事实级命中（v1.429.13 Neon 全库接入配套）：卷检索是分类级的——问他「我吃过螺蛳粉吗」，
+// 那条事实不在饮食卷最新 12 行里她照样答不出。这里拿最近一条用户消息与全部事实做 2-gram
+// 重叠命中：库里的命名实体（菜名/衣物/歌名/学校/家人…）只要被问到就捞出注入，保证
+// 「理论上问到的库内数据必可达」。零虚构口径不变：捞出的也是原句直译。
+const MATCH_LINES = 8; // 命中注入行数上限
+const MATCH_MIN = 2; // 重叠 2-gram 数下限（单 gram 同形字噪声太大）
+
+function matchedFacts(question, facts) {
+  const q = String(question || "");
+  if (!q || !facts || !facts.length) return [];
+  const idx = new Map();
+  facts.forEach((f, i) => {
+    const s = String(f.fact || "");
+    for (let k = 0; k + 2 <= s.length; k += 1) {
+      const g = s.slice(k, k + 2);
+      const a = idx.get(g);
+      if (a) a.push(i);
+      else idx.set(g, [i]);
+    }
+  });
+  const grams = new Set();
+  for (let k = 0; k + 2 <= q.length; k += 1) grams.add(q.slice(k, k + 2));
+  const score = new Array(facts.length).fill(0);
+  grams.forEach((g) => {
+    const a = idx.get(g);
+    if (a) for (let j = 0; j < a.length; j += 1) score[a[j]] += 1;
+  });
+  return facts
+    .map((f, i) => ({ f: f, s: score[i] }))
+    .filter((x) => x.s >= MATCH_MIN)
+    .sort((a, b) => b.s - a.s || (b.f.ts || 0) - (a.f.ts || 0))
+    .slice(0, MATCH_LINES)
+    .map((x) => x.f);
+}
+
 function hisLoreBlock(recentTexts, facts) {
   const text = (recentTexts || []).join(" ");
   if (!facts || !facts.length || !text) return "";
   const volumes = buildVolumes(facts);
-  if (!volumes.length) return "";
+  const matched = matchedFacts((recentTexts && recentTexts.length ? recentTexts[recentTexts.length - 1] : "") || "", currentFacts(facts));
+  if (!volumes.length && !matched.length) return "";
   const hit = volumes.filter((v) => {
     if (v.category === "misc") return false;
     const meta = CATALOG[v.category];
@@ -290,13 +329,19 @@ function hisLoreBlock(recentTexts, facts) {
     return re.test(text);
   });
   const picked = hit.length ? hit.slice(0, VOLUME_BLOCKS) : volumes.filter((v) => v.category === "misc").slice(0, 1);
-  if (!picked.length) return "";
+  const seen = {};
+  picked.forEach((v) => v.lines.forEach((l) => { seen[l] = 1; })); // 卷里已带的行不再重复注入
+  const mLines = matched
+    .map((f) => "- (" + MONTH(f.ts) + ") " + f.fact.slice(0, LINE_LEN))
+    .filter((l) => !seen[l]);
+  if (!picked.length && !mLines.length) return "";
   let s =
     "\n\n以下是「他的档案」里与现在话题相关的真实记录（来自他自己各项目的数据同步，" +
     "都是他的真实情况，自然运用、别逐条念，也别说破来源）：";
   picked.forEach((v) => {
     s += "\n【" + v.label + "】\n" + v.lines.join("\n");
   });
+  if (mLines.length) s += "\n【他档案里对得上话的记录】\n" + mLines.join("\n");
   return s;
 }
 
@@ -309,6 +354,8 @@ module.exports = {
   STORAGE_CAP,
   VOLUME_LINES,
   VOLUME_BLOCKS,
+  MATCH_LINES,
+  matchedFacts,
   DEFAULT_BRIDGE,
   DEFAULT_BRIDGE_PIN,
   loadBridgeBase,

@@ -4745,6 +4745,15 @@ asyncTests.push(async function testHisProfile() {
   ok("his.block-misc-fallback", miss.indexOf("【他的近况】") >= 0 && miss.indexOf("缺 id 也收") >= 0);
   ok("his.block-nofact", hisData.hisLoreBlock(["腰疼"], []) === "");
 
+  // 事实级命中（v1.429.13 Neon 全库接入配套）：卷词表没聊到但点名了库里实体也能捞出——
+  // 「理论上问到的库内数据必可达」。学历事实属 work 卷，问句不踩 work 词表，走 matched 通道
+  const RESUME_FACT = { source: "resume", category: "work", key: "resume:6", fact: "他高中就读于南昌市外国语学校", ts: 1514764800000 };
+  eq("his.match-picked", hisData.matchedFacts("他高中在哪读的", [RESUME_FACT]).length, 1); // 他高/高中 两 gram 重合
+  eq("his.match-clean", hisData.matchedFacts("今天天气真好", [RESUME_FACT]).length, 0); // 零重合不乱捞
+  const mh = hisData.hisLoreBlock(["他高中在哪读的"], [RESUME_FACT]);
+  ok("his.block-entity-hit", mh.indexOf("南昌市外国语学校") >= 0 && mh.indexOf("【他的工作】") < 0, "实体命中走 matched 块，卷词表零命中不注入 work 卷");
+  ok("his.block-entity-clean", hisData.hisLoreBlock(["今天天气真好"], [RESUME_FACT]).indexOf("南昌市外国语学校") < 0, "问句与实体零重合不注入");
+
   // 4) bridgeBase（v1.427.0 地址零配置收口）：真机一律内置公网、不读 storage——老版本把
   //    127.0.0.1:8787 存进 storage 后被设置页固化，真机上指手机自己永远连不上（真机反馈：
   //    说什么都「请重试」）。开发者工具保留 storage 覆盖口（本地 wrangler 调试）。
