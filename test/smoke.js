@@ -5542,6 +5542,8 @@ asyncTests.push(async function testV1303() {
   // chat.wxml 审计：右侧头像跟随（有图用图，无图回退灰人像——v1.431.0 微信同构，「我」字块退役）
   const chatWxml = fsV.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf8");
   ok("me.chat-avatar", chatWxml.indexOf("{{meAvatar}}") >= 0 && chatWxml.indexOf("avatar-fb") >= 0); // 有图用图、无图回退灰人像 SVG（同 ai-avatar 兜底款）
+  // 导航右上 … 按钮退役（v1.431.1 微信同构）：与平台胶囊同位被盖死，微信人聊右上角无按钮，资料页入口走 AI 头像点击
+  ok("me.nav-more-retired", chatWxml.indexOf("nav-more") < 0 && chatWxml.indexOf("weui-icon-more") < 0 && chatWxml.indexOf('bindtap="goProfile"') < 0 && chatWxml.indexOf("nav-title") >= 0);
 
   // ---- mm.*：我的动态（朋友圈图文）----
   delete storage.aigf_moments_mine;

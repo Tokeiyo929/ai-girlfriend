@@ -50,38 +50,8 @@
   color: var(--wx-fg);
 }
 
-/* ··· 图标（微信聊天页右上）：CSS 三点画（文字字形跨机不稳定），点径 8rpx 间距 16rpx */
-.nav-more {
-  position: absolute;
-  right: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 34px;
-  height: 34px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0;
-  color: var(--wx-fg);
-}
-
-.nav-more::before {
-  content: "";
-  width: 8rpx;
-  height: 8rpx;
-  border-radius: 50%;
-  background: var(--wx-fg);
-  box-shadow: -16rpx 0 0 var(--wx-fg), 16rpx 0 0 var(--wx-fg);
-}
-
-.nav-more .weui-icon-more {
-  width: 40rpx;
-  height: 40rpx;
-  color: var(--wx-fg);
-}
-.nav-more::before {
-  content: none;
-}
+/* v1.431.1：导航右上 … 按钮退役——与小程序平台胶囊（••• ◉，原生层常驻右上）同位重叠
+   点不到，微信人聊右上角本就无按钮；资料页入口走 AI 头像点击（chat.js onAvatarTap→goProfile） */
 
 .chat-scroll {
   flex: 1;
