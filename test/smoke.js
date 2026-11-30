@@ -5548,6 +5548,9 @@ asyncTests.push(async function testV1303() {
   const chatJsInput = fsV.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8");
   ok("me.ime-draft-debounce", chatJsInput.indexOf("store.saveDraft(e.detail.value)") < 0 && chatJsInput.indexOf("this._draftTimer") >= 0 && chatJsInput.indexOf("flushDraft") >= 0 && chatJsInput.indexOf("onHide()") >= 0);
   ok("me.ime-confirm-hold", chatWxml.indexOf("confirm-hold=\"{{true}}\"") >= 0 && chatWxml.indexOf("confirm-type=\"send\"") >= 0);
+  // 用户气泡即时上屏（v1.431.3，微信同构）：send 内 setMessages(messages) 必须先于 requestAi——
+  // 气泡渲染原来在 requestAi 深处，睡觉门静默 return 时消息「发出即蒸发」，迟滞期也有按了没反应的洞
+  ok("me.bubble-instant-send", chatJsInput.indexOf("this.setMessages(messages);\n    this.scrollBottom(true);\n    this.requestAi(messages, draft.quoteExtra);") >= 0);
 
   // ---- mm.*：我的动态（朋友圈图文）----
   delete storage.aigf_moments_mine;

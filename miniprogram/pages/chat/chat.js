@@ -1621,6 +1621,12 @@ Page({
     this.mood = turn.mood;
     this._absenceSettledAt = turn.absenceSettledAt;
     if (turn.cityShift) this._cityShift = turn.cityShift;
+    // 用户气泡即时上屏（v1.431.3，微信同构，同 pat 先例）：消息发出即见自己的话——气泡
+    // 渲染原本在 requestAi 深处（迟滞/流式开跑才 setMessages），睡觉门（23:30–8:00 挂账
+    // 等睡醒补回）在它之前静默 return 就成了「发出即蒸发」，白天迟滞期也有 400–1200ms
+    // 按了没反应的洞。回复节奏（迟滞/流式/睡觉门只管不回话）全部不动。
+    this.setMessages(messages);
+    this.scrollBottom(true);
     this.requestAi(messages, draft.quoteExtra);
   },
 
