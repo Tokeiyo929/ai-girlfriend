@@ -64,44 +64,6 @@
   color: var(--weui-RED);
 }
 
-/* 头像 cell：右侧头像块微信 64px（128rpx）方 + access 行箭头同显 */
-.avatar-ft {
-  display: flex;
-  align-items: center;
-}
-
-.weui-input.input-r {
-  text-align: right;
-}
-
-/* 她在哪（v1.4.8）：目的地输入 + 出发小按钮同行 */
-.row-flex {
-  display: flex;
-  align-items: center;
-  gap: 16rpx;
-}
-
-.row-flex .weui-input {
-  flex: 1;
-}
-
-.btn.mini {
-  flex: 0 0 auto;
-  width: 140rpx;
-  height: 72rpx;
-  border-radius: 12rpx;
-  background: var(--wx-brand);
-  color: #ffffff;
-  font-size: 28rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.btn.mini:active {
-  background: #06ad56;
-}
-
 /* 对话脉络（v1.258.0，Summarize UI 同构）：只读全文块+清除钮（同 multiDelete 红字家族） */
 .digest-text {
   font-size: 28rpx;
@@ -123,10 +85,6 @@
   font-size: 26rpx;
   color: var(--wx-fg-weak);
   line-height: 1.6;
-}
-
-.memory-textarea {
-  min-height: 200rpx;
 }
 
 /* 我的状态面板（v1.234.0，微信 我→状态 同构）：半屏 4 列预设网格，激活品牌淡底 */
@@ -213,34 +171,6 @@
   .status-hint {
     color: rgba(255, 255, 255, 0.3);
   }
-}
-
-/* 我的资料（v1.303.0，微信「头像昵称填写能力」同构）：头像按钮去掉 button 默认壳 */
-.me-avatar-btn {
-  padding: 0;
-  margin: 0;
-  width: 128rpx;
-  height: 128rpx;
-  background: transparent;
-  border-radius: 8rpx;
-  overflow: hidden;
-  line-height: normal;
-}
-.me-avatar-btn::after {
-  border: none;
-}
-.me-avatar {
-  display: block;
-  width: 128rpx;
-  height: 128rpx;
-  border-radius: 8rpx;
-}
-.me-avatar-ph {
-  background: var(--wx-bubble-me, #95ec69);
-  color: #fff;
-  font-size: 44rpx;
-  text-align: center;
-  line-height: 128rpx;
 }
 
 .foot-tips {

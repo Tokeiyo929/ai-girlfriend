@@ -21,6 +21,7 @@ const me = require("../../utils/me");
 const mood = require("../../utils/mood");
 const hermoments = require("../../utils/hermoments");
 const herreply = require("../../utils/herreply");
+const store = require("../../utils/store");
 
 const PUB_MAX = 9; // 一次最多 9 图（微信同款）
 
@@ -31,19 +32,25 @@ Page({
     meAvatar: "",
     items: [],
     empty: false,
-    statusBarH: 20,
+    statusBarH: 44,
     cameraRight: 100, // 相机右缘距屏幕右缘（onLoad 按胶囊实测，兜底 100px 让开胶囊）
     navSolid: false,
     menuKey: "", // 当前展开「…」浮层的动态 id
     commentKey: "", // 当前显示评论输入框的动态 id
     draft: "",
     // 头像图源：assets/avatar.png 存在即启用，加载失败回退灰人像 SVG（换头像只需丢一张图进 assets）
-    avatarSrc: "/assets/avatar.png",
+    avatarSrc: "",
+    coverImage: "",
     // 发动态面板（相机入口）：文字 + 图片暂存 temp 路径预览，发表时才落盘
     pubOpen: false,
+    pubClosing: false,
     pubText: "",
     pubImages: [],
     pubBusy: false
+  },
+
+  onUnload() {
+    if (this._pubCloseTimer) clearTimeout(this._pubCloseTimer);
   },
 
   onLoad() {
@@ -51,14 +58,18 @@ Page({
     // 相机让位：右上角是系统胶囊（约 87px 宽），相机贴其左侧，按胶囊实测坐标算
     const mb = wx.getMenuButtonBoundingClientRect ? wx.getMenuButtonBoundingClientRect() : null;
     this.setData({
-      statusBarH: win.statusBarHeight || 20,
+      statusBarH: Number(win.statusBarHeight) || 44,
       cameraRight: mb && mb.left && win.windowWidth ? Math.max(8, win.windowWidth - mb.left + 8) : 100
     });
   },
 
   onShow() {
     const meInfo = me.displayMe();
-    this.setData({ name: persona.PROFILE.name, meName: meInfo.nickname, meAvatar: meInfo.avatar });
+    const mine = momentsMine.load();
+    const coverImage = mine.length && mine[mine.length - 1].images && mine[mine.length - 1].images[0]
+      ? mine[mine.length - 1].images[0]
+      : ((store.loadGallery() || [])[0] || "");
+    this.setData({ name: persona.PROFILE.name, meName: meInfo.nickname, meAvatar: meInfo.avatar, coverImage });
     this.refresh();
   },
 
@@ -247,11 +258,20 @@ Page({
 
   // ---- 发我的动态（v1.303.0，微信相机同构）----
   onCamera() {
-    this.setData({ pubOpen: true, pubText: "", pubImages: [] });
+    if (this._pubCloseTimer) {
+      clearTimeout(this._pubCloseTimer);
+      this._pubCloseTimer = null;
+    }
+    this.setData({ pubOpen: true, pubClosing: false, pubText: "", pubImages: [] });
   },
 
   onPubCancel() {
-    this.setData({ pubOpen: false, pubText: "", pubImages: [] });
+    if (!this.data.pubOpen) return;
+    this.setData({ pubOpen: false, pubClosing: true, pubText: "", pubImages: [] });
+    this._pubCloseTimer = setTimeout(() => {
+      this._pubCloseTimer = null;
+      this.setData({ pubClosing: false });
+    }, 260);
   },
 
   onPubText(e) {
@@ -291,7 +311,11 @@ Page({
     momentsMine
       .add(this.data.pubText, this.data.pubImages)
       .then(() => {
-        this.setData({ pubOpen: false, pubText: "", pubImages: [], pubBusy: false });
+        this.setData({ pubOpen: false, pubClosing: true, pubText: "", pubImages: [], pubBusy: false });
+        this._pubCloseTimer = setTimeout(() => {
+          this._pubCloseTimer = null;
+          this.setData({ pubClosing: false });
+        }, 260);
         this.refresh();
       })
       .catch(() => {

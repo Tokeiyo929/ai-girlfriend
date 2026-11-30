@@ -1,162 +1,14 @@
 <view class="wrap">
   <!-- v1.429.0 布局直接抄官方开源 WeUI（github.com/weui/weui-wxss，MIT）：weui-cells/weui-cell
        原生结构 + 官方箭头/按压态/暗色变量，页面壳不再手造。所有绑定与数据流零改动 -->
-  <!-- 我的资料（v1.303.0，微信「头像昵称填写能力」同构）：头像昵称全 app 通用，纯本地 -->
-  <view class="weui-cells__title">我的资料</view>
-  <view class="weui-cells">
-    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active">
-      <view class="weui-cell__hd"><view class="weui-label">头像</view></view>
-      <view class="weui-cell__ft avatar-ft">
-        <button class="me-avatar-btn" open-type="chooseAvatar" bindchooseavatar="onMeAvatar">
-          <image wx:if="{{me.hasAvatar}}" class="me-avatar" src="{{me.avatar}}" mode="aspectFill" />
-          <view wx:else class="me-avatar me-avatar-ph">我</view>
-        </button>
-      </view>
-    </view>
-    <view class="weui-cell">
-      <view class="weui-cell__hd"><view class="weui-label">昵称</view></view>
-      <view class="weui-cell__bd"><input class="weui-input input-r" type="nickname" value="{{me.nickname}}" bindinput="onMeNickname" placeholder="我" maxlength="12" /></view>
-    </view>
-  </view>
-  <view class="weui-cells__tips">昵称点输入框可直接选用微信昵称；用在聊天里你的气泡、朋友圈你的署名和评论；只存在这台手机，不上传。</view>
-
   <view class="weui-cells__title">运行状态</view>
   <view class="weui-cells">
     <view class="weui-cell"><view class="weui-cell__bd">聊天记录</view><view class="weui-cell__ft stat">{{stats.historyCount}} 条 · 只存在手机</view></view>
     <view class="weui-cell"><view class="weui-cell__bd">长期记忆</view><view class="weui-cell__ft stat">{{stats.memoryCount}} 条 · 每轮自动提炼 · 上限 120</view></view>
-    <view class="weui-cell"><view class="weui-cell__bd">你的画像</view><view class="weui-cell__ft stat">{{stats.profileLen}} 字 · 每 8 次记忆更新后整理</view></view>
     <view class="weui-cell"><view class="weui-cell__bd">心动相册</view><view class="weui-cell__ft stat">{{stats.galleryCount}} 张 · 只在手机本地</view></view>
     <view class="weui-cell"><view class="weui-cell__bd">刷到的热点</view><view class="weui-cell__ft stat">{{stats.trendingCount}} 条 · {{stats.trendingWhen}}刷到</view></view>
   </view>
-  <view class="weui-cells__tips">她每轮能看到的：人设 + 画像 + 全部记忆 + 最近 {{form.contextLimit}} 条聊天；照片只带最近 3 张进上下文；热榜话题刚刷到的也认得。</view>
-  <view class="weui-cells">
-    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="exportChat"><view class="weui-cell__bd">导出聊天记录</view><view class="weui-cell__ft">Markdown 文件</view></view>
-    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="backupMemory"><view class="weui-cell__bd">备份她的记忆</view><view class="weui-cell__ft">JSON 文件</view></view>
-    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="restoreBackup"><view class="weui-cell__bd">从备份文件恢复</view></view>
-  </view>
-  <view class="weui-cells__tips">导出：发给文件传输助手可传电脑；备份：画像 + 记忆 + 设置一并存档，可从备份文件恢复。</view>
-
-  <view class="weui-cells__title">他的档案</view>
-  <view class="weui-cells">
-    <view class="weui-cell"><view class="weui-cell__bd">已同步事实</view><view class="weui-cell__ft stat">{{stats.hisFactsCount}} 条 · 来自你的各项目真实数据</view></view>
-    <view class="weui-cell">
-      <view class="weui-cell__hd"><view class="weui-label">访问密码</view></view>
-      <view class="weui-cell__bd"><input class="weui-input" value="{{form.bridgePin}}" data-field="bridgePin" bindinput="onBind" password placeholder="留空即用内置默认密码" /></view>
-    </view>
-    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="syncHisProfile"><view class="weui-cell__bd">同步他的档案</view><view class="weui-cell__ft">从 bridge 拉取最新事实</view></view>
-    <view class="weui-cell weui-cell_access danger-text" hover-class="weui-cell_active" bindtap="clearHisProfile"><view class="weui-cell__bd">清空他的档案</view></view>
-  </view>
-  <view class="weui-cells__tips">零配置即用：地址不用填（v1.427.0 起真机锁死内置公网桥 https://aigf.tuqingyu.xyz），密码留空=用内置默认（v1.425.0 起开箱即聊）。换自定义密码需同步改 Worker secret（AIGF_PIN）。本地调试在开发者工具 storage 设 aigf_bridge_base 指向本地 server（真机上无效）。事实由各项目的 aigf-sdk 自动推送，只增不改、聊天时按话题检索注入。</view>
-
-  <view class="weui-cells__title">她现在的心情</view>
-  <view class="weui-cells">
-    <view class="weui-cell"><view class="weui-cell__bd">此刻</view><view class="weui-cell__ft stat">{{moodData.tierName}} · {{moodData.energyName}}</view></view>
-    <view class="weui-cell"><view class="weui-cell__bd">心情值</view><view class="weui-cell__ft stat">{{moodData.valenceText}}（-1 ～ +1）</view></view>
-    <view class="weui-cell"><view class="weui-cell__bd">亲密度</view><view class="weui-cell__ft stat">{{moodData.closenessText}} / 100</view></view>
-    <view class="weui-cell"><view class="weui-cell__bd">情绪账</view><view class="weui-cell__ft stat">{{moodData.eventLines.length ? '她记着这些' : '清白得很'}}</view></view>
-    <view class="weui-cell cell-block" wx:for="{{moodData.eventLines}}" wx:key="index"><view class="weui-cell__bd cell-desc">{{item}}</view></view>
-    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="resetMood"><view class="weui-cell__bd">重置她的情绪状态</view><view class="weui-cell__ft">回到平静基线，不动记忆</view></view>
-  </view>
-  <view class="weui-cells__tips">她会带着这些情绪跟你说话：语气、主动程度、怼不怼人都会变；道歉说开了的疙瘩她不再记。心情值随对话/时间/冷落自己变化，越亲近她越容易哄、被伤到也越疼。</view>
-
-  <view class="weui-cells__title">她在哪</view>
-  <view class="weui-cells">
-    <view class="weui-cell"><view class="weui-cell__bd">位置</view><view class="weui-cell__ft stat">{{geoData.herCity || "未设置"}} · {{geoData.modeName}}{{geoData.tripDest ? "（去" + geoData.tripDest + "）" : ""}}</view></view>
-    <view class="weui-cell"><view class="weui-cell__bd">你们</view><view class="weui-cell__ft stat">{{geoData.relName}}{{geoData.userCity ? " · 他在" + geoData.userCity : ""}}</view></view>
-    <view class="weui-cell" wx:if="{{geoData.wishes}}"><view class="weui-cell__bd">她念着想去</view><view class="weui-cell__ft stat">{{geoData.wishes}}</view></view>
-    <view class="weui-cell">
-      <view class="weui-cell__hd"><view class="weui-label">她在的城市</view></view>
-      <view class="weui-cell__bd"><input class="weui-input" value="{{geoData.herCity}}" data-field="herCity" bindinput="onBindGeo" placeholder="如：成都（留空=还没定）" maxlength="12" /></view>
-    </view>
-    <view class="weui-cell">
-      <view class="weui-cell__hd"><view class="weui-label">他在的城市</view></view>
-      <view class="weui-cell__bd"><input class="weui-input" value="{{geoData.userCity}}" data-field="userCity" bindinput="onBindGeo" placeholder="如：成都" maxlength="12" /></view>
-    </view>
-    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="toggleSameCity">
-      <view class="weui-cell__hd"><view class="weui-label">同城模式</view></view>
-      <view class="weui-cell__bd tap-value">{{geoData.sameCity ? "是 · 改成异地恋点这里" : "否（异地恋） · 点这里改回同城"}}</view>
-    </view>
-    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="saveGeoChanges"><view class="weui-cell__bd">保存位置设置</view></view>
-    <view class="weui-cell">
-      <view class="weui-cell__hd"><view class="weui-label">她出门玩</view></view>
-      <view class="weui-cell__bd row-flex">
-        <input class="weui-input" value="{{geoData.tripInput}}" data-field="tripInput" bindinput="onBindGeo" placeholder="如：北京" maxlength="12" />
-        <view class="btn mini" bindtap="startHerTrip">出发</view>
-      </view>
-    </view>
-    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="bringHerHome"><view class="weui-cell__bd">让她回家</view><view class="weui-cell__ft">结束旅行，回到常住城</view></view>
-  </view>
-  <view class="weui-cells__tips">填目的地路上要花几个小时，到了她自己会聊起。她说话的「这边」、能不能吃上某城的特产、能不能约见面，都跟这个状态对齐；没设置城市时她不会自己编一个。</view>
-
-  <view class="weui-cells__title">她是谁</view>
-  <view class="weui-cells">
-    <view class="weui-cell">
-      <view class="weui-cell__hd"><view class="weui-label">名字</view></view>
-      <view class="weui-cell__bd"><input class="weui-input" value="{{form.personaName}}" data-field="personaName" bindinput="onBind" placeholder="小雅" maxlength="12" /></view>
-    </view>
-    <view class="weui-cell cell-block">
-      <view class="weui-cell__hd"><view class="weui-label">人设提示词</view></view>
-      <view class="weui-cell__bd">
-        <textarea
-          class="weui-textarea"
-          value="{{form.personaPrompt}}"
-          data-field="personaPrompt"
-          bindinput="onBind"
-          auto-height
-          maxlength="2000"
-          placeholder="她是什么性格、怎么说话……"
-        />
-        <view class="weui-cell_access link-row" hover-class="weui-cell_active" bindtap="resetPersona">恢复默认人设</view>
-      </view>
-    </view>
-  </view>
-
-  <view class="weui-cells__title">她记住的事</view>
-  <view class="weui-cells">
-    <view class="weui-cell cell-block">
-      <view class="weui-cell__hd"><view class="weui-label">她眼中你的画像</view></view>
-      <view class="weui-cell__bd">
-        <textarea
-          class="weui-textarea"
-          value="{{profileText}}"
-          bindinput="onProfileInput"
-          auto-height
-          maxlength="300"
-          placeholder="如：他工作忙但嘴上硬，烦的时候不想听道理，只想有人陪着。"
-        />
-        <view class="cell-desc">可手动修改</view>
-      </view>
-    </view>
-    <view class="weui-cell cell-block">
-      <view class="weui-cell__hd"><view class="weui-label">长期记忆</view></view>
-      <view class="weui-cell__bd">
-        <textarea
-          class="weui-textarea memory-textarea"
-          value="{{memoryText}}"
-          bindinput="onMemoryInput"
-          auto-height
-          maxlength="-1"
-          placeholder="如：他在杭州做程序员{{'\n'}}他对花生过敏"
-        />
-        <view class="cell-desc">每行一条，聊天时会自动记新的，这里可以看/改/补；改名/换城市等变化，改这里或直接聊出来都会更新。</view>
-      </view>
-    </view>
-    <!-- 世界书（v1.250.0，SillyTavern Lorebook 同构）：输入即存，他话里命中关键词才注入对应设定 -->
-    <view class="weui-cell cell-block">
-      <view class="weui-cell__hd"><view class="weui-label">世界书</view></view>
-      <view class="weui-cell__bd">
-        <textarea
-          class="weui-textarea"
-          value="{{loreText}}"
-          bindinput="onLoreInput"
-          auto-height
-          maxlength="-1"
-          placeholder="如：母校=我们大学是川大，在图书馆一起自习认识{{'\n'}}团子=她养的橘猫，最爱踩键盘"
-        />
-        <view class="cell-desc">关键词=她该知道的设定，每行一条，碰到才注入；没碰到不占字数。行首加 * = 常驻设定，每轮都在不用等触发。</view>
-      </view>
-    </view>
-  </view>
+  <view class="weui-cells__tips">她每轮能看到的：人设 + 全部记忆 + 最近 {{form.contextLimit}} 条聊天；照片只带最近 3 张进上下文；热榜话题刚刷到的也认得。</view>
 
   <view class="weui-cells__title">聊天接口与偏好</view>
   <view class="weui-cells">
@@ -223,6 +75,21 @@
         <view class="cell-desc">每轮都告诉她的常驻叮嘱，留空不注入。</view>
       </view>
     </view>
+    <!-- 世界书（v1.250.0，SillyTavern Lorebook 同构）：输入即存，他话里命中关键词才注入对应设定 -->
+    <view class="weui-cell cell-block">
+      <view class="weui-cell__hd"><view class="weui-label">世界书</view></view>
+      <view class="weui-cell__bd">
+        <textarea
+          class="weui-textarea"
+          value="{{loreText}}"
+          bindinput="onLoreInput"
+          auto-height
+          maxlength="-1"
+          placeholder="如：母校=我们大学是川大，在图书馆一起自习认识{{'\n'}}团子=她养的橘猫，最爱踩键盘"
+        />
+        <view class="cell-desc">关键词=她该知道的设定，每行一条，碰到才注入；没碰到不占字数。行首加 * = 常驻设定，每轮都在不用等触发。</view>
+      </view>
+    </view>
     <!-- 对话脉络（v1.258.0，SillyTavern Summarize UI 同构）：窗口外旧聊天攒批自动摘要后常驻注入，
          这里只读展示当前脉络全文（她记得的更早聊天）；清除后攒够新一批会从头再滚 -->
     <view class="weui-cell cell-block">
@@ -249,10 +116,8 @@
   <view class="weui-cells">
     <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="setChatBg"><view class="weui-cell__bd">设置聊天背景</view></view>
     <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="resetChatBg"><view class="weui-cell__bd">恢复默认背景</view></view>
-    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="goFontsize"><view class="weui-cell__bd">字体大小</view></view>
     <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="goSport"><view class="weui-cell__bd">微信运动</view></view>
     <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="goWallet"><view class="weui-cell__bd">钱包</view></view>
-    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="goStorage"><view class="weui-cell__bd">清理空间</view></view>
   </view>
 
   <view class="weui-btn-area">
@@ -262,8 +127,8 @@
   <view class="weui-cells__tips foot-tips">真机运行需在小程序后台配置接口的 request 合法域名。热点榜单默认使用 60s.viki.moe，可在体验版的「开发调试」中排查连接问题。</view>
 
   <!-- 状态预设面板（v1.234.0，微信 我→状态 同构）：4 列网格点选即存收面板，底部清除 -->
-  <view wx:if="{{statusOpen}}" class="status-mask" bindtap="onStatusClose"></view>
-  <view class="status-panel {{statusOpen ? 'open' : ''}}">
+  <view wx:if="{{statusOpen || statusClosing}}" class="status-mask {{statusClosing ? 'closing' : ''}}" bindtap="onStatusClose"></view>
+  <view wx:if="{{statusOpen || statusClosing}}" class="status-panel {{statusOpen ? 'open' : ''}} {{statusClosing ? 'closing' : ''}}">
     <view class="status-title">🧭 设个状态</view>
     <view class="status-grid">
       <view wx:for="{{statusPresets}}" wx:key="label" class="status-cell {{myStatus && myStatus.label === item.label ? 'on' : ''}}" data-emoji="{{item.emoji}}" data-label="{{item.label}}" bindtap="onStatusPick">{{item.emoji}} {{item.label}}</view>

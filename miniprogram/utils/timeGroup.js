@@ -69,7 +69,7 @@ function shouldGreet(lastTs, nowTs, gapMs) {
 // 只切渲染层：账本仍是整条（搜索/引用/统计/备份零感知），切片是浅拷贝 content=片段。
 var REPLY_WHOLE_KEYS = [
   "imgPath", "videoPath", "song", "red", "pay", "contact", "location",
-  "quote", "think", "variants", "recalled", "imgFail", "voicePath"
+  "quote", "think", "variants", "recalled", "imgFail", "voicePath", "imageMime"
 ];
 
 function splitReplyParts(m) {

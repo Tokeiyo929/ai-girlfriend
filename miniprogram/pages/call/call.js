@@ -26,7 +26,7 @@ function fmt(sec) {
 Page({
   data: {
     // 头像图源：assets/avatar.png 存在即启用，加载失败回退灰人像 SVG（同聊天页）
-    avatarSrc: "/assets/avatar.png",
+    avatarSrc: "",
     name: "",
     ringing: true, // 振铃中（两秒后她接起）
     seconds: 0,

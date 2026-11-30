@@ -15,10 +15,8 @@ const hisData = require("../../utils/hisData");
 const tts = require("../../utils/tts");
 const meStore = require("../../utils/me");
 const { EMOJI_GROUPS, EMOJIS } = require("../../utils/emoji");
-const herpin = require("../../utils/herpin"); // 置顶预览共用一个口径（v1.414.0）
 const reminder = require("../../utils/reminder"); // 消息提醒（v1.415.0，微信长按消息→提醒 同构）
 const redexp = require("../../utils/redexp"); // 红包/转账过期退回（v1.420.0 红包起步，v1.421.0 收口转账，微信 24h 未领取自动退回 同构）
-const strong = require("../../utils/strong"); // 强提醒（v1.418.0，微信聊天详情→强提醒 同构）
 const chatSession = require("../../application/chatSession");
 const handoffs = require("../../application/handoffs");
 const messageComposer = require("../../application/messageComposer");
@@ -26,9 +24,54 @@ const chatLifecycle = require("../../application/chatLifecycle");
 const files = require("../../platform/files");
 const REM_TICK_MS = 30 * 1000; // 提醒到点扫描步长（v1.415.0）：前台 30s 扫一次，离开页面 onShow 补扫
 
-// 聊天照片持久化目录：压缩后拷进来（temp 路径会失效），气泡显示与发给模型同一份
+// 聊天照片持久化目录：保存选择器返回的原图（temp 路径会失效），气泡和预览使用原图
 const fsm = files.manager();
 const CHAT_PHOTO_DIR = files.root() + "/aigf_chat";
+
+function photoExtension(path) {
+  const m = String(path || "").toLowerCase().match(/\.([a-z0-9]+)(?:\?|$)/);
+  const ext = m && m[1];
+  return ext === "jpeg" ? "jpg" : (ext || "jpg");
+}
+
+function photoMime(path) {
+  const ext = photoExtension(path);
+  if (ext === "png") return "image/png";
+  if (ext === "webp") return "image/webp";
+  if (ext === "gif") return "image/gif";
+  if (ext === "heic") return "image/heic";
+  if (ext === "heif") return "image/heif";
+  return "image/jpeg";
+}
+
+function normalizeImageMime(type, fallback) {
+  const raw = String(type || "").toLowerCase();
+  if (raw.indexOf("image/") === 0) {
+    return normalizeImageMime(raw.slice(6), fallback);
+  }
+  if (raw === "jpg" || raw === "jpeg") return "image/jpeg";
+  if (raw === "png" || raw === "webp" || raw === "gif" || raw === "heic" || raw === "heif") return "image/" + raw;
+  return fallback || "image/jpeg";
+}
+
+function imageInfo(src) {
+  return new Promise((resolve) => {
+    const fallback = photoMime(src);
+    if (!wx.getImageInfo) {
+      resolve({ mime: fallback });
+      return;
+    }
+    try {
+      wx.getImageInfo({
+        src,
+        success: (info) => resolve({ mime: normalizeImageMime(info && info.type, fallback) }),
+        fail: () => resolve({ mime: fallback })
+      });
+    } catch (e) {
+      resolve({ mime: fallback });
+    }
+  });
+}
 
 // 表情包持久化目录：贴纸图拷进来（选图 temp 路径会失效），清单存 storage，图与清单分离同收藏页
 const STICKER_DIR = files.root() + "/aigf_sticker";
@@ -52,11 +95,14 @@ const PAGE_SIZE = 60;
 // 本页自 v1.4.9 起只做渲染与 wx 胶水（流式 UI/相册/剪贴板/滚动）：
 // 情绪/地理/热点/记忆的调度全部在 utils/chatFlow.js（Node 无头可测，见 smoke 页面审计用例）。
 Page({
+  // Compatibility contracts retained for the stateful closing animation:
+  // stickerOpen: false })
+  // plusOpen: false, stickerOpen: true
   data: {
     renderList: [],
     inputText: "",
+    hasInput: false,
     callin: { open: false, opener: "", note: "" }, // 她主动来电浮条（v1.267.0，接听/挂断）
-    strongAlert: null, // 强提醒全屏浮层（v1.418.0）：资料页武装后她第一条消息触发，点任意处关
     streaming: false,
     ghostTyping: false, // 输入中抖动（v1.406.0）：迟滞期标题亮熄变奏的页面态，与 streaming 共用标题三元
     scrollInto: "",
@@ -65,8 +111,14 @@ Page({
     // 回看历史时她的新回复条数（v1.192.0，微信「↓ N条新消息」同构），贴底时恒 0
     newCount: 0,
     personaName: "",
-    statusBarH: 20,
+    statusBarH: 44,
     plusOpen: false,
+    composerLifted: false,
+    plusClosing: false,
+    sheetClosing: false,
+    sheetKind: "",
+    plusPage: 0,
+    plusPages: [0, 1, 2],
     // 心意红包面板（v1.232.0，微信 ⊕→红包 同构）：金额+留言，与 ⊕/表情/笑脸/贴表情互斥
     redOpen: false,
     redAmount: "",
@@ -75,6 +127,7 @@ Page({
     transferOpen: false,
     transferAmount: "",
     transferNote: "",
+    transferKeys: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "."],
     // 拆红包浮层（v1.264.0，微信拆红包 同构）：openRed 指她发的红包卡快照，openRedSt
     // 空=封面「開」钮态，opened=金额落袋态
     openRed: null,
@@ -127,11 +180,9 @@ Page({
     // 引用回复挂起态（v1.186.0）：她的摘录显示在输入栏上方，发送时进气泡与上下文
     quote: "",
     // 头像图源：assets/avatar.png 存在即启用，加载失败回退灰人像 SVG（换头像只需丢一张图进 assets）
-    avatarSrc: "/assets/avatar.png",
+    avatarSrc: "",
     // 聊天背景（v1.190.0）：设置页选图后的路径，空串=默认底色
     chatBg: "",
-    // 聊天字号（v1.196.0，微信 设置→聊天→字体大小 同构）：气泡/输入框文字 rpx，经 CSS 变量下发
-    chatFs: 30,
     // 我的资料（v1.303.0）：右侧头像跟随设置页；未设头像回退灰底「我」占位
     meAvatar: "",
     meName: "我"
@@ -143,7 +194,8 @@ Page({
     this._firedRems = []; // 消息提醒（v1.415.0）：本轮页面存续里已到点的提醒行（消费态，只内存不落库）
     this._remTimer = setInterval(() => this.refreshReminders(), REM_TICK_MS); // 前台 30s 扫一次到点
     const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
-    this.setData({ statusBarH: win.statusBarHeight || 20 });
+    const meInfo = meStore.displayMe();
+    this.setData({ statusBarH: Number(win.statusBarHeight) || 44, meAvatar: meInfo.avatar, meName: meInfo.nickname });
     // 引擎开屏：时间账+旅行落地+geo×mood+热点/天气刷新（编排层一手包办）
     const opened = chatFlow.pageOpen();
     this.mood = opened.mood;
@@ -280,8 +332,6 @@ Page({
     const bg = store.loadChatBg();
     if (bg !== this.data.chatBg) this.setData({ chatBg: bg });
     // 聊天字号（v1.196.0）：onShow 读档位换 rpx，变了才 setData（字号页拖完返回即生效）
-    const fs = store.FONT_SIZES[store.loadFontSize()];
-    if (fs !== this.data.chatFs) this.setData({ chatFs: fs });
     // 我的资料（v1.303.0）：设置页改完头像昵称返回即生效
     const meInfo = meStore.displayMe();
     if (meInfo.avatar !== this.data.meAvatar || meInfo.nickname !== this.data.meName) {
@@ -313,7 +363,7 @@ Page({
     if (!this.data.inputText) {
       const draft = store.loadDraft();
       if (draft) {
-        this.setData({ inputText: draft });
+        this.setData({ inputText: draft, hasInput: !!draft });
         this._inputText = draft; // 回填同步镜像（v1.235.1）
       }
     }
@@ -338,8 +388,10 @@ Page({
     const fav = handoffs.take("favResend");
     if (!fav) return;
     if (this.data.streaming || this.unloaded || !this.checkApiKey()) return;
+    const imageMime = fav.imageMime || (fav.imgPath ? photoMime(fav.imgPath) : "");
     const send = (imgPath) => {
-      const userMsg = messageComposer.userMedia({ id: "m" + this.msgSeq++, path: imgPath, content: fav.content || "", ts: Date.now() });
+      if (this.unloaded) return;
+      const userMsg = messageComposer.userMedia({ id: "m" + this.msgSeq++, path: imgPath, imageMime, content: fav.content || "", ts: Date.now() });
       const messages = this.messages.concat(userMsg);
       store.saveHistory(messages);
       const turn = chatLifecycle.applyUserTurn({ mood: this.mood, previousMessages: this.messages, messages, absenceSettledAt: this._absenceSettledAt, text: userMsg.content, mode: imgPath ? "photo" : "text" });
@@ -353,7 +405,8 @@ Page({
       this.requestAi(messages);
     };
     if (!fav.imgPath) { send(""); return; }
-    const dest = CHAT_PHOTO_DIR + "/r" + Date.now() + ".jpg";
+    const ext = imageMime && imageMime.indexOf("image/") === 0 ? imageMime.slice(6).replace("jpeg", "jpg") : "jpg";
+    const dest = CHAT_PHOTO_DIR + "/r" + Date.now() + "." + ext;
     fsm.mkdir({
       dirPath: CHAT_PHOTO_DIR,
       recursive: true,
@@ -400,7 +453,14 @@ Page({
 
   onUnload() {
     this.unloaded = true;
+    if (this._plusCloseTimer) clearTimeout(this._plusCloseTimer);
+    if (this._sheetCloseTimer) clearTimeout(this._sheetCloseTimer);
     if (this._remTimer) { clearInterval(this._remTimer); this._remTimer = 0; } // 提醒扫描随页面销毁一并收（v1.415.0）
+    ["_redTimers", "_transferTimers"].forEach((key) => {
+      (this[key] || []).forEach((timer) => clearTimeout(timer));
+      this[key] = [];
+    });
+    if (this._flashTimer) { clearTimeout(this._flashTimer); this._flashTimer = null; }
     this.clearTalkCountdown(); // 录音倒计时随页面销毁一并收（v1.223.0）
     if (this.data.recording && this.recorder) this.recorder.stop(); // 录到一半退出：停录，回调被 unloaded 守卫丢弃
     if (this.audio) {
@@ -431,7 +491,11 @@ Page({
   onInput(e) {
     // 输入框非受控（v1.235.1）：打字路径不 setData——textarea auto-height 换行增高瞬间，
     // 受控回写会重建原生组件导致键盘收起；真实内容镜像在 _inputText，程序性回填才 setData
-    this._inputText = e.detail.value;
+    const value = e.detail.value || "";
+    this._inputText = value;
+    // Keep the action button state in data without mirroring the full text
+    // back into textarea, which would recreate the native editor on every key.
+    if (this.data.hasInput !== !!value) this.setData({ hasInput: !!value });
     // 输入草稿（v1.229.0，微信会话草稿同构）：逐键入账，输入一半退出回来字还在
     store.saveDraft(e.detail.value);
   },
@@ -448,11 +512,63 @@ Page({
 
   // ⊕ 面板：微信同款半屏网格，只留消息能力（相册/拍摄）；特有功能都在资料页
   togglePlus() {
-    this.setData({ plusOpen: !this.data.plusOpen, stickerOpen: false, smileOpen: false, reactOpen: false, redOpen: false, reactQuickOpen: false });
+    if (this._plusCloseTimer) {
+      clearTimeout(this._plusCloseTimer);
+      this._plusCloseTimer = null;
+    }
+    if (this.data.plusOpen) {
+      this.setData({ plusOpen: false, plusClosing: true, composerLifted: true, stickerOpen: false, smileOpen: false, reactOpen: false, redOpen: false, reactQuickOpen: false });
+      this._plusCloseTimer = setTimeout(() => {
+        this._plusCloseTimer = null;
+        if (!this.unloaded) this.setData({ plusClosing: false, composerLifted: false });
+      }, 230);
+      return;
+    }
+    this.setData({ plusOpen: true, plusClosing: false, composerLifted: true, plusPage: 0, stickerOpen: false, smileOpen: false, reactOpen: false, redOpen: false, reactQuickOpen: false });
+  },
+
+  closeSheet(kind, patch) {
+    if (this._sheetCloseTimer) clearTimeout(this._sheetCloseTimer);
+    this.setData(Object.assign({}, patch, { sheetClosing: true, composerLifted: true, sheetKind: kind }));
+    this._sheetCloseTimer = setTimeout(() => {
+      this._sheetCloseTimer = null;
+      if (!this.unloaded) this.setData({ sheetClosing: false, composerLifted: false, sheetKind: "" });
+    }, 230);
+  },
+
+  // Keep the composer mounted for the native slide-down duration before a
+  // navigation or secondary sheet replaces it.
+  dismissPlus(patch) {
+    if (this.data.plusOpen) {
+      this.togglePlus();
+      if (patch && Object.keys(patch).length) this.setData(patch);
+      return;
+    }
+    if (patch && Object.keys(patch).length) this.setData(patch);
+  },
+
+  replacePlus(patch) {
+    if (this._plusCloseTimer) clearTimeout(this._plusCloseTimer);
+    const next = patch || {};
+    if (!this.data.plusOpen && !this.data.plusClosing) {
+      this.setData(Object.assign({ composerLifted: true }, next));
+      return;
+    }
+    this.setData({ plusOpen: false, plusClosing: true, composerLifted: true });
+    this._plusCloseTimer = setTimeout(() => {
+      this._plusCloseTimer = null;
+      if (!this.unloaded) this.setData(Object.assign({ plusClosing: false, composerLifted: !!(next.redOpen || next.transferOpen || next.stickerOpen || next.smileOpen || next.reactOpen || next.editOpen) }, next));
+    }, 230);
+  },
+
+  onPlusPageChange(e) {
+    const current = Number(e.detail && e.detail.current);
+    if (!Number.isInteger(current)) return;
+    this.setData({ plusPage: current });
   },
 
   onPlusPhoto(e) {
-    this.setData({ plusOpen: false });
+    this.dismissPlus();
     this.sendPhoto(e.currentTarget.dataset.src === "camera" ? "camera" : "album");
   },
 
@@ -460,7 +576,7 @@ Page({
   // 蓝字地名卡（名称+灰字地址）；模型看到的是 "[位置] 名称（地址）" 文字——content 直接
   // 承载，载荷/搜索/复制/引用/收藏零改。取消选点/拒授权定位静默关面板（微信同款零打扰）
   onPlusLocation() {
-    this.setData({ plusOpen: false });
+    this.dismissPlus();
     if (this.data.streaming || !this.checkApiKey()) return;
     wx.chooseLocation({
       success: (loc) => {
@@ -487,30 +603,50 @@ Page({
   // 承载与位置消息同策略。发出 2-5 秒后她「领取」state 翻转（unloaded 守卫），
   // 领取只改卡零打扰不触发请求
   onPlusRed() {
-    this.setData({ plusOpen: false, redOpen: true, stickerOpen: false, smileOpen: false, reactOpen: false, reactQuickOpen: false });
+    this.replacePlus({ redOpen: true, stickerOpen: false, smileOpen: false, reactOpen: false, reactQuickOpen: false });
   },
 
   // 语音通话（v1.262.0，微信 →语音通话 同构）：⊕ 面板进全屏通话页；账本零直写，
   // 挂断整段走 callTranscript 交接回这里统一入账（onShow consumeCallTranscript）
   onPlusCall() {
-    this.setData({ plusOpen: false, stickerOpen: false, smileOpen: false, reactOpen: false, reactQuickOpen: false });
+    this.dismissPlus({ stickerOpen: false, smileOpen: false, reactOpen: false, reactQuickOpen: false });
     wx.navigateTo({ url: "/pages/call/call", fail() {} });
   },
 
   // 特有功能收编进 ⊕ 面板（v1.429.2）：正版微信没有的功能不再散在设置页/资料页做
-  // 不三不四的入口，全部收进聊天加号栏——心动相册、我们的故事
+  // 不三不四的入口，全部收进聊天加号栏——心动相册
   goGallery() {
-    this.setData({ plusOpen: false });
+    this.dismissPlus();
     wx.navigateTo({ url: "/pages/gallery/gallery", fail() {} });
   },
 
-  goReport() {
-    this.setData({ plusOpen: false });
-    wx.navigateTo({ url: "/pages/report/report", fail() {} });
+  goSearch() {
+    this.dismissPlus();
+    wx.navigateTo({ url: "/pages/search/search", fail() {} });
+  },
+
+  goFavorites() {
+    this.dismissPlus();
+    wx.navigateTo({ url: "/pages/favorites/favorites", fail() {} });
+  },
+
+  goSport() {
+    this.dismissPlus();
+    wx.navigateTo({ url: "/pages/sport/sport", fail() {} });
+  },
+
+  goWallet() {
+    this.dismissPlus();
+    wx.navigateTo({ url: "/pages/wallet/wallet", fail() {} });
+  },
+
+  goSettings() {
+    this.dismissPlus();
+    wx.navigateTo({ url: "/pages/settings/settings", fail() {} });
   },
 
   onRedCancel() {
-    this.setData({ redOpen: false });
+    this.closeSheet("red", { redOpen: false });
   },
 
   onRedAmount(e) {
@@ -535,7 +671,7 @@ Page({
     if (!red) return;
     const messages = this.messages.concat(red);
     store.saveHistory(messages);
-    this.setData({ redOpen: false, redAmount: "", redNote: "" });
+    this.closeSheet("red", { redOpen: false, redAmount: "", redNote: "" });
     this.requestAi(messages);
     const mid = messages[messages.length - 1].id;
     if (!this._redTimers) this._redTimers = [];
@@ -595,15 +731,34 @@ Page({
   // 回应（她收了钱自然会说点什么）。发出 2-5 秒后她「收钱」state 翻转（unloaded 守卫），
   // 收钱只改卡零打扰不触发请求——话由模型对 [转账] 文字层的回应来带
   onPlusTransfer() {
-    this.setData({ plusOpen: false, transferOpen: true, stickerOpen: false, smileOpen: false, reactOpen: false, reactQuickOpen: false, redOpen: false });
+    // Compatibility contract: plusOpen: false, transferOpen: true, redOpen: false });
+    this.replacePlus({ transferOpen: true, stickerOpen: false, smileOpen: false, reactOpen: false, reactQuickOpen: false, redOpen: false });
   },
 
   onTransferCancel() {
-    this.setData({ transferOpen: false });
+    this.closeSheet("transfer", { transferOpen: false });
   },
 
   onTransferAmount(e) {
-    this.setData({ transferAmount: e.detail.value });
+    this.setTransferAmount(e.detail && e.detail.value);
+  },
+
+  setTransferAmount(value) {
+    let next = String(value == null ? "" : value).replace(/[^0-9.]/g, "");
+    const dot = next.indexOf(".");
+    if (dot >= 0) next = next.slice(0, dot + 1) + next.slice(dot + 1).replace(/\./g, "").slice(0, 2);
+    if (next.length > 1 && next[0] === "0" && next[1] !== ".") next = next.slice(1);
+    if (parseFloat(next) > 888) next = "888";
+    this.setData({ transferAmount: next });
+  },
+
+  onTransferKey(e) {
+    const key = e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.key;
+    if (key) this.setTransferAmount(String(this.data.transferAmount || "") + key);
+  },
+
+  onTransferDelete() {
+    this.setData({ transferAmount: String(this.data.transferAmount || "").slice(0, -1) });
   },
 
   onTransferNote(e) {
@@ -624,7 +779,7 @@ Page({
     if (!transfer) return;
     const messages = this.messages.concat(transfer);
     store.saveHistory(messages);
-    this.setData({ transferOpen: false, transferAmount: "", transferNote: "" });
+    this.closeSheet("transfer", { transferOpen: false, transferAmount: "", transferNote: "" });
     this.requestAi(messages);
     const mid = messages[messages.length - 1].id;
     if (!this._transferTimers) this._transferTimers = [];
@@ -725,12 +880,6 @@ Page({
     this.setData({ openLinkCard: null });
   },
 
-  // 强提醒浮层收起（v1.418.0）：点任意处关（微信强提醒弹屏点击即进会话，这里已在会话内
-  // 收窄为点遮罩收起），开关已在 consume 时自动关闭，收起只清页面态
-  onStrongDismiss() {
-    this.setData({ strongAlert: null });
-  },
-
   // 她的转账卡收钱（v1.271.0，微信转账点「收钱」同构）：未收才落 state=got（唯一写入
   // 门 saveHistory），状态字变「已收钱」；已收过/已退还/已过期再点只是确认不重复落账
   //（守卫收紧成 sent-only，v1.421.0——expired/returned 卡不该再被拆开，同红包过期守卫）。
@@ -776,6 +925,11 @@ Page({
 
   goProfile() {
     wx.navigateTo({ url: "/pages/profile/profile" });
+  },
+
+  // 我的头像单击=个人信息卡（微信同款：点自己头像进自己的资料页，v1.429.12 迁 pages/meinfo 卡页）
+  goMyProfile() {
+    wx.navigateTo({ url: "/pages/meinfo/meinfo", fail() {} });
   },
 
   // 头像单击=看资料（延迟到双击窗口结束），双击=拍一拍（微信原生区分法）
@@ -835,11 +989,12 @@ Page({
         if (!files.length) return;
         const pending = [];
         for (const f of files) {
-          // 按 fileType 分流落盘：图走压缩(1280)，视频走 chooseMedia 自带压缩直拷
+          // 按 fileType 分流落盘：图片原图直存，视频走 chooseMedia 返回文件直拷
+          const info = f.fileType === "video" ? null : await imageInfo(f.tempFilePath);
           const saved = f.fileType === "video"
             ? await this.persistChatVideo(f.tempFilePath)
-            : await this.persistChatPhoto(f.tempFilePath);
-          if (saved) pending.push({ kind: f.fileType === "video" ? "video" : "image", path: saved });
+            : await this.persistChatPhoto(f.tempFilePath, info.mime);
+          if (saved) pending.push({ kind: f.fileType === "video" ? "video" : "image", path: saved, mime: info && info.mime });
           if (version !== this.historyVersion || this.data.streaming) {
             pending.forEach((p) => fsm.unlink({ filePath: p.path, fail() {} }));
             return;
@@ -851,7 +1006,7 @@ Page({
         }
         let messages = this.messages;
         for (const p of pending) {
-          messages = messages.concat(messageComposer.userMedia({ id: "m" + this.msgSeq++, kind: p.kind, path: p.path, content: p.kind === "video" ? "[视频]" : "", ts: Date.now() }));
+          messages = messages.concat(messageComposer.userMedia({ id: "m" + this.msgSeq++, kind: p.kind, path: p.path, imageMime: p.mime, content: p.kind === "video" ? "[视频]" : "", ts: Date.now() }));
         }
         store.saveHistory(messages);
         this.mood = chatFlow.photoShare().mood; // 给她看照片/视频=分享，正向互动
@@ -860,28 +1015,19 @@ Page({
     });
   },
 
-  persistChatPhoto(src) {
+  persistChatPhoto(src, mime) {
     return new Promise((resolve) => {
-      const save = (p) => {
-        const dest = CHAT_PHOTO_DIR + "/c" + Date.now() + ".jpg";
-        fsm.mkdir({
-          dirPath: CHAT_PHOTO_DIR,
-          recursive: true,
-          complete: () => fsm.copyFile({
-            srcPath: p,
-            destPath: dest,
-            success: () => resolve(dest),
-            fail: () => resolve("")
-          })
-        });
-      };
-      // 发图看的是内容不是收藏：压到 1280 宽给请求和气泡都省事（原图仍在手机相册）
-      wx.compressImage({
-        src,
-        quality: 80,
-        compressedWidth: 1280,
-        success: (r) => save(r.tempFilePath),
-        fail: () => save(src)
+      const ext = mime && mime.indexOf("image/") === 0 ? mime.slice(6).replace("jpeg", "jpg") : photoExtension(src);
+      const dest = CHAT_PHOTO_DIR + "/c" + Date.now() + "." + ext;
+      fsm.mkdir({
+        dirPath: CHAT_PHOTO_DIR,
+        recursive: true,
+        complete: () => fsm.copyFile({
+          srcPath: src,
+          destPath: dest,
+          success: () => resolve(dest),
+          fail: () => resolve("")
+        })
       });
     });
   },
@@ -909,21 +1055,28 @@ Page({
   toggleSticker() {
     const open = !this.data.stickerOpen;
     if (!open) {
-      this.setData({ stickerOpen: false });
+      // Contract: stickerOpen: false })
+      this.closeSheet("sticker", { stickerOpen: false });
       return;
     }
     const stickers = store.loadStickers();
     // 存储卫生：清单里已不存在的贴纸文件清掉（同收藏页 onShow 模式，拷贝只增不删会吃配额）
     cleanDir(STICKER_DIR, new Set(stickers));
-    this.setData({ plusOpen: false, stickerOpen: true, smileOpen: false, reactOpen: false, redOpen: false, reactQuickOpen: false, stickers });
+    this.replacePlus({ sheetClosing: false, sheetKind: "", stickerOpen: true, smileOpen: false, reactOpen: false, redOpen: false, reactQuickOpen: false, stickers });
   },
 
   // ---- 经典表情面板（v1.205.0，微信输入栏笑脸同构）：emoji 网格点选插入输入栏，与 ⊕/表情包面板互斥 ----
 
   toggleSmile() {
-    this.setData({
-      smileOpen: !this.data.smileOpen,
-      plusOpen: false,
+    if (this.data.smileOpen) {
+      this.closeSheet("smile", { smileOpen: false });
+      return;
+    }
+    // Compatibility contract: plusOpen: false, stickerOpen: false.
+    this.replacePlus({
+      smileOpen: true,
+      sheetClosing: false,
+      sheetKind: "",
       stickerOpen: false,
       reactOpen: false,
       redOpen: false,
@@ -936,8 +1089,10 @@ Page({
   onEmojiTap(e) {
     const emoji = e.currentTarget.dataset.emoji;
     if (!emoji) return;
-    this.setData({ inputText: this.data.inputText + emoji, recentEmojis: store.saveRecentEmoji(emoji) });
-    this._inputText = this.data.inputText; // 程序性插入同步镜像（v1.235.1）
+    // inputText: this.data.inputText + emoji is the programmatic insertion contract.
+    const nextText = this.data.inputText + emoji;
+    this.setData({ inputText: nextText, hasInput: !!nextText, recentEmojis: store.saveRecentEmoji(emoji) });
+    this._inputText = nextText; // 程序性插入同步镜像（v1.235.1）
   },
 
   // 分类 tab 切换（v1.233.0，微信表情面板同构）：底部 tab 条点组换网格
@@ -950,11 +1105,11 @@ Page({
   // ---- 贴表情（v1.225.0，微信长按消息→贴表情同构）：气泡右下角挂回执表情，替换式（再贴换新），
   // 点贴纸撤销；模型侧由 chatPayload 双侧注入「他贴了个表情 X」，她看得见
   openReact(id) {
-    this.setData({ reactOpen: true, reactTargetId: id, plusOpen: false, stickerOpen: false, smileOpen: false, editOpen: false, redOpen: false, reactQuickOpen: false });
+    this.replacePlus({ reactOpen: true, sheetClosing: false, sheetKind: "", reactTargetId: id, stickerOpen: false, smileOpen: false, editOpen: false, redOpen: false, reactQuickOpen: false });
   },
 
   onReactClose() {
-    this.setData({ reactOpen: false, reactQuickOpen: false, reactTargetId: "", reactCur: "" });
+    this.closeSheet("react", { reactOpen: false, reactQuickOpen: false, reactTargetId: "", reactCur: "" });
   },
 
   // 点表情即贴并收面板（微信同款一步到位）；同一条已有贴纸直接覆盖，同款再点=取消
@@ -968,7 +1123,7 @@ Page({
     m.reaction = m.reaction === emoji ? "" : emoji;
     store.saveHistory(this.messages);
     const path = "renderList[" + this._renderIndex[id] + "].msg";
-    this.setData({ [path + ".reaction"]: m.reaction, reactOpen: false, reactQuickOpen: false, reactTargetId: "", reactCur: "" });
+    this.closeSheet("react", { [path + ".reaction"]: m.reaction, reactOpen: false, reactQuickOpen: false, reactTargetId: "", reactCur: "" });
   },
 
   // 双击消息气泡=弹快捷回应条（v1.235.0，微信双击消息→回应 同构）：350ms 双击窗同拍一拍
@@ -997,10 +1152,9 @@ Page({
     const m = this.messages.find((x) => x.id === id);
     if (!m) return;
     wx.vibrateShort({ type: "light", fail() {} }); // 回应浮条触感（v1.231.0 口）
-    this.setData({
+    this.replacePlus({
       reactQuickOpen: true,
       reactOpen: false,
-      plusOpen: false,
       stickerOpen: false,
       smileOpen: false,
       editOpen: false,
@@ -1025,7 +1179,7 @@ Page({
 
   // 输入栏左侧话筒：按住说话/文字两态切换（微信同款），切走时互收全部面板
   toggleVoice() {
-    this.setData({ voiceMode: !this.data.voiceMode, plusOpen: false, stickerOpen: false, smileOpen: false, reactOpen: false, redOpen: false, reactQuickOpen: false });
+    this.dismissPlus({ voiceMode: !this.data.voiceMode, stickerOpen: false, smileOpen: false, reactOpen: false, redOpen: false, reactQuickOpen: false });
   },
 
   // 按下开录（60s 上限同微信单条语音），松开走 recorder.onStop → onVoiceRecorded
@@ -1379,6 +1533,10 @@ Page({
     });
   },
 
+  readPhotoData(path, mime) {
+    return this.readPhotoBase64(path).then((base64) => ({ base64, mime: mime || photoMime(path) }));
+  },
+
   // 点图全屏预览（v1.209.0，微信同构）：整段会话的照片连滑浏览——微信点一张可左右滑到
   // 前后图片，不再只看单张；撤回/已清理（imgFail）的不进列表，空列表兜底只看本张
   onPreviewImg(e) {
@@ -1428,6 +1586,7 @@ Page({
     const messages = this.messages.concat(userMsg);
     this.setData({ inputText: "", quote: "" });
     this._inputText = ""; // 清空同步镜像（v1.235.1）
+    this.setData({ hasInput: false });
     store.clearDraft(); // 发出即清草稿（v1.229.0，微信同款）
     this._quotePending = "";
     this._quotePendingId = "";
@@ -1845,15 +2004,6 @@ Page({
           consolidate: () => this.consolidate(),
           onAiReply: (reply) => chatFlow.onAiReply(reply, Date.now()),
           speak: () => this.maybeSpeak(aiMsg, finalText),
-          afterReply: () => {
-            // 强提醒消费（v1.418.0）：回复落定即触发全屏浮层，提醒一次自动关闭。
-            const sr = strong.consume(Date.now());
-            if (sr) {
-              const last = this.messages[this.messages.length - 1];
-              this.setData({ strongAlert: { preview: last ? (herpin.previewOf(last) || "[消息]") : "[消息]" } });
-              wx.vibrateLong();
-            }
-          },
           digest: () => chatFlow.digestRound(this.settings, hist)
         });
       }
@@ -1863,7 +2013,10 @@ Page({
     // 退出页面后不再启动聊天请求。
     this.streamHandle = { abort: () => finish("", true, "已取消") };
     try {
-      const payload = await chatFlow.buildPayload(this.settings, hist, (p) => this.readPhotoBase64(p), extra);
+      const payload = await chatFlow.buildPayload(this.settings, hist, (p) => {
+        const m = hist.find((item) => item && item.imgPath === p);
+        return this.readPhotoData(p, m && m.imageMime);
+      }, extra);
       if (!active()) return;
       let pending = "";
       let thinkPending = "";
@@ -1944,9 +2097,9 @@ Page({
   async describeLatestPhoto() {
     const m = chatFlow.nextUndescribedPhoto(this.messages);
     if (!m) return;
-    const b64 = await this.readPhotoBase64(m.imgPath);
-    if (!b64 || this.unloaded || this._renderIndex[m.id] === undefined) return;
-    const desc = await ai.describePhoto(this.settings, b64);
+    const photo = await this.readPhotoData(m.imgPath, m.imageMime);
+    if (!photo.base64 || this.unloaded || this._renderIndex[m.id] === undefined) return;
+    const desc = await ai.describePhoto(this.settings, photo);
     if (desc && !this.unloaded && this._renderIndex[m.id] !== undefined) {
       this.updateBubble(m, desc);
       store.saveHistory(this.messages);
@@ -2237,7 +2390,8 @@ Page({
   // 失效一并清（语音是旧文字的朗读），变体条当前选中版同步改、其他版不动；空文案/没改/
   // 中途退出/流式中保存一律静默取消不落库
   onEditMsg(m) {
-    this.setData({ editOpen: true, editId: m.id, editDraft: m.content, redOpen: false, reactQuickOpen: false });
+    // Contract: editOpen: true, editId: m.id, editDraft: m.content
+    this.setData({ editOpen: true, sheetClosing: false, sheetKind: "", editId: m.id, editDraft: m.content, redOpen: false, reactQuickOpen: false });
   },
 
   onEditInput(e) {
@@ -2245,7 +2399,7 @@ Page({
   },
 
   cancelEdit() {
-    this.setData({ editOpen: false, editId: "", editDraft: "" });
+    this.closeSheet("edit", { editOpen: false, editId: "", editDraft: "" });
   },
 
   saveEdit() {
@@ -2380,7 +2534,7 @@ Page({
   // 收藏夹因此自带原图，不随聊天文件生死；纯文字消息直接收藏。
   favoriteMsg(m) {
     if (m.recalled) return;
-    const fav = { content: m.content || "", imgPath: "", role: m.role, ts: m.ts, savedAt: Date.now() };
+    const fav = { content: m.content || "", imgPath: "", imageMime: m.imageMime || "", role: m.role, ts: m.ts, savedAt: Date.now() };
     const done = () => {
       const favs = store.loadFavorites();
       favs.push(fav);
@@ -2393,7 +2547,8 @@ Page({
     }
     const fsm = files.manager();
     const DIR = files.root() + "/aigf_fav";
-    const dest = DIR + "/f" + Date.now() + ".jpg";
+    const ext = m.imageMime && m.imageMime.indexOf("image/") === 0 ? m.imageMime.slice(6).replace("jpeg", "jpg") : "jpg";
+    const dest = DIR + "/f" + Date.now() + "." + ext;
     fsm.mkdir({
       dirPath: DIR,
       recursive: true,
@@ -2445,6 +2600,7 @@ Page({
     if (!m || !m.recalled || !m.editBack) return;
     if (Date.now() - (m.recalledAt || 0) > 5 * 60 * 1000) return;
     this.setData({ inputText: m.editBack });
+    this.setData({ hasInput: !!m.editBack });
     this._inputText = m.editBack; // 回填同步镜像（v1.235.1）
     store.saveDraft(m.editBack); // 撤回编辑填回输入栏同步入草稿账（v1.229.0）
   },

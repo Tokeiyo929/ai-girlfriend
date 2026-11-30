@@ -7,12 +7,10 @@
     "pages/moments/moments",
     "pages/search/search",
     "pages/favorites/favorites",
-    "pages/fontsize/fontsize",
-    "pages/storage/storage",
     "pages/call/call",
-    "pages/report/report",
     "pages/sport/sport",
-    "pages/wallet/wallet"
+    "pages/wallet/wallet",
+    "pages/meinfo/meinfo"
   ],
   "window": {
     "navigationBarTitleText": "小雅",

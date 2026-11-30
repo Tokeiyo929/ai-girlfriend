@@ -538,27 +538,6 @@ function saveRecentEmoji(emoji) {
   return list;
 }
 
-// ---- 聊天字号（v1.196.0，微信 设置→聊天→字体大小 同构）：存档位 0-4，rpx 映射两边共用 ----
-
-const FONT_KEY = "aigf_fontsize";
-// 微信同款五档：小/标准/大/超大/特大（微信 17px=34rpx 标准，v1.428.0 全表抬一档）
-const FONT_SIZES = [30, 34, 38, 42, 46];
-const FONT_LABELS = ["小", "标准", "大", "超大", "特大"];
-
-function loadFontSize() {
-  const v = storage.get(FONT_KEY);
-  return (typeof v === "number" && v >= 0 && v <= 4) ? v : 1;
-}
-
-function saveFontSize(level) {
-  try {
-    const n = Number(level);
-    storage.set(FONT_KEY, (n >= 0 && n <= 4) ? Math.round(n) : 1);
-  } catch (e) {
-    // storage 异常静默
-  }
-}
-
 // ---- 置顶聊天（v1.414.0，微信 v8.0.24 长按消息→置顶聊天 同构）：会话内手动置顶一条
 // 消息，存消息 ts（每个会话只一条，微信同款再置顶新的会顶掉旧的）；置顶条点击跳原文。
 // 按位次重排的消息 id 跨会话会漂移（loadHistory 每次重编），ts 落账后删/插都不动——
@@ -590,7 +569,6 @@ module.exports = {
   loadFavorites, saveFavorites,
   loadChatBg, saveChatBg,
   loadStickers, saveStickers,
-  loadFontSize, saveFontSize, FONT_SIZES, FONT_LABELS,
   loadPatSuffix, savePatSuffix,
   loadUnsayAt, saveUnsayAt,
   loadRedpacketAt, saveRedpacketAt,

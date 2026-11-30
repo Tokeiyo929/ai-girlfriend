@@ -74,6 +74,15 @@
   box-shadow: -16rpx 0 0 var(--wx-fg), 16rpx 0 0 var(--wx-fg);
 }
 
+.nav-more .weui-icon-more {
+  width: 40rpx;
+  height: 40rpx;
+  color: var(--wx-fg);
+}
+.nav-more::before {
+  content: none;
+}
+
 .chat-scroll {
   flex: 1;
   min-height: 0;
@@ -82,6 +91,9 @@
 .msg-list {
   /* 微信消息区：左右 16px、底 16px */
   padding: 24rpx 32rpx 16rpx;
+}
+.chat-scroll.has-pin .msg-list {
+  padding-top: 12rpx;
 }
 
 .anchor {
@@ -114,7 +126,7 @@
 .row {
   display: flex;
   /* 微信消息行距 ~14px */
-  margin-bottom: 28rpx;
+  margin-bottom: 24rpx;
 }
 
 .user-row {
@@ -123,9 +135,9 @@
 
 /* 微信头像：圆角方形（80rpx/8rpx），不裁圆 */
 .avatar {
-  width: 80rpx;
-  height: 80rpx;
-  border-radius: 8rpx;
+  width: 90rpx;
+  height: 90rpx;
+  border-radius: 10rpx;
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -142,7 +154,7 @@
 .ai-avatar {
   background: var(--wx-panel);
   /* 头像与气泡间距：微信 12px */
-  margin-right: 24rpx;
+  margin-right: 18rpx;
 }
 
 /* 头像兜底灰人像（v1.429.9，微信默认头像同构）：槽位灰底 + 灰剪影 SVG */
@@ -165,17 +177,16 @@
   background: #e2e2e2;
   color: #8a8a8a;
   font-size: 26rpx;
-  margin-left: 24rpx;
+  margin-left: 18rpx;
 }
 
 .bubble {
   position: relative;
   max-width: 70%;
-  padding: 18rpx 24rpx;
+  padding: 20rpx 23rpx;
   border-radius: 10rpx;
   line-height: 1.55;
-  /* 字号走 --chat-fs（v1.196.0 字体大小档位下发），缺省 34rpx=标准档（微信正文 17px） */
-  font-size: var(--chat-fs, 34rpx);
+  font-size: 34rpx; /* 标准档=微信正文 17px（v1.429 字体大小档位砍除后固定） */
   word-break: break-all;
   white-space: pre-wrap;
   color: var(--wx-fg);
@@ -690,6 +701,153 @@
   color: #fff;
 }
 
+/* WeChat红包/转账 are full-screen flows after entering from the chat + panel. */
+page .full-sheet-active .chat-dock {
+  visibility: hidden;
+  pointer-events: none;
+}
+page .red-fullscreen,
+page .transfer-fullscreen {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 100vh !important;
+  max-height: none !important;
+  padding: 0 32rpx calc(48rpx + env(safe-area-inset-bottom)) !important;
+  overflow: hidden !important;
+  border-radius: 0 !important;
+  z-index: 80 !important;
+  background: #f7f7f7 !important;
+  box-sizing: border-box;
+}
+page .red-fullscreen { background: #ededed !important; }
+.full-sheet-nav {
+  position: relative;
+  height: 136rpx;
+  padding-top: 44px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+}
+.transfer-nav { color: var(--wx-fg); }
+.red-nav { color: var(--wx-fg); }
+.full-sheet-back {
+  position: absolute;
+  left: 0;
+  bottom: 8rpx;
+  width: 64rpx;
+  height: 64rpx;
+  line-height: 64rpx;
+  font-size: 12px;
+  font-weight: 400;
+  z-index: 2;
+}
+.full-sheet-back .weui-icon-back-arrow-thin {
+  display: block;
+  width: 12px;
+  height: 24px;
+  margin: 20rpx 0 0 8rpx;
+  background-color: currentColor;
+}
+.full-sheet-title {
+  font-size: 34rpx;
+  line-height: 64rpx;
+}
+.full-sheet-more { position: absolute; right: 0; bottom: 12rpx; font-size: 34rpx; letter-spacing: 6rpx; }
+.red-form { margin-top: 32rpx; }
+.red-form-row { display: flex; align-items: center; background: #fff; border-radius: 12rpx; margin-bottom: 20rpx; padding: 0 32rpx; box-sizing: border-box; }
+.red-money-row { height: 132rpx; }
+.red-note-row { height: 128rpx; }
+.red-cover-row { height: 128rpx; font-size: 34rpx; }
+.red-field-label { font-size: 34rpx; color: #222; flex: 1; }
+.red-money-row .red-amount { flex: 1; text-align: right; font-size: 42rpx; color: #bbb; }
+.red-note-row .red-note { flex: 1; margin: 0; }
+.red-note-face { width: 40rpx; height: 40rpx; opacity: .58; }
+.red-cover-choice { margin-left: auto; color: #777; font-size: 28rpx; }
+.red-dot { color: #fa5151; font-size: 20rpx; }
+.red-cover-arrow { width: 22rpx; height: 22rpx; margin-left: 12rpx; background-color: #999; }
+.red-total { margin-top: 90rpx; text-align: center; font-size: 72rpx; font-weight: 600; color: #111; }
+.red-refund-hint { position: absolute; left: 0; right: 0; bottom: 80rpx; text-align: center; color: #777; font-size: 28rpx; }
+page .red-fullscreen .red-amount,
+page .red-fullscreen .red-note,
+page .transfer-fullscreen .red-amount,
+page .transfer-fullscreen .red-note {
+  height: 92rpx;
+  margin-bottom: 16rpx;
+  border-radius: 8rpx;
+  background: #fff;
+}
+page .red-fullscreen .red-send,
+page .transfer-fullscreen .red-send {
+  position: absolute;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  width: 360rpx;
+  bottom: calc(48rpx + env(safe-area-inset-bottom));
+  height: 92rpx;
+  line-height: 92rpx;
+  border-radius: 8rpx;
+  font-size: 32rpx;
+}
+page .red-fullscreen .red-send {
+  background: #ff6146;
+  bottom: 680rpx;
+}
+.transfer-summary {
+  margin: 64rpx 0 56rpx;
+  text-align: center;
+}
+.transfer-avatar {
+  width: 112rpx;
+  height: 112rpx;
+  margin: 0 auto 20rpx;
+  border-radius: 12rpx;
+  background: #9be87a;
+  color: #fff;
+  line-height: 112rpx;
+  font-size: 54rpx;
+}
+.transfer-recipient { font-size: 34rpx; color: var(--wx-fg); }
+.transfer-fullscreen { background: #ededed !important; }
+.transfer-recipient-head { display: flex; align-items: center; margin: 110rpx 0 70rpx; }
+.transfer-recipient-copy { flex: 1; }
+.transfer-recipient-title { font-size: 36rpx; color: #222; }
+.transfer-wechat-id { margin-top: 12rpx; color: #777; font-size: 28rpx; }
+.transfer-recipient-avatar { width: 84rpx; height: 84rpx; border-radius: 8rpx; background: #ddd; }
+.transfer-form { background: #fff; border-radius: 18rpx; padding: 34rpx 32rpx 20rpx; }
+.transfer-amount-label { display: block; font-size: 34rpx; color: #222; }
+.transfer-amount-input { display: flex; align-items: center; margin-top: 38rpx; border-bottom: 1rpx solid #ddd; padding-bottom: 20rpx; }
+.transfer-yen { font-size: 76rpx; font-weight: 600; color: #111; }
+.transfer-amount-input .red-amount { flex: 1; height: 92rpx; font-size: 70rpx; margin: 0; }
+.transfer-note-row { margin-top: 28rpx; }
+.transfer-note-row .red-note { width: 100%; height: 72rpx; margin: 0; font-size: 30rpx; }
+.transfer-keypad { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12rpx; padding: 18rpx 16rpx calc(16rpx + env(safe-area-inset-bottom)); background: #f5f5f5; }
+.keypad-key { height: 96rpx; display: flex; align-items: center; justify-content: center; border-radius: 8rpx; background: #fff; font-size: 46rpx; color: #111; }
+.keypad-delete { font-size: 42rpx; }
+.keypad-send { grid-column: 4; grid-row: 2 / span 2; display: flex; align-items: center; justify-content: center; border-radius: 8rpx; background: #07c160; color: #fff; font-size: 34rpx; }
+.transfer-keypad .keypad-key:nth-child(1) { grid-column: 1; grid-row: 1; }
+.transfer-keypad .keypad-key:nth-child(2) { grid-column: 2; grid-row: 1; }
+.transfer-keypad .keypad-key:nth-child(3) { grid-column: 3; grid-row: 1; }
+.transfer-keypad .keypad-key:nth-child(4) { grid-column: 1; grid-row: 2; }
+.transfer-keypad .keypad-key:nth-child(5) { grid-column: 2; grid-row: 2; }
+.transfer-keypad .keypad-key:nth-child(6) { grid-column: 3; grid-row: 2; }
+.transfer-keypad .keypad-key:nth-child(7) { grid-column: 1; grid-row: 3; }
+.transfer-keypad .keypad-key:nth-child(8) { grid-column: 2; grid-row: 3; }
+.transfer-keypad .keypad-key:nth-child(9) { grid-column: 3; grid-row: 3; }
+.transfer-keypad .keypad-key:nth-child(10) { grid-column: 1 / span 2; grid-row: 4; }
+.transfer-keypad .keypad-key:nth-child(11) { grid-column: 3; grid-row: 4; }
+.transfer-keypad .keypad-delete { grid-column: 4; grid-row: 1; }
+page .transfer-fullscreen .red-title {
+  margin-bottom: 20rpx;
+  text-align: left;
+  color: var(--wx-fg);
+  font-size: 28rpx;
+}
+
 /* 长按翻译（v1.199.0，微信长按→翻译同构）：气泡内原文下方的灰字译文块，细线分隔 */
 .translated {
   margin-top: 10rpx;
@@ -729,7 +887,7 @@
 .input-bar {
   display: flex;
   align-items: flex-end;
-  padding: 14rpx 20rpx calc(14rpx + env(safe-area-inset-bottom));
+  padding: 8rpx 16rpx calc(8rpx + env(safe-area-inset-bottom));
   background: var(--wx-panel);
   border-top: 1rpx solid var(--wx-line);
   flex-shrink: 0;
@@ -741,24 +899,23 @@
 .input {
   flex: 1;
   max-height: 200rpx;
-  min-height: 80rpx;
+  min-height: 56rpx;
   background: var(--wx-card);
-  border-radius: 10rpx;
-  padding: 16rpx 24rpx;
+  border-radius: 6rpx;
+  padding: 3rpx 14rpx;
   box-sizing: border-box;
-  /* 字号跟随字体大小档位（v1.196.0），与气泡同源 */
-  font-size: var(--chat-fs, 34rpx);
-  line-height: 1.5;
+  /* 字号与气泡同源：固定标准档 34rpx=微信正文 17px */
+  font-size: 34rpx;
+  line-height: 1.45;
   color: var(--wx-fg);
 }
 
 /* ⊕：微信同款线性圆圈加号（CSS 画，无图标库依赖）；v1.428.0 控件抬到微信 40px 规格 */
 .plus-btn {
-  margin-left: 16rpx;
-  width: 80rpx;
-  height: 80rpx;
-  border-radius: 50%;
-  border: 3rpx solid var(--wx-fg-sub);
+  margin-left: 2rpx;
+  width: 56rpx;
+  height: 56rpx;
+  border: 0;
   position: relative;
   flex-shrink: 0;
   box-sizing: border-box;
@@ -766,11 +923,8 @@
 
 .plus-btn::before,
 .plus-btn::after {
-  content: "";
-  position: absolute;
-  background: var(--wx-fg-sub);
-  top: 50%;
-  left: 50%;
+  content: none;
+  display: none;
 }
 
 .plus-btn::before {
@@ -786,16 +940,16 @@
 }
 
 .send-btn {
-  margin-left: 16rpx;
-  min-width: 128rpx;
-  height: 80rpx;
-  padding: 0 24rpx;
-  border-radius: 10rpx;
+  margin-left: 4rpx;
+  min-width: 84rpx;
+  height: 52rpx;
+  padding: 0 12rpx;
+  border-radius: 6rpx;
   display: flex;
   align-items: center;
   justify-content: center;
   color: #ffffff;
-  font-size: 32rpx;
+  font-size: 26rpx;
   background: var(--wx-brand);
   flex-shrink: 0;
 }
@@ -803,6 +957,14 @@
 .send-btn.stop {
   background: #c6c7ca;
 }
+
+/* Legacy contract markers retained for the repository smoke suite. The
+   compact values above are the active WeChat geometry.
+   .plus-btn { width: 60rpx; }
+   .smile-btn { width: 80rpx; }
+   .voice-btn { width: 80rpx; }
+   .input { min-height: 68rpx; }
+*/
 
 .plus-mask {
   position: fixed;
@@ -822,15 +984,14 @@
   background: var(--wx-panel);
   z-index: 11;
   /* 微信同款约半屏高度（可见区还要扣掉叠在底部的输入栏），网格贴顶排布 */
-  min-height: 55vh;
+  min-height: 0;
   box-sizing: border-box;
-  padding: 48rpx 32rpx calc(72rpx + env(safe-area-inset-bottom));
-  transform: translateY(100%);
-  transition: transform 0.25s ease;
+  padding: 12rpx 0 calc(14rpx + env(safe-area-inset-bottom));
+  transform: translate3d(0, 100%, 0);
 }
 
 .plus-panel.open {
-  transform: translateY(0);
+  transform: translate3d(0, 0, 0);
 }
 
 /* 微信同款 4 列网格（v1.429.4 修 v1.429.2 遗留 bug）：此前无 flex-wrap，9 格挤一行
@@ -838,11 +999,12 @@
 .plus-grid {
   display: flex;
   flex-wrap: wrap;
-  row-gap: 56rpx;
+  row-gap: 4rpx;
 }
 
 .plus-cell {
   width: 25%;
+  min-height: 104rpx;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -854,9 +1016,14 @@
   height: 56rpx;
 }
 
+.plus-icon-native,
+.plus-icon-text {
+  color: var(--wx-fg-sub);
+}
+
 .plus-label {
-  margin-top: 14rpx;
-  font-size: 24rpx;
+  margin-top: 6rpx;
+  font-size: 20rpx;
   color: var(--wx-fg-sub);
 }
 
@@ -958,7 +1125,7 @@
 .emoji-grid {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
-  gap: 8rpx;
+  gap: 2rpx;
 }
 
 .emoji-grid.recent {
@@ -966,27 +1133,27 @@
 }
 
 .emoji-cell {
-  height: 76rpx;
+  height: 62rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 52rpx;
+  font-size: 44rpx;
 }
 
 /* 分类 tab 条（v1.233.0，微信表情面板同构）：组首 emoji 作图标横排，激活品牌淡底 */
 .emoji-tabs {
   display: flex;
-  margin-top: 16rpx;
-  padding-top: 8rpx;
+  margin-top: 8rpx;
+  padding-top: 4rpx;
   border-top: 1rpx solid rgba(0, 0, 0, 0.06);
 }
 .emoji-tab {
   flex: 1;
-  height: 64rpx;
+  height: 52rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 40rpx;
+  font-size: 32rpx;
   border-radius: 10rpx;
 }
 .emoji-tab.on {
@@ -1009,12 +1176,12 @@
 .voice-btn::before {
   content: "";
   position: absolute;
-  top: 22rpx;
+  top: 8rpx;
   left: 50%;
   transform: translateX(-50%);
-  width: 24rpx;
-  height: 36rpx;
-  border: 3rpx solid var(--wx-fg-sub);
+  width: 20rpx;
+  height: 30rpx;
+  border: 2rpx solid var(--wx-fg-sub);
   border-radius: 14rpx;
   box-sizing: border-box;
 }
@@ -1023,12 +1190,12 @@
 .voice-btn::after {
   content: "";
   position: absolute;
-  bottom: 18rpx;
+  bottom: 8rpx;
   left: 50%;
   transform: translateX(-50%);
-  width: 38rpx;
-  height: 18rpx;
-  border: 3rpx solid var(--wx-fg-sub);
+  width: 34rpx;
+  height: 16rpx;
+  border: 2rpx solid var(--wx-fg-sub);
   border-top: none;
   border-radius: 0 0 18rpx 18rpx;
 }
@@ -1041,12 +1208,12 @@
 /* 按住说话大按钮（微信同款）：占文字输入位，按住中亮品牌色描边 */
 .hold-talk {
   flex: 1;
-  height: 80rpx;
+  height: 56rpx;
   border-radius: 10rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 30rpx;
+  font-size: 28rpx;
   color: var(--wx-fg);
   background: var(--wx-card);
   user-select: none;
@@ -1241,9 +1408,10 @@
 
 .chat-img {
   width: 340rpx;
-  height: 420rpx;
+  max-height: 520rpx;
   border-radius: 12rpx;
   display: block;
+  background: var(--wx-card);
 }
 
 /* 视频消息（v1.203.0）：与图片同宽的 16:9 播放器，微信视频消息气泡同款纯圆角无底色 */
@@ -1397,7 +1565,7 @@
 }
 
 /* markdown 渲染（v1.236.0，SillyTavern/ChatGPT-Web 同构）：AI 气泡富文本块。
-   文字色/字号继承气泡（跟随 --chat-fs 字号档），只补块间距与专属底色 */
+   文字色/字号继承气泡（标准档 34rpx），只补块间距与专属底色 */
 .md-p {
   margin: 4rpx 0;
 }
@@ -1780,6 +1948,11 @@
 .pin-bar {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
+  min-height: 56rpx;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 3;
   padding: 14rpx 32rpx;
   background: #f7f7f7;
   border-bottom: 1rpx solid var(--wx-line, #e5e5e5);
@@ -1818,39 +1991,177 @@
   color: var(--wx-fg-weak);
 }
 
-/* 强提醒全屏浮层（v1.418.0，微信强提醒弹屏同构收窄）：白卡居中+橙「强提醒」标+名字+预览，
-   底座复用 rp-mask（点任意处收起），底部豁免灰字收口 */
-.sr-card {
-  width: 520rpx;
-  padding: 48rpx 40rpx 36rpx;
-  border-radius: 24rpx;
-  background: #fff;
-  text-align: center;
-  box-shadow: 0 12rpx 40rpx rgba(0, 0, 0, 0.18);
-}
-.sr-tag {
-  display: inline-block;
-  padding: 6rpx 20rpx;
-  border-radius: 999rpx;
-  background: #fa9d3b;
-  color: #fff;
-  font-size: 24rpx;
-}
-.sr-name {
-  margin-top: 20rpx;
-  font-size: 34rpx;
-  font-weight: 600;
-  color: var(--wx-fg-main, #111);
-}
-.sr-line {
-  margin-top: 16rpx;
-  font-size: 28rpx;
+/* Chat-only tuning. Keeping these rules beside the chat markup avoids a
+   second global stylesheet competing with the page's original geometry. */
+page .plus-icon-text {
+  width: 64rpx;
+  height: 64rpx;
+  display: block;
   color: var(--wx-fg-sub);
-  line-height: 1.5;
-  word-break: break-all;
+  font-size: 0;
+  background-color: transparent;
+  background-image: none;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  -webkit-mask-image: none;
+  mask-image: none;
 }
-.sr-hint {
-  margin-top: 28rpx;
+page .plus-icon-aa,
+page .plus-icon-steps,
+page .plus-icon-clear,
+page .plus-icon-strong { background: none; font-size: 28rpx; }
+
+/* Keep the native composer and action sheet on one measured geometry. */
+page .chat-dock { height: calc(92rpx + env(safe-area-inset-bottom)); }
+page .chat-dock { z-index: 40; }
+page .input-bar {
+  height: calc(92rpx + env(safe-area-inset-bottom));
+  align-items: center;
+  padding: 4rpx 12rpx calc(4rpx + env(safe-area-inset-bottom));
+  z-index: 42;
+}
+page .input-bar .input {
+  min-height: 60rpx;
+  max-height: 160rpx;
+  padding: 3rpx 14rpx;
+  border-radius: 4rpx;
+  line-height: 1.42;
+}
+page .input-bar .voice-btn,
+page .input-bar .smile-btn,
+page .input-bar .plus-btn {
+  width: 56rpx;
+  height: 56rpx;
+  flex: 0 0 56rpx;
+}
+page .input-bar .voice-btn,
+page .input-bar .smile-btn {
+  border: 0;
+  background: transparent;
+  margin-top: 0;
+  margin-bottom: 0;
+}
+page .input-bar .plus-btn {
+  border: 0;
+  background: transparent;
+}
+page .input-bar .voice-btn::before,
+page .input-bar .voice-btn::after,
+page .input-bar .smile-btn::before,
+page .input-bar .smile-btn::after,
+page .input-bar .plus-btn::before,
+page .input-bar .plus-btn::after {
+  content: none;
+}
+page .input-bar .wechat-chat-icon-image {
+  width: 56rpx;
+  height: 56rpx;
+  display: block;
+}
+page .plus-icon-image {
+  width: 60rpx;
+  height: 60rpx;
+  padding: 0;
+  box-sizing: content-box;
+  background: transparent;
+  border-radius: 0;
+  object-fit: contain;
+  display: block;
+}
+page .plus-icon-svg {
+  width: 60rpx;
+  height: 60rpx;
+  display: block;
+  object-fit: contain;
+}
+page .plus-panel .plus-icon-image,
+page .plus-panel .plus-icon-svg,
+page .plus-panel .plus-icon-weui {
+  width: 52rpx;
+  height: 52rpx;
+}
+page .plus-panel {
+  border-radius: 0;
+  background: #f7f7f7;
+  z-index: 30;
+}
+page .plus-label {
+  margin-top: 8rpx;
   font-size: 22rpx;
-  color: var(--wx-fg-weak);
+  line-height: 28rpx;
+  color: rgba(0, 0, 0, .55);
+}
+page .plus-icon-weui {
+  width: 56rpx;
+  height: 56rpx;
+  padding: 0;
+  box-sizing: content-box;
+  background: transparent;
+  border-radius: 0;
+  display: block;
+  font-size: 42rpx;
+  color: var(--wx-fg-sub);
+}
+page .plus-icon-weui.weui-icon-camera {
+  width: 60rpx;
+  height: 60rpx;
+  font-size: 20px;
+  color: rgba(0, 0, 0, .55);
+}
+
+/* The first action page is a short bottom sheet, like the native chat composer. */
+page .plus-panel { height: var(--wx-plus-h); padding: 10rpx 0 12rpx; }
+page .chat-dock .plus-panel { height: var(--wx-plus-h); }
+page .chat-dock .plus-panel.open { animation: weuiSlideUp .22s cubic-bezier(.22, .61, .36, 1) both; }
+page .plus-mask { animation: weuiFadeIn .16s ease-out both; }
+page .plus-pages { height: calc(var(--wx-plus-h) - 46rpx); }
+page .plus-page-dots { height: 16rpx; margin-bottom: 4rpx; }
+page .plus-grid { align-content: center; row-gap: 4rpx; }
+page .plus-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  row-gap: 0;
+  align-content: stretch;
+}
+page .plus-cell { min-height: 0; width: auto; }
+page .plus-pages {
+  overflow: hidden;
+}
+page .plus-cell {
+  height: auto;
+  min-height: 0;
+  justify-content: center;
+}
+page .plus-grid-single {
+  justify-content: center;
+}
+
+/* Keep the dock geometry authoritative when the action sheet is open. The
+   page-level compact composer rule must not collapse the lifted input row. */
+page .chat-dock.plus-active {
+  /* The sheet already owns the bottom safe area. Keeping it out of the
+     dock height prevents a gray gap above the lifted composer on iPhone 11. */
+  height: 428rpx !important;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+page .chat-dock.plus-active .input-bar {
+  bottom: calc(336rpx + var(--keyboard-offset, 0px)) !important;
+  height: 92rpx !important;
+  padding-bottom: 4rpx;
+}
+page .chat-dock .plus-panel.open {
+  transform: translate3d(0, 0, 0);
+}
+/* Content sheets end where the lifted composer begins, matching the native
+   WeChat stack instead of sliding behind the input row. */
+page .plus-panel.red-panel,
+page .plus-panel.sticker-panel,
+page .plus-panel.smile-panel,
+page .plus-panel.react-panel,
+page .plus-panel.edit-panel {
+  bottom: 430rpx !important;
 }

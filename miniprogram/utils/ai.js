@@ -180,8 +180,10 @@ function chatStream(opts) {
 }
 
 // 一句话描述照片（vision 调用，用于把照片沉成文字进记忆）；失败返回 null
-function describePhoto(settings, base64) {
+function describePhoto(settings, photo) {
   return new Promise((resolve) => {
+    const base64 = photo && typeof photo === "object" ? photo.base64 : photo;
+    const mime = photo && typeof photo === "object" ? (photo.mime || "image/jpeg") : "image/jpeg";
     http.request({
       url: settings.apiBase,
       method: "POST",
@@ -202,7 +204,7 @@ function describePhoto(settings, base64) {
                 type: "text",
                 text: "用一句话（30字内）第三人称描述这张照片：他在哪、在做什么、画面里有什么值得注意的。只输出描述句，不要任何前缀。"
               },
-              { type: "image_url", image_url: { url: "data:image/jpeg;base64," + base64 } }
+              { type: "image_url", image_url: { url: "data:" + mime + ";base64," + base64, detail: "original" } }
             ]
           }
         ]

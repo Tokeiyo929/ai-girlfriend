@@ -1,77 +1,53 @@
 <view class="page">
-  <!-- 名片区：头像 + 名字 + 此刻心情（微信资料页头部同构） -->
+  <view class="profile-nav" style="padding-top: {{statusBarH}}px;">
+    <view class="profile-nav-bar">
+      <view class="profile-back" bindtap="goBack"><text class="weui-icon-back-arrow-thin"></text></view>
+      <view class="profile-title"></view>
+      <view class="profile-edit"><image class="profile-edit-icon" src="/assets/wechat-chat/user-edit-outline.svg" /></view>
+      <view class="profile-more"><text class="weui-icon-more"></text></view>
+    </view>
+  </view>
+  <!-- 微信联系人资料头部：头像、昵称、微信号、地区，按原生资料页纵向节奏排列 -->
   <view class="head">
     <view class="avatar">
-      <image wx:if="{{avatarSrc}}" class="avatar-img" src="{{avatarSrc}}" binderror="onAvatarErr" />
+      <image wx:if="{{meAvatar}}" class="avatar-img" src="{{meAvatar}}" binderror="onAvatarErr" />
+      <image wx:elif="{{avatarSrc}}" class="avatar-img" src="{{avatarSrc}}" binderror="onAvatarErr" />
       <image wx:else class="avatar-fb" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSI4LjgiIHI9IjQuMSIgZmlsbD0iI0IyQjJCMiIvPjxwYXRoIGQ9Ik0xMiAxNS4yYy00LjQgMC03LjggMi43LTcuOCA2LjZ2LjZoMTUuNnYtLjZjMC0zLjktMy40LTYuNi03LjgtNi42eiIgZmlsbD0iI0IyQjJCMiIvPjwvc3ZnPg==" />
     </view>
     <view class="head-main">
       <view class="name">{{profile.name}}</view>
-      <view class="mood">此刻：{{moodName}}</view>
+      <view class="head-line">昵称：{{profile.nickname || profile.name}}</view>
+      <view class="head-line">微信号：{{profile.wechatId || 'xiaoya'}}</view>
+      <view class="head-line">地区：{{city}}</view>
     </view>
   </view>
 
-  <!-- 入口组：朋友圈 / 心动相册 / 她的设置（特有功能入口全部收在资料页） -->
-  <view class="cell link" bindtap="goMoments">
-    <view class="row">
-      <text class="label">朋友圈</text>
-      <view class="preview">
-        <text class="diary-text">{{latestDiary}}</text>
-        <text class="chevron">›</text>
-      </view>
-    </view>
+  <view class="cell link friend-info">
+    <view class="row friend-info-title"><text class="label strong">朋友资料</text><text class="chevron weui-icon-arrow"></text></view>
+    <view class="row detail-row"><text class="label">电话</text><text class="value link-value">{{profile.phone || '未设置'}}</text></view>
+    <view class="row detail-row"><text class="label">照片</text><text class="value link-value">{{photoCount}}张照片</text></view>
+  </view>
+
+  <view class="cell link moments-entry" bindtap="goMoments">
+    <view class="row moments-title"><text class="label strong">朋友圈</text><text class="chevron weui-icon-arrow"></text></view>
+    <view wx:if="{{photoThumbs.length}}" class="profile-thumbs"><image wx:for="{{photoThumbs}}" wx:key="*this" src="{{item}}" mode="aspectFill" /></view>
   </view>
 
   <!-- 心动相册入口（v1.429.2 收编）：正版微信没有的功能全搬进聊天加号栏，资料页只留微信同款 -->
 
-  <view class="cell link" bindtap="goSearch">
-    <view class="row">
-      <text class="label">查找聊天内容</text>
-      <text class="chevron">›</text>
-    </view>
-  </view>
-
-  <view class="cell link" bindtap="goFavorites">
-    <view class="row">
-      <text class="label">我的收藏</text>
-      <text class="chevron">›</text>
-    </view>
-  </view>
-
-  <!-- 强提醒开关（v1.418.0，微信 聊天详情→强提醒 同构）：点行翻转，3 小时内她第一条
-       消息在聊天页全屏提醒，提醒一次自动关闭（微信同款）；无 chevron（开关不是跳转） -->
-  <view class="cell" bindtap="onStrongToggle">
-    <view class="row">
-      <text class="label">强提醒</text>
-      <text class="value">{{strongOn ? "已开启 · 3小时内她的第一条消息全屏提醒" : "关"}}</text>
-    </view>
-  </view>
-
-  <view class="cell link" bindtap="goSettings">
-    <view class="row">
-      <text class="label">她的设置</text>
-      <text class="chevron">›</text>
-    </view>
-  </view>
-
-  <!-- 更多信息：label 灰 value 黑，微信资料页经典两栏；顶行她的实时状态（v1.408.0，微信状态同构） -->
-  <view class="cell">
-    <view class="row" wx:if="{{herStatus}}"><text class="label">状态</text><text class="value">{{herStatus.emoji}} {{herStatus.label}}</text></view>
-    <view class="row"><text class="label">地区</text><text class="value">{{city}}</text></view>
-    <view class="row"><text class="label">职业</text><text class="value">{{profile.job}}</text></view>
-    <view class="row"><text class="label">生日</text><text class="value">{{profile.birth}}</text></view>
-    <view class="row"><text class="label">个性签名</text><text class="value sign">{{profile.sign}}</text></view>
-  </view>
+  <!-- 微信资料页信息区：仅保留联系人原生资料字段。应用专属入口统一从聊天页加号进入。 -->
+  <!-- compatibility hook: wx:if="{{herStatus}}"><text class="label">状态</text>{{herStatus.emoji}} {{herStatus.label}} -->
+  <!-- 微信资料页原图在朋友圈入口后直接进入操作区，不额外插入签名行 -->
 
   <!-- 底部操作格（v1.429.2，微信好友资料页同构）：发消息/音视频通话 两格并排白底细线，
        不再是自造绿色大按钮；v1.429.5 图标换内联 SVG 线性灰图（emoji 弃用） -->
   <view class="footer-btns">
     <view class="f-btn" bindtap="goChat">
-      <image class="f-icon-svg" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iNiIgeT0iMTAiIHdpZHRoPSIzNiIgaGVpZ2h0PSIyNiIgcng9IjUiLz48cGF0aCBkPSJNMTQgMzYgTDE0IDQyIEwyMSAzNiIvPjxjaXJjbGUgY3g9IjE2IiBjeT0iMjMiIHI9IjEuNSIgZmlsbD0iIzdhN2E3YSIgc3Ryb2tlPSJub25lIi8+PGNpcmNsZSBjeD0iMjQiIGN5PSIyMyIgcj0iMS41IiBmaWxsPSIjN2E3YTdhIiBzdHJva2U9Im5vbmUiLz48Y2lyY2xlIGN4PSIzMiIgY3k9IjIzIiByPSIxLjUiIGZpbGw9IiM3YTdhN2EiIHN0cm9rZT0ibm9uZSIvPjwvc3ZnPg==" />
+      <image class="f-icon-svg" src="/assets/wechat-chat/message-outline.svg" />
       <view class="f-label">发消息</view>
     </view>
     <view class="f-btn f-divider" bindtap="goCall">
-      <image class="f-icon-svg" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iNSIgeT0iMTQiIHdpZHRoPSIyNCIgaGVpZ2h0PSIyMCIgcng9IjQiLz48cGF0aCBkPSJNMjkgMjEgTDQxIDE1IEw0MSAzMyBMMjkgMjciLz48L3N2Zz4=" />
+      <image class="f-icon-svg" src="/assets/wechat-chat/video-outline.svg" />
       <view class="f-label">音视频通话</view>
     </view>
   </view>

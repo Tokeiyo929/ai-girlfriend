@@ -64,7 +64,10 @@ function userMedia(options) {
   const o = options || {};
   const message = { id: o.id, role: "user", content: o.content || "", ts: timestamp(o.ts) };
   if (o.kind === "video") message.videoPath = o.path || "";
-  else message.imgPath = o.path || "";
+  else {
+    message.imgPath = o.path || "";
+    if (o.imageMime) message.imageMime = o.imageMime;
+  }
   if (o.sticker) message.sticker = true;
   return message;
 }

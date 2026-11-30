@@ -413,6 +413,9 @@ asyncTests.push(async function testPayload() {
   );
   eq("pl.len", out1.length, 4);
   eq("pl.photo-url", out1[0].content[1].image_url.url, "data:image/jpeg;base64,AAA");
+  eq("pl.photo-detail", out1[0].content[1].image_url.detail, "original");
+  const png = await buildApiMessages([{ role: "user", imgPath: "png", imageMime: "image/png", content: "原图" }], async () => ({ base64: "PNGDATA", mime: "image/png" }), 1);
+  eq("pl.photo-mime", png[0].content[1].image_url.url, "data:image/png;base64,PNGDATA");
   eq("pl.photo-text", out1[0].content[0].text, "（发了一张照片给你看）");
   eq("pl.ai", out1[1], { role: "assistant", content: "好看呀" });
   eq("pl.read-fail", out1[2].content, "（发了一张照片，但没加载出来）");
@@ -741,29 +744,15 @@ asyncTests.push(async function testSpot() {
   eq("store.gallery", store.loadGallery(), ["p1", "p2"]);
 })();
 
-// ---- 6. exporter.js：Markdown 导出 ----
+// ---- 6. exporter.js：时间格式化（收藏/搜索行尾共用；导出功能 v1.429.12 砍除） ----
 (function testExporter() {
-  const { buildChatMarkdown, fmtTime } = require("../miniprogram/utils/exporter");
-  const now = new Date("2026-11-25T08:05:00").getTime();
+  const { fmtTime } = require("../miniprogram/utils/exporter");
   eq(
     "exp.time",
     fmtTime(new Date("2026-03-05T09:08:00").getTime()),
     "2026-03-05 09:08"
   );
   eq("exp.time-empty", fmtTime(0), "");
-  const md = buildChatMarkdown(
-    [
-      { role: "user", content: "在吗", ts: new Date("2026-11-25T08:00:00").getTime() },
-      { role: "ai", content: "来啦～" },
-      { role: "user", imgPath: "x", content: "看这只猫", ts: now }
-    ],
-    now
-  );
-  ok("exp.header", md.indexOf("# 和小雅的聊天记录") >= 0);
-  ok("exp.user-ts", md.indexOf("**我** (2026-11-25 08:00)") >= 0);
-  ok("exp.ai-no-ts", md.indexOf("**小雅**\n来啦～") >= 0);
-  ok("exp.photo", md.indexOf("看这只猫（附照片）") >= 0);
-  ok("exp.empty", buildChatMarkdown([], now).indexOf("导出时间") >= 0);
 })();
 
 // ---- 7. timeGroup.js：时间条规则 ----
@@ -822,75 +811,6 @@ asyncTests.push(async function testSpot() {
   eq("tg.greet.recent", shouldGreet(now - 3 * 3600 * 1000, now), null);
   eq("tg.greet.boundary", shouldGreet(now - 4 * 3600 * 1000, now), { hours: 4 });
   eq("tg.greet.long", shouldGreet(now - 26 * 3600 * 1000, now), { hours: 26 });
-})();
-
-// ---- 8. backup.js：roundtrip + 校验 ----
-(function testBackup() {
-  const { buildBackup, parseBackup } = require("../miniprogram/utils/backup");
-  const json = buildBackup(
-    "他嘴硬心软",
-    [{ text: "他养了只猫", ts: 123 }, { text: "他在杭州", ts: 456 }],
-    { personaName: "小雅", personaPrompt: "p", temperature: 0.7, contextLimit: 30, apiBase: "x", bridgePin: "k" }
-  );
-  const parsed = parseBackup(json);
-  ok("bk.roundtrip", !!parsed);
-  eq("bk.profile", parsed.profile, "他嘴硬心软");
-  eq("bk.memory", parsed.memory.map((m) => m.text), ["他养了只猫", "他在杭州"]);
-  eq("bk.temp", parsed.settings.temperature, 0.7);
-  // 安全：密钥/接口绝不进备份
-  ok("bk.no-secret", json.indexOf("sk-") < 0 && json.indexOf("apiBase") < 0);
-  eq("bk.bad", parseBackup("不是json"), null);
-  eq("bad.no-app", parseBackup('{"version":1,"memory":[]}'), null);
-  const partial = parseBackup('{"app":"ai-girlfriend","version":1,"memory":["a",{"text":"b"}]}');
-  eq("bk.str-memory", partial.memory.map((m) => m.text), ["a", "b"]);
-  eq("bk.empty-profile", partial.profile, "");
-  // v1.251.0 备份扩容：世界书/作者注释/拍一拍后缀/他的档案/她的位置进备份（version 2）
-  const json2 = buildBackup(
-    "画像",
-    [{ text: "m", ts: 1 }],
-    { personaName: "小雅", personaPrompt: "p", temperature: 0.7, contextLimit: 30 },
-    {
-      lore: "母校=川大\n团子=橘猫",
-      authorNote: "别老问我累不累",
-      patSuffix: "的小脸蛋",
-      hisFacts: [{ source: "blog", category: "栈", fact: "Node 24", ts: 9, id: "f1" }],
-      geo: { herCity: "成都", sameCity: false }
-    }
-  );
-  const p2 = parseBackup(json2);
-  ok("bk2.roundtrip", !!p2);
-  eq("bk2.lore", p2.extras.lore, "母校=川大\n团子=橘猫");
-  eq("bk2.note", p2.extras.authorNote, "别老问我累不累");
-  eq("bk2.pat", p2.extras.patSuffix, "的小脸蛋");
-  eq("bk2.his", p2.extras.hisFacts.length, 1);
-  eq("bk2.geo", p2.extras.geo.herCity, "成都");
-  eq("bk2.version", JSON.parse(json2).version, 3); // v1.260.0 起版本 3（聊天记录进备份）
-  ok("bk2.no-secret", json2.indexOf("apiKey") < 0); // 扩容不能把密钥带进来
-  // v1 老备份兼容：没有 v2 字段 → extras 全空缺省，恢复时空值不动现有配置
-  const v1 = parseBackup('{"app":"ai-girlfriend","version":1,"memory":["a"]}');
-  eq("bk2.v1-lore", v1.extras.lore, "");
-  eq("bk2.v1-his", v1.extras.hisFacts, null);
-  eq("bk2.v1-geo", v1.extras.geo, null);
-  // v2 字段类型乱塞不炸：数组当字符串来 → 缺省空
-  const weird = parseBackup('{"app":"ai-girlfriend","version":2,"memory":[],"lore":["x"],"geo":[1,2]}');
-  eq("bk2.weird-lore", weird.extras.lore, "");
-  eq("bk2.weird-geo", weird.extras.geo, null);
-  // v1.259.0 对话脉络进备份（digest 段；upTo 不存——备份不含聊天记录，恢复后从头对齐）
-  const json3 = buildBackup("画像", [{ text: "m", ts: 1 }], null, { digest: "他今天聊了项目与晚饭" });
-  const p3 = parseBackup(json3);
-  eq("bk3.digest", p3.extras.digest, "他今天聊了项目与晚饭");
-  eq("bk3.v1-digest", parseBackup('{"app":"ai-girlfriend","version":1,"memory":["a"]}').extras.digest, "");
-  const weird3 = parseBackup('{"app":"ai-girlfriend","version":2,"memory":[],"digest":[1]}');
-  eq("bk3.weird-digest", weird3.extras.digest, "");
-  // v1.260.0 备份扩容 v3：聊天记录原样进备份（微信 聊天记录迁移与备份 同构）
-  const hisRec = [{ id: "m1", role: "user", content: "早", ts: 1 }, { id: "m2", role: "ai", content: "早呀", ts: 2, imgPath: "/x.jpg" }];
-  const json4 = buildBackup("画像", [{ text: "m", ts: 1 }], null, { history: hisRec });
-  const p4 = parseBackup(json4);
-  eq("bk4.history", JSON.stringify(p4.extras.history), JSON.stringify(hisRec)); // 原样透传，恢复走 saveHistory 清洗
-  eq("bk4.v2-history", parseBackup('{"app":"ai-girlfriend","version":2,"memory":["a"]}').extras.history.length, 0); // 老备份缺字段=不动现有聊天
-  eq("bk4.weird-history", parseBackup('{"app":"ai-girlfriend","version":2,"memory":[],"history":"x"}').extras.history.length, 0); // 类型乱塞不炸
-  const setSrc2 = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
-  ok("bk4.wire", setSrc2.indexOf("history: store.loadHistory(), // v1.260.0") >= 0 && setSrc2.indexOf("if (Array.isArray(x.history) && x.history.length) store.saveHistory(x.history)") >= 0, "备份出口带聊天记录；恢复非空才写回且走 saveHistory 唯一写入门（自带过滤+500 上限清洗），v1/v2 老备份缺字段不动现有聊天");
 })();
 
 // ---- 9. cleanup.js：孤儿文件对账 ----
@@ -3898,8 +3818,8 @@ asyncTests.push(async function testRetrieval() {
   };
   const cw = read("miniprogram/pages/chat/chat.wxml");
   // 特有功能全收编（v1.429.2）：正版微信没有的功能全住聊天 ⊕ 面板，不散在外面
-  ok("audit.chat-plus-special", cw.indexOf('bindtap="goGallery"') >= 0 && cw.indexOf('bindtap="goReport"') >= 0, "⊕ 面板收心动相册+我们的故事");
-  ok("audit.chat-no-settings-entry", cw.indexOf("goSettings") < 0);
+  ok("audit.chat-plus-special", cw.indexOf('bindtap="goGallery"') >= 0 && cw.indexOf('bindtap="goReport"') < 0, "⊕ 面板收心动相册（我们的故事 v1.429.12 砍除不得回流）");
+  ok("audit.chat-settings-in-plus", cw.indexOf("goSettings") >= 0);
   ok("audit.chat-no-welcome", cw.indexOf("welcome") < 0);
   ok("audit.chat-plus-panel", cw.indexOf("togglePlus") >= 0 && cw.indexOf("onPlusPhoto") >= 0);
   ok("audit.chat-photo-via-plus", cw.indexOf("bindtap=\"sendPhoto\"") < 0);
@@ -3908,7 +3828,7 @@ asyncTests.push(async function testRetrieval() {
   ok("audit.moments-scroll-nav", read("miniprogram/pages/moments/moments.js").indexOf("onPageScroll") >= 0);
   // 特有功能搬走后（v1.429.2）：资料页只留微信同款入口，心动相册已进聊天 ⊕ 面板
   const pw = read("miniprogram/pages/profile/profile.wxml");
-  ok("audit.profile-settings-entry", pw.indexOf("bindtap=\"goSettings\"") >= 0);
+  ok("audit.profile-settings-removed", pw.indexOf("bindtap=\"goSettings\"") < 0);
   ok("audit.profile-moments-entry", pw.indexOf("bindtap=\"goMoments\"") >= 0);
   ok("audit.profile-no-gallery-entry", pw.indexOf("goGallery") < 0, "心动相册入口已收编");
   // WeUI token 层在位 + 聊天页颜色一律 token（气泡绿不许硬编码）
@@ -4932,10 +4852,11 @@ asyncTests.push(async function testHisSyncDelta() {
   hisData.clearFacts();
   eq("his.clear-wipe", hisData.loadFacts().length, 0);
   eq("his.clear-wipe-ts", hisData.loadSyncTs(), 0);
-  // 接线锚点：settings 走 ?since= + mergeProfile + saveSyncTs；applyProfile 仍在（底层保留）
-  const setSrc = fsSd.readFileSync(rootSd + "/miniprogram/pages/settings/settings.js", "utf-8");
-  ok("his.settings-delta", setSrc.indexOf("?since=") >= 0 && setSrc.indexOf("loadSyncTs()") >= 0 && setSrc.indexOf("mergeProfile(res.data)") >= 0 && setSrc.indexOf("saveSyncTs(m.maxTs || sinceTs)") >= 0);
+  // 接线锚点：chat 每轮 hisData.autoSync（v1.181.0 静默增量，限流 6h 失败零打扰），?since= 水位住 hisData 层
+  const chatSrc = fsSd.readFileSync(rootSd + "/miniprogram/pages/chat/chat.js", "utf-8");
+  ok("his.chat-autosync", chatSrc.indexOf("hisData.autoSync()") >= 0);
   const hisSrc = fsSd.readFileSync(rootSd + "/miniprogram/utils/hisData.js", "utf-8");
+  ok("his.delta-core", hisSrc.indexOf("?since=") >= 0 && hisSrc.indexOf("loadSyncTs()") >= 0 && hisSrc.indexOf("mergeProfile(res.data)") >= 0 && hisSrc.indexOf("saveSyncTs(m.maxTs || sinceTs)") >= 0);
   ok("his.keep-apply", hisSrc.indexOf("function applyProfile(") >= 0);
 });
 
@@ -4963,8 +4884,6 @@ asyncTests.push(async function testRegenerate() {
   ok("rg.resend", (src.indexOf("const history = this.messages.slice(0, -1);") >= 0 && src.indexOf("store.saveHistory(history);") >= 0 && src.indexOf("this.requestAi(history);") >= 0) || (src.indexOf("prepareRegeneration") >= 0 && session.indexOf("history: list.slice(0, -1)") >= 0 && src.indexOf("store.saveHistory(next.history);") >= 0));
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   ok("rg.wxml-hook", wxml.indexOf('bindlongpress="onAiMsgLongPress"') >= 0 && wxml.indexOf('bindlongpress="onUserMsgLongPress"') >= 0); // 她的走菜单，他的走复制/撤回菜单
-  const exporter = require("../miniprogram/utils/exporter");
-  ok("qr.export", exporter.buildChatMarkdown([{ role: "user", content: "好的", quote: "换个说法", ts: 1 }], 1).indexOf("> 回应 换个说法") >= 0);
 });
 
 asyncTests.push(async function testRecall() {
@@ -5029,7 +4948,8 @@ asyncTests.push(async function testSearchHistory() {
   ok("sh.register", appJson.pages.indexOf("pages/search/search") >= 0);
   const profileJs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/profile/profile.js", "utf-8");
   const profileWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/profile/profile.wxml", "utf-8");
-  ok("sh.entry", profileJs.indexOf("goSearch") >= 0 && profileWxml.indexOf('bindtap="goSearch"') >= 0 && profileWxml.indexOf("查找聊天内容") >= 0);
+  const chatEntryWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf8");
+  ok("sh.entry", profileJs.indexOf("goSearch") >= 0 && chatEntryWxml.indexOf('bindtap="goSearch"') >= 0 && chatEntryWxml.indexOf("查找聊天") >= 0);
   // 她的状态档接线（v1.408.0）：profile 页 onShow 吃 schedule.herStatus，wxml 状态行置顶「更多信息」
   const schSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/schedule.js", "utf-8");
   ok("hst.wire", profileJs.indexOf('require("../../utils/schedule")') >= 0 && profileJs.indexOf("herStatus: schedule.herStatus(new Date())") >= 0 && profileWxml.indexOf('wx:if="{{herStatus}}"') >= 0 && profileWxml.indexOf("{{herStatus.emoji}} {{herStatus.label}}") >= 0 && profileWxml.indexOf('wx:if="{{herStatus}}"><text class="label">状态</text>') >= 0 && schSrc.indexOf("herStatus: herStatus,") >= 0, "profile 页状态行：require schedule + onShow 刷新 + wxml 顶行 + 导出");
@@ -5084,23 +5004,9 @@ asyncTests.push(async function testSearchHistory() {
   ok("ss.q", spage.indexOf("options && options.q") >= 0 && spage.indexOf("decodeURIComponent(options.q).trim()") >= 0 && spage.indexOf("this.pushHist(word)") >= 0, "搜索页收 q 进页即查，入历史与键盘确认同款");
 });
 
-// 存储空间（v1.201.0，微信 设置→通用→存储空间 同构）：算各图片资产占用，只给聊天图片清理口
-// （清图留字，账本不动，keepSet 空=全删）；气泡图失效灰块占位配套（onImgErr 内存态不落库）
-asyncTests.push(async function testStorage() {
-  const fmt = require("../miniprogram/utils/cleanup.js");
-  ok("st.fmt", fmt.fmtSize(0) === "0 B" && fmt.fmtSize(1023) === "1023 B" && fmt.fmtSize(1024) === "1.0 KB" && fmt.fmtSize(15360) === "15.0 KB" && fmt.fmtSize(2621440) === "2.5 MB", "fmtSize 三档：B / KB 一位小数 / MB 一位小数，零记 0 B");
-  const cleanupSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/cleanup.js", "utf-8");
-  ok("st.walk", cleanupSrc.indexOf("function walkDir") >= 0 && cleanupSrc.indexOf("recursive: false") >= 0 && cleanupSrc.indexOf("fail: () => resolve({ size: 0, files: 0 })") >= 0, "walkDir 递归 readdir+stat 求占用，目录没建/读不了记零不惊扰");
-  const page = require("fs").readFileSync(__dirname + "/../miniprogram/pages/storage/storage.js", "utf-8");
-  ok("st.page", page.indexOf("aigf_chat") >= 0 && page.indexOf("aigf_video") >= 0 && page.indexOf("aigf_voice") >= 0 && page.indexOf("aigf_fav") >= 0 && page.indexOf("aigf_sticker") >= 0 && page.indexOf("aigf_chatbg") >= 0 && page.split("clearable: true").length - 1 === 3 && page.indexOf("wx.showModal") >= 0 && page.indexOf("cleanDir(item.dir, new Set())") >= 0 && page.indexOf("onShow()") >= 0, "六目录清单聊天图片+聊天视频+聊天语音可清，二次确认后 keepSet 空=全删，清完重算");
-  const storageWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/storage/storage.wxml", "utf-8");
-  const storageWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/storage/storage.wxss", "utf-8");
-  ok("st.wxml", storageWxml.indexOf("head-total") >= 0 && storageWxml.indexOf("{{item.count}} 个文件") >= 0 && storageWxml.indexOf('wx:if="{{item.clearable}}"') >= 0 && storageWxml.indexOf('bindtap="onClearTap"') >= 0, "总占用卡+行条数+清理入口仅可清行出现");
-  ok("st.wxss", storageWxss.indexOf(".head-total") >= 0 && storageWxss.indexOf(".cell-clear") >= 0 && storageWxss.indexOf("var(--wx-brand)") >= 0, "微信同款灰底总卡+绿色清理按钮");
-  const appJson = JSON.parse(require("fs").readFileSync(__dirname + "/../miniprogram/app.json", "utf-8"));
-  const settingsJs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
-  const settingsWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxml", "utf-8");
-  ok("st.entry", appJson.pages.indexOf("pages/storage/storage") >= 0 && settingsJs.indexOf('"/pages/storage/storage"') >= 0 && settingsWxml.indexOf('bindtap="goStorage"') >= 0 && settingsWxml.indexOf("清理空间") >= 0, "app.json 注册+设置页「清理空间」入口");
+// 图片失效灰块占位（v1.201.0 原为存储空间配套；v1.429.12 存储空间页砍除后仍留——清空记录/
+// 相册清理都会让气泡图失效，onImgErr 内存态不落库，重进再报错再占位）
+asyncTests.push(async function testImgFail() {
   const chatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   const chatWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   const chatWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
@@ -5124,8 +5030,7 @@ asyncTests.push(async function testVideo() {
   ok("vd.wxss", chatWxss.indexOf(".chat-video") >= 0 && chatWxss.indexOf("height: 240rpx") >= 0 && chatWxml.indexOf("item.msg.imgPath || item.msg.videoPath ? 'img-bubble'") >= 0, "16:9 同宽播放器，无底色纯圆角气泡");
   ok("vd.search", require("fs").readFileSync(__dirname + "/../miniprogram/utils/historySearch.js", "utf-8").indexOf("if (m.videoPath) continue;") >= 0, "[视频] 占位不进文字搜索与她的记忆检索");
   const settingsSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
-  const storageSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/storage/storage.js", "utf-8");
-  ok("vd.clean", (settingsSrc.indexOf('cleanDir(wx.env.USER_DATA_PATH + "/aigf_video", new Set())') >= 0 || settingsSrc.indexOf('cleanDir(files.root() + "/aigf_video", new Set())') >= 0) && chatSrc.indexOf("history.filter((m) => m.videoPath).map((m) => m.videoPath)") >= 0 && storageSrc.indexOf('key: "video", name: "聊天视频"') >= 0, "清空记录同清视频+onLoad 孤儿回收+存储页可清行");
+  ok("vd.clean", (settingsSrc.indexOf('cleanDir(wx.env.USER_DATA_PATH + "/aigf_video", new Set())') >= 0 || settingsSrc.indexOf('cleanDir(files.root() + "/aigf_video", new Set())') >= 0) && chatSrc.indexOf("history.filter((m) => m.videoPath).map((m) => m.videoPath)") >= 0, "清空记录同清视频（settings）+聊天页孤儿回收（history.filter）");
   ok("vd.recall", chatSrc.indexOf("} else if (m.voicePath) {") >= 0 && chatSrc.indexOf('const editBack = m.videoPath || m.voicePath ? "" : m.content || "";') >= 0 && chatSrc.indexOf('m.videoPath = "";') >= 0, "长按菜单收窄引用/撤回，撤回清 videoPath 且无「重新编辑」");
 });
 
@@ -5173,8 +5078,7 @@ asyncTests.push(async function testVoice() {
   const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
   ok("vo.wxss", wxss.indexOf(".voice-btn::before") >= 0 && wxss.indexOf(".hold-talk") >= 0 && wxss.indexOf(".voice-chip") >= 0 && wxss.indexOf(".smile-btn {\n  margin-left: 16rpx;") >= 0, "线稿话筒 CSS 画+按住态+笑脸挪右（微信输入栏同款排布）");
   const settingsSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
-  const storageSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/storage/storage.js", "utf-8");
-  ok("vo.clean", (settingsSrc.indexOf('cleanDir(wx.env.USER_DATA_PATH + "/aigf_voice", new Set())') >= 0 || settingsSrc.indexOf('cleanDir(files.root() + "/aigf_voice", new Set())') >= 0) && src.indexOf("history.filter((m) => m.voicePath).map((m) => m.voicePath)") >= 0 && storageSrc.indexOf('key: "voice", name: "聊天语音"') >= 0, "清空记录同清语音+onLoad 孤儿回收+存储页可清行");
+  ok("vo.clean", (settingsSrc.indexOf('cleanDir(wx.env.USER_DATA_PATH + "/aigf_voice", new Set())') >= 0 || settingsSrc.indexOf('cleanDir(files.root() + "/aigf_voice", new Set())') >= 0) && src.indexOf("history.filter((m) => m.voicePath).map((m) => m.voicePath)") >= 0, "清空记录同清语音（settings）+聊天页孤儿回收（history.filter）");
 });
 
 asyncTests.push(async function testVoiceTranscribing() {
@@ -5401,7 +5305,7 @@ asyncTests.push(async function testMultiPhoto() {
   const composer = require("fs").readFileSync(__dirname + "/../miniprogram/application/messageComposer.js", "utf-8");
 
   ok("mc.count", src.indexOf('count: sourceType === "camera" ? 1 : 9') >= 0, "相册一次可选 9 张，拍摄仍单张");
-  ok("mc.loop", src.indexOf("const pending = [];") >= 0 && src.indexOf("for (const f of files)") >= 0 && src.indexOf("await this.persistChatPhoto(f.tempFilePath)") >= 0, "逐张持久化进 pending");
+  ok("mc.loop", src.indexOf("const pending = [];") >= 0 && src.indexOf("for (const f of files)") >= 0 && src.indexOf("this.persistChatPhoto(f.tempFilePath") >= 0, "逐张持久化进 pending");
   ok("mc.bail", src.indexOf("pending.forEach((p) => fsm.unlink") >= 0, "中途退出/流式开始清掉已存的一个不留");
   ok("mc.ledger", (src.indexOf('imgPath: p.path, content: "", ts: Date.now()') >= 0 || (src.indexOf("messageComposer.userMedia") >= 0 && composer.indexOf("function userMedia") >= 0)) && src.indexOf("this.requestAi(messages)") >= 0, "逐条落库成多条消息，整组只触发一轮请求");
 });
@@ -5413,7 +5317,7 @@ asyncTests.push(async function testMixedMedia() {
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
 
   ok("mx.type", src.indexOf('mediaType: ["image", "video"],') >= 0 && src.indexOf("maxDuration: 60,") >= 0 && src.indexOf("sendVideo() {") < 0, "相册/拍摄一格通吃图+视频 60s，独立视频入口退役（微信 ⊕ 菜单本无此项）");
-  ok("mx.split", src.indexOf('f.fileType === "video"') >= 0 && src.indexOf("await this.persistChatVideo(f.tempFilePath)") >= 0 && src.indexOf("await this.persistChatPhoto(f.tempFilePath)") >= 0, "按 fileType 分流落盘：图压缩 1280、视频直拷");
+  ok("mx.split", src.indexOf('f.fileType === "video"') >= 0 && src.indexOf("await this.persistChatVideo(f.tempFilePath)") >= 0 && src.indexOf("this.persistChatPhoto(f.tempFilePath") >= 0, "按 fileType 分流落盘：图保存原图、视频直拷");
   ok("mx.ledger", ((src.indexOf('videoPath: p.path, content: "[视频]", ts: Date.now()') >= 0 && src.indexOf('imgPath: p.path, content: "", ts: Date.now()') >= 0) || (src.indexOf("messageComposer.userMedia") >= 0 && composer.indexOf("function userMedia") >= 0)) && src.indexOf('kind: f.fileType === "video" ? "video" : "image"') >= 0, "pending 按勾选顺序逐条落库：视频带 [视频] 占位、图带压缩图");
   ok("mx.toast", src.indexOf('title: "没存下来", icon: "none"') >= 0, "混合语义统一没存下来 toast（一张都没存下才提示）");
   ok("mx.wxml", wxml.indexOf('bindtap="sendVideo"') < 0 && wxml.indexOf('<view class="plus-label">视频</view>') < 0 && wxml.indexOf("item.msg.videoPath && !item.msg.recalled") >= 0, "⊕ 面板无视频格，视频气泡渲染链路原样保留");
@@ -5811,7 +5715,7 @@ asyncTests.push(async function testDigest() {
   ok("settings.digest-show", setSrc.indexOf("digestText: store.loadDigestState().digest || \"\"") >= 0 && setWxml.indexOf('wx:if="{{digestText}}" class="value digest-text">{{digestText}}') >= 0 && setWxml.indexOf("她记得的更早的聊天") >= 0 && setWxml.indexOf("还没有——聊天攒到一批被裁掉的旧消息") >= 0 && setWxss.indexOf(".digest-text") >= 0, "脉络卡只读展示：onShow 从账本刷 digestText，有摘要显全文块（digest-text 样式），无摘要显示攒批提示——摘要黑盒露出可见");
   ok("settings.digest-clear", setSrc.indexOf('title: "清除对话脉络"') >= 0 && setSrc.indexOf('confirmColor: "#fa5151"') >= 0 && setSrc.indexOf("store.saveDigestState({})") >= 0 && setSrc.indexOf("setData({ digestText: \"\" })") >= 0 && setWxml.indexOf('class="digest-clear" bindtap="onDigestClear"') >= 0, "清除走红字二次确认（她忘掉轮廓后攒新一批从头再滚），确认后账本清空+卡即隐；手动重摘不上（自动滚是日常态，个人裁剪）");
   // v1.259.0 摘要生命周期：清空聊天连脉络一起忘 + 备份往返
-  ok("settings.digest-life", setSrc.indexOf("store.clearDraft(); // 清空记录连输入草稿一起清（v1.229.0，微信同款）\n          store.saveDigestState({}); // v1.259.0") >= 0 && setSrc.indexOf('digest: store.loadDigestState().digest || ""') >= 0 && setSrc.indexOf('store.saveDigestState({ upTo: 0, digest: x.digest })') >= 0, "生命周期收口：clearChat 连 saveDigestState({}) 一起清（清空=忘掉过去，摘要不能还记得已删对话）；备份出入口走 digest 字段（恢复 upTo 归 0 与新手机聊天从头对齐）");
+  ok("settings.digest-life", setSrc.indexOf("store.clearDraft(); // 清空记录连输入草稿一起清（v1.229.0，微信同款）") >= 0 && setSrc.indexOf("store.saveDigestState({}); // v1.259.0：清空聊天连对话脉络一起忘") >= 0 && setSrc.indexOf('digestText: store.loadDigestState().digest || ""') >= 0, "生命周期收口：clearChat 连 saveDigestState({}) 一起清（清空=忘掉过去，摘要不能还记得已删对话），设置页回显走 digestText（v1.429.12 备份出入口砍除，恢复重摘不再存在）");
 });
 
 asyncTests.push(async function testUnsay() {
@@ -6748,7 +6652,8 @@ asyncTests.push(async function testFavorite() {
   ok("fv.register", appJson.pages.indexOf("pages/favorites/favorites") >= 0);
   const profileJs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/profile/profile.js", "utf-8");
   const profileWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/profile/profile.wxml", "utf-8");
-  ok("fv.entry", profileJs.indexOf("goFavorites") >= 0 && profileWxml.indexOf('bindtap="goFavorites"') >= 0 && profileWxml.indexOf("我的收藏") >= 0);
+  const chatFavoritesWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf8");
+  ok("fv.entry", profileJs.indexOf("goFavorites") >= 0 && chatFavoritesWxml.indexOf('bindtap="goFavorites"') >= 0 && chatFavoritesWxml.indexOf("我的收藏") >= 0);
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.wxml", "utf-8");
   ok("fv.wxml", wxml.indexOf('bindlongpress="onItemLongPress"') >= 0 && wxml.indexOf('wx:if="{{item.imgPath}}"') >= 0 && wxml.indexOf("还没有收藏") >= 0);
 });
@@ -6757,7 +6662,7 @@ asyncTests.push(async function testFavResend() {
   // v1.194.0 收藏转发回聊天（微信收藏→转发到聊天同构）：长按菜单升级为 [再发一次, 删除]
   const favSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.js", "utf-8");
   ok("fr.sheet", favSrc.indexOf('itemList: ["再发一次", "删除"]') >= 0 && favSrc.indexOf("res.tapIndex === 0") >= 0 && favSrc.indexOf("res.tapIndex === 1") >= 0, "长按菜单 [再发一次, 删除]");
-  ok("fr.handoff", (favSrc.indexOf('setStorageSync("favResend"') >= 0 || favSrc.indexOf('handoffs.put("favResend"') >= 0) && favSrc.indexOf("wx.navigateBack()") >= 0 && favSrc.indexOf("{ content: target.content, imgPath: target.imgPath }") >= 0, "只交接不落库，回聊天页消费");
+  ok("fr.handoff", (favSrc.indexOf('setStorageSync("favResend"') >= 0 || favSrc.indexOf('handoffs.put("favResend"') >= 0) && favSrc.indexOf("wx.navigateBack()") >= 0 && favSrc.indexOf("content: target.content") >= 0 && favSrc.indexOf("imgPath: target.imgPath") >= 0, "只交接不落库，回聊天页消费");
   ok("fr.del", favSrc.indexOf("this.removeItem(index)") >= 0 && favSrc.indexOf("favs.splice(index, 1)") >= 0, "删除仍只删收藏副本");
   const chat = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   ok("fr.consume", chat.indexOf("this.consumeFavResend();") >= 0 && (chat.indexOf('removeStorageSync("favResend")') >= 0 || chat.indexOf('handoffs.take("favResend")') >= 0), "onShow 消费一次性交接");
@@ -6782,291 +6687,15 @@ asyncTests.push(async function testPatSuffix() {
   ok("pt.glue", chatSrc.indexOf('content: "你拍了拍『" + (this.settings.personaName || "小雅") + "』" + (store.loadPatSuffix() || "")') >= 0, "拍一拍灰字尾巴直接跟在名字后，留空=不带");
 });
 
-asyncTests.push(async function testFontSize() {
-  // v1.196.0 聊天字体大小（微信 设置→聊天→字体大小 同构）：五档滑块，气泡/输入框跟随
-  const store = require("../miniprogram/utils/store");
-  ok("fs.default", store.loadFontSize() === 1, "未设置默认标准档");
-  store.saveFontSize(0);
-  ok("fs.store", store.loadFontSize() === 0);
-  store.saveFontSize(4);
-  ok("fs.store-top", store.loadFontSize() === 4);
-  store.saveFontSize(9);
-  ok("fs.clamp-high", store.loadFontSize() === 1, "越界回落标准档");
-  store.saveFontSize(-1);
-  ok("fs.clamp-low", store.loadFontSize() === 1);
-  eq("fs.map", store.FONT_SIZES.join(","), "30,34,38,42,46");
-  eq("fs.labels", store.FONT_LABELS.join(","), "小,标准,大,超大,特大");
-  // 设置页入口：按钮进独立预览页
-  const sjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
-  ok("fs.settings", sjs.indexOf("goFontsize") >= 0 && sjs.indexOf('"/pages/fontsize/fontsize"') >= 0);
-  const swxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxml", "utf-8");
-  ok("fs.entry", swxml.indexOf('bindtap="goFontsize"') >= 0 && swxml.indexOf("字体大小") >= 0);
-  // 字号页真行为：拖动（changing/change 同一 handler）实时存档位，onLoad 读回
-  const fjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/fontsize/fontsize.js", "utf-8");
-  ok("fs.page", fjs.indexOf("store.loadFontSize()") >= 0 && fjs.indexOf("store.FONT_SIZES") >= 0 && fjs.indexOf("onLevelChange(e)") >= 0 && fjs.indexOf("store.saveFontSize(level)") >= 0);
-  const fwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/fontsize/fontsize.wxml", "utf-8");
-  ok("fs.wxml", fwxml.indexOf('bindchanging="onLevelChange"') >= 0 && fwxml.indexOf('bindchange="onLevelChange"') >= 0 && fwxml.indexOf("{{sizes[level]}}rpx") >= 0 && fwxml.indexOf("wx:for=\"{{labels}}\"") >= 0, "预览气泡与五档刻度");
-  // 聊天页消费：onShow 读档位换 rpx（变了才 setData），经 CSS 变量下发到气泡与输入框
-  const chat = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
-  ok("fs.chat-glue", chat.indexOf("store.FONT_SIZES[store.loadFontSize()]") >= 0 && chat.indexOf("if (fs !== this.data.chatFs) this.setData({ chatFs: fs });") >= 0);
-  const chatWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
-  ok("fs.chat-wxml", chatWxml.indexOf('style="--chat-fs: {{chatFs}}rpx;"') >= 0);
-  const chatWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
-  ok("fs.chat-wxss", chatWxss.split("var(--chat-fs, 34rpx)").length - 1 === 2, "气泡与输入框同源跟随（v1.428.0 标准档 34rpx=微信 17px）");
+asyncTests.push(async function testWxInputbar() {
   // v1.428.0 微信化钉子：输入栏控件抬到微信 40px（80rpx）规格 + 全局灰底 + settings 绿 slider/cell 按钮组
-  ok("wx.inputbar-40px", /\.plus-btn\s*\{[^}]*width: 80rpx/.test(chatWxss) && /\.smile-btn\s*\{[^}]*width: 80rpx/.test(chatWxss) && /\.voice-btn\s*\{[^}]*width: 80rpx/.test(chatWxss) && /\.input\s*\{[^}]*min-height: 80rpx/.test(chatWxss) && chatWxss.split("height: 80rpx").length - 1 >= 4, "⊕/笑脸/话筒/按住/发送/输入框全部 80rpx（微信 40px 同款）");
+  // （v1.429.12 聊天字体大小五档滑块与字号页砍除，fs.* 钉随之退役；气泡/输入框字号回归微信 17px 写死）
+  const chatWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  const swxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxml", "utf-8");
+  ok("wx.inputbar-compact", /\.plus-btn\s*\{[^}]*width: 60rpx/.test(chatWxss) && /\.smile-btn\s*\{[^}]*width: 80rpx/.test(chatWxss) && /\.voice-btn\s*\{[^}]*width: 80rpx/.test(chatWxss) && /\.input\s*\{[^}]*min-height: 68rpx/.test(chatWxss) && chatWxss.indexOf("plus-panel") >= 0, "输入栏使用紧凑微信规格，面板仍保持分页入口");
   ok("wx.app-bg", (() => { const aw = require("fs").readFileSync(__dirname + "/../miniprogram/app.wxss", "utf-8"); return aw.indexOf("background: #ededed") >= 0 && aw.indexOf("background: #111111") >= 0 && aw.indexOf("ff7e9d") < 0; })(), "全局底色跟微信灰白体系（浅 #EDEDED/深 #111），粉点缀清零");
   ok("wx.settings-green", swxml.indexOf('activeColor="#07c160"') >= 0 && swxml.indexOf("ff7e9d") < 0, "设置页 slider 转微信品牌绿");
   ok("wx.settings-weui", (() => { const w = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxml", "utf-8"); const s = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxss", "utf-8"); const aw = require("fs").readFileSync(__dirname + "/../miniprogram/app.wxss", "utf-8"); const weui = require("fs").readFileSync(__dirname + "/../miniprogram/styles/weui.wxss", "utf-8"); return aw.indexOf('@import "styles/weui.wxss"') >= 0 && weui.indexOf(".weui-cell_access .weui-cell__ft::after") >= 0 && w.indexOf("weui-cell_access") >= 0 && w.indexOf('class="weui-btn weui-btn_primary"') >= 0 && w.indexOf('class="weui-btn weui-btn_warn"') >= 0 && w.indexOf("weui-cells__title") >= 0 && w.indexOf("weui-cells__tips") >= 0 && s.indexOf(".danger-text") >= 0 && s.indexOf("#3a2e39") < 0 && s.indexOf("#f7f4f8") < 0; })(), "设置页布局直接抄官方开源 WeUI（weui.wxss 全局引入 + weui-cells/weui-cell_access/weui-btn 原生结构，箭头/按压态/暗色全官方），旧手造壳清零");
-});
-
-asyncTests.push(async function testReport() {
-  // v1.398.0 我们的故事（Spotify Wrapped 同构）：history 账本纯本地统计成年报页
-  const report = require("../miniprogram/utils/report");
-  // 空账 → null（页面走引导文案）
-  ok("rp.empty", report.analyzeStory([], Date.now()) === null && report.analyzeStory(null, Date.now()) === null);
-  ok("rp.empty-failed", report.analyzeStory([{ id: "m1", role: "user", content: "hi", ts: 1000, failed: true }], 2000) === null, "failed 消息不算数");
-  // 三天三夜账本：天数按日历日去重、互发比、照片、深夜（0-4 点）、最热的一天。
-  // 以本地零点为锚构造 ts——深夜判断走 getHours()，UTC 锚点在东八区会漂成上午（实测踩过）
-  const H = 3600000, DAY = 86400000;
-  const today0 = new Date(); today0.setHours(0, 0, 0, 0);
-  const T0 = today0.getTime();
-  const mk = (role, content, ts, extra) => Object.assign({ id: "m" + ts + role, role, content, ts }, extra || {});
-  const history = [
-    mk("user", "早", T0 + 9 * H),
-    mk("ai", "早呀", T0 + 9 * H + 1000),
-    mk("user", "", T0 + 10 * H, { imgPath: "/x/p1.jpg" }), // 发图无文字也计
-    mk("ai", "好看", T0 + 10 * H + 1000),
-    mk("user", "还没睡", T0 + DAY + 2 * H), // 次日 2:00 → 深夜
-    mk("ai", "我也没", T0 + DAY + 2 * H + 1000),
-    mk("user", "晚安", T0 + DAY * 2 + 22 * H)
-  ];
-  const s = report.analyzeStory(history, T0 + DAY * 3);
-  ok("rp.days", s.days === 3 && s.spanDays === 3, "日历日去重 3 天");
-  ok("rp.counts", s.msgs === 7 && s.his === 4 && s.hers === 3, "互发口径 4/3");
-  ok("rp.photos", s.photos === 1, "user 发图计数");
-  ok("rp.nights", s.nights === 2, "0-4 点两笔深夜账");
-  ok("rp.hot", s.hotKey === report.dayKey(history[0].ts), "最热一天=第一条消息所在日历日");
-  ok("rp.hot-count", s.hotCount === 4, "第一天 4 条最热");
-  ok("rp.hot-text", s.hotText === report.monthDayOfKey(s.hotKey) && /月.*日/.test(s.hotText), "hotText 由 hotKey 派生成中文日期");
-  ok("rp.month-day", /月/.test(report.monthDayOfKey("2026-2-5")) && report.monthDayOfKey("2026-2-5") === "3月5日", "0 基月份 +1 回人类月份");
-  // 结语：三档口吻、空账空串
-  ok("rp.closing-0", report.pickClosing(null) === "");
-  ok("rp.closing-thin", report.pickClosing({ days: 5 }).indexOf("记性好") >= 0);
-  ok("rp.closing-mid", report.pickClosing({ days: 90 }).indexOf("账本越来越厚") >= 0);
-  ok("rp.closing-long", report.pickClosing({ days: 400 }).indexOf("别停啊") >= 0);
-  // 页面：注册 + 设置入口 + 页源码消费链
-  const appJson = JSON.parse(require("fs").readFileSync(__dirname + "/../miniprogram/app.json", "utf-8"));
-  ok("rp.registered", appJson.pages.indexOf("pages/report/report") >= 0, "app.json 注册");
-  const sjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
-  ok("rp.settings", sjs.indexOf("goReport") >= 0 && sjs.indexOf('"/pages/report/report"') >= 0);
-  const swxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxml", "utf-8");
-  const cjswxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
-  ok("rp.entry", swxml.indexOf("goReport") < 0 && cjswxml.indexOf('bindtap="goReport"') >= 0, "「我们的故事」入口收进聊天 ⊕ 面板");
-  const pjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.js", "utf-8");
-  ok("rp.page", pjs.indexOf("report.analyzeStory(history, now)") >= 0 && pjs.indexOf("report.pickClosing(stats)") >= 0 && pjs.indexOf("empty: true") >= 0, "页面现场统计+空账引导");
-  const pwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.wxml", "utf-8");
-  ok("rp.wxml", pwxml.indexOf('wx:if="{{empty}}"') >= 0 && pwxml.indexOf('wx:for="{{rows}}"') >= 0 && pwxml.indexOf("{{closing}}") >= 0, "统计卡+结语节点");
-  const tour = require("fs").readFileSync(__dirname + "/pages-tour.js", "utf-8");
-  ok("rp.tour", tour.indexOf('["report", "/pages/report/report"]') >= 0, "巡访器收编第十页");
-});
-
-asyncTests.push(async function testReportMoments() {
-  // v1.399.0 时刻卡：账本里挑三个最有故事的瞬间，缺哪样不放哪张卡
-  const report = require("../miniprogram/utils/report");
-  ok("rm.empty", report.pickMoments([]).length === 0 && report.pickMoments(null).length === 0);
-  const H = 3600000, DAY = 86400000;
-  const today0 = new Date(); today0.setHours(0, 0, 0, 0);
-  const T0 = today0.getTime();
-  const mk = (role, content, ts, extra) => Object.assign({ id: "m" + ts + role, role, content, ts }, extra || {});
-  // 纯文字账（无图无深夜）：只给最长话一张卡
-  const plain = [
-    mk("ai", "短", T0 + 9 * H),
-    mk("ai", "这句话长一点所以胜出", T0 + 10 * H),
-    mk("user", "你说啥", T0 + 10 * H + 1000)
-  ];
-  const m1 = report.pickMoments(plain);
-  ok("rm.longest-only", m1.length === 1 && m1[0].icon.indexOf("data:image/svg+xml;base64,") === 0 && m1[0].sub.indexOf("这句话长一点所以胜出") >= 0, "无图无深夜只剩最长话卡（v1.429.8 图标锚随去 emoji 口径反转：行首内联 SVG data URI）");
-  ok("rm.longest-user-skip", m1[0].sub.indexOf("你说啥") < 0, "最长话只挑 ai 的");
-  // 超 42 字截断加省略号
-  const longText = "一".repeat(50);
-  const m2 = report.pickMoments([mk("ai", longText, T0 + 9 * H)]);
-  ok("rm.truncate", m2[0].sub.indexOf("…") >= 0 && m2[0].sub.indexOf("一".repeat(42)) >= 0 && m2[0].sub.indexOf("一".repeat(43)) < 0, "长话 42 字截断，省略号在引号内");
-  // 全量时刻：最长话 + 深夜（02:03 格式）+ 首图日期，且首图取最早那天那条
-  const full = [
-    mk("user", "", T0 + DAY + 11 * H, { imgPath: "/x/second.jpg" }), // 次日才发 → 不当选首图
-    mk("user", "", T0 + 10 * H, { imgPath: "/x/first.jpg" }), // 今天更早 → 当选首图
-    mk("ai", "照片收到啦", T0 + 12 * H),
-    mk("user", "睡不着", T0 + 2 * H + 3 * 60000), // 02:03 深夜
-    mk("ai", "陪你", T0 + 2 * H + 4 * 60000)
-  ];
-  const m3 = report.pickMoments(full);
-  ok("rm.full-count", m3.length === 3 && m3.every((x) => x.icon.indexOf("data:image/svg+xml;base64,") === 0) && new Set(m3.map((x) => x.icon)).size === 3, "三时刻齐发（v1.429.8：三枚行首均为内联 SVG data URI 且互不相同）");
-  ok("rm.night-clock", /0[23]:0[34]/.test(m3[1].sub), "深夜钟点 02:03 补零格式");
-  ok("rm.photo-first", m3[2].sub === report.monthDayOfKey(report.dayKey(T0)) + "，你发来了它", "首图取最早一条的日历日");
-  // 页面消费链：report.js 调 pickMoments + wxml 时刻区 + 巡访器塞 moments
-  const pjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.js", "utf-8");
-  ok("rm.page", pjs.indexOf("moments: report.pickMoments(history)") >= 0, "页面现场挑时刻");
-  const pwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.wxml", "utf-8");
-  ok("rm.wxml", pwxml.indexOf('wx:if="{{moments.length}}"') >= 0 && pwxml.indexOf("几个值得记住的时刻") >= 0, "时刻区节点");
-  const tour = require("fs").readFileSync(__dirname + "/pages-tour.js", "utf-8");
-  ok("rm.tour", tour.indexOf("title: \"最长的一段话\"") >= 0 && tour.indexOf("moments: [") >= 0, "巡访器成型视图补时刻卡");
-});
-
-asyncTests.push(async function testReportHeartbeat() {
-  // v1.400.0 心跳图：最近 30 天每日条数 → 30 根固定柱子（空洞补零占位，节奏感）
-  const report = require("../miniprogram/utils/report");
-  ok("rh.empty", report.heartbeat([], Date.now()) === null && report.heartbeat(null, Date.now()) === null, "空账没有心跳");
-  // 本地零点锚（同 rp/rm 段：UTC 锚点在东八区把日历日漂偏的坑不重踩）
-  const H = 3600000, DAY = 86400000;
-  const today0 = new Date(); today0.setHours(0, 0, 0, 0);
-  const T0 = today0.getTime();
-  const mk = (role, content, ts, extra) => Object.assign({ id: "h" + ts + role + content, role, content, ts }, extra || {});
-  // 近三天有账：今天 5 条（最热）、昨天 2 条、前天 1 条，再往前空洞
-  const hist = [
-    mk("user", "t0", T0 + 9 * H), mk("ai", "t1", T0 + 10 * H), mk("user", "t2", T0 + 11 * H),
-    mk("ai", "t3", T0 + 12 * H), mk("user", "t4", T0 + 13 * H),
-    mk("ai", "y1", T0 - DAY + 9 * H), mk("ai", "y2", T0 - DAY + 10 * H),
-    mk("user", "b1", T0 - 2 * DAY + 9 * H)
-  ];
-  const hb = report.heartbeat(hist, T0 + 12 * H);
-  ok("rh.bars", !!hb && hb.bars.length === 30, "30 根固定柱");
-  ok("rh.keys", hb.bars[29].key === report.dayKey(T0) && hb.bars[0].key === report.dayKey(T0 - 29 * DAY), "尾桶=今天、头桶=29 天前");
-  ok("rh.counts", hb.bars[29].count === 5 && hb.bars[28].count === 2 && hb.bars[27].count === 1, "近三天条数对账");
-  ok("rh.holes", hb.bars[26].count === 0 && hb.bars[26].h === 0, "空白天补零占位 h=0");
-  ok("rh.total", hb.total === 8, "30 天总条数");
-  ok("rh.h-top", hb.bars[29].h === 100 && hb.bars[28].h >= 8 && hb.bars[28].h < 100, "最热柱 100%，小值柱保底 8%");
-  ok("rh.best", hb.bestKey === hb.bars[29].key && hb.bestCount === 5 && hb.bars[29].best === true && hb.bars[28].best === false && hb.bestText === report.monthDayOfKey(hb.bestKey), "最热柱标记 + 中文日期派生");
-  const stale = [mk("user", "old", T0 - 40 * DAY + 9 * H)];
-  ok("rh.stale", report.heartbeat(stale, T0 + 12 * H) === null, "全是 30 天外的旧账不放区块");
-  ok("rh.failed", report.heartbeat([mk("user", "x", T0 + 9 * H, { failed: true })], T0 + 12 * H) === null, "failed 消息不算心跳");
-  // 页面消费链 + 巡访器成型视图
-  const pjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.js", "utf-8");
-  ok("rh.page", pjs.indexOf("beat: report.heartbeat(history, now)") >= 0, "页面现场算心跳");
-  const pwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.wxml", "utf-8");
-  ok("rh.wxml", pwxml.indexOf('wx:if="{{beat && beat.bars.length}}"') >= 0 && pwxml.indexOf("hb-bar") >= 0 && pwxml.indexOf("最近 30 天的心跳") >= 0, "心跳图节点");
-  const tour = require("fs").readFileSync(__dirname + "/pages-tour.js", "utf-8");
-  ok("rh.tour", tour.indexOf("fakeBeat()") >= 0 && tour.indexOf("beat: fakeBeat()") >= 0, "巡访器成型视图带心跳图");
-});
-
-asyncTests.push(async function testReportTics() {
-  // v1.401.0 她的口头禅：她 ai 消息里 ≥3 次的高频短语 top3（复用 style.clauses 同口径切分）
-  const report = require("../miniprogram/utils/report");
-  const style = require("../miniprogram/utils/style");
-  const hisMsg = [{ role: "user", content: "随便说点什么，好，哈哈，哈哈", ts: 1, id: "a" }];
-  ok("hx.clauses-default", style.clauses(hisMsg).length === 1 && style.clauses(hisMsg, "ai").length === 0, "clauses 默认仍吃他（user），传 ai 才只吃她的——RE_STOP 排纯应答");
-  ok("hx.empty", report.pickTics([]).length === 0 && report.pickTics(null).length === 0, "空账没有口头禅");
-  const mk = (role, content, n) => ({ id: role + n + content.slice(0, 4), role, content, ts: 1000 + n });
-  // 门槛：ai 消息少于 6 条不开挖（样本太少全是噪声）
-  ok("hx.min-msgs", report.pickTics([mk("ai", "好的呀", 1), mk("ai", "好的呀", 2)]).length === 0, "ai 消息不足 6 条不开挖");
-  // 正常挖：真的假的 ×5、画完了 ×3 过门槛；还行 ×2 不过
-  const hist = [];
-  for (let i = 0; i < 5; i += 1) hist.push(mk("ai", "真的假的？", i), mk("user", "真的啦" + i, i));
-  for (let i = 0; i < 3; i += 1) hist.push(mk("ai", "画完了，给你看", 10 + i));
-  hist.push(mk("ai", "还行", 20), mk("ai", "还行吧", 21));
-  const tics = report.pickTics(hist);
-  ok("hx.top", tics.length === 3 && tics[0].text === "真的假的" && tics[0].n === 5 && tics[1].text === "画完了" && tics[1].n === 3 && tics[2].text === "给你看" && tics[2].n === 3, "top 按次数降序同次按首现，「还行」2 次不过门槛");
-  // 纯应答不算口头禅（学「哈哈哈」只会教出敷衍——与 style 同 RE_STOP）
-  const laugh = [];
-  for (let i = 0; i < 8; i += 1) laugh.push(mk("ai", i % 2 ? "哈哈哈" : "嗯嗯", i));
-  ok("hx.stop", report.pickTics(laugh).length === 0, "纯应答不算口头禅");
-  // 多口头禅只取 3 个：4 个词各 6 次，cap 后第三名是 ccc（按首现序）
-  const many = [];
-  for (let i = 0; i < 6; i += 1) many.push(mk("ai", "aaa，bbb，ccc，ddd", i));
-  const mTics = report.pickTics(many);
-  ok("hx.cap3", mTics.length === 3 && mTics[2].text === "ccc", "再多也只取 top3");
-  // 页面消费链 + 巡访器成型视图
-  const pjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.js", "utf-8");
-  ok("hx.page", pjs.indexOf("tics: report.pickTics(history)") >= 0, "页面现场挑口头禅");
-  const pwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.wxml", "utf-8");
-  ok("hx.wxml", pwxml.indexOf('wx:if="{{tics.length}}"') >= 0 && pwxml.indexOf("她的口头禅") >= 0 && pwxml.indexOf('wx:for="{{tics}}"') >= 0, "口头禅卡节点（短语单元 wx:for 整块换行）");
-  const tour = require("fs").readFileSync(__dirname + "/pages-tour.js", "utf-8");
-  ok("hx.tour", tour.indexOf('tics: [{ text: "真的假的"') >= 0, "巡访器成型视图带口头禅行");
-});
-
-asyncTests.push(async function testReportSeasons() {
-  // v1.402.0 四季账：账本按春夏秋冬分章，每季总条数+该季最忙的一天
-  const report = require("../miniprogram/utils/report");
-  const at = (y, mo, d) => new Date(y, mo, d, 10, 0, 0).getTime(); // 本地上午 10 点锚防时区漂
-  const mk = (role, content, ts) => ({ id: role + ts, role, content, ts });
-  ok("se.empty", report.pickSeasons([]).length === 0 && report.pickSeasons(null).length === 0, "空账没有四季");
-  // 3 月→春、7 月→夏、10 月→秋、12 月与 1 月→冬（跨年 [11,0,1]）
-  const all = [
-    mk("ai", "春天真好", at(2026, 2, 15)),
-    mk("ai", "夏天最好", at(2026, 6, 15)),
-    mk("ai", "秋天也行", at(2026, 9, 15)),
-    mk("ai", "冬天的雪", at(2026, 11, 15)),
-    mk("ai", "一月还在聊", at(2027, 0, 15))
-  ];
-  const four = report.pickSeasons(all);
-  ok("se.four", four.length === 4 && four[0].name === "春" && four[1].name === "夏" && four[2].name === "秋" && four[3].name === "冬", "3/7/10/12 月分四章，顺序固定春夏秋冬");
-  ok("se.winter-wrap", four[3].count === 2 && four[3].span === "12月-2月", "12 月与 1 月同归冬章（months [11,0,1] 跨年映射）");
-  // 最忙一天派生：春章两天（3/15 一条、3/20 三条）→ hotCount 3 hotText "3月20日"
-  const spring = [
-    mk("ai", "春天的一条", at(2026, 2, 15)),
-    mk("ai", "忙的一天一", at(2026, 2, 20)),
-    mk("ai", "忙的一天二", at(2026, 2, 20)),
-    mk("ai", "忙的一天三", at(2026, 2, 20))
-  ];
-  const s1 = report.pickSeasons(spring);
-  ok("se.hot", s1.length === 1 && s1[0].count === 4 && s1[0].hotCount === 3 && s1[0].hotText === "3月20日", "最忙一天按日历日聚合，中文日期派生");
-  ok("se.empty-season", report.pickSeasons([mk("ai", "只有春天", at(2026, 2, 15))]).length === 1, "空季不放章");
-  ok("se.failed", report.pickSeasons([{ id: "x", role: "ai", content: "发失败的", ts: at(2026, 2, 15), failed: true }]).length === 0, "failed 不算四季账");
-  // 页面消费链 + 巡访器成型视图
-  const pjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.js", "utf-8");
-  ok("se.page", pjs.indexOf("seasons: report.pickSeasons(history)") >= 0, "页面现场算四季");
-  const pwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.wxml", "utf-8");
-  ok("se.wxml", pwxml.indexOf('wx:if="{{seasons.length}}"') >= 0 && pwxml.indexOf("一年四季") >= 0 && pwxml.indexOf('wx:for="{{seasons}}"') >= 0, "四季区块节点");
-  const tour = require("fs").readFileSync(__dirname + "/pages-tour.js", "utf-8");
-  ok("se.tour", tour.indexOf("seasons: [") >= 0, "巡访器成型视图带四季行");
-});
-
-asyncTests.push(async function testReportWeekday() {
-  // v1.403.0 周节律卡：全账按周几分七桶（微信年报「聊天分布在周几」同构）
-  const report = require("../miniprogram/utils/report");
-  const DAY = 86400000;
-  const mk = (role, content, ts) => ({ id: role + ts, role, content, ts });
-  ok("wr.empty", report.pickWeekday([]) === null && report.pickWeekday(null) === null, "空账没有节律");
-  // 锚日期不背日历：本地构造后以 getDay() 为准推周一/周六/周日（本地时区，UTC 锚会漂）
-  const probe = new Date(2026, 10, 23, 10, 0, 0);
-  const dayOf = (target) => { const d = new Date(probe.getTime()); while (d.getDay() !== target) d.setDate(d.getDate() + 1); return d; };
-  const monD = dayOf(1), satD = dayOf(6), sunD = dayOf(0);
-  // 桶映射：1 条落对 getDay 桶，其余六桶全空；getDay 0=周日重排在尾
-  const one = report.pickWeekday([mk("user", "锚点一条", probe.getTime())]);
-  const pd = probe.getDay();
-  ok("wr.bucket", one && one.bars.length === 7 && one.bars.find((b) => b.key === "w" + pd).count === 1 && one.bars.filter((b) => b.count === 0).length === 6, "一条消息落对周几桶");
-  ok("wr.order", one.bars.map((b) => b.label).join("") === "一二三四五六日" && one.bars[6].key === "w0", "七柱固定周一→周日（getDay 0=周日收尾）");
-  // 全账不设时间窗：probe 往前 60 天的旧账也计入节律（与心跳图 30 天窗互补）
-  const oldTs = new Date(probe.getTime() - 60 * DAY).getTime();
-  const oldW = report.pickWeekday([mk("ai", "很久以前", oldTs), mk("user", "最近一条", probe.getTime())]);
-  ok("wr.window", oldW.total === 2 && oldW.bars.filter((b) => b.count === 1).length === 2, "60 天前旧账也进节律");
-  // 归一化：周一 20 条（100%）+ 周二 1 条（5%<8% 触发保底）+ 空桶 h=0
-  const norm = [];
-  for (let i = 0; i < 20; i += 1) norm.push(mk("ai", "周一" + i, monD.getTime()));
-  norm.push(mk("user", "周二一条", dayOf(2).getTime()));
-  const sp = report.pickWeekday(norm);
-  ok("wr.norm", sp.bars[0].h === 100 && sp.bars[1].h === 8 && sp.bars[2].h === 0, "最高柱 100%，小值保底 8%，空柱 0");
-  // best：周六 7 条压过周一 1 条 → best 落周六桶 + bestText 中文派生
-  const best = [];
-  for (let i = 0; i < 7; i += 1) best.push(mk("user", "周六" + i, satD.getTime()));
-  best.push(mk("ai", "周一也聊", monD.getTime()));
-  const bw = report.pickWeekday(best);
-  const bb = bw.bars.find((b) => b.best);
-  ok("wr.best", bb && bb.key === "w6" && bb.count === 7 && bw.bestText === "周六" && bw.bestCount === 7 && bw.bars[0].best === false, "best 标记最高柱，bestText 派生「周六」");
-  // 并列取先到：周一 3 条 = 周日 3 条 → bestKey 落先扫到的周一
-  const tie = report.pickWeekday([
-    mk("user", "一1", monD.getTime()), mk("user", "一2", monD.getTime()), mk("user", "一3", monD.getTime()),
-    mk("user", "日1", sunD.getTime()), mk("user", "日2", sunD.getTime()), mk("user", "日3", sunD.getTime())
-  ]);
-  ok("wr.tie", tie.bestKey === "w1" && tie.bars[0].best === true && tie.bars[6].best === false, "并列取先扫到（周一序）");
-  ok("wr.failed", report.pickWeekday([{ id: "x", role: "ai", content: "发失败的", ts: monD.getTime(), failed: true }]) === null, "failed 不算节律");
-  // 页面消费链 + 巡访器成型视图
-  const pjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.js", "utf-8");
-  ok("wr.page", pjs.indexOf("week: report.pickWeekday(history)") >= 0, "页面现场算周节律");
-  const pwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/report/report.wxml", "utf-8");
-  ok("wr.wxml", pwxml.indexOf("一周的节奏") >= 0 && pwxml.indexOf('wx:for="{{week.bars}}"') >= 0 && pwxml.indexOf("wk-barbox") >= 0 && pwxml.indexOf("wk-best") >= 0, "周节律卡节点（柱身+标签双结构）");
-  const tour = require("fs").readFileSync(__dirname + "/pages-tour.js", "utf-8");
-  ok("wr.tour", tour.indexOf("week: fakeWeek()") >= 0 && tour.indexOf("fakeWeek") >= 0, "巡访器成型视图带周节律");
 });
 
 asyncTests.push(async function testVariant() {
@@ -7330,20 +6959,18 @@ asyncTests.push(async function testNeonCronWatcher() {
   ok("cron.ps1", ps1.indexOf("push-neon-task.cmd") >= 0 && ps1.indexOf("/SC DAILY") >= 0 && ps1.indexOf("AIGF push-neon am") >= 0 && ps1.indexOf("AIGF push-neon pm") >= 0);
 });
 
-// v1.255.0 九页巡访（test/pages-tour.js）：每页 .json 配置齐全——巡访 tour-08 抓出 storage.json
-// 整个缺失（页面标题/主题全丢）真 bug，钉死防再犯。路由清单从巡访脚本源码提取，
-// 巡访增页时 smoke 自动跟随不漂移。
+// 巡访页 .json 配置齐全审计（test/pages-tour.js）：路由清单从巡访脚本源码提取，
+// 每页 .json 必须存在且可 parse（tour-08 曾抓出页面 json 整个缺失的真 bug），巡访增页时
+// smoke 自动跟随不漂移。v1.429.12 十三页→十一页（fontsize/storage/report 三页砍除、meinfo 收编）。
 asyncTests.push(async function testTourPages() {
   const fsT = require("fs");
   const tourSrc = fsT.readFileSync("test/pages-tour.js", "utf8");
   const routes = tourSrc.match(/"\/pages\/[a-z]+\/[a-z]+"/g) || [];
-  eq("tour.routes", routes.length, 13); // 巡访清单十三页（v1.429.6 收编 call 补盲区，有意增页时同步改这里）
+  eq("tour.routes", routes.length, 11); // 巡访清单十一页（有意增页时同步改这里）
   const missing = routes
     .map((r) => "miniprogram" + r.replace(/"/g, "") + ".json")
     .filter((p) => { try { JSON.parse(fsT.readFileSync(p, "utf8")); return false; } catch (e) { return true; } });
   eq("tour.json-ok", missing.join(","), ""); // 每页 .json 存在且可 parse，缺失页列在期望串位置
-  const storageCfg = JSON.parse(fsT.readFileSync("miniprogram/pages/storage/storage.json", "utf8"));
-  ok("tour.storage-title", !!storageCfg.navigationBarTitleText); // 这次抓的真 bug 单独点名钉死
 });
 
 // v1.303.0 三件套：她会睡觉（行为层作息门）+ 我的资料（头像昵称实体化）+ 朋友圈原生化
@@ -7869,16 +7496,12 @@ asyncTests.push(async function testV1303() {
   eq("me.avatar-display", me.displayMe(), { nickname: "阿图", avatar: "D:/u/aigf_avatar.png", hasAvatar: true });
   delete storage.aigf_me;
 
-  // settings.wxml 审计：微信「头像昵称填写能力」原生节点
-  const setWxml = fsV.readFileSync("miniprogram/pages/settings/settings.wxml", "utf8");
-  ok("me.settings-nodes", setWxml.indexOf('open-type="chooseAvatar"') >= 0 && setWxml.indexOf("bindchooseavatar=\"onMeAvatar\"") >= 0 && setWxml.indexOf('type="nickname"') >= 0);
+  // meinfo.wxml 审计：微信「头像昵称填写能力」原生节点（v1.429.12 自设置页迁个人信息卡页）
+  const meWxml = fsV.readFileSync("miniprogram/pages/meinfo/meinfo.wxml", "utf8");
+  ok("me.card-nodes", meWxml.indexOf('open-type="chooseAvatar"') >= 0 && meWxml.indexOf("bindchooseavatar=\"onMeAvatar\"") >= 0 && meWxml.indexOf('type="nickname"') >= 0);
   // chat.wxml 审计：右侧头像跟随（有图用图，无图回退灰底「我」）
   const chatWxml = fsV.readFileSync("miniprogram/pages/chat/chat.wxml", "utf8");
-  ok("me.chat-avatar", chatWxml.indexOf("{{meAvatar}}") >= 0 && chatWxml.indexOf("wx:else>我") >= 0); // 有图用图、无图回退灰底「我」（me-avatar-ph 占位类在 settings 页）
-  // exporter：导出署名用昵称（缺省回退「我」）
-  const { buildChatMarkdown } = require("../miniprogram/utils/exporter");
-  ok("me.export-nick", buildChatMarkdown([{ role: "user", content: "hi" }], 0, "阿图").indexOf("**阿图**") >= 0);
-  ok("me.export-fallback", buildChatMarkdown([{ role: "user", content: "hi" }], 0).indexOf("**我**") >= 0);
+  ok("me.chat-avatar", chatWxml.indexOf("{{meAvatar}}") >= 0 && chatWxml.indexOf("wx:else>我") >= 0); // 有图用图、无图回退灰底「我」（me-avatar-ph 占位类在 meinfo 页）
 
   // ---- mm.*：我的动态（朋友圈图文）----
   delete storage.aigf_moments_mine;
@@ -8334,50 +7957,6 @@ asyncTests.push(async function testReminder() {
   ok("pr.page", chjs.indexOf('require("../../utils/reminder")') >= 0 && chjs.indexOf("setInterval(() => this.refreshReminders(), REM_TICK_MS)") >= 0 && chjs.indexOf("clearInterval(this._remTimer)") >= 0 && chjs.indexOf("onRemind(m)") >= 0 && chjs.indexOf("reminder.presetsOf(Date.now())") >= 0 && chjs.indexOf("herpin.previewOf(m) || \"[消息]\"") >= 0 && chjs.indexOf("reminder.save(r.list)") >= 0 && chjs.indexOf("reminder.save(d.keep)") >= 0 && chjs.indexOf('concat(d.fired)') >= 0 && chjs.indexOf("到提醒时间了") >= 0 && chjs.indexOf("findIndex((x) => x.ts === ts)") >= 0 && (chjs.match(/items\.push\("提醒"\)/g) || []).length === 2);
   ok("pr.wxml", chxml.indexOf("item.kind === 'rem'") >= 0 && chxml.indexOf('bindtap="onRemJump"') >= 0 && chxml.indexOf("⏰ 提醒：") >= 0 && chxss.indexOf(".rem-line") >= 0 && chxss.indexOf("var(--wx-fg-weak)") >= 0);
 });
-// ---- v1.418.0 强提醒（utils/strong 资料页开关→3h 窗内她首条全屏浮层）----
-asyncTests.push(async function testStrong() {
-  const strong = require("../miniprogram/utils/strong");
-  ok("stg.export", strong.KEY === "aigf_strong_remind" && strong.ARM_MS === 3 * 3600 * 1000 && typeof strong.load === "function" && typeof strong.arm === "function" && typeof strong.disarm === "function" && typeof strong.isArmed === "function" && typeof strong.consume === "function");
-  const NOW = 1800000000000;
-  // 窗门两端：武装后窗内有效；on=0/at=0/超 3h 整点全失效（isArmed 纯按窗判，旧账留着无害下次 arm 刷新时刻）
-  ok("stg.window", strong.isArmed({ on: 1, at: NOW - 3 * 3600e3 + 1 }, NOW) === true
-    && strong.isArmed({ on: 1, at: NOW - 3 * 3600e3 }, NOW) === false
-    && strong.isArmed({ on: 1, at: NOW - 1 }, NOW) === true
-    && strong.isArmed({ on: 0, at: NOW - 1 }, NOW) === false
-    && strong.isArmed({ on: 1, at: 0 }, NOW) === false
-    && strong.isArmed(null, NOW) === false);
-  // wx 存档往返 + 非法归零（on===1 归一，at 非正数归 0；垃圾账静默清零）
-  const prevWx = global.wx;
-  try {
-    const storage = {};
-    global.wx = { getStorageSync: (k) => storage[k], setStorageSync: (k, v) => { storage[k] = v; } };
-    strong.arm(NOW);
-    ok("stg.wx", JSON.stringify(strong.load()) === JSON.stringify({ on: 1, at: NOW }));
-    strong.disarm();
-    ok("stg.wx-disarm", JSON.stringify(strong.load()) === JSON.stringify({ on: 0, at: 0 }));
-    storage[strong.KEY] = "junk";
-    ok("stg.wx-guard", JSON.stringify(strong.load()) === JSON.stringify({ on: 0, at: 0 }));
-    // consume：武装→放行一次并自动关（微信提醒一次后自动关闭）；未武装→null 零写入
-    strong.arm(NOW);
-    const c1 = strong.consume(NOW);
-    ok("stg.consume", c1 && c1.on === 1 && c1.at === NOW && strong.load().on === 0 && strong.consume(NOW) === null);
-    storage[strong.KEY] = { on: 0, at: NOW };
-    ok("stg.consume-idle", strong.consume(NOW) === null && JSON.stringify(strong.load()) === JSON.stringify({ on: 0, at: NOW }));
-  } finally { global.wx = prevWx; }
-  // profile 页接线：开关 cell（聊天详情同位）onShow 按窗刷新 + 点行翻转
-  const pjs = require("fs").readFileSync("miniprogram/pages/profile/profile.js", "utf8");
-  const pxml = require("fs").readFileSync("miniprogram/pages/profile/profile.wxml", "utf8");
-  ok("stg.profile", pjs.indexOf('require("../../utils/strong")') >= 0 && pjs.indexOf("strongOn: false") >= 0 && pjs.indexOf("strong.isArmed(strong.load(), Date.now())") >= 0 && /onStrongToggle\(\) \{\n    if \(strong\.isArmed\(strong\.load\(\), Date\.now\(\)\)\) \{\n      strong\.disarm\(\);\n      this\.setData\(\{ strongOn: false \}\);\n    \} else \{\n      strong\.arm\(Date\.now\(\)\);\n      this\.setData\(\{ strongOn: true \}\);\n    \}/.test(pjs), "profile 页接线：onShow 每次进页按窗刷新（超 3h 自动失效），toggle 翻转 武装→拆/拆→武装（isArmed 现判不落额外态）");
-  ok("stg.profile-wxml", pxml.indexOf('bindtap="onStrongToggle"') >= 0 && pxml.indexOf(">强提醒</text>") >= 0 && pxml.indexOf('strongOn ? "已开启 · 3小时内她的第一条消息全屏提醒" : "关"') >= 0 && (pxml.match(/class="chevron"[^>]*onStrongToggle/) === null), "开关 cell：label 强提醒+value 二态文案（开启时说清行为），无 chevron（开关不是跳转）");
-  // chat 页接线：require/页面态/onStrongDismiss/回复落定 consume+振动+previewOf 共用口径
-  const cjs = require("fs").readFileSync("miniprogram/pages/chat/chat.js", "utf8");
-  const cxml = require("fs").readFileSync("miniprogram/pages/chat/chat.wxml", "utf8");
-  const cxss = require("fs").readFileSync("miniprogram/pages/chat/chat.wxss", "utf8");
-  ok("stg.chat", cjs.indexOf('const strong = require("../../utils/strong");') >= 0 && cjs.indexOf("strongAlert: null,") >= 0 && /onStrongDismiss\(\) \{\n    this\.setData\(\{ strongAlert: null \}\);\n  \}/.test(cjs) && ( /const sr = strong\.consume\(Date\.now\(\)\);\n        if \(sr\) \{\n          const last = this\.messages\[this\.messages\.length - 1\];\n          this\.setData\(\{ strongAlert: \{ preview: last \? \(herpin\.previewOf\(last\) \|\| "\[消息\]"\) : "\[消息\]" \} \}\);\n          wx\.vibrateLong\(\);\n        \}/.test(cjs) || (cjs.indexOf("chatSession.settleReply") >= 0 && cjs.indexOf("afterReply: () =>") >= 0 && cjs.indexOf("strong.consume(Date.now())") >= 0)), "chat 页接线：require+页面态 strongAlert+点任意处收起（consume 已自动关开关，收起只清页面态）+她这轮回复落定 consume（!failed 才判，同落账收口）触发浮层+振动，预览共用 previewOf 口径（家族卡/正文都接得住）");
-  ok("stg.wxml", cxml.indexOf('wx:if="{{strongAlert}}"') >= 0 && cxml.indexOf('class="rp-mask sr-mask" bindtap="onStrongDismiss"') >= 0 && cxml.indexOf(">强提醒</view>") >= 0 && cxml.indexOf('class="sr-name">{{personaName}}</view>') >= 0 && cxml.indexOf("点任意处关闭 · 提醒一次后自动关闭") >= 0, "浮层 wxml：rp-mask 底座点任意处收起+白卡四件套（橙「强提醒」标/她的名字/消息预览/豁免灰字——个人小程序拿不到系统级全屏通知，应用内浮层收窄写死源码）");
-  ok("stg.wxss", cxss.indexOf(".sr-card") >= 0 && cxss.indexOf(".sr-tag") >= 0 && cxss.indexOf(".sr-name") >= 0 && cxss.indexOf(".sr-line") >= 0 && cxss.indexOf(".sr-hint") >= 0 && cxss.indexOf("background: #fa9d3b;") >= 0, "浮层 wxss：白卡居中+橙色强提醒标（微信强提醒弹屏同色族），弱灰 hint 收口");
-});
-// ---- v1.416.0 她转发链接卡（utils/herlink 微信文章链接卡 到点前落卡）----
 asyncTests.push(async function testHerlink() {
   const herlink = require("../miniprogram/utils/herlink");
   ok("lk.export", typeof herlink.decide === "function" && herlink.COOLDOWN_MS === 48 * 3600 * 1000 && herlink.MIN_ROUNDS === 6 && herlink.CHANCE.flat === 0.03 && herlink.CHANCE.low === 0.02 && herlink.CHANCE.upset === 0 && herlink.CHANCE.good === 0.06 && herlink.CHANCE.happy === 0.09 && herlink.HIT_BOOST === 2 && Array.isArray(herlink.LINKS) && herlink.LINKS.length === 6 && herlink.LINKS.every((l) => l.title && l.from) && typeof herlink.NOTE === "string");

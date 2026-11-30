@@ -112,3 +112,27 @@
   line-height: 1.7;
   padding: 0 8rpx;
 }
+
+/* WeChat wallet uses flat white groups separated by the gray page canvas. */
+page .wrap {
+  padding: 0 0 60rpx;
+}
+page .wrap > .card {
+  border-radius: 0;
+  margin: 0;
+  padding: 28rpx 32rpx;
+}
+page .wrap > .card + .card {
+  margin-top: 16rpx;
+}
+page .wrap > .card.head {
+  padding-top: 26rpx;
+  padding-bottom: 24rpx;
+}
+page .wrap > .card.list {
+  padding-top: 22rpx;
+  padding-bottom: 0;
+}
+page .wrap > .card.empty {
+  padding-bottom: 52rpx;
+}

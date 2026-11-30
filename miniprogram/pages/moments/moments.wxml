@@ -2,17 +2,17 @@
   <!-- 微信朋友圈同款：透明导航压封面，滚过封面后标题+灰底浮现；右上相机发我的动态 -->
   <view class="nav {{navSolid ? 'solid' : ''}}" style="padding-top: {{statusBarH}}px;">
     <view class="nav-bar">
-      <view class="nav-back {{navSolid ? 'dark' : ''}}" bindtap="goBack">‹</view>
+      <view class="nav-back {{navSolid ? 'dark' : ''}}" bindtap="goBack"><text class="weui-icon-back-arrow-thin"></text></view>
       <view wx:if="{{navSolid}}" class="nav-title">朋友圈</view>
       <!-- v1.429.5：emoji 弃用换内联 SVG 线稿相机（与聊天 ⊕ 拍摄同款），白/深两态仍走 .camera filter 调色 -->
       <view class="camera {{navSolid ? 'dark' : ''}}" style="right: {{cameraRight}}px;" bindtap="onCamera">
-        <image class="camera-ico" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iNiIgeT0iMTQiIHdpZHRoPSIzNiIgaGVpZ2h0PSIyNCIgcng9IjQiLz48Y2lyY2xlIGN4PSIyNCIgY3k9IjI2IiByPSI3Ii8+PHBhdGggZD0iTTE3IDE0IEwyMCA5IEwyOCA5IEwzMSAxNCIvPjwvc3ZnPg==" />
+        <text class="weui-icon-camera camera-ico"></text>
       </view>
     </view>
   </view>
 
   <!-- 封面：右下本人头像+白字昵称（真微信封面署名是查看者），头像溢出封面下缘 -->
-  <view class="cover">
+  <view class="cover {{coverImage ? 'cover-image' : ''}}" style="{{coverImage ? 'background-image:url(' + coverImage + ');' : ''}}">
     <view class="cover-base">
       <view class="cover-name">{{meName}}</view>
       <view class="cover-avatar">
@@ -24,7 +24,6 @@
 
   <view wx:if="{{empty}}" class="empty">
     <view class="empty-text">还没有动态</view>
-    <view class="empty-sub">她有了自己的生活，会在这里晒一晒</view>
   </view>
 
   <view wx:for="{{items}}" wx:key="key" class="post">
@@ -120,16 +119,14 @@
         <view class="comment-send" data-id="{{item.key}}" bindtap="onReplySend">发送</view>
       </view>
 
-      <!-- 我的动态：长按删除（微信同款长按弹确认） -->
-      <view wx:if="{{item.kind === 'mine'}}" class="del-hint">长按删除</view>
     </view>
     <!-- 长按热区挂在整行（wx:for 内直接 bindlongpress） -->
     <view wx:if="{{item.kind === 'mine'}}" class="del-zone" data-id="{{item.key}}" bindlongpress="onDelMine"></view>
   </view>
 
   <!-- 发动态面板（v1.303.0，微信「发表文字/图片」同构）：取消/发表 + 想法框 + 九宫格选图 -->
-  <view wx:if="{{pubOpen}}" class="pub-mask" bindtap="onPubCancel"></view>
-  <view class="pub-panel {{pubOpen ? 'open' : ''}}">
+  <view wx:if="{{pubOpen || pubClosing}}" class="pub-mask {{pubClosing ? 'closing' : ''}}" bindtap="onPubCancel"></view>
+  <view wx:if="{{pubOpen || pubClosing}}" class="pub-panel {{pubOpen ? 'open' : ''}} {{pubClosing ? 'closing' : ''}}">
     <view class="pub-head">
       <view class="pub-cancel" bindtap="onPubCancel">取消</view>
       <view class="pub-title">发表文字</view>

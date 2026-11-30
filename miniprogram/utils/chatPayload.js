@@ -12,6 +12,13 @@ function timePrefix(prevTs, ts, nowTs) {
   return "";
 }
 
+function imageDataUrl(value, fallbackMime) {
+  if (value && typeof value === "object" && value.base64) return "data:" + (value.mime || fallbackMime || "image/jpeg") + ";base64," + value.base64;
+  if (typeof value === "string" && value.indexOf("data:image/") === 0) return value;
+  if (typeof value === "string" && value) return "data:image/jpeg;base64," + value;
+  return "";
+}
+
 // 构建发给 LLM 的消息数组（纯函数，Node 可测）。
 // 带图消息 → OpenAI vision content 数组：只带最近 photoQuota 张（从最新往旧数），
 // 超额/读取失败降级文本占位；所有消息严格按时间顺序输出。
@@ -44,11 +51,12 @@ async function buildApiMessages(recent, readBase64, photoQuota, nowTs) {
         Promise.resolve()
           .then(() => (readBase64 ? readBase64(m.imgPath) : ""))
           .catch(() => "")
-          .then((b64) => {
-            holder.content = b64
+          .then((photo) => {
+            const dataUrl = imageDataUrl(photo, m.imageMime);
+            holder.content = dataUrl
               ? [
                   { type: "text", text: tprefix + (m.content || "（发了一张照片给你看）") },
-                  { type: "image_url", image_url: { url: "data:image/jpeg;base64," + b64 } }
+                  { type: "image_url", image_url: { url: dataUrl, detail: "original" } }
                 ]
               : (tprefix + (m.content || "（发了一张照片，但没加载出来）"));
           })
@@ -103,4 +111,4 @@ async function buildApiMessages(recent, readBase64, photoQuota, nowTs) {
   return out;
 }
 
-module.exports = { buildApiMessages, timePrefix };
+module.exports = { buildApiMessages, timePrefix, imageDataUrl };

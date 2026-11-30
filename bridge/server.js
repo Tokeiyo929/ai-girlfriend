@@ -27,7 +27,7 @@ const DATA_FILE = path.join(DATA_DIR, "facts.jsonl");
 
 // category 枚举和事实清洗规则由 Node bridge 与 Worker 共用。
 const { CATEGORIES, normFact } = facts;
-const MAX_BODY = 2 * 1024 * 1024;
+const MAX_BODY = 50 * 1024 * 1024;
 
 function ensureDataFile() {
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });

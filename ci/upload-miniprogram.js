@@ -18,8 +18,11 @@ function parseArgs(argv) {
     const key = argv[i];
     if (!key.startsWith("--")) throw new Error(`Unknown argument: ${key}`);
     const value = argv[i + 1];
-    if (value === undefined) { result[key.slice(2)] = true; } // 无值 flag（如 --preview）
-    else if (value.startsWith("--")) { result[key.slice(2)] = ""; }
+    if (value === undefined || value.startsWith("--")) {
+      // Keep flag values boolean. The previous empty-string value made
+      // `--preview --desc ...` fall through to a normal upload.
+      result[key.slice(2)] = true;
+    }
     else { result[key.slice(2)] = value; i += 1; }
   }
   return result;

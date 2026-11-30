@@ -28,7 +28,8 @@ Page({
       who: f.role === "user" ? "我" : "小雅",
       when: exporter.fmtTime(f.savedAt || f.ts),
       content: f.content,
-      imgPath: f.imgPath
+      imgPath: f.imgPath,
+      imageMime: f.imageMime || ""
     }));
     this.setData({ items });
   },
@@ -50,7 +51,7 @@ Page({
   // 再发一次（微信收藏→转发到聊天同构）：内容存进一次性交接键返回聊天页，
   // 由聊天页 onShow 消费发出；这里只交接不落库
   resend(target) {
-    handoffs.put("favResend", { content: target.content, imgPath: target.imgPath });
+    handoffs.put("favResend", { content: target.content, imgPath: target.imgPath, imageMime: target.imageMime });
     wx.navigateBack();
   },
 

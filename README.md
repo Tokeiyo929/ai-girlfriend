@@ -46,17 +46,52 @@ npm ci --prefix test
 node test/with-test-secret.js "node test/automator.run.js"
 ```
 
+开发者工具的 `App.captureScreenshot` 只返回 CSS 像素，细节检查使用 Electron 宿主的 CDP compositor surface。开发者工具开启自动化端口后运行：
+
+CLI 验收必须先用完整工作区模式打开项目。`auto` 命令会启动 liteMode 小窗口，不能用于最终视觉截图。
+
+```powershell
+& 'D:/Tencent/微信web开发者工具/cli.bat' close --project 'D:/GitHub/ai-girlfriend/miniprogram'
+& 'D:/Tencent/微信web开发者工具/cli.bat' open --project 'D:/GitHub/ai-girlfriend/miniprogram' --windowMode fullMode
+```
+
+也可以直接运行仓库脚本：
+
+```powershell
+node ci/open-devtools-fullmode.js
+```
+
+需要同时等待 CDP 截图端口时使用 `--wait-cdp`。
+
+```sh
+node ci/capture-devtools-cdp.js ci/output/uitest/devtools-phone.png --parent
+```
+
+需要保留开发者工具宿主的完整原始 compositor surface 时，加上 `--surface`。这个模式不裁剪、不二次缩放，适合排查中转或截图链路是否压缩。
+
+```powershell
+node ci/capture-devtools-cdp.js ci/output/uitest/devtools-surface.png --parent --surface
+```
+
+手机画布需要设备像素级原图时使用 `--dpr3`。脚本会在宿主页临时按 3 倍设备像素渲染，再裁出模拟器，不改小程序代码。
+
+```powershell
+node ci/capture-devtools-cdp.js ci/output/uitest/devtools-phone-dpr3.png --parent --dpr3
+```
+
+脚本读取 `.simulator` 的实际 DOM 边界，只裁剪手机画布，不会把开发者工具外围缩略图当成页面截图。直接抓 WebView 会得到黑帧，这是当前开发者工具的合成层限制。
+
 ## 预览与上传
 
 上传脚本需要 `miniprogram-ci`（支持全局安装）和微信公众平台下载的代码上传私钥。私钥放在 `ci/profiles/private.<appid>.key`，其中 `<appid>` 取自 `miniprogram/project.config.json`。
 
 ```sh
 node ci/upload-miniprogram.js --preview
-node ci/upload-miniprogram.js --version 1.429.11 --desc "本次改动说明" --robot 3
+node ci/upload-miniprogram.js --version 1.429.12 --desc "本次改动说明" --robot 3
 ```
 
 第一条命令生成 `ci/output/preview-qr.png`，供体验成员或管理员扫码。第二条命令上传开发版本，执行时填写本次的实际版本号和说明。本项目使用机器人 3，与山河手帖等项目共用 AppID。上传会更新后台开发版本，切换体验版会影响其他项目的体验入口。
 
 ## 版本记录
 
-当前版本为 v1.429.11。完整的历史实现记录见 [`docs/changelog.md`](docs/changelog.md)。
+当前版本为 v1.429.12。完整的历史实现记录见 [`docs/changelog.md`](docs/changelog.md)。

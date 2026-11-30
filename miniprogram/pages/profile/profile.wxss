@@ -4,18 +4,66 @@
   min-height: 100vh;
   background: var(--wx-bg);
   padding-bottom: 60rpx;
+  padding-top: 88px;
+}
+
+.profile-nav {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  background: var(--wx-bg);
+}
+
+.profile-nav-bar {
+  position: relative;
+  height: 44px;
+}
+
+.profile-title {
+  height: 44px;
+  line-height: 44px;
+  text-align: center;
+  font-size: 32rpx;
+  font-weight: 500;
+  color: var(--wx-fg);
+}
+.profile-edit, .profile-more { position: absolute; top: 50%; transform: translateY(-50%); color: var(--wx-fg); font-size: 34rpx; }
+.profile-edit { right: 108px; }
+.profile-more { right: 62px; letter-spacing: 6rpx; }
+.profile-edit-icon { width: 38rpx; height: 38rpx; display: block; opacity: .9; }
+
+.profile-back {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  width: 36px;
+  height: 36px;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--wx-fg);
+}
+
+.profile-back .weui-icon-back-arrow-thin {
+  width: 12px;
+  height: 24px;
+  background-color: currentColor;
 }
 
 .head {
   display: flex;
   align-items: center;
   background: var(--wx-card);
-  padding: 40rpx 32rpx;
+  padding: 28rpx 32rpx 46rpx;
+  min-height: 260rpx;
 }
 
 .avatar {
-  width: 100rpx;
-  height: 100rpx;
+  width: 128rpx;
+  height: 128rpx;
   border-radius: 10rpx;
   overflow: hidden;
   background: var(--wx-panel);
@@ -48,6 +96,8 @@
   font-weight: 600;
   color: var(--wx-fg);
 }
+.head-line { margin-top: 8rpx; font-size: 30rpx; color: var(--wx-fg-sub); line-height: 1.35; }
+.head-main .name + .head-line { margin-top: 14rpx; }
 
 .mood {
   margin-top: 12rpx;
@@ -57,14 +107,14 @@
 
 /* 白卡片分组：组间 16rpx 灰隙，行间 hairline */
 .cell {
-  margin-top: 16rpx;
+  margin-top: 12rpx;
   background: var(--wx-card);
 }
 
 .cell .row {
   display: flex;
   align-items: center;
-  min-height: 92rpx;
+  min-height: 88rpx;
   padding: 0 32rpx;
 }
 
@@ -93,6 +143,14 @@
 .cell.link .row {
   min-height: 104rpx;
 }
+.friend-info, .moments-entry { margin-top: 16rpx; }
+.friend-info-title, .moments-title { min-height: 92rpx !important; }
+.strong { min-width: 0; font-size: 34rpx; font-weight: 600; color: var(--wx-fg); }
+.detail-row { min-height: 66rpx !important; padding-top: 0; padding-bottom: 0; }
+.detail-row .label { min-width: 160rpx; }
+.link-value { color: var(--wx-link); }
+.profile-thumbs { display: flex; gap: 8rpx; padding: 0 32rpx 26rpx; }
+.profile-thumbs image { width: 96rpx; height: 96rpx; border-radius: 4rpx; }
 
 .cell.link:active {
   background: var(--wx-panel);
@@ -149,33 +207,50 @@
   color: var(--wx-chev);
   font-size: 32rpx;
 }
+.chevron.weui-icon-arrow {
+  width: 24rpx;
+  height: 24rpx;
+  flex: 0 0 24rpx;
+  margin-left: auto;
+  font-size: 10px;
+  background-color: var(--wx-chev);
+}
 
 /* 底部操作格（v1.429.2，微信好友资料页同构）：两格并排白底细线、图标+黑字，
    弃自造绿大按钮 */
 .footer-btns {
   display: flex;
-  margin: 48rpx 24rpx 40rpx;
-  border: 1rpx solid var(--wx-line);
-  border-radius: 8rpx;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
   background: var(--wx-card);
+  flex-direction: column;
   overflow: hidden;
 }
 
 .f-btn {
   flex: 1;
-  padding: 24rpx 0;
+  min-height: 112rpx;
+  padding: 26rpx 0;
   text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16rpx;
   color: var(--wx-fg);
 }
 
 .f-divider {
-  border-left: 1rpx solid var(--wx-line);
+  border-left: 0;
+  border-top: 1rpx solid var(--wx-line);
 }
 
 /* v1.429.5：emoji 弃用，内联 base64 SVG 线性灰图（微信好友资料页底部灰线图标同款） */
 .f-icon-svg {
-  width: 56rpx;
-  height: 56rpx;
+  width: 48rpx;
+  height: 48rpx;
+  opacity: .58;
+  object-fit: contain;
 }
 
 .f-label {

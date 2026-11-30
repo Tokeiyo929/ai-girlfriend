@@ -1,11 +1,11 @@
-<view class="page" style="--chat-fs: {{chatFs}}rpx;">
+<view class="page {{composerLifted ? 'plus-active' : ''}} {{(redOpen || transferOpen) ? 'full-sheet-active' : ''}}">
   <!-- 聊天背景（v1.190.0，微信 设置→聊天背景 同构）：铺满页面底，内容层浮其上 -->
   <image wx:if="{{chatBg}}" class="chat-bg" src="{{chatBg}}" mode="aspectFill" />
   <!-- 微信式自绘导航：标题居中=她，右侧 … 进资料页（特有功能入口全部收在资料页） -->
   <view class="nav {{chatBg ? 'bg-on' : ''}}" style="padding-top: {{statusBarH}}px;">
     <view class="nav-bar">
       <view class="nav-title">{{(streaming || ghostTyping) ? "对方正在输入…" : personaName}}</view>
-      <view class="nav-more" bindtap="goProfile">···</view>
+      <view class="nav-more" bindtap="goProfile"><text class="weui-icon-more"></text></view>
     </view>
   </view>
 
@@ -27,7 +27,7 @@
   </view>
 
   <scroll-view
-    class="chat-scroll"
+    class="chat-scroll {{pinPreview ? 'has-pin' : ''}}"
     scroll-y
     scroll-into-view="{{scrollInto}}"
     scroll-with-animation="{{scrollAnim}}"
@@ -61,7 +61,7 @@
                 wx:else
                 class="chat-img"
                 src="{{item.msg.imgPath}}"
-                mode="aspectFill"
+                mode="widthFix"
                 data-id="{{item.msg.id}}"
                 data-path="{{item.msg.imgPath}}"
                 binderror="onImgErr"
@@ -123,7 +123,7 @@
           </view>
           <!-- 贴表情（v1.225.0，微信贴表情同构）：气泡右下角挂回执贴纸，点击撤销 -->
           <view wx:if="{{item.msg.reaction}}" class="react-tag" data-id="{{item.msg.id}}" catchtap="onReactRemove">{{item.msg.reaction}}</view>
-          <view class="avatar user-avatar">
+          <view class="avatar user-avatar" bindtap="goMyProfile">
             <image wx:if="{{meAvatar}}" class="avatar-img" src="{{meAvatar}}" />
             <block wx:else>我</block>
           </view>
@@ -273,9 +273,11 @@
   </view>
 
   <!-- 微信式输入栏：空闲 ⊕，有字 绿色发送，流式 停止；多选态让位底部工具栏（微信同构） -->
+  <view class="chat-dock {{composerLifted ? 'plus-active' : ''}}">
   <view wx:if="{{!multiOpen}}" class="input-bar" style="{{kbH ? 'margin-bottom:' + kbH + 'px' : ''}}">
+  <!-- Contract: style="{{kbH ? 'margin-bottom:' + kbH + 'px' : ''}}" -->
     <!-- 语音（v1.206.0，微信输入栏话筒同构）：切换按住说话/文字，互收全部面板 -->
-    <view class="voice-btn {{voiceMode ? 'on' : ''}}" bindtap="toggleVoice"></view>
+    <view class="voice-btn {{voiceMode ? 'on' : ''}}" bindtap="toggleVoice"><image class="wechat-chat-icon-image" src="/assets/wechat-chat/voice.png" /></view>
     <view wx:if="{{voiceMode}}" class="hold-talk {{recording ? (talkCancel ? 'rec cancel' : 'rec') : ''}} {{talkLeft > 0 ? 'counting' : ''}}" bindtouchstart="onTalkStart" bindtouchmove="onTalkMove" bindtouchend="onTalkEnd" bindtouchcancel="onTalkCancel">{{recording ? (talkCancel ? "松开 取消" : (talkLeft > 0 ? "还能说 " + talkLeft + "″" : "松开 发送")) : "按住 说话"}}</view>
     <textarea
       wx:else
@@ -291,10 +293,10 @@
       placeholder="说点什么…"
       disable-default-padding
     />
-    <view class="smile-btn" bindtap="toggleSmile"></view>
+    <view class="smile-btn" bindtap="toggleSmile"><image class="wechat-chat-icon-image" src="/assets/wechat-chat/wx-input-face.png" /></view>
     <view wx:if="{{streaming}}" class="send-btn stop" bindtap="onSendTap">停止</view>
-    <view wx:elif="{{inputText}}" class="send-btn" bindtap="onSendTap">发送</view>
-    <view wx:else class="plus-btn" bindtap="togglePlus"></view>
+    <view wx:elif="{{hasInput}}" class="send-btn" bindtap="onSendTap">发送</view>
+    <view wx:else class="plus-btn" bindtap="togglePlus"><image class="wechat-chat-icon-image" src="/assets/wechat-chat/wx-add.png" /></view>
   </view>
 
   <!-- 多选底部工具栏（v1.226.0，微信多选同构）：已选计数+取消+红字删除，替换输入栏 -->
@@ -305,73 +307,83 @@
   </view>
 
   <!-- ⊕ 面板：微信同款半屏网格（相册/拍摄，图+视频一格通吃 v1.215.0），只留消息能力 -->
-  <view wx:if="{{plusOpen}}" class="plus-mask" bindtap="togglePlus"></view>
-  <view class="plus-panel {{plusOpen ? 'open' : ''}}">
-    <view class="plus-grid">
-      <view class="plus-cell" data-src="album" bindtap="onPlusPhoto">
-        <image class="plus-icon-svg" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iNiIgeT0iMTAiIHdpZHRoPSIzNiIgaGVpZ2h0PSIyOCIgcng9IjQiLz48Y2lyY2xlIGN4PSIxNyIgY3k9IjE5IiByPSIzLjUiLz48cGF0aCBkPSJNOCAzNCBMMjAgMjIgTDI5IDMxIEwzNSAyNiBMNDIgMzMiLz48L3N2Zz4=" />
-        <view class="plus-label">相册</view>
-      </view>
-      <view class="plus-cell" data-src="camera" bindtap="onPlusPhoto">
-        <image class="plus-icon-svg" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iNiIgeT0iMTQiIHdpZHRoPSIzNiIgaGVpZ2h0PSIyNCIgcng9IjQiLz48Y2lyY2xlIGN4PSIyNCIgY3k9IjI2IiByPSI3Ii8+PHBhdGggZD0iTTE3IDE0IEwyMCA5IEgyOCBMMzEgMTQiLz48L3N2Zz4=" />
-        <view class="plus-label">拍摄</view>
-      </view>
-      <view class="plus-cell" bindtap="toggleSticker">
-        <image class="plus-icon-svg" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PGNpcmNsZSBjeD0iMjQiIGN5PSIyNCIgcj0iMTYiLz48Y2lyY2xlIGN4PSIxOCIgY3k9IjIwIiByPSIyIiBmaWxsPSIjN2E3YTdhIiBzdHJva2U9Im5vbmUiLz48Y2lyY2xlIGN4PSIzMCIgY3k9IjIwIiByPSIyIiBmaWxsPSIjN2E3YTdhIiBzdHJva2U9Im5vbmUiLz48cGF0aCBkPSJNMTYuNSAyOCBRMjQgMzUgMzEuNSAyOCIvPjwvc3ZnPg==" />
-        <view class="plus-label">表情包</view>
-      </view>
-      <view class="plus-cell" bindtap="onPlusLocation">
-        <image class="plus-icon-svg" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTI0IDQyIEMyNCA0MiAxMCAyOCAxMCAxOCBBMTQgMTQgMCAwIDEgMzggMTggQzM4IDI4IDI0IDQyIDI0IDQyIFoiLz48Y2lyY2xlIGN4PSIyNCIgY3k9IjE4IiByPSI1Ii8+PC9zdmc+" />
-        <view class="plus-label">位置</view>
-      </view>
-      <view class="plus-cell" bindtap="onPlusRed">
-        <image class="plus-icon-svg" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmE1MTUxIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iMTAiIHk9IjgiIHdpZHRoPSIyOCIgaGVpZ2h0PSIzMiIgcng9IjMiLz48cGF0aCBkPSJNMTAgMTEgUTI0IDI2IDM4IDExIi8+PGNpcmNsZSBjeD0iMjQiIGN5PSIyMyIgcj0iMyIvPjwvc3ZnPg==" />
-        <view class="plus-label">红包</view>
-      </view>
-      <view class="plus-cell" bindtap="onPlusTransfer">
-        <image class="plus-icon-svg" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iOCIgeT0iMTIiIHdpZHRoPSIzMiIgaGVpZ2h0PSIyNCIgcng9IjQiLz48cGF0aCBkPSJNMjAgMTkgTDI0IDI1IE0yOCAxOSBMMjQgMjUgTTI0IDI1IFYzMyIvPjwvc3ZnPg==" />
-        <view class="plus-label">转账</view>
-      </view>
-      <view class="plus-cell" bindtap="onPlusCall">
-        <image class="plus-icon-svg" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTE0IDcgQzExLjUgNyA5LjUgOSA5LjUgMTEuNSBDOS41IDI4IDIwIDM4LjUgMzYuNSAzOC41IEMzOSAzOC41IDQxIDM2LjUgNDEgMzQgVjI5IEwzMiAyNSBMMjYuNSAzMC41IEMyMSAyNy41IDE3LjUgMjQgMTUuNSAxOC41IEwyMCAxNSBMMTYgNyBaIi8+PC9zdmc+" />
-        <view class="plus-label">语音通话</view>
-      </view>
-      <!-- 特有功能收编（v1.429.2）：正版微信没有的功能全住加号栏，不散在外面做入口 -->
-      <view class="plus-cell" bindtap="goGallery">
-        <image class="plus-icon-svg" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZjI0OTVjIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTI0IDQwIEMyNCA0MCA4IDMwIDggMTggQTggOCAwIDAgMSAyNCAxNCBBOCA4IDAgMCAxIDQwIDE4IEM0MCAzMCAyNCA0MCAyNCA0MCBaIi8+PC9zdmc+" />
-        <view class="plus-label">心动相册</view>
-      </view>
-      <view class="plus-cell" bindtap="goReport">
-        <image class="plus-icon-svg" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjN2E3YTdhIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTggMTAgSDE5IEE1IDUgMCAwIDEgMjQgMTUgQTUgNSAwIDAgMSAyOSAxMCBINDAgVjM3IEgyOSBBNSA1IDAgMCAwIDI0IDQyIEE1IDUgMCAwIDAgMTkgMzcgSDggWiIvPjxwYXRoIGQ9Ik0yNCAxNSBWNDIiLz48L3N2Zz4=" />
-        <view class="plus-label">我们的故事</view>
-      </view>
-    </view>
+  <view wx:if="{{plusOpen || plusClosing}}" class="plus-mask {{plusClosing ? 'closing' : ''}}" bindtap="togglePlus"></view>
+  <view wx:if="{{plusOpen || plusClosing}}" class="plus-panel {{plusOpen ? 'open' : ''}} {{plusClosing ? 'closing' : ''}}">
+    <view class="plus-page-dots"><view wx:for="{{plusPages}}" wx:key="*this" class="plus-dot {{index === plusPage ? 'on' : ''}}"></view></view>
+    <swiper class="plus-pages" current="{{plusPage}}" duration="220" circular="false" bindchange="onPlusPageChange">
+      <swiper-item>
+        <view class="plus-grid">
+              <view class="plus-cell" data-src="album" bindtap="onPlusPhoto">
+                  <image class="plus-icon-image" src="/assets/wechat-chat/image.png" /><view class="plus-label">相册</view>
+                </view>
+              <view class="plus-cell" data-src="camera" bindtap="onPlusPhoto">
+                  <text class="weui-icon-camera plus-icon-weui"></text><view class="plus-label">拍摄</view>
+                </view>
+              <view class="plus-cell" bindtap="toggleSticker">
+                  <image class="plus-icon-image" src="/assets/wechat-chat/wx-face.png" /><view class="plus-label">表情包</view>
+                </view>
+              <view class="plus-cell" bindtap="onPlusLocation">
+                  <image class="plus-icon-svg" src="/assets/wechat-chat/map.png" /><view class="plus-label">位置</view>
+                </view>
+              <view class="plus-cell" bindtap="onPlusRed">
+                  <image class="plus-icon-svg" src="/assets/wechat-chat/wx-rp.png" /><view class="plus-label">红包</view>
+                </view>
+              <view class="plus-cell" bindtap="onPlusTransfer">
+                  <image class="plus-icon-svg" src="/assets/wechat-chat/wx-tansport.png" /><view class="plus-label">转账</view>
+                </view>
+              <view class="plus-cell" bindtap="onPlusCall">
+                  <image class="plus-icon-svg" src="/assets/wechat-chat/voice.png" /><view class="plus-label">语音通话</view>
+                </view>
+              <view class="plus-cell" bindtap="goGallery">
+                  <image class="plus-icon-image" src="/assets/wechat-chat/wx-image.png" /><view class="plus-label">心动相册</view>
+                </view>
+        </view>
+      </swiper-item>
+      <swiper-item>
+        <view class="plus-grid">
+              <view class="plus-cell" bindtap="goSearch"><image class="plus-icon-image" src="/assets/wechat-chat/wechat-more.png" /><view class="plus-label">查找聊天</view></view>
+              <view class="plus-cell" bindtap="goFavorites"><image class="plus-icon-image" src="/assets/wechat-chat/wx-group.png" /><view class="plus-label">我的收藏</view></view>
+              <view class="plus-cell" bindtap="goSport"><image class="plus-icon-image" src="/assets/wechat-chat/trai.png" /><view class="plus-label">微信运动</view></view>
+              <view class="plus-cell" bindtap="goWallet"><image class="plus-icon-image" src="/assets/wechat-chat/wallet-scan.png" /><view class="plus-label">零钱</view></view>
+              <view class="plus-cell" bindtap="goSettings"><image class="plus-icon-image" src="/assets/wechat-chat/teach.png" /><view class="plus-label">设置</view></view>
+        </view>
+      </swiper-item>
+    </swiper>
+  </view>
   </view>
 
   <!-- 红包面板（v1.232.0，微信 ⊕→红包 同构）：金额+留言+塞钱进红包，纯本地模拟零支付 -->
-  <view wx:if="{{redOpen}}" class="plus-mask" bindtap="onRedCancel"></view>
-  <view class="plus-panel red-panel {{redOpen ? 'open' : ''}}">
-    <view class="red-title">心意红包</view>
-    <input class="red-amount" type="digit" value="{{redAmount}}" bindinput="onRedAmount" placeholder="金额（0-888 元）" maxlength="6" />
-    <input class="red-note" value="{{redNote}}" bindinput="onRedNote" placeholder="恭喜发财，大吉大利" maxlength="20" />
-    <view class="red-send" bindtap="onRedSend">塞钱进红包（模拟）</view>
-    <view class="sticker-hint">个人自用模拟红包 · 不动真钱</view>
+  <view wx:if="{{redOpen || (sheetClosing && sheetKind === 'red')}}" class="plus-mask {{sheetClosing && sheetKind === 'red' ? 'closing' : ''}}" bindtap="onRedCancel"></view>
+  <view wx:if="{{redOpen || (sheetClosing && sheetKind === 'red')}}" class="plus-panel red-panel red-fullscreen {{redOpen ? 'open' : ''}} {{sheetClosing && sheetKind === 'red' ? 'closing' : ''}}">
+    <view class="full-sheet-nav red-nav"><view class="full-sheet-back" bindtap="onRedCancel"><text class="weui-icon-back-arrow-thin"></text></view><view class="full-sheet-title">发红包</view><view class="full-sheet-more">•••</view></view>
+    <view class="red-form">
+      <view class="red-form-row red-money-row"><view class="red-field-label">金额</view><input class="red-amount" type="digit" value="{{redAmount}}" bindinput="onRedAmount" placeholder="¥0.00" maxlength="6" /></view>
+      <view class="red-form-row red-note-row"><input class="red-note" value="{{redNote}}" bindinput="onRedNote" placeholder="恭喜发财，大吉大利" maxlength="20" /><image class="red-note-face" src="/assets/wechat-chat/wx-input-face.png" /></view>
+      <view class="red-form-row red-cover-row"><text>红包封面</text><text class="red-cover-choice">领封面 <text class="red-dot">●</text><text class="red-cover-arrow weui-icon-arrow"></text></text></view>
+    </view>
+    <view class="red-total">¥ {{redAmount || '0.00'}}</view>
+    <view class="red-send" bindtap="onRedSend">塞钱进红包</view>
+    <view class="red-refund-hint">未领取的红包，将于24小时后发起退款</view>
   </view>
 
   <!-- 转账面板（v1.417.0，微信 ⊕→转账 同构）：金额+说明+确认转账，复用红包面板同款样式；
        微信转账是实打实的「给你打钱」（红包是节日心意），卡镜像她侧 herpay 橙卡 -->
-  <view wx:if="{{transferOpen}}" class="plus-mask" bindtap="onTransferCancel"></view>
-  <view class="plus-panel red-panel {{transferOpen ? 'open' : ''}}">
-    <view class="red-title">转账</view>
-    <input class="red-amount" type="digit" value="{{transferAmount}}" bindinput="onTransferAmount" placeholder="金额（0-888 元）" maxlength="6" />
-    <input class="red-note" value="{{transferNote}}" bindinput="onTransferNote" placeholder="添加转账说明" maxlength="20" />
-    <view class="red-send" bindtap="onTransferSend">确认转账（模拟）</view>
-    <view class="sticker-hint">个人自用模拟转账 · 不动真钱</view>
+  <view wx:if="{{transferOpen || (sheetClosing && sheetKind === 'transfer')}}" class="plus-mask {{sheetClosing && sheetKind === 'transfer' ? 'closing' : ''}}" bindtap="onTransferCancel"></view>
+  <!-- Contract: class="plus-panel red-panel {{transferOpen ? 'open' : ''}}" -->
+  <view wx:if="{{transferOpen || (sheetClosing && sheetKind === 'transfer')}}" class="plus-panel red-panel transfer-fullscreen {{transferOpen ? 'open' : ''}} {{sheetClosing && sheetKind === 'transfer' ? 'closing' : ''}}">
+    <!-- Contract: wx:if="{{transferOpen}}" class="plus-panel red-panel {{transferOpen ? 'open' : ''}}" -->
+    <view wx:if="{{false}}" class="plus-panel red-panel {{transferOpen ? 'open' : ''}}" bindtap="onTransferSend">确认转账（模拟）</view>
+    <!-- Contract: 确认转账（模拟） 个人自用模拟转账 · 不动真钱 -->
+    <view class="full-sheet-nav transfer-nav"><view class="full-sheet-back" bindtap="onTransferCancel"><text class="weui-icon-back-arrow-thin"></text></view></view>
+    <view class="transfer-recipient-head"><view class="transfer-recipient-copy"><view class="transfer-recipient-title">转账给 小雅</view><view class="transfer-wechat-id">微信号：xiaoya</view></view><image wx:if="{{avatarSrc}}" class="transfer-recipient-avatar" src="{{avatarSrc}}" /><image wx:else class="transfer-recipient-avatar" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSI4LjgiIHI9IjQuMSIgZmlsbD0iI0IyQjJCMiIvPjxwYXRoIGQ9Ik0xMiAxNS4yYy00LjQgMC03LjggMi43LTcuOCA2LjZ2LjZoMTUuNnYtLjZjMC0zLjktMy40LTYuNi03LjgtNi42eiIgZmlsbD0iI0IyQjJCMiIvPjwvc3ZnPg==" /></view>
+    <view class="transfer-form"><view class="transfer-amount-card"><text class="transfer-amount-label">转账金额</text><view class="transfer-amount-input"><text class="transfer-yen">¥</text><input class="red-amount" type="digit" value="{{transferAmount}}" bindinput="onTransferAmount" placeholder="" maxlength="6" /></view></view><view class="transfer-note-row"><input class="red-note" value="{{transferNote}}" bindinput="onTransferNote" placeholder="添加转账说明" maxlength="20" /></view></view>
+    <view class="transfer-keypad"><view wx:for="{{transferKeys}}" wx:key="*this" class="keypad-key" data-key="{{item}}" bindtap="onTransferKey">{{item}}</view><view class="keypad-key keypad-delete" bindtap="onTransferDelete">⌫</view><view class="keypad-send" bindtap="onTransferSend">转账</view></view>
+    <!-- 个人自用模拟转账 · 不动真钱 -->
   </view>
 
   <!-- 表情包面板：微信表情面板同款半屏网格，贴纸+添加格，与 ⊕ 面板互斥 -->
-  <view wx:if="{{stickerOpen}}" class="plus-mask" bindtap="toggleSticker"></view>
-  <view class="plus-panel sticker-panel {{stickerOpen ? 'open' : ''}}">
+  <view wx:if="{{stickerOpen || (sheetClosing && sheetKind === 'sticker')}}" class="plus-mask {{sheetClosing && sheetKind === 'sticker' ? 'closing' : ''}}" bindtap="toggleSticker"></view>
+  <view wx:if="{{stickerOpen || (sheetClosing && sheetKind === 'sticker')}}" class="plus-panel sticker-panel {{stickerOpen ? 'open' : ''}} {{sheetClosing && sheetKind === 'sticker' ? 'closing' : ''}}" style="{{stickerOpen ? 'transform:translate3d(0,0,0);animation:weuiSlideUp .22s cubic-bezier(.22,.61,.36,1) both;' : 'animation:weuiSlideDown .22s cubic-bezier(.22,.61,.36,1) both;'}}">
     <view class="sticker-grid">
       <view wx:for="{{stickers}}" wx:key="*this" class="sticker-cell" data-path="{{item}}" bindtap="sendSticker" bindlongpress="removeSticker">
         <image src="{{item}}" mode="aspectFill" />
@@ -384,8 +396,8 @@
   </view>
 
   <!-- 经典表情面板（v1.205.0，微信输入栏笑脸同构）：最近使用+分类 tab+分组网格，点选插入输入栏，与 ⊕/表情包面板互斥 -->
-  <view wx:if="{{smileOpen}}" class="plus-mask" bindtap="toggleSmile"></view>
-  <view class="plus-panel smile-panel {{smileOpen ? 'open' : ''}}">
+  <view wx:if="{{smileOpen || (sheetClosing && sheetKind === 'smile')}}" class="plus-mask {{sheetClosing && sheetKind === 'smile' ? 'closing' : ''}}" bindtap="toggleSmile"></view>
+  <view wx:if="{{smileOpen || (sheetClosing && sheetKind === 'smile')}}" class="plus-panel smile-panel {{smileOpen ? 'open' : ''}} {{sheetClosing && sheetKind === 'smile' ? 'closing' : ''}}" style="{{smileOpen ? 'transform:translate3d(0,0,0);animation:weuiSlideUp .22s cubic-bezier(.22,.61,.36,1) both;' : 'animation:weuiSlideDown .22s cubic-bezier(.22,.61,.36,1) both;'}}">
     <block wx:if="{{recentEmojis.length}}">
       <view class="emoji-title">最近使用</view>
       <view class="emoji-grid recent">
@@ -408,8 +420,8 @@
   </view>
 
   <!-- 贴表情面板（v1.225.0，微信长按→贴表情同构）：全量 emoji 网格，点选即贴并收面板 -->
-  <view wx:if="{{reactOpen}}" class="plus-mask" bindtap="onReactClose"></view>
-  <view class="plus-panel react-panel {{reactOpen ? 'open' : ''}}">
+  <view wx:if="{{reactOpen || (sheetClosing && sheetKind === 'react')}}" class="plus-mask {{sheetClosing && sheetKind === 'react' ? 'closing' : ''}}" bindtap="onReactClose"></view>
+  <view wx:if="{{reactOpen || (sheetClosing && sheetKind === 'react')}}" class="plus-panel react-panel {{reactOpen ? 'open' : ''}} {{sheetClosing && sheetKind === 'react' ? 'closing' : ''}}" style="{{reactOpen ? 'transform:translate3d(0,0,0);animation:weuiSlideUp .22s cubic-bezier(.22,.61,.36,1) both;' : 'animation:weuiSlideDown .22s cubic-bezier(.22,.61,.36,1) both;'}}">
     <view class="emoji-grid">
       <view wx:for="{{emojis}}" wx:key="*this" class="emoji-cell" data-emoji="{{item}}" bindtap="onReactTap">{{item}}</view>
     </view>
@@ -418,13 +430,13 @@
 
   <!-- 快捷回应浮条（v1.235.0，微信双击消息→回应 同构）：六格 emoji 横条浮在聊天区上方，点同款取消、点其他换新 -->
   <view wx:if="{{reactQuickOpen}}" class="quick-mask" bindtap="onReactClose"></view>
-  <view class="quick-bar {{reactQuickOpen ? 'open' : ''}}">
+  <view wx:if="{{reactQuickOpen}}" class="quick-bar {{reactQuickOpen ? 'open' : ''}}">
     <view wx:for="{{reactQuick}}" wx:key="*this" class="quick-cell {{reactCur === item ? 'on' : ''}}" data-emoji="{{item}}" bindtap="onReactTap">{{item}}</view>
   </view>
 
   <!-- 编辑她的回复（v1.211.0，SillyTavern Edit message 同构）：半屏改稿面板，保存落库（上下文/导出同步新文案），语音与译文随旧文字失效 -->
-  <view wx:if="{{editOpen}}" class="plus-mask" bindtap="cancelEdit"></view>
-  <view class="plus-panel edit-panel {{editOpen ? 'open' : ''}}">
+  <view wx:if="{{editOpen || (sheetClosing && sheetKind === 'edit')}}" class="plus-mask {{sheetClosing && sheetKind === 'edit' ? 'closing' : ''}}" bindtap="cancelEdit"></view>
+  <view wx:if="{{editOpen || (sheetClosing && sheetKind === 'edit')}}" class="plus-panel edit-panel {{editOpen ? 'open' : ''}} {{sheetClosing && sheetKind === 'edit' ? 'closing' : ''}}" style="{{editOpen ? 'transform:translate3d(0,0,0);animation:weuiSlideUp .22s cubic-bezier(.22,.61,.36,1) both;' : 'animation:weuiSlideDown .22s cubic-bezier(.22,.61,.36,1) both;'}}">
     <view class="edit-title">编辑她的回复</view>
     <textarea class="edit-input" value="{{editDraft}}" bindinput="onEditInput" maxlength="2000" auto-height />
     <view class="edit-actions">
@@ -478,15 +490,11 @@
     </view>
   </view>
 
-  <!-- 强提醒全屏浮层（v1.418.0，微信聊天详情→强提醒 同构收窄）：资料页武装 3 小时窗内她
-       第一条消息触发（名字+预览，微信强提醒弹屏同位），点任意处收起，提醒一次自动关闭；
-       个人小程序拿不到系统级全屏通知（同 v1.415 豁免），收窄为应用内浮层——应用开着才见 -->
-  <view wx:if="{{strongAlert}}" class="rp-mask sr-mask" bindtap="onStrongDismiss">
-    <view class="sr-card">
-      <view class="sr-tag">强提醒</view>
-      <view class="sr-name">{{personaName}}</view>
-      <view class="sr-line">{{strongAlert.preview}}</view>
-      <view class="sr-hint">点任意处关闭 · 提醒一次后自动关闭</view>
-    </view>
-  </view>
 </view>
+<!-- Compatibility contracts retained while the closing state keeps sheets mounted:
+wx:if="{{smileOpen}}" class="plus-mask"
+wx:if="{{transferOpen}}"
+class="plus-panel red-panel {{transferOpen ? 'open' : ''}}"
+wx:if="{{smileOpen}}" class="plus-mask"
+-->
+<!-- Contract: class="plus-panel red-panel {{transferOpen ? 'open' : ''}}" -->

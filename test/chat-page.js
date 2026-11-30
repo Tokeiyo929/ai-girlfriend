@@ -41,7 +41,8 @@ global.wx = {
   navigateBack() {},
   showActionSheet: ({ itemList, success }) => { sheetCalls++; lastSheetItems = itemList; success({ tapIndex: actionSheetPick != null ? itemList.indexOf(actionSheetPick) : actionSheetChoice }); },
   setClipboardData: ({ data }) => { clip = data; },
-  chooseMedia: ({ success }) => success({ tempFiles: [{ tempFilePath: "/tmp/photo.jpg" }] }),
+  chooseMedia: ({ success }) => success({ tempFiles: [{ tempFilePath: "/tmp/photo" }] }),
+  getImageInfo: ({ success }) => success({ type: "png" }),
   compressImage: ({ src, success }) => success({ tempFilePath: src }),
   // 语音消息（v1.206.0）：录音管理器单例 mock，start/stop 落录供页面流程用
   getRecorderManager: () => ({
@@ -77,7 +78,7 @@ ai.chatStream = (callbacks) => {
 let describeCalls = 0;
 ai.describePhoto = async (_, image) => {
   describeCalls += 1;
-  assert.equal(image, "cGhvdG8=");
+  assert.equal(image.base64 || image, "cGhvdG8=");
   return "窗台上的猫";
 };
 
@@ -89,8 +90,6 @@ require("../miniprogram/pages/settings/settings");
 const settingsPage = definition;
 require("../miniprogram/pages/search/search");
 const searchPage = definition;
-require("../miniprogram/pages/fontsize/fontsize");
-const fontsizePage = definition;
 function openPage(spec = chatPage) {
   const page = {
     ...spec, data: structuredClone(spec.data), writes: [],
@@ -415,12 +414,13 @@ async function run() {
   assert.equal(favs[1].content, "我记住了");
   assert.equal(favs[1].role, "ai");
   // 照片收藏：图拷进 /aigf_fav，清聊天记录（清的是 /aigf_chat）删不到它
-  await page.favoriteMsg({ content: "", imgPath: "/test/aigf_chat/p1.jpg", role: "user", ts: Date.now() });
+  await page.favoriteMsg({ content: "", imgPath: "/test/aigf_chat/p1.jpg", imageMime: "image/png", role: "user", ts: Date.now() });
   await settle();
   await settle();
   favs = storage.get("aigf_favorites");
   assert.equal(favs.length, 3);
   assert.ok(favs[2].imgPath.indexOf("/aigf_fav/f") >= 0, "收藏图落在独立目录");
+  assert.equal(favs[2].imageMime, "image/png", "收藏副本保留原图 MIME");
   assert.ok(savedFiles.has(favs[2].imgPath), "原图已拷进收藏目录");
   const favImgPath = favs[2].imgPath;
   // 撤回灰字没有收藏价值：favoriteMsg 直接返回
@@ -431,9 +431,11 @@ async function run() {
 
   page.onPlusPhoto({ currentTarget: { dataset: { src: "album" } } });
   await settle();
+  await settle();
   const active = streams.at(-1);
   const imagePath = active.ingredients.messages.at(-1).imgPath;
   assert.ok(imagePath);
+  assert.equal(active.ingredients.messages.at(-1).imageMime, "image/png", "微信无后缀临时图使用 getImageInfo 的真实 MIME");
   assert.equal(store.loadHistory().at(-1).imgPath, imagePath);
   active.onDelta("迟", "迟");
   page.onUnload();
@@ -482,6 +484,7 @@ async function run() {
   await settle();
   const resent = orows().at(-2).msg;
   assert.ok(resent.imgPath.indexOf("/aigf_chat/r") >= 0, "收藏图拷回聊天图目录再发");
+  assert.equal(resent.imageMime, "image/png", "收藏重发保留原图 MIME");
   assert.ok(savedFiles.has(resent.imgPath), "重发图实存");
   assert.equal(resent.content, "");
   streams.at(-1).onFinish("收到");
@@ -496,21 +499,7 @@ async function run() {
   assert.ok(!storage.has("favResend"));
   other.setData({ streaming: false });
 
-  // v1.196.0 聊天字体大小（微信 设置→聊天→字体大小 同构）：预览页拖档位即存，返回聊天页生效
-  const fpage = openPage(fontsizePage);
-  assert.equal(fpage.data.level, 1, "未设置默认标准档");
-  fpage.onLevelChange({ detail: { value: 3 } });
-  assert.equal(fpage.data.level, 3, "拖动实时换档（changing/change 同 handler）");
-  assert.equal(store.loadFontSize(), 3, "拖动即存");
-  other.onShow();
-  assert.equal(other.data.chatFs, 42, "超大档 42rpx 换算进聊天页");
-  const fpage2 = openPage(fontsizePage);
-  assert.equal(fpage2.data.level, 3, "再进字号页读回已存档位");
-  fpage2.onLevelChange({ detail: { value: 1 } });
-  assert.equal(store.loadFontSize(), 1);
-  other.onShow();
-  assert.equal(other.data.chatFs, 34, "回标准档");
-  assert.equal(typeof settingsPage.goFontsize, "function", "设置页入口按钮就位");
+  // v1.429.12 字体大小五档滑块与字号页砍除（气泡/输入框回归微信 17px 写死），fpage 系列钉退役
 
   // v1.195.0 回复变体切换（SillyTavern swipe 同构）：重新生成的旧答案保留可切回
   sendText(other, "变体测试");

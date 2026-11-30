@@ -105,7 +105,7 @@ Page({
     const path = e.currentTarget.dataset.path;
     wx.showActionSheet({
       itemList: ["删除这张照片"],
-      itemColor: "#e0708c",
+      itemColor: "#fa5151",
       success: (r) => {
         if (r.tapIndex !== 0) return;
         fsm.unlink({ filePath: path, fail: () => {} }); // 文件没了也要清清单

@@ -29,13 +29,20 @@
   left: 10px;
   top: 50%;
   transform: translateY(-50%);
-  width: 34px;
-  height: 34px;
-  line-height: 32px;
+  width: 36px;
+  height: 36px;
+  line-height: 0;
   text-align: center;
-  font-size: 56rpx;
-  font-weight: 700;
+  font-size: 12px;
   color: #ffffff;
+}
+
+.nav-back .weui-icon-back-arrow-thin {
+  display: block;
+  width: 1em;
+  height: 2em;
+  margin: 6px auto 0;
+  background-color: currentColor;
 }
 
 .nav-back.dark {
@@ -57,18 +64,21 @@
 /* 封面：冷灰山景渐变（v1.429.2，微信默认封面同款阴天灰蓝调；自造紫粉暮色弃用），
    右下她头像溢出封面下缘 */
 .cover {
-  height: 560rpx;
+  height: 720rpx;
   background: linear-gradient(180deg, #a2adb9 0%, #8b98a7 48%, #66737f 100%);
   position: relative;
-  margin-bottom: 130rpx; /* 给溢出的头像留视觉空间 */
+  margin-bottom: 140rpx; /* 封面结束后保留微信动态首条的呼吸间距 */
+  background-size: cover;
+  background-position: center;
 }
+.cover.cover-image { background-color: #333; }
 
 .cover-name {
   position: absolute;
-  right: 210rpx;
-  bottom: 34rpx;
+  right: 220rpx;
+  bottom: 30rpx;
   color: #ffffff;
-  font-size: 34rpx;
+  font-size: 32rpx;
   font-weight: 500;
   text-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.25);
 }
@@ -76,10 +86,10 @@
 /* 微信封面头像：140rpx 方角 + #ccc 描边，一半探出封面 */
 .cover-avatar {
   position: absolute;
-  right: 40rpx;
-  bottom: -70rpx;
-  width: 140rpx;
-  height: 140rpx;
+  right: 16rpx;
+  bottom: -68rpx;
+  width: 128rpx;
+  height: 128rpx;
   border-radius: 12rpx;
   border: 4rpx solid #cccccc;
   box-sizing: border-box;
@@ -99,13 +109,13 @@
 /* 帖子：微信朋友圈无分隔线，靠留白分层 */
 .post {
   display: flex;
-  padding: 0 32rpx;
-  margin-bottom: 40rpx;
+  padding: 0 28rpx;
+  margin-bottom: 30rpx;
 }
 
 .post-avatar {
-  width: 84rpx;
-  height: 84rpx;
+  width: 80rpx;
+  height: 80rpx;
   border-radius: 8rpx;
   overflow: hidden;
   background: var(--wx-panel);
@@ -113,7 +123,7 @@
   align-items: center;
   justify-content: center;
   font-size: 44rpx;
-  margin-right: 20rpx;
+  margin-right: 18rpx;
   flex-shrink: 0;
 }
 
@@ -129,14 +139,14 @@
 }
 
 .post-name {
-  font-size: 30rpx;
+  font-size: 27rpx;
   color: var(--wx-link);
   font-weight: 500;
 }
 
 .post-text {
-  margin-top: 10rpx;
-  font-size: 30rpx;
+  margin-top: 8rpx;
+  font-size: 27rpx;
   color: var(--wx-fg);
   line-height: 1.6;
   word-break: break-all;
@@ -299,6 +309,7 @@
 .camera-ico {
   width: 44rpx;
   height: 44rpx;
+  background-color: currentColor;
 }
 
 /* 我的动态头像/署名：本人视角，未设头像回退绿底「我」（与聊天右气泡同款） */
@@ -315,33 +326,27 @@
 
 .imgs {
   display: grid;
-  grid-template-columns: repeat(3, 200rpx);
+  grid-template-columns: repeat(3, 192rpx);
   gap: 8rpx;
   margin-top: 12rpx;
 }
 
 .imgs-item {
-  width: 200rpx;
-  height: 200rpx;
+  width: 192rpx;
+  height: 192rpx;
   border-radius: 4rpx;
 }
 
 .imgs.one .imgs-item {
-  width: 320rpx;
-  height: 320rpx;
+  width: 300rpx;
+  height: 300rpx;
 }
 
 .imgs.four {
-  grid-template-columns: repeat(2, 200rpx);
+  grid-template-columns: repeat(2, 192rpx);
 }
 
 /* 我的动态：时间下小灰提示 + 整行长按热区 */
-.del-hint {
-  margin-top: 10rpx;
-  font-size: 22rpx;
-  color: var(--wx-fg-weak);
-}
-
 .del-zone {
   position: absolute;
   left: 0;
@@ -370,12 +375,11 @@
   background: var(--wx-bg);
   border-radius: 20rpx 20rpx 0 0;
   padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
-  transform: translateY(100%);
-  transition: transform 0.22s ease-out;
+  transform: translate3d(0, 0, 0);
 }
 
 .pub-panel.open {
-  transform: translateY(0);
+  transform: translate3d(0, 0, 0);
 }
 
 .pub-head {
