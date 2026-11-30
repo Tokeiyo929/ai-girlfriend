@@ -460,8 +460,13 @@ Page({
     this.requestAi(this.messages, g.sysExtra);
   },
 
+  onHide() {
+    this.flushDraft(); // 防抖窗内的草稿在切走前落盘（v1.431.2）
+  },
+
   onUnload() {
     this.unloaded = true;
+    this.flushDraft(); // 防抖窗内的草稿在销毁前落盘（v1.431.2）
     if (this._plusCloseTimer) clearTimeout(this._plusCloseTimer);
     if (this._sheetCloseTimer) clearTimeout(this._sheetCloseTimer);
     if (this._remTimer) { clearInterval(this._remTimer); this._remTimer = 0; } // 提醒扫描随页面销毁一并收（v1.415.0）
@@ -505,8 +510,23 @@ Page({
     // Keep the action button state in data without mirroring the full text
     // back into textarea, which would recreate the native editor on every key.
     if (this.data.hasInput !== !!value) this.setData({ hasInput: !!value });
-    // 输入草稿（v1.229.0，微信会话草稿同构）：逐键入账，输入一半退出回来字还在
-    store.saveDraft(e.detail.value);
+    // 输入草稿（v1.229.0，微信会话草稿同构）：输入一半退出回来字还在。
+    // v1.431.2 改 500ms 防抖：逐键 wx.setStorageSync 是打字线程上的同步写盘，
+    // 真机拼音每个候选键落一次盘直接卡死输入法；防抖窗内的字由 onHide/onUnload 冲刷兜底
+    if (this._draftTimer) clearTimeout(this._draftTimer);
+    this._draftTimer = setTimeout(() => {
+      this._draftTimer = null;
+      store.saveDraft(this._inputText == null ? "" : this._inputText);
+    }, 500);
+  },
+
+  // 草稿冲刷（v1.431.2）：页面隐藏/销毁前把防抖窗内最后输入落盘，不丢字
+  flushDraft() {
+    if (this._draftTimer) {
+      clearTimeout(this._draftTimer);
+      this._draftTimer = null;
+    }
+    store.saveDraft(this._inputText == null ? "" : this._inputText);
   },
 
   // 键盘垫层（v1.235.2，微信原生聊天同款）：textarea 已关整页推顶（adjust-position=false），
@@ -1591,6 +1611,7 @@ Page({
     this.setData({ inputText: "", quote: "" });
     this._inputText = ""; // 清空同步镜像（v1.235.1）
     this.setData({ hasInput: false });
+    if (this._draftTimer) { clearTimeout(this._draftTimer); this._draftTimer = null; } // 挂着的防抖先撤（v1.431.2），防旧字在发出后写回草稿
     store.clearDraft(); // 发出即清草稿（v1.229.0，微信同款）
     this._quotePending = "";
     this._quotePendingId = "";

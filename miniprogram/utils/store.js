@@ -475,7 +475,9 @@ function saveVoiceFast(on) {
   return on === true;
 }
 
-// ---- 输入草稿（v1.229.0，微信会话草稿同构）：输入一半退出，回来字还在——逐键入账 ----
+// ---- 输入草稿（v1.229.0，微信会话草稿同构）：输入一半退出，回来字还在。
+// v1.431.2 起调用侧 500ms 防抖（chat.js flushDraft 兜底）——逐键 wx.setStorageSync 是
+// 打字线程上的同步写盘，真机输入法直接卡死，本层保持纯存取不掺节流 ----
 const DRAFT_KEY = "aigf_draft";
 
 function loadDraft() {

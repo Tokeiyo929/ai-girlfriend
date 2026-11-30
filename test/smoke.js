@@ -4116,7 +4116,7 @@ asyncTests.push(async function testDraft() {
   const setJs = read("pages/settings/settings.js");
 
   ok("dg.store", storeSrc.indexOf('DRAFT_KEY = "aigf_draft"') >= 0 && storeSrc.indexOf("loadDraft, saveDraft, clearDraft") >= 0 && storeSrc.indexOf('typeof v === "string" ? v : ""') >= 0, "草稿存原文（读回字符串防呆），导出成对");
-  ok("dg.input", src.indexOf("store.saveDraft(e.detail.value);") >= 0 && src.indexOf("if (!this.data.inputText) {") >= 0 && src.indexOf("const draft = store.loadDraft();") >= 0, "onInput 逐键入账，onShow 输入框空才回填（不覆盖正在打的字）");
+  ok("dg.input", src.indexOf("store.saveDraft(e.detail.value);") < 0 && src.indexOf("this._draftTimer") >= 0 && src.indexOf("if (!this.data.inputText) {") >= 0 && src.indexOf("const draft = store.loadDraft();") >= 0, "onInput 草稿 500ms 防抖（v1.431.2 逐键 setStorageSync 真机卡输入法退役），onShow 输入框空才回填（不覆盖正在打的字）");
   ok("dg.clear", src.indexOf('this.setData({ inputText: "", quote: "" });\n    this._inputText = "";') >= 0 && src.indexOf("store.clearDraft();") >= 0 && src.indexOf("store.saveDraft(m.editBack);") >= 0, "发出即清草稿（镜像同步），撤回编辑填回输入栏同步入账");
   ok("dg.wipe", setJs.indexOf("store.clearHistory();\n          store.clearDraft();") >= 0, "清空聊天记录连草稿一起清（微信同款）");
 });
@@ -5544,6 +5544,10 @@ asyncTests.push(async function testV1303() {
   ok("me.chat-avatar", chatWxml.indexOf("{{meAvatar}}") >= 0 && chatWxml.indexOf("avatar-fb") >= 0); // 有图用图、无图回退灰人像 SVG（同 ai-avatar 兜底款）
   // 导航右上 … 按钮退役（v1.431.1 微信同构）：与平台胶囊同位被盖死，微信人聊右上角无按钮，资料页入口走 AI 头像点击
   ok("me.nav-more-retired", chatWxml.indexOf("nav-more") < 0 && chatWxml.indexOf("weui-icon-more") < 0 && chatWxml.indexOf('bindtap="goProfile"') < 0 && chatWxml.indexOf("nav-title") >= 0);
+  // 输入法救生（v1.431.2）：逐键 wx.setStorageSync 打字线程同步写盘真机卡死——草稿防抖落盘+隐藏/销毁冲刷兜底，键盘发送 confirm-hold 发完不收
+  const chatJsInput = fsV.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8");
+  ok("me.ime-draft-debounce", chatJsInput.indexOf("store.saveDraft(e.detail.value)") < 0 && chatJsInput.indexOf("this._draftTimer") >= 0 && chatJsInput.indexOf("flushDraft") >= 0 && chatJsInput.indexOf("onHide()") >= 0);
+  ok("me.ime-confirm-hold", chatWxml.indexOf("confirm-hold=\"{{true}}\"") >= 0 && chatWxml.indexOf("confirm-type=\"send\"") >= 0);
 
   // ---- mm.*：我的动态（朋友圈图文）----
   delete storage.aigf_moments_mine;

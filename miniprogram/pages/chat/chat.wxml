@@ -286,6 +286,7 @@
       bindinput="onInput"
       bindconfirm="onSendTap"
       confirm-type="send"
+      confirm-hold="{{true}}"
       auto-height
       adjust-position="{{false}}"
       bindkeyboardheightchange="onKbChange"
