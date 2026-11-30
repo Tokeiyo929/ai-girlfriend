@@ -3,6 +3,7 @@ const store = require("../../utils/store");
 const memory = require("../../utils/memory");
 const trending = require("../../utils/trending");
 const hisData = require("../../utils/hisData");
+const roles = require("../../utils/roles");
 const { cleanDir } = require("../../utils/cleanup");
 const files = require("../../platform/files");
 
@@ -35,6 +36,9 @@ Page({
     effortLabel: "均衡",
     aiVoiceOn: false,
     earpieceOn: false,
+    roleLabels: roles.PRESETS.map((p) => p.label), // 身份预设选择器（v1.430.0 数字人架构）
+    roleIndex: 0,
+    roleLabel: roles.PRESETS[0].label,
     statusOpen: false,
     statusClosing: false,
     myStatus: null,
@@ -71,6 +75,8 @@ Page({
       thinkOn: !!form.think, // 深度思考（v1.246.0）：走 settings 本体（ai 层按 think 切 reasoner）
       aiVoiceOn: store.loadAiVoice(),
       earpieceOn: store.loadEarpiece(),
+      roleIndex: Math.max(0, roles.PRESETS.map((p) => p.key).indexOf(roles.loadRole())), // 回页即刷新（同设置页家族口径）
+      roleLabel: roles.presetOf(roles.loadRole()).label,
       myStatus: store.loadMyStatus(),
       stats: {
         historyCount: store.loadHistory().length,
@@ -91,6 +97,16 @@ Page({
   onEffortChange(e) {
     const v = EFFORTS[e.detail.value];
     this.setData({ "form.effort": v, effortIndex: e.detail.value, effortLabel: EFFORT_LABELS[v] });
+  },
+
+  // 我的身份（v1.430.0 数字人架构）：预设选择即存（storage aigf_chat_role），下一轮
+  // 聊天 sysCore 的【你们的关系】块就按新预设注入——女朋友/哥哥/弟弟/爸妈/朋友可换
+  onRoleChange(e) {
+    const idx = e.detail.value;
+    const p = roles.PRESETS[idx] || roles.PRESETS[0];
+    roles.saveRole(p.key);
+    this.setData({ roleIndex: Math.max(0, idx), roleLabel: p.label });
+    wx.showToast({ title: "你是他的" + p.label, icon: "none" });
   },
 
   save() {

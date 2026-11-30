@@ -670,7 +670,7 @@ asyncTests.push(async function testSpot() {
   const rotSel = personaS.selectVolumes("", T_SP, "家");
   ok("sp2.sel", rotSel.source === "rotate" && rotSel.volumes.length === 1 && rotSel.volumes[0].id === "home", "闲聊轮兜底吃 spot：在家零命中轮出 home 卷");
   ok("sp2.topic", personaS.selectVolumes("甲方又改需求了", T_SP, "家").source === "keyword", "有话题仍走关键词，spot 不抢麦");
-  ok("sp2.wire", cf.indexOf("persona.selectVolumes(triggerText, now0, spot)") >= 0 && cf.indexOf("const spot = geo.spotOf(location, actNow, now0)") >= 0 && cf.indexOf("geo.placeBlock(location, now0, actNow, moved.line)") >= 0, "chatFlow 接线：spot 同源喂检索兜底层与位置块（herloc 卡走 chat.js 调用点原样不动；v1.314.0 位置块扩第四参带动线行）");
+  ok("sp2.wire", cf.indexOf("roles.roleBlock() +") >= 0 && cf.indexOf("const spot = geo.spotOf(location, actNow, now0)") >= 0 && cf.indexOf("geo.placeBlock(location, now0, actNow, moved.line)") >= 0, "chatFlow 接线：身份预设块进 sysCore 紧跟人设（v1.430.0 数字人架构；她的世界 loreBlock 同轮退役不再注入，persona.isTrivial/记忆提炼写卷保留）；spot 同源喂位置块（herloc 卡走 chat.js 调用点原样不动；v1.314.0 位置块扩第四参带动线行）");
   // v1.310.0 空间三期：记忆/照片账本的空间标签——入账盖 spot（提炼轮+照片轮各自算），召回三处同源吃 spot
   ok("sp3.wire", cf.indexOf("memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast(), undefined, spot, now0)") >= 0 && cf.indexOf("photoMemory.block(now0, spot)") >= 0 && cf.indexOf("photoMemory.selectPhoto(triggerText, now0, spot)") >= 0 && cf.indexOf("memory.applyOps(existing, ops.add, ops.del, now0, { spot: spotNow })") >= 0 && cf.indexOf("geo.spotOf(g, act, now0)") >= 0, "chatFlow 接线：两账入账盖 spot、召回三处（memoryBlock/photoMemory.block/selectPhoto）同源吃 spot（v1.311.0 memoryBlock 六参带 now0）");
 
@@ -3647,12 +3647,14 @@ asyncTests.push(async function testPersona() {
   ok("ps.rotate-reg", persona.LORE.indexOf(persona.rotate(t1)) >= 0);
   // 纯函数：同输入同输出，她的世界不掷骰子
   ok("ps.block-pure", persona.block("我爸妈", t1) === persona.block("我爸妈", t1));
-  // 编排接线：buildPayload 系统提示词带着她的世界（防 require 被哪次重构摘掉）
+  // 编排退役（v1.430.0 数字人架构）：她的世界 loreBlock 整体退出 chatFlow 注入——AI 是
+  // 档案主人本人，人生事实来自「他的档案」（hisLoreBlock），不再从「小雅」虚构设定来。
+  // persona.js 本体与语义召回保留（上面单元测试照测模块行为），聊天路径零调用零注入。
   const chatFlow = require("../miniprogram/utils/chatFlow");
   const pay = await chatFlow.buildPayload(
     { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, [], async () => "", "", t1
   );
-  ok("ps.cf-wired", sysOf(pay).indexOf("【她的世界】") >= 0);
+  ok("ps.cf-wired", sysOf(pay).indexOf("【她的世界】") < 0, "她的世界退役（v1.430.0 数字人架构）：chatFlow 零虚构卷注入（档案事实走 hisLoreBlock）");
 });
 
 // ---- 41. 检索升级（v1.7.0，对齐 SillyTavern vectorized / mem0 multi-signal）----
@@ -3726,40 +3728,20 @@ asyncTests.push(async function testRetrieval() {
   wx.request = fakeApi;
   ok("rt.semantic-nokey", (await persona.semanticPick("外婆", {})) === null && apiCalls.length === 0);
 
-  // 编排接线：轮换态且非废话 → 语义召回发起（建索引 7 批 + 查询 1 次）；命中/废话不发请求
+  // 编排退役（v1.430.0 数字人架构）：语义召回/关键词卷随她的世界一起退出聊天路径——
+  // 零 embedding 请求、零虚构块；关键词命中/废话/多消息扫深各形态一律不注入
   delete storage[vecstore.KEY];
   apiCalls = [];
   const hist1 = [{ role: "user", content: "qwertyuiop", ts: t1 }];
   const pay1 = await chatFlow.buildPayload(
     { personaPrompt: "人设", contextLimit: 20, bridgePin: "k", siliconKey: "k" }, hist1, async () => "", "", t1
   );
-  ok("rt.cf-semantic-fired", apiCalls.length >= 8 && sysOf(pay1).indexOf("【她的世界】") >= 0);
-  const after2 = apiCalls.length;
-  await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k", siliconKey: "k" }, hist1, async () => "", "", t1
-  );
-  ok("rt.cf-cache", apiCalls.length === after2 + 1); // 只多查询那次
-  apiCalls = [];
+  ok("rt.cf-lore-retired", apiCalls.length === 0 && sysOf(pay1).indexOf("【她的世界】") < 0, "她的世界退出聊天：轮换态也不发 embedding 请求零注入（档案事实走 hisLoreBlock）");
   const hist2 = [{ role: "user", content: "我妈最近身体不太好", ts: t1 }];
-  await chatFlow.buildPayload(
+  const pay2 = await chatFlow.buildPayload(
     { personaPrompt: "人设", contextLimit: 20, bridgePin: "k", siliconKey: "k" }, hist2, async () => "", "", t1
   );
-  ok("rt.cf-kw-skip", apiCalls.length === 0); // 关键词命中走快路径，不发 embedding 请求
-  const hist3 = [{ role: "user", content: "嗯嗯好的", ts: t1 }];
-  await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k", siliconKey: "k" }, hist3, async () => "", "", t1
-  );
-  ok("rt.cf-trivial-skip", apiCalls.length === 0);
-  // scan depth（ST 对应项）：关键词命中看的是最近 3 条，不只最后一条
-  const hist4 = [
-    { role: "user", content: "嗯嗯好的", ts: t1 - 2 * 60000 },
-    { role: "user", content: "我妈最近身体不太好", ts: t1 - 60000 },
-    { role: "user", content: "qwertyuiop", ts: t1 }
-  ];
-  const pay4 = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k", siliconKey: "k" }, hist4, async () => "", "", t1
-  );
-  ok("rt.cf-scan-depth", sysOf(pay4).indexOf("【你的家庭】") >= 0);
+  ok("rt.cf-lore-retired-kw", apiCalls.length === 0 && sysOf(pay2).indexOf("【你的家庭】") < 0, "关键词命中也不注入她的世界（persona 单元测试保留模块行为，聊天路径不再消费）");
 });
 
 // 页面审计（v1.4.9 铁规）：chat.js 只许渲染+wx 胶水，引擎模块一律经 chatFlow——防逻辑又长回页面
@@ -4739,10 +4721,10 @@ asyncTests.push(async function testHisProfile() {
   eq("his.current-key-latest", cur.filter((f) => f.key === "body:back").length, 1);
   eq("his.current-latest-fact", cur.find((f) => f.key === "body:back").fact, "腰痛缓解了");
   const hit = hisData.hisLoreBlock(["最近腰又疼了"], hisData.loadFacts());
-  ok("his.block-body-hit", hit.indexOf("【他的身体】") >= 0 && hit.indexOf("腰痛缓解了") >= 0);
-  eq("his.block-skip-blog", hit.indexOf("【他的作品】") >= 0, false); // 没聊作品不注入
+  ok("his.block-body-hit", hit.indexOf("【你的身体】") >= 0 && hit.indexOf("腰痛缓解了") >= 0); // 卷名「你的X」（v1.430.0 数字人架构：AI 就是档案主人）
+  eq("his.block-skip-blog", hit.indexOf("【你的作品】") >= 0, false); // 没聊作品不注入
   const miss = hisData.hisLoreBlock(["今天天气真好"], hisData.loadFacts());
-  ok("his.block-misc-fallback", miss.indexOf("【他的近况】") >= 0 && miss.indexOf("缺 id 也收") >= 0);
+  ok("his.block-misc-fallback", miss.indexOf("【你的近况】") >= 0 && miss.indexOf("缺 id 也收") >= 0);
   ok("his.block-nofact", hisData.hisLoreBlock(["腰疼"], []) === "");
 
   // 事实级命中（v1.429.13 Neon 全库接入配套）：卷词表没聊到但点名了库里实体也能捞出——
@@ -4751,8 +4733,26 @@ asyncTests.push(async function testHisProfile() {
   eq("his.match-picked", hisData.matchedFacts("他高中在哪读的", [RESUME_FACT]).length, 1); // 他高/高中 两 gram 重合
   eq("his.match-clean", hisData.matchedFacts("今天天气真好", [RESUME_FACT]).length, 0); // 零重合不乱捞
   const mh = hisData.hisLoreBlock(["他高中在哪读的"], [RESUME_FACT]);
-  ok("his.block-entity-hit", mh.indexOf("南昌市外国语学校") >= 0 && mh.indexOf("【他的工作】") < 0, "实体命中走 matched 块，卷词表零命中不注入 work 卷");
+  ok("his.block-entity-hit", mh.indexOf("南昌市外国语学校") >= 0 && mh.indexOf("【你的工作】") < 0, "实体命中走 matched 块，卷词表零命中不注入 work 卷");
   ok("his.block-entity-clean", hisData.hisLoreBlock(["今天天气真好"], [RESUME_FACT]).indexOf("南昌市外国语学校") < 0, "问句与实体零重合不注入");
+
+  // 3.5) 身份预设（v1.430.0 数字人架构）：AI=档案主人本人，聊天另一端是可换预设——
+  //      默认女朋友；换预设只改「你们的关系」层，档案事实永远第一人称属于 AI
+  const roles = require("../miniprogram/utils/roles.js");
+  delete storage.aigf_chat_role; // 清残留，从默认态起测
+  eq("role.default", roles.loadRole(), "girlfriend");
+  eq("role.block-default", roles.roleBlock().indexOf("你的女朋友") >= 0, true);
+  eq("role.block-anchor", roles.roleBlock().indexOf("【你们的关系】") >= 0, true); // sysCore 身份层
+  roles.saveRole("older-brother");
+  eq("role.save-load", roles.loadRole(), "older-brother");
+  eq("role.block-brother", roles.roleBlock().indexOf("你的哥哥") >= 0 && roles.roleBlock().indexOf("女朋友") < 0, true);
+  eq("role.block-brother-factfree", roles.roleBlock().indexOf("档案") < 0, true); // 关系层不带档案事实
+  roles.saveRole("不存在的key");
+  eq("role.unknown-fallback", roles.loadRole(), "girlfriend"); // 未知 key 兜底默认
+  roles.saveRole("mother");
+  eq("role.block-mother", roles.roleBlock().indexOf("你的妈妈") >= 0, true);
+  roles.saveRole("girlfriend"); // 还原默认态
+  eq("role.restore", roles.loadRole(), "girlfriend");
 
   // 4) bridgeBase（v1.427.0 地址零配置收口）：真机一律内置公网、不读 storage——老版本把
   //    127.0.0.1:8787 存进 storage 后被设置页固化，真机上指手机自己永远连不上（真机反馈：
@@ -4796,9 +4796,9 @@ asyncTests.push(async function testHisProfileWiring() {
   ]);
   store.saveHistory([{ role: "user", content: "最近腰又有点疼", ts: Date.now() }]);
   const p = await chatFlow.buildPayload(SET, store.loadHistory(), () => "", "", Date.now() + 10);
-  ok("his.cf-inject", sysOf(p).indexOf("他的档案") >= 0 && sysOf(p).indexOf("【他的身体】") >= 0 && sysOf(p).indexOf("腰痛缓解了") >= 0);
+  ok("his.cf-inject", sysOf(p).indexOf("他的档案") >= 0 && sysOf(p).indexOf("【你的身体】") >= 0 && sysOf(p).indexOf("腰痛缓解了") >= 0);
   // 没聊作品时 blog 卷不进
-  eq("his.cf-skip-blog", sysOf(p).indexOf("【他的作品】") >= 0, false);
+  eq("his.cf-skip-blog", sysOf(p).indexOf("【你的作品】") >= 0, false);
   // 零数据零注入：档案空串不出现在 sys
   wx.setStorageSync(hisData.SYNC_KEY, []);
   store.saveHistory([{ role: "user", content: "腰又疼了", ts: Date.now() }]);
@@ -5114,6 +5114,8 @@ asyncTests.push(async function testAiVoice() {
   ok("ts.silent", src.indexOf("if (!buf || this.unloaded || this._renderIndex[m.id] === undefined) return;") >= 0 && src.indexOf("text.length / 4") >= 0, "TTS 失败/退出/清空守卫静默不 toast（纯文字照常在），时长按字数粗估");
   ok("ts.wxml", wxml.indexOf('wx:if="{{item.msg.voicePath}}" class="voice-chip {{playingVoice === item.msg.id ? \'playing\' : \'\'}}"') >= 0, "她方气泡语音条 chip（与他侧共用样式与 playVoice 回放，v1.217.0 起挂播放波纹态）");
   ok("ts.set", settingsSrc.indexOf("onAiVoice()") >= 0 && settingsSrc.indexOf("store.saveAiVoice(!store.loadAiVoice())") >= 0 && setWxml.indexOf("她发语音") >= 0 && setWxml.indexOf('bindtap="onAiVoice"') >= 0, "设置页开关行点击翻转即存");
+  // v1.430.0 我的身份（数字人架构）：预设 picker 选择即存，激活预设下一轮 sysCore【你们的关系】层生效
+  ok("ts.role", settingsSrc.indexOf("roles.loadRole()") >= 0 && settingsSrc.indexOf("roles.saveRole(p.key)") >= 0 && setWxml.indexOf("我的身份") >= 0 && setWxml.indexOf('bindchange="onRoleChange"') >= 0, "设置页身份预设 picker：选择即存 storage aigf_chat_role（v1.430.0 数字人架构）");
 });
 
 asyncTests.push(async function testVoiceWave() {

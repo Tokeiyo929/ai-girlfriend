@@ -27,6 +27,7 @@ const pledge = relationshipDomain.pledge;
 const residue = require("./residue");
 const diary = memoryDomain.diary;
 const friends = socialDomain.friends;
+const roles = require("./roles");
 const config = require("./config");
 const store = require("./store");
 const style = require("./style");
@@ -485,14 +486,10 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
   // 记账 + 刚迁到（新一段日程开头）才轻锚「她刚下班回到家」，久了静默换挡。
   const moved = geo.moveStamp(location, actNow, now0, schedule.actStartMin(schedule.linesForNow(now0), now0));
   if (moved.changed) location = geo.saveGeo(moved.geo);
-  const sel = persona.selectVolumes(triggerText, now0, spot);
-  let loreBlock;
-  if (sel.source === "rotate" && triggerText && !persona.isTrivial(triggerText)) {
-    const sem = await persona.semanticPick(triggerText, settings);
-    loreBlock = persona.assemble(sem || sel.volumes);
-  } else {
-    loreBlock = persona.assemble(sel.volumes);
-  }
+  // 她的世界 loreBlock 退役（v1.430.0 数字人架构）：persona.js 七万字是「小雅」的虚构
+  // 人生，与「AI=档案主人本人」的身份直接矛盾——AI 的人生从档案事实来（hisLoreBlock），
+  // 不再从虚构设定来。persona.js 本体保留（isTrivial 还在用；她侧后续整体退役再清）。
+  // spot 照算：位置块/记忆块还吃它。
   // 她翻聊天记录（v1.10.0，Hermes session_search 精神）：用最近 3 条用户消息作
   // query 静默检索全量历史（不只上下文窗口），命中原始消息以围栏注入防编造；
   // 已落上下文窗口的近段排除不重复（ST 移除重排同构）。零命中/零废话门控跳过。
@@ -519,6 +516,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
   // 绝不截半块（bridge/assemble.js）。默认 16K，settings.sysBudget 透传可调。
   const sysCore =
     settings.personaPrompt +
+    roles.roleBlock() + // 你们的关系（v1.430.0 身份预设，sysCore 身份层绝不裁）
     mood.moodBlock(cur, now0) +
     mood.vibeBlock(cur, new Date(now0)) +
     mood.echoBlock(cur, now0) +
@@ -531,7 +529,6 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     nowBlock(new Date(now0)) +
     schedule.block(now0);
   const sysSofts = [
-    loreBlock,
     memory.memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast(), undefined, spot, now0),
     hisData.hisLoreBlock(recentUsers.map((m) => m.content).filter(Boolean), hisData.loadFacts()),
     histBlock,

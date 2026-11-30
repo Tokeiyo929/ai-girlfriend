@@ -42,8 +42,16 @@
   </view>
 
   <view class="weui-cells__title">聊天偏好</view>
-  <!-- 拍一拍后缀（v1.204.0，微信 我→头像→拍一拍 同构）：输入即存，拍时灰字直接跟名字后 -->
+  <!-- 我的身份（v1.430.0 数字人架构）：AI 是档案主人本人（数字人），我聊天时扮演他的谁——
+       女朋友/哥哥/弟弟/爸妈/朋友预设可换，下一轮聊天即生效 -->
   <view class="weui-cells">
+    <picker mode="selector" range="{{roleLabels}}" value="{{roleIndex}}" bindchange="onRoleChange">
+      <view class="weui-cell weui-cell_access" hover-class="weui-cell_active">
+        <view class="weui-cell__hd"><view class="weui-label">我的身份</view></view>
+        <view class="weui-cell__bd tap-value">{{roleLabel}}</view>
+      </view>
+    </picker>
+    <!-- 拍一拍后缀（v1.204.0，微信 我→头像→拍一拍 同构）：输入即存，拍时灰字直接跟名字后 -->
     <view class="weui-cell">
       <view class="weui-cell__hd"><view class="weui-label">拍一拍后缀</view></view>
       <view class="weui-cell__bd"><input class="weui-input" value="{{patSuffix}}" bindinput="onPatSuffix" placeholder="如：的小脸蛋（留空=不带尾巴）" maxlength="10" /></view>
