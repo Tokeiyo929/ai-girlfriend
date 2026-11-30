@@ -9,6 +9,8 @@
 // 没进我账、expired 退回她/returned 我退还都不计）。
 "use strict";
 
+const config = require("./config");
+
 // 金额守卫：正数两位小数，非法归零（零钱明细没有 0 元一笔，负数/NaN 不进账）
 function pick(n) {
   const v = typeof n === "number" ? Math.round(n * 100) / 100 : 0;
@@ -42,7 +44,7 @@ function rows(msgs) {
     if (m.role === "ai" && m.pay) {
       if (m.pay.state !== "got") continue; // 她转来的钱：我收了才计收入（v1.421.0 got-only，sent 未收/expired 退回她/returned 我退还都不计）
       const amt = pick(m.pay.amount);
-      if (amt) list.push({ key: "p" + m.id, kind: "in", title: "小雅的转账", note: (m.pay.note || "").trim(), amount: amt, ts: m.ts });
+      if (amt) list.push({ key: "p" + m.id, kind: "in", title: (config.loadSettings().personaName || "TA") + "的转账", note: (m.pay.note || "").trim(), amount: amt, ts: m.ts });
     }
   }
   list.sort((a, b) => b.ts - a.ts);

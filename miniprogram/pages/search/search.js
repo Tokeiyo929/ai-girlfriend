@@ -4,6 +4,7 @@
 // v1.197.0 起加分类 tab（微信搜索页「全部/图片」同构）：点「图片」免关键词直接出照片墙。
 // v1.200.0 补「日期」分类（微信搜索页 全部/图片/日期 三分类齐）：列出有消息的日子，点某天跳回那天第一条。
 const store = require("../../utils/store");
+const config = require("../../utils/config");
 const hs = require("../../utils/historySearch");
 const exporter = require("../../utils/exporter");
 const { dayKey, dayLabel } = require("../../utils/timeGroup");
@@ -91,7 +92,7 @@ Page({
       .map((m, index) => ({
         index,
         imgPath: m.imgPath || "",
-        who: m.role === "user" ? "我" : "小雅",
+        who: m.role === "user" ? "我" : (config.loadSettings().personaName || "TA"),
         when: exporter.fmtTime(m.ts)
       }))
       .filter((p) => p.imgPath && !p.sticker)
@@ -146,7 +147,7 @@ Page({
         const snip = hs.makeSnippet(h.text, q);
         return {
           index: h.index,
-          who: h.role === "user" ? "我" : "小雅",
+          who: h.role === "user" ? "我" : (config.loadSettings().personaName || "TA"),
           when: exporter.fmtTime(h.ts),
           snippet: snip,
           parts: hs.highlight(snip, q) // v1.202.0 命中词高亮段（微信绿色高亮同构）

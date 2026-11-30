@@ -6,8 +6,9 @@ import { createHash } from "node:crypto";
 import { assemble } from "../../assemble.js";
 import { CATEGORIES, factId, normFact } from "../../shared/facts.js";
 import { toUpstreamBody } from "../../shared/chat.js";
+import { htmlToText, guardUrl } from "../../shared/fetchText.js";
 
-const VERSION = "1.423.0";
+const VERSION = "1.431.0";
 const DEEPSEEK_CHAT = "https://api.deepseek.com/chat/completions";
 const INSERT_CHUNK = 14; // 每条 INSERT 的 VALUES 行数上限：D1 单语句 100 绑定参数上限（14 行×7 列=98）
 
@@ -138,6 +139,37 @@ export default {
         status: upstream.status,
         headers: { "Content-Type": upstream.headers.get("Content-Type") || "application/json; charset=utf-8" }
       });
+    }
+
+    // ---------- 文章正文代理（v1.431.0 数据库文本资料口径） ----------
+    // GET /fetch?url= ：档案事实里的链接（他写过的文章/收藏的文本资料）是入口，正文
+    // 不在库里，小程序域名校验抓不了外站——Worker 代抓公网页面拆纯文本回 {text}。
+    // SSRRF 门（shared/fetchText.guardUrl 只放行公网 http(s)）+ 拆文/上限同本地
+    // server.js 内联同款（shared/fetchText），X-Pin 同档案同步。
+    if (url.pathname === "/fetch" && request.method === "GET") {
+      const { err } = checkPin(request, env);
+      if (err) return err;
+      const target = url.searchParams.get("url") || "";
+      const deny = guardUrl(target);
+      if (deny) return json({ ok: false, error: deny }, 400);
+      try {
+        const ac = new AbortController();
+        const timer = setTimeout(() => ac.abort(), 10000);
+        const upRes = await fetch(target, {
+          redirect: "follow",
+          signal: ac.signal,
+          headers: {
+            "user-agent": "Mozilla/5.0 (compatible; aigf-bridge/1.431.0; +https://tuqingyu.xyz)",
+            accept: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5"
+          }
+        });
+        clearTimeout(timer);
+        if (!upRes.ok) return json({ ok: false, error: "http " + upRes.status }, 502);
+        const html = await upRes.text();
+        return json({ ok: true, text: htmlToText(html) });
+      } catch (e) {
+        return json({ ok: false, error: "fetch error" }, 502);
+      }
     }
 
     return json({ error: "not found" }, 404);

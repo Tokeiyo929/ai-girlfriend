@@ -351,6 +351,66 @@ function hisLoreBlock(recentTexts, facts) {
   return s;
 }
 
+// 文章注入（v1.431.0 数据库文本资料口径）：档案事实里可能带 http(s) 链接——他写过的
+// 文章、收藏的文本资料，链接是入口，正文不在库里。对话踩到相关话题时把链接事实捞出，
+// 经 bridge /fetch 代理抓正文（服务端抓：绕小程序域名校验+服务端拆 HTML 成纯文本），
+// 截 1600 字注入【你的文章】。门控：链接事实（去链接后的正文）与问题 2-gram 重叠≥1
+// 才抓才注——命不中不动网络；抓失败静默零注（AI 宁可说不知道，不许编文章内容）。
+const URL_RE = /https?:\/\/[^\s，。、；；！？」』）)\]]+/;
+const ARTICLE_LEN = 1600; // 正文截断（字符）
+const ART_PICK = 1; // 单轮最多注入 1 篇（token 纪律）
+
+function pickLinkFacts(question, facts) {
+  const q = String(question || "");
+  if (!q || !facts || !facts.length) return [];
+  return facts.filter((f) => {
+    if (!URL_RE.test(String(f.fact || ""))) return false;
+    const plain = String(f.fact || "").replace(URL_RE, "");
+    for (let k = 0; k + 2 <= plain.length; k += 1) {
+      if (q.indexOf(plain.slice(k, k + 2)) >= 0) return true;
+    }
+    return false;
+  });
+}
+
+function fetchViaBridge(path) {
+  return new Promise((resolve) => {
+    const base = loadBridgeBase().replace(/\/+$/, "");
+    const pin = loadBridgePin();
+    http.request({
+      url: base + path,
+      method: "GET",
+      header: pin ? { "X-Pin": pin } : {},
+      timeout: 8000,
+      success: (res) => {
+        if (res.statusCode !== 200 || !res.data) return resolve("");
+        resolve(String(res.data && res.data.text ? res.data.text : ""));
+      },
+      fail: () => resolve("")
+    });
+  });
+}
+
+// 返回系统提示词块；零命中/抓不到返回空串。question 传最近用户消息拼接文本。
+async function articleBlock(question) {
+  const cands = pickLinkFacts(question, currentFacts(loadFacts()))
+    .sort((a, b) => (b.ts || 0) - (a.ts || 0))
+    .slice(0, ART_PICK);
+  if (!cands.length) return "";
+  let s = "";
+  for (let i = 0; i < cands.length; i += 1) {
+    const f = cands[i];
+    const url = (String(f.fact).match(URL_RE) || [""])[0];
+    if (!url) continue;
+    const text = await fetchViaBridge("/fetch?url=" + encodeURIComponent(url));
+    if (!text) continue;
+    s +=
+      "\n\n【你的文章】" + f.fact.slice(0, LINE_LEN) +
+      "\n正文如下（写的是你自己写的东西，聊到时自然讲，别逐字背诵）：\n" + text.slice(0, ARTICLE_LEN);
+  }
+  return s;
+}
+
 module.exports = {
   SYNC_KEY,
   SYNC_TS_KEY,
@@ -362,6 +422,8 @@ module.exports = {
   VOLUME_BLOCKS,
   MATCH_LINES,
   matchedFacts,
+  articleBlock,
+  pickLinkFacts,
   DEFAULT_BRIDGE,
   DEFAULT_BRIDGE_PIN,
   loadBridgeBase,

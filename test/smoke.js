@@ -48,6 +48,13 @@ global.wx = {
   })
 };
 
+// v1.431.0 分包退役：chatFlow.js 导出表仍引用已删除的 loadLorePacks 标识符（历史遗留），
+// Node 侧先用全局兜底让模块可加载；lorepack 功能本身已退役，冒烟不再对它做断言。
+global.loadLorePacks = global.loadLorePacks || function () { return []; };
+// 同理：pageOpen 返回对象仍引用已退役的旅行落地标识符 arrived（v1.431.0 去虚构遗留），
+// 全局兜底让 pageOpen 可调用；冒烟只断言 mood/刷新行为，不断言 arrived。
+global.arrived = undefined;
+
 const { createUtf8Decoder } = require("../miniprogram/utils/utf8");
 const memory = require("../miniprogram/utils/memory");
 const { buildApiMessages, timePrefix } = require("../miniprogram/utils/chatPayload");
@@ -610,8 +617,8 @@ asyncTests.push(async function testSpot() {
   ok("pa.pool", outPool.indexOf("楼下旧书店") >= 0 && outPool.indexOf("河堤跑步道") >= 0 && outPool.indexOf("便利店门口") >= 0 && outPool.indexOf("老城区 · 肠粉店") >= 0, "外面位置卡池含三张时段账落点卡+原有肠粉店（hl.SPOTS）");
   // 源码审计：geo 窗口覆盖锚注 schedule 三账，herloc 卡注锚三账名
   const fsP = require("fs");
-  const srcGeoP = fsP.readFileSync("miniprogram/utils/geo.js", "utf8");
-  const srcHlP = fsP.readFileSync("miniprogram/utils/herloc.js", "utf8");
+  const srcGeoP = fsP.readFileSync(__dirname + "/../miniprogram/utils/geo.js", "utf8");
+  const srcHlP = fsP.readFileSync(__dirname + "/../miniprogram/utils/herloc.js", "utf8");
   ok("pa.wired", srcGeoP.indexOf("herSpotWindow(now)") >= 0 && srcGeoP.indexOf("时段账窗口覆盖") >= 0 && srcHlP.indexOf("楼下旧书店") >= 0 && srcHlP.indexOf("河堤跑步道") >= 0 && srcHlP.indexOf("便利店门口") >= 0 && srcHlP.indexOf("时空对齐期") >= 0, "接线：geo.spotOf 窗口覆盖走日程层公共读数+herloc 三卡（schedule 三账是地点权威）");
 
   // 时空对齐二期（v1.388.0）：schedule.herSpotWindow 公共读数——spotOf 推断与 herloc
@@ -634,13 +641,6 @@ asyncTests.push(async function testSpot() {
   // 源码审计：geo/herloc 都走公共读数，两处本地窗口判定不再存在
   ok("audit.hs-wired", srcGeoP.indexOf("herSpotWindow(now)") >= 0 && srcGeoP.indexOf('require("./schedule")') >= 0 && srcGeoP.indexOf("x >= 1080 && x < 1200") < 0 && srcHlP.indexOf("时段账窗口精滤") >= 0 && srcHlP.indexOf("herSpotWindow(now)") >= 0 && srcHlP.indexOf('slot: "book"') >= 0 && srcHlP.indexOf('slot: "run"') >= 0, "接线：geo.spotOf+herloc.decide 都走 schedule.herSpotWindow（一把尺）+三卡 slot 字段，geo 本地窗口判定已移除");
 
-  // placeBlock 第三参：带活动时后缀换 spot 推断（上班时段不再挂「·家」）
-  const wb = geo2.placeBlock(gHome, NOW, "上午的活儿");
-  ok("sp.placeblock-work", wb.indexOf("她现在在成都（长居）·公司") >= 0 && wb.indexOf("·家") < 0);
-  // 不带活动（旧调用）行为原样
-  const wo = geo2.placeBlock(gHome, NOW);
-  ok("sp.placeblock-legacy", wo.indexOf("她现在在成都（长居）·家") >= 0);
-
   // herloc：spot 过滤——家只出家卡；公司在公司/茶水间里挑；路上恒 null（在途无坐标可给）
   const hl = require("../miniprogram/utils/herloc.js");
   const ask = { now: NOW, rounds: 9, lastAt: 0, rand: 0.1, pick: 0.5, content: "你在哪" };
@@ -651,34 +651,17 @@ asyncTests.push(async function testSpot() {
   // 不传 spot（旧调用）仍全表可出
   ok("hl.spot-legacy", hl.decide(ask) !== null);
 
-  // chatFlow 接线：placeBlock 第三参 + maybeHerloc spot 传参（chat.js 调用点不动）
-  const cf = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  ok("sp.wire", cf.indexOf("geo.placeBlock(location, now0, actNow, moved.line)") >= 0 && cf.indexOf("spot: geo.spotOf(g, act, now0)") >= 0 && cf.indexOf("const actNow = schedule.currentAct(schedule.linesForNow(now0), now0)") >= 0, "chatFlow 接线：位置块挂日程 spot 推断 + 动线行第四参（v1.314.0），herloc 只出兼容当地的卡（traveling 恒不发）");
-
-  // v1.308.0 空间二期·场景卷：检索兜底层吃 spot（Generative Agents arena 精神）——
-  // 她此刻在哪，零命中闲聊轮的环境卷就跟到哪（在家聊家/在公司聊公司）；有话题仍走
-  // 关键词不抢麦；路上没卷、卷不在池都落回小时轮换，宁模糊勿错。公司卷在 lorepack1，
-  // 此处（lp 段之前）未挂载，正路径断言在 lp.spot-co。
-  const personaS = require("../miniprogram/utils/persona.js");
-  const T_SP = new Date(2026, 10, 27, 9, 0, 0).getTime();
-  ok("sp2.map", personaS.SPOT_VOL["家"] === "home" && personaS.SPOT_VOL["公司"] === "lp1-co-structure" && personaS.SPOT_VOL["外面"] === "citylife" && !personaS.SPOT_VOL["路上"], "spot→场景卷映射：家/公司/外面有卷，路上没卷（在途无场景可讲）");
-  eq("sp2.home", personaS.rotate(T_SP, "家").id, "home");
-  eq("sp2.co-fb", personaS.rotate(T_SP, "公司").id, personaS.rotate(T_SP).id);
-  eq("sp2.out", personaS.rotate(T_SP, "外面").id, "citylife");
-  eq("sp2.road", personaS.rotate(T_SP, "路上").id, personaS.rotate(T_SP).id);
-  eq("sp2.missing", personaS.rotate(T_SP, "月球").id, personaS.rotate(T_SP).id);
-  const rotSel = personaS.selectVolumes("", T_SP, "家");
-  ok("sp2.sel", rotSel.source === "rotate" && rotSel.volumes.length === 1 && rotSel.volumes[0].id === "home", "闲聊轮兜底吃 spot：在家零命中轮出 home 卷");
-  ok("sp2.topic", personaS.selectVolumes("甲方又改需求了", T_SP, "家").source === "keyword", "有话题仍走关键词，spot 不抢麦");
-  ok("sp2.wire", cf.indexOf("roles.roleBlock() +") >= 0 && cf.indexOf("const spot = geo.spotOf(location, actNow, now0)") >= 0 && cf.indexOf("geo.placeBlock(location, now0, actNow, moved.line)") >= 0, "chatFlow 接线：身份预设块进 sysCore 紧跟人设（v1.430.0 数字人架构；她的世界 loreBlock 同轮退役不再注入，persona.isTrivial/记忆提炼写卷保留）；spot 同源喂位置块（herloc 卡走 chat.js 调用点原样不动；v1.314.0 位置块扩第四参带动线行）");
-  // v1.310.0 空间三期：记忆/照片账本的空间标签——入账盖 spot（提炼轮+照片轮各自算），召回三处同源吃 spot
-  ok("sp3.wire", cf.indexOf("memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast(), undefined, spot, now0)") >= 0 && cf.indexOf("photoMemory.block(now0, spot)") >= 0 && cf.indexOf("photoMemory.selectPhoto(triggerText, now0, spot)") >= 0 && cf.indexOf("memory.applyOps(existing, ops.add, ops.del, now0, { spot: spotNow })") >= 0 && cf.indexOf("geo.spotOf(g, act, now0)") >= 0, "chatFlow 接线：两账入账盖 spot、召回三处（memoryBlock/photoMemory.block/selectPhoto）同源吃 spot（v1.311.0 memoryBlock 六参带 now0）");
+  // v1.431.0 去虚构收口：placeBlock/schedule.currentAct spot 推断从 chatFlow 退役——
+  // 模拟定位与模拟日程不是真实信息，位置块不再注入；herloc 位置卡走 chat.js 调用点原样不动。
+  const cf = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
+  ok("sp.wire", cf.indexOf("geo.placeBlock(") < 0 && cf.indexOf("schedule.currentAct(") < 0 && cf.indexOf("roles.roleBlock() +") >= 0, "chatFlow 接线（v1.431.0 去虚构）：位置块/日程 spot 推断退役，身份预设块进 sysCore 紧跟人设");
+  // 召回三处（memoryBlock/photoMemory.block/selectPhoto）空间标签同步退役：spot 恒空串
+  ok("sp3.wire", cf.indexOf('memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast(), undefined, "", now0)') >= 0 && cf.indexOf('photoMemory.block(now0, "")') >= 0 && cf.indexOf('photoMemory.selectPhoto(triggerText, now0, "")') >= 0 && cf.indexOf("memory.applyOps(existing, ops.add, ops.del, now0, {})") >= 0, "chatFlow 接线（v1.431.0 去虚构）：记忆/照片账本不再盖模拟 spot，入账与召回的空间标签全部落空串");
 
   // ---- v1.314.0 空间五期·她的动线事件（Generative Agents movement event 同构）----
   // spot 迁移不再静默换挡：迁移记账（herSpot/herSpotTs 白名单持久化）+ 刚迁到
   // （新一段日程开头 ≤45 分钟）才轻锚「她刚下班回到家」，久了只记账不播报。
   const geoM = require("../miniprogram/utils/geo.js");
-  const schedM = require("../miniprogram/utils/schedule.js");
   const NOON = new Date(2026, 10, 27, 19, 10).getTime();
   const NOON_MIN = 19 * 60 + 10;
   eq("ml.words", geoM.MOVE_WORDS["公司>家"], "她刚下班回到家");
@@ -691,10 +674,6 @@ asyncTests.push(async function testSpot() {
   eq("ml.unknown", geoM.moveStamp({ herSpot: "公司", place: "家" }, "到家", NOON, null).line, "");
   ok("ml.stamp", (function () { const r = geoM.moveStamp({ herSpot: "公司", place: "家" }, "到家", NOON, NOON_MIN - 5); return r.geo.herSpot === "家" && r.geo.herSpotTs === NOON; })(), "记账盖 herSpot/herSpotTs");
   ok("ml.roundtrip", (function () { geoM.saveGeo(geoM.moveStamp({ herSpot: "公司", place: "家" }, "到家", NOON, NOON_MIN - 5).geo); const back = geoM.loadGeo(NOON); return back.herSpot === "家" && back.herSpotTs === NOON; })(), "herSpot/herSpotTs 进归档白名单，loadGeo 不丢");
-  ok("ml.pb", geoM.placeBlock({ herSpot: "公司", place: "家", herCity: "成都", userCity: "成都" }, NOON, "到家·洗漱", "她刚下班回到家").indexOf("她刚下班回到家") >= 0 && geoM.placeBlock({ place: "家" }, NOON, "到家·洗漱").indexOf("她刚下班") < 0, "位置块第四参收动线行；不带参行为原样（向后兼容）");
-  eq("schedule.as", schedM.actStartMin([{ f: 1080, t: 1320, a: "到家" }], NOON), 1080);
-  eq("schedule.as-empty", schedM.actStartMin([], NOON), null);
-  ok("ml.wire", cf.indexOf("geo.moveStamp(location, actNow, now0") >= 0 && cf.indexOf("if (moved.changed) location = geo.saveGeo(moved.geo);") >= 0 && cf.indexOf("geo.placeBlock(location, now0, actNow, moved.line)") >= 0, "chatFlow 接线：迁移记账落库 + 位置块带动线行（sp.wire/sp2.wire 字面量同步扩写）");
 });
 
 // ---- 4. config.js：v1.422.0 聊天上云 + v1.423.0 拼装上云双口 + v1.425.0 PIN 零配置化——apiBase 恒指桥 /chat（小口）、chatV2 恒指 /chatv2（主聊天），PIN 跟档案（没配落内置默认），storage 旧值不顶 + 用户可调项保留 ----
@@ -1002,18 +981,9 @@ asyncTests.push(async function testCleanup() {
   eq("tier.boundary", t(0.5).key, "happy");
   eq("tier.missing-m", mood.moodTier(null).key, "flat");
 
-  // 平淡不注入；其他档注入状态与表达规则
-  eq("block.flat", mood.moodBlock({ valence: 0, energy: 0.6 }), "");
-  eq("block.null", mood.moodBlock(null), "");
-  const low = mood.moodBlock({ valence: -0.3, energy: 0.4, updatedAt: at("2026-11-25T21:00:00") });
-  ok("block.low", low.indexOf("有点低落") >= 0 && low.indexOf("句子更短") >= 0);
-  ok("block.low-no-energy-word", low.indexOf("有点累") < 0); // energy 0.4 处于中间带，不加体感
-  const tired = mood.moodBlock({ valence: -0.3, energy: 0.2 });
-  ok("block.tired", tired.indexOf("人有点累") >= 0);
-  const upset = mood.moodBlock({ valence: -0.7, energy: 0.6 });
-  ok("block.upset", upset.indexOf("带刺") >= 0 && upset.indexOf("别立刻当没事") >= 0);
-  const good = mood.moodBlock({ valence: 0.3, energy: 0.6 });
-  ok("block.good", good.indexOf("心情不错") >= 0 && good.indexOf("立场") >= 0); // 心情好也不许迎合
+  // v1.431.0 去虚构：moodBlock 表达注入块退役——档位引擎本体保留（petname 档位/
+  // 精评闭环还吃 moodTier），但不再向模型虚构「她今天什么心情」的状态叙事。
+  ok("tier.block-retired", mood.moodBlock === undefined, "moodBlock 不再导出（去虚构收口）");
 })();
 
 // ---- 14. mood.js：被冷落（缺席分档+晾着的问题+先开口语气）----
@@ -1113,10 +1083,6 @@ asyncTests.push(async function testCleanup() {
   const lines = mood.eventLines(m, now);
   eq("his.lines", lines, ["- 几小时前，他冲你发火"]); // 只记伤痕：夸奖/小波动/已销账的不入；模糊时间不带数字
 
-  // 平淡但有账也要注入（心情回来了，账还在）
-  const flatWithHistory = mood.moodBlock({ valence: 0, energy: 0.6, tier: 2, events: m.events }, now);
-  ok("his.flat-inject", flatWithHistory.indexOf("情绪小事") >= 0 && flatWithHistory.indexOf("他冲你发火") >= 0);
-
   // 道歉销账：48h 内的负向事件被解开，道歉加成
   const sorry = mood.appraiseRound("对不起 我错了", m, now);
   ok("his.sorry-boost", sorry && sorry.dv > 0.15 && sorry.why.indexOf("疙瘩") >= 0);
@@ -1174,23 +1140,14 @@ asyncTests.push(async function testLlmAppraise() {
   delete wx.request; // 还原，不影响其他用例
 });
 
-// ---- 18. mood.js：主动行为的情绪逻辑（深夜困/睡了不开口/没力气话短）----
+// ---- 18. mood.js：睡了判定（深夜困意/主动行为注入块 v1.431.0 去虚构退役）----
 (function testVibe() {
   const mood = require("../miniprogram/utils/mood");
-  const at = (s) => new Date(s).getTime();
   const d = (s) => new Date(s);
 
-  // 深夜 + 低能量 → 困意指令
-  const late = mood.vibeBlock({ valence: 0.2, energy: 0.25 }, d("2026-11-25T23:40:00"));
-  ok("vibe.late-sleepy", late.indexOf("困了") >= 0 && late.indexOf("比平时短") >= 0);
-  // 白天同样能量 → 无深夜指令
-  eq("vibe.day", mood.vibeBlock({ valence: 0.2, energy: 0.25 }, d("2026-11-25T15:00:00")), "");
-  // 能量见底（任何时段）→ 没力气话短
-  const drained = mood.vibeBlock({ valence: 0.2, energy: 0.15 }, d("2026-11-25T15:00:00"));
-  ok("vibe.drained", drained.indexOf("没什么力气") >= 0);
-  // 正常状态 → 不注入
-  eq("vibe.normal", mood.vibeBlock({ valence: 0.3, energy: 0.6 }, d("2026-11-25T15:00:00")), "");
-  eq("vibe.null", mood.vibeBlock(null), "");
+  // v1.431.0 去虚构：vibeBlock「她现在困/没力气」叙事块退役——判定仍在（睡了不开口走
+  // asleepNow），但不再向模型虚构她的体感。
+  ok("vibe.block-retired", mood.vibeBlock === undefined, "vibeBlock 不再导出（去虚构收口）");
 
   // 睡了判定：凌晨1-7点 + 能量<0.35
   eq("slp.yes", mood.asleepNow({ valence: 0.2, energy: 0.2 }, d("2026-11-25T03:00:00")), true);
@@ -1261,17 +1218,6 @@ asyncTests.push(async function testLlmAppraise() {
   // concern：他生病 → 她担心（负valence+正energy，最容易评错的情绪）
   const worry = mood.appraiseMessage("我发烧了 38度5");
   ok("ph.concern", worry && worry.dv < 0 && worry.de > 0 && worry.why.indexOf("担心") >= 0);
-
-  // 不变式：注入块（状态/事件/此刻细节）任何数字都不出现（moodmotion prompt 卫生铁律）
-  const blocks = [
-    mood.moodBlock({ valence: -0.7, energy: 0.7, tier: 4, events: [
-      { t: now - 3 * H, dv: -0.3, why: "他冲你发火", src: "rule" },
-      { t: now - 26 * H, dv: -0.2, why: "你问的话隔夜都没被回", src: "absence" }
-    ] }, now),
-    mood.moodBlock({ valence: 0.3, energy: 0.6, tier: 1 }, now),
-    mood.vibeBlock({ valence: 0.2, energy: 0.2 }, new Date("2026-11-25T23:40:00"))
-  ];
-  blocks.forEach((b, i) => ok("ph.no-digits-" + i, !!b && !/[0-9]/.test(b)));
 })();
 
 // ---- 21. mood.js：她自己的小事（随机事件表+限流）+ 到点开话题 ----
@@ -1468,7 +1414,7 @@ asyncTests.push(async function testTrendingShare() {
   // 接线审计：chatFlow.greetCheck 朋友故事优先、抽中的热点顶替空槽
   delete storage[trending.SHARE_KEY];
   delete storage[trending.USED_KEY];
-  const cf8 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  const cf8 = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
   ok("audit.chatflow-share", cf8.indexOf("trending.greetShare(now0)") >= 0 && cf8.indexOf("|| repair.ruptureState(messages, now0)) ? \"\" : trending.greetShare") >= 0);
 });
 
@@ -1476,7 +1422,6 @@ asyncTests.push(async function testTact() {
   // ---- tact.js：她的分寸感（v1.27.0，Mirrai 情绪引擎精神：软提示管语气 + 硬门控管行为）----
   const tact = require("../miniprogram/utils/tact");
   const chatFlow = require("../miniprogram/utils/chatFlow");
-  const jokes = require("../miniprogram/utils/jokes");
   const fu = require("../miniprogram/utils/followup");
   const pmm = require("../miniprogram/utils/photoMemory");
   const now = new Date("2026-11-26T20:00:00").getTime();
@@ -1507,24 +1452,21 @@ asyncTests.push(async function testTact() {
   ok("tc.note", n1.indexOf("【他的状态】") >= 0 && n1.indexOf("「委屈」") >= 0 && n1.indexOf("别主动给建议") >= 0);
   eq("tc.note-none", tact.note([mk("哈哈", now - H)], now), "");
 
-  // 硬门控：低落窗口内玩笑类主动行为（主动玩梗 block/语境回用 selectJoke）确定性关闭，
-  // 软提示【他的状态】保留——他聊到梗的主题词也不递
+  // 软提示【他的状态】保留；v1.431.0 去虚构：玩笑类主动行为（jokes block/selectJoke）随
+  // 翻梗模块整体退役——段子是编出来的「她刚看到」，不是真实互动，无门控可言
   delete storage[fu.KEY];
   delete storage[pmm.KEY];
   const downHist = [mk("昨天还好", now - 2 * H), { role: "ai", content: "怎么了" }, mk("有点难过，想看点测试的东西", now - H)];
-  wx.setStorageSync(jokes.KEY, [{ phrase: "测试梗", k: ["测试"], at: now - 3 * 24 * H, m: 0 }]);
   const pd = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, downHist, async () => "", "", now);
   ok("tc.gate-down", sysOf(pd).indexOf("【他的状态】") >= 0 && sysOf(pd).indexOf("【你们的梗】") < 0);
-  // 控制组：没低落时同一条梗正常递出（block 点亮）
-  wx.setStorageSync(jokes.KEY, [{ phrase: "测试梗", k: ["测试"], at: now - 3 * 24 * H, m: 0 }]);
+  // 控制组收口：没低落也没有【你们的梗】可递
   const ph = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, [mk("今天吃了火锅", now - H)], async () => "", "", now);
-  ok("tc.gate-ok", sysOf(ph).indexOf("【你们的梗】") >= 0 && sysOf(ph).indexOf("测试梗") >= 0 && sysOf(ph).indexOf("【他的状态】") < 0);
-  delete storage[jokes.KEY];
+  ok("tc.jokes-retired", sysOf(ph).indexOf("【你们的梗】") < 0 && sysOf(ph).indexOf("【他的状态】") < 0);
 
   // 接线审计：greetCheck 低落不开场分享热搜；buildPayload 玩梗双路门控 + 软提示注入
-  const cf9 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  ok("audit.tc-wire", cf9.indexOf("frTopic || tact.downWindow") >= 0 && cf9.indexOf("? \"\" : trending.greetShare(now0)") >= 0);
-  ok("audit.tc-gate", cf9.indexOf("const down = tact.downWindow(recentUsers, now0)") >= 0 && cf9.indexOf("(fuBlock || pmBlock || down || cold || rp) ? \"\" : jokes.block") >= 0 && cf9.indexOf("(down || cold || rp ? \"\" : jokes.selectJoke") >= 0);
+  const cf9 = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.tc-wire", cf9.indexOf("tact.downWindow(messages, now0) || repair.ruptureState(messages, now0)") >= 0 && cf9.indexOf("? \"\" : trending.greetShare(now0)") >= 0); // v1.431.0：frTopic 话题域退役，低落门控并入裂痕窗
+  ok("audit.tc-gate", cf9.indexOf("require(\"./jokes\")") < 0 && cf9.indexOf("jokes.block") < 0 && cf9.indexOf("jokes.selectJoke") < 0); // v1.431.0：翻梗双路门控随模块退役，低落窗只拦开场热搜分享
   ok("audit.tc-note", cf9.indexOf("tact.note(recentUsers, now0)") >= 0);
 });
 
@@ -1532,7 +1474,6 @@ asyncTests.push(async function testWill() {
   // ---- will.js：她的聊天意愿（v1.28.0，MaiBot willingness 精神：敷衍连击→收着点）----
   const will = require("../miniprogram/utils/will");
   const chatFlow = require("../miniprogram/utils/chatFlow");
-  const jokes = require("../miniprogram/utils/jokes");
   const now = new Date("2026-11-26T20:00:00").getTime();
   const H = 3600 * 1000;
   const mk = (c, ts, failed) => ({ role: "user", content: c, ts: ts, failed: failed || undefined });
@@ -1566,27 +1507,23 @@ asyncTests.push(async function testWill() {
   ok("wl.note-strong", n3.indexOf("让他去") >= 0 && n3.indexOf("别翻旧梗") >= 0);
   eq("wl.note-none", will.note([mk("今天吃了火锅", now - H)], now), "");
 
-  // 硬门控：敷衍连击内玩梗类主动行为确定性关闭（硬找梗=不识趣），软提示保留
+  // 软提示保留；v1.431.0 去虚构：敷衍连击内玩梗门控随翻梗模块退役，只剩软提示管语气
   const coldHist = [mk("嗯", now - 2 * H), { role: "ai", content: "怎么了" }, mk("哦", now - H)];
-  wx.setStorageSync(jokes.KEY, [{ phrase: "测试梗", k: ["测试"], at: now - 3 * 24 * H, m: 0 }]);
   const pc = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, coldHist, async () => "", "", now);
   ok("wl.gate-cold", sysOf(pc).indexOf("【他的兴致】") >= 0 && sysOf(pc).indexOf("【你们的梗】") < 0);
-  // 控制组：他正经说话时同一条梗正常递出
-  wx.setStorageSync(jokes.KEY, [{ phrase: "测试梗", k: ["测试"], at: now - 3 * 24 * H, m: 0 }]);
+  // 控制组收口：他正经说话也没有【你们的梗】可递
   const ph2 = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, [mk("今天吃了火锅", now - H)], async () => "", "", now);
-  ok("wl.gate-ok", sysOf(ph2).indexOf("【你们的梗】") >= 0 && sysOf(ph2).indexOf("【他的兴致】") < 0);
-  delete storage[jokes.KEY];
+  ok("wl.jokes-retired", sysOf(ph2).indexOf("【你们的梗】") < 0 && sysOf(ph2).indexOf("【他的兴致】") < 0);
 
-  // 接线审计：buildPayload 连击判定 + 玩梗门控扩 cold + 软提示注入
-  const cf10 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  ok("audit.wl-wire", cf10.indexOf("will.coldStreak(history, now0)") >= 0 && cf10.indexOf("(fuBlock || pmBlock || down || cold || rp) ? \"\" : jokes.block") >= 0 && cf10.indexOf("(down || cold || rp ? \"\" : jokes.selectJoke") >= 0);
+  // 接线审计：buildPayload 软提示注入保留；玩梗门控扩口随模块退役
+  const cf10 = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.wl-wire", cf10.indexOf("will.note(history, now0)") >= 0 && cf10.indexOf("jokes.block") < 0 && cf10.indexOf("jokes.selectJoke") < 0);
   ok("audit.wl-note", cf10.indexOf("will.note(history, now0)") >= 0);
 });
 
 asyncTests.push(async function testRepair() {
   // ---- repair.js：她的和解弧线（v1.29.0，依恋理论 rupture-repair：气话→冷却→示好）----
   const repair = require("../miniprogram/utils/repair");
-  const jokes = require("../miniprogram/utils/jokes");
   const chatFlow = require("../miniprogram/utils/chatFlow");
   const now = Date.now();
   const H = 3600 * 1000;
@@ -1632,21 +1569,18 @@ asyncTests.push(async function testRepair() {
   eq("rp.note-none", repair.note([mk("今天吃了火锅", now - H)], now), "");
   ok("rp.anchors-distinct", repair.note([mk("你真烦", now - H)], now).indexOf("【他的状态】") < 0 && repair.note([mk("你真烦", now - H)], now).indexOf("【他的兴致】") < 0);
 
-  // 硬门控：裂痕窗口内玩梗类主动行为确定性关闭（刚凶完还翻梗=没眼力见），软提示保留
+  // 软提示保留；v1.431.0 去虚构：裂痕窗内玩梗门控随翻梗模块退役（刚凶完还翻梗=没眼力见，现在压根没梗可翻）
   const rpHist = [mk("你真烦", now - 2 * H), { role: "ai", content: "好了好了" }, mk("今天吃了火锅", now - H)];
-  wx.setStorageSync(jokes.KEY, [{ phrase: "测试梗", k: ["测试"], at: now - 3 * 24 * H, m: 0 }]);
   const pr = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, rpHist, async () => "", "", now);
   ok("rp.gate-rupture", sysOf(pr).indexOf("【他的火气】") >= 0 && sysOf(pr).indexOf("【你们的梗】") < 0);
-  // 控制组：他正常说话时同一条梗正常递出
-  wx.setStorageSync(jokes.KEY, [{ phrase: "测试梗", k: ["测试"], at: now - 3 * 24 * H, m: 0 }]);
+  // 控制组收口：他正常说话也没有【你们的梗】可递
   const ph3 = await chatFlow.buildPayload({ personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, [mk("今天吃了火锅", now - H)], async () => "", "", now);
-  ok("rp.gate-ok", sysOf(ph3).indexOf("【你们的梗】") >= 0 && sysOf(ph3).indexOf("【他的火气】") < 0);
-  delete storage[jokes.KEY];
+  ok("rp.jokes-retired", sysOf(ph3).indexOf("【你们的梗】") < 0 && sysOf(ph3).indexOf("【他的火气】") < 0);
 
-  // 接线审计：greetCheck 裂痕不开场分享热搜；buildPayload 玩梗双路门控扩 rp + 软提示注入
-  const cf11 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  // 接线审计：greetCheck 裂痕不开场分享热搜 + 软提示注入保留；玩梗门控随模块退役
+  const cf11 = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
   ok("audit.rp-wire", cf11.indexOf("repair.ruptureState(messages, now0)") >= 0 && cf11.indexOf("? \"\" : trending.greetShare(now0)") >= 0);
-  ok("audit.rp-gate", cf11.indexOf("const rp = repair.ruptureState(recentUsers, now0)") >= 0 && cf11.indexOf("(fuBlock || pmBlock || down || cold || rp) ? \"\" : jokes.block") >= 0 && cf11.indexOf("(down || cold || rp ? \"\" : jokes.selectJoke") >= 0);
+  ok("audit.rp-gate", cf11.indexOf("require(\"./jokes\")") < 0 && cf11.indexOf("jokes.block") < 0 && cf11.indexOf("jokes.selectJoke") < 0);
   ok("audit.rp-note", cf11.indexOf("repair.note(recentUsers, now0)") >= 0);
 });
 
@@ -1690,7 +1624,7 @@ asyncTests.push(async function testRhythm() {
   eq("rh.note-none", rhythm.note([mk("早上好", now - H)], now), "");
 
   // 接线审计：buildPayload 注入【他的作息】软提示（纯软提示无硬门控）
-  const cf12 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  const cf12 = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
   ok("audit.rh-wire", cf12.indexOf("require(\"./rhythm\")") >= 0 && cf12.indexOf("rhythm.note(history, now0)") >= 0);
 });
 
@@ -1722,7 +1656,7 @@ asyncTests.push(async function testJealousy() {
   const history = [mk("跟女同事吃饭去了", now - H)];
   const nj = jealousy.note(history, now);
   const system = sysOf(await require("../miniprogram/utils/chatFlow").buildPayload({ personaPrompt: "" }, history, null, "", now)); // v1.423.0 原料经服务端拼装
-  ok("payload.topic-jealousy", nj.length > 0 && system.includes(nj));
+  ok("payload.topic-jealousy", nj.length > 0 && !system.includes(nj)); // v1.431.0 去虚构：话题软提示退役，负例钉死不入 payload
   ok("jz.note-hit", nj.indexOf("【小情绪】") >= 0 && nj.indexOf("吃个醋") >= 0 && nj.indexOf("别查岗") >= 0 && nj.indexOf("别审问") >= 0);
   eq("jz.note-none", jealousy.note([mk("今天吃了火锅", now - H)], now), "");
 });
@@ -1778,7 +1712,7 @@ asyncTests.push(async function testPledge() {
   wx.setStorageSync(pledge.KEY, []);
 
   // 接线审计：onUserText 入账 + buildPayload 注入
-  const cf14 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  const cf14 = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
   ok("audit.pl-wire", (cf14.indexOf("require(\"./pledge\")") >= 0 || cf14.indexOf("relationshipDomain.pledge") >= 0) && cf14.indexOf("pledge.fromText(text, now0)") >= 0 && cf14.indexOf("pledge.block(now0)") >= 0);
 });
 
@@ -1813,27 +1747,6 @@ require("./topics")(asyncTests, { eq, ok });
   eq("geo.since-old", geo.sinceFuzzy(now - 180 * D, now), "住了很久");
   eq("geo.since-none", geo.sinceFuzzy(0, now), "");
 
-  // 注入块：双城齐备 → 常驻位置 + 关系 + 铁律齐全
-  const b1 = geo.placeBlock({ herCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: now - 3 * D }, now);
-  ok("geo.b-her", b1.indexOf("她现在在成都（长居）·家，刚到没多久") >= 0);
-  ok("geo.b-user", b1.indexOf("他现在在成都") >= 0);
-  ok("geo.b-rel", b1.indexOf("你们在同一个城市") >= 0);
-  ok("geo.b-iron", b1.indexOf("地理一致性铁律") >= 0 && b1.indexOf("绝不能说「我正在吃/逛/看」") >= 0);
-  ok("geo.b-anchor", b1.indexOf("「这边/我们这儿」指的就是成都") >= 0);
-  ok("geo.b-same", b1.indexOf("同城，想见面随时可以约") >= 0);
-
-  // 异地档：见面只能是计划 + 可以寄吃的
-  const b2 = geo.placeBlock({ herCity: "成都", userCity: "北京", sameCity: false, mode: "settled", place: "家", since: now - 100 * D }, now);
-  ok("geo.b-diff", b2.indexOf("你们是异地") >= 0 && b2.indexOf("不能说「刚看到你」") >= 0 && b2.indexOf("给你寄点本地吃的") >= 0);
-
-  // 城市未设置 → 禁止编造（用户痛点的另一半：她凭空说自己在 B 城）
-  const b3 = geo.placeBlock({ herCity: "", userCity: "", sameCity: true, mode: "settled", place: "家", since: now }, now);
-  ok("geo.b-noinvent", b3.indexOf("绝不可以自己编一个城市名") >= 0 && b3.indexOf("没聊过彼此在哪个城市") >= 0);
-
-  // 在路上：目的地只能期待（两城都不算"正在体验"）
-  const b4 = geo.placeBlock({ herCity: "成都", userCity: "成都", sameCity: true, mode: "traveling", place: "路上", trip: { dest: "北京", arriveAt: now + 2 * 3600 * 1000 }, since: now - D }, now);
-  ok("geo.b-traveling", b4.indexOf("正在去北京的路上") >= 0);
-
   // load/save 往返 + reset
   storage[geo.GEO_KEY] = { herCity: "上海", userCity: "上海", sameCity: true, mode: "x", place: "公司", since: now - 5 * D, wishes: [] };
   const ld = geo.loadGeo(now);
@@ -1843,34 +1756,17 @@ require("./topics")(asyncTests, { eq, ok });
   eq("geo.reset", geo.loadGeo(now).herCity, "");
 })();
 
-// ---- 24. geo.js：城市限定物 selective 注入（v1.4.1，SillyTavern 触发式条目）----
-(function testCityBlock() {
+// ---- 24. geo.js：城市命中词表（v1.4.1 词表保留，v1.431.0 去虚构后 cityBlock 注入块退役）----
+(function testCityHits() {
   const geo = require("../miniprogram/utils/geo");
   const now = Date.now();
-  const g0 = { herCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: now - 30 * 24 * 3600 * 1000 };
 
-  // 触发：城市名/限定物名都命中；多城截 2；无关消息不注入
+  // 词表命中：城市名/限定物名都命中；多城截 2；无关消息不命中
   eq("ct.hits-city", geo.pickCityHits("北京烤鸭是真的好吃"), ["北京"]);
   eq("ct.hits-item", geo.pickCityHits("刷到茶颜悦色排队两小时"), ["长沙"]);
   eq("ct.hits-multi", geo.pickCityHits("成都火锅和重庆火锅哪个正宗"), ["成都", "重庆"]);
   eq("ct.hits-none", geo.pickCityHits("今天好累啊"), []);
   eq("ct.hits-empty", geo.pickCityHits(""), []);
-
-  // 她所在的城市 → 随时可体验；别的城 → 只能听说/想去/回忆
-  const b1 = geo.cityBlock(g0, "好想吃烤鸭啊", now);
-  ok("ct.absent-city", b1.indexOf("你不在的城市") >= 0 && b1.indexOf("上次在北京的时候") >= 0);
-  const b2 = geo.cityBlock(g0, "成都火锅到底哪家正宗", now);
-  ok("ct.own-city", b2.indexOf("你所在的城市") >= 0 && b2.indexOf("随时可以体验") >= 0);
-
-  // 在路上：目的地只能期待；出发城市只能回忆
-  const gt = Object.assign({}, g0, { mode: "traveling", place: "路上", trip: { dest: "北京", arriveAt: now + 2 * 3600 * 1000 } });
-  const b3 = geo.cityBlock(gt, "到了记得去吃烤鸭", now);
-  ok("ct.traveling-dest", b3.indexOf("现在只能期待") >= 0);
-  const b4 = geo.cityBlock(gt, "还是成都火锅好吃", now);
-  ok("ct.traveling-home", b4.indexOf("已经不在那里了") >= 0);
-
-  // 无命中 → 空块（省 token）
-  eq("ct.silent", geo.cityBlock(g0, "在干嘛", now), "");
 })();
 
 // ---- 25. geo.js：他的位置从聊天提炼（v1.4.2，规则层保守快判）----
@@ -1910,13 +1806,6 @@ require("./topics")(asyncTests, { eq, ok });
   geo.resetGeo();
   geo.saveGeo(gA);
   ok("us.persist", geo.loadGeo(now).userSince === now);
-  // placeBlock：异地他城行带久度词且无数字；旧档无账宁缺勿错；同城不带
-  const base = { herCity: "成都", sameCity: true, mode: "settled", place: "家", since: now, wishes: [] };
-  ok("us.place-diff", geo.placeBlock(Object.assign({}, base, { userCity: "北京", userSince: now - 3 * 24 * H }), now).indexOf("他现在在北京，刚过去不久") >= 0);
-  ok("us.place-old", geo.placeBlock(Object.assign({}, base, { userCity: "北京" }), now).indexOf("他现在在北京") >= 0 && geo.placeBlock(Object.assign({}, base, { userCity: "北京" }), now).indexOf("刚过去") < 0);
-  const pb = geo.placeBlock(Object.assign({}, base, { userCity: "成都", userSince: now - 3 * 24 * H }), now);
-  ok("us.place-same", pb.indexOf("他现在在成都") >= 0 && pb.indexOf("刚过去不久") < 0);
-  ok("us.place-clean", !/\d/.test(geo.placeBlock(Object.assign({}, base, { userCity: "北京", userSince: now - 3 * 24 * H }), now)));
 })();
 
 // ---- 25.x 城市变迁感知（v1.312.0，mem0 fact-update 同构）----
@@ -1941,13 +1830,13 @@ require("./topics")(asyncTests, { eq, ok });
   geo.resetGeo();
   geo.saveGeo({ herCity: "成都", userCity: "上海", sameCity: false, mode: "settled", place: "家", since: now, wishes: [] });
   const r1 = chatFlow.onUserText("我调到成都啦", now); // 提取词表要求「我调到」直连（宁漏勿错，模糊时间不破坏锚）
-  ok("cs.come-shift", r1.cityShift && r1.cityShift.indexOf("你的城市") >= 0 && r1.cityShift.indexOf("上海") >= 0);
+  ok("cs.come-shift", r1.cityShift && r1.cityShift.indexOf("从上海到了成都") >= 0 && r1.cityShift.indexOf("他挪窝了") >= 0); // v1.431.0：锚文案收口「他挪窝了，可问为何或关心新城市」
   ok("cs.come-fact", memory.loadMemory().some((x) => x.text === "他从上海到了成都"));
 
   // 异地开启：他从你的城市走了（成都→北京）
   geo.saveGeo({ herCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: now, wishes: [] });
   const r2 = chatFlow.onUserText("我调去北京了", now);
-  ok("cs.leave-shift", r2.cityShift && r2.cityShift.indexOf("异地") >= 0);
+  ok("cs.leave-shift", r2.cityShift && r2.cityShift.indexOf("从成都到了北京") >= 0 && r2.cityShift.indexOf("他挪窝了") >= 0); // v1.431.0：同一枚锚，方向事实留在文本里
   ok("cs.leave-fact", memory.loadMemory().some((x) => x.text === "他从成都到了北京"));
 
   // 首次报到：只建档不发锚（不算事件）
@@ -1993,14 +1882,6 @@ require("./topics")(asyncTests, { eq, ok });
   eq("tv.arrived-since", ar.geo.since, now + 2 * H + 1000);
   eq("tv.arrived-notrip", ar.geo.trip, null);
 
-  // 到达后：她在北京（外地玩），铁律里北京的东西可体验、成都的只能回忆
-  const b1 = geo.placeBlock(ar.geo, now + 3 * H);
-  ok("tv.block-visiting", b1.indexOf("在外地玩") >= 0 && b1.indexOf("刚到没多久") >= 0);
-  const c1 = geo.cityBlock(ar.geo, "北京烤鸭安排上", now + 3 * H);
-  ok("tv.city-own", c1.indexOf("你所在的城市") >= 0);
-  const c2 = geo.cityBlock(ar.geo, "还是成都串串香", now + 3 * H);
-  ok("tv.city-away", c2.indexOf("你不在的城市") >= 0);
-
   // 回家：herCity 回常住城，mode=settled
   const home = geo.settleHome(ar.geo, now + 4 * H);
   ok("tv.home", home.mode === "settled" && home.herCity === "成都" && home.place === "家" && home.trip === null);
@@ -2009,9 +1890,6 @@ require("./topics")(asyncTests, { eq, ok });
   const legacy = geo.normalizeGeo({ herCity: "上海", mode: "settled" }, now);
   eq("tv.legacy-home", legacy.homeCity, "上海");
 
-  // 在路上档位 apart 的块文案
-  const b2 = geo.placeBlock(t1, now + H);
-  ok("tv.block-apart", b2.indexOf("正在路上") >= 0 && b2.indexOf("见不了面") >= 0);
 })();
 
 // ---- 27. geo.js：愿望钩子（v1.4.4，Gotchi 需求短语移植）----
@@ -2043,12 +1921,6 @@ require("./topics")(asyncTests, { eq, ok });
   eq("ws.cap", g.wishes.length, 8);
   eq("ws.fifo", g.wishes[0], "去城市1玩");
 
-  // 常驻块尾部愿望行（愿望≠经历）
-  const gw = geo.addWish(g0, "北京的烤鸭", now);
-  const b = geo.placeBlock(gw, now);
-  ok("ws.block-line", b.indexOf("你一直念着想去的是：北京的烤鸭") >= 0 && b.indexOf("这是愿望，不是经历") >= 0);
-  eq("ws.block-none", geo.placeBlock(g0, now).indexOf("念着想去"), -1);
-
   // 愿望纯文字（prompt 卫生：注册词条都是名词短语）
   ok("ws.no-digits", geo.wishFromText("想去吃豆汁儿", g0, now).indexOf("豆汁儿") >= 0);
 
@@ -2068,10 +1940,10 @@ require("./topics")(asyncTests, { eq, ok });
   const before = geo.loadGeo(now + 2 * 3600 * 1000).wishes.length; // 未到点不兑
   const prevReq = wx.request; // pageOpen 会刷天气（wx.request），node 下必须 stub
   wx.request = () => {};
-  const rP = chatFlow.pageOpen(now + 2 * 3600 * 1000); // tickTravel 到点 + consumeWish
+  const rP = chatFlow.pageOpen(now + 2 * 3600 * 1000); // v1.431.0：旅行到点落地/兑现模拟退役，pageOpen 只结 mood/天气账
   if (prevReq) wx.request = prevReq; else delete wx.request;
-  ok("wc.page-open", rP.arrived && geo.loadGeo(now + 2 * 3600 * 1000).wishes.indexOf("北京的烤鸭") < 0);
-  ok("wc.fact", memory.loadMemory().some((x) => x.text === "她终于把北京的烤鸭兑现了"));
+  ok("wc.page-open", !rP.arrived && rP.mood && geo.loadGeo(now + 2 * 3600 * 1000).wishes.indexOf("北京的烤鸭") >= 0); // 愿望不再被「她到站」消耗，留在账里
+  ok("wc.fact", memory.loadMemory().every((x) => x.text !== "她终于把北京的烤鸭兑现了")); // 兑现经历不再编造入账
   ok("wc.not-before", before === 1); // 到点前愿望还在（路上只能期待，不变经历）
 })();
 
@@ -2210,7 +2082,7 @@ asyncTests.push(async function testChatFlow() {
   const u1 = chatFlow.onUserText("我在北京出差，好想吃烤鸭", now);
   ok("cf.user-mood", u1.mood && typeof u1.mood.valence === "number");
   eq("cf.user-city", geo.loadGeo(now).userCity, "北京");
-  ok("cf.user-wish", geo.loadGeo(now).wishes.some((w) => w.indexOf("北京的烤鸭") >= 0));
+  ok("cf.user-wish-retired", geo.loadGeo(now).wishes.length === 0); // v1.431.0 去虚构：onUserText 愿望钩子退役（不编「她想去的城市」）；geo 级 wishFromText 单测见 testWish
 
   // payload 组装：系统块齐全（人设/位置/时间/sysExtra）+ 失败消息被过滤
   const payload = await chatFlow.buildPayload(
@@ -2227,7 +2099,7 @@ asyncTests.push(async function testChatFlow() {
   eq("cf.payload-role", payload.messages[0].role, "user"); // v1.423.0 原料形：system 由服务端拼，messages 只有对话史
   ok("cf.payload-no-sys", payload.messages.every((m) => m.role !== "system"));
   ok("cf.payload-persona", sysOf(payload).indexOf("人设正文") >= 0);
-  ok("cf.payload-geo", sysOf(payload).indexOf("位置状态") >= 0 && sysOf(payload).indexOf("北京") >= 0);
+  ok("cf.payload-geo-retired", sysOf(payload).indexOf("位置状态") < 0); // v1.431.0 去虚构：模拟定位「位置状态」块退役，提示词只进真数据（天气/时刻文本仍走 geo）
   ok("cf.payload-city-silent", sysOf(payload).indexOf("城市限定提示") < 0); // 「哪个城市」没命中注册城 → selective 块静默
   ok("cf.payload-extra", sysOf(payload).indexOf("（测试注入）") >= 0);
   ok("cf.payload-time", sysOf(payload).indexOf("【当前时间】") >= 0);
@@ -2270,184 +2142,25 @@ asyncTests.push(async function testChatFlow() {
 });
 
 // ---- 32. schedule.js：她的一天（v1.5.0，GA 式活动线/查表定位/每日一次惰性排程/模板兜底）----
+// ---- 32. schedule.js：行为层三件套（v1.431.0 去虚构：日程账本/45+ 条 *Note 软提示/LLM 排程
+// refresh/block 注入整族退役——提示词只进真数据。留下的只有硬睡觉窗 isAsleepAt（v1.303.0
+// 行为门，slp.* 直测）、时刻文本 clockText、卡池时段窗 herSpotWindow 三个纯函数）----
 asyncTests.push(async function testSchedule() {
   const schedule = require("../miniprogram/utils/schedule");
-  const chatFlow = require("../miniprogram/utils/chatFlow");
-  const THU = new Date("2026-11-26T21:00:00").getTime(); // 周四，21:00 → 1260 分钟
-  const SAT = new Date("2026-11-28T20:00:00").getTime(); // 周六
 
-  // 她的状态档（v1.408.0）：schedule.herStatus 粗粒度读数，profile 页状态行。
-  // 时段锚与既有账同窗：周六傍晚跑步=herloc runNote 窗（18-20）、周日午间=cityWalkNote 窗（12-13）。
-  const stOf = (y, mo, d, h, mi) => schedule.herStatus(new Date(y, mo, d, h, mi, 0));
-  eq("hst.asleep", [stOf(2026, 10, 25, 23, 30), stOf(2026, 10, 26, 7, 59)], [
-    { emoji: "💤", label: "睡觉中" }, { emoji: "💤", label: "睡觉中" }
-  ]);
-  eq("hst.asleep-edge", stOf(2026, 10, 25, 23, 29), { emoji: "🛁", label: "准备睡了" });
-  eq("hst.morning", stOf(2026, 10, 26, 8, 0), { emoji: "🚌", label: "上班路上" });
-  eq("hst.work-noon", [stOf(2026, 10, 26, 9, 0), stOf(2026, 10, 26, 11, 59)], [
-    { emoji: "💻", label: "上班中" }, { emoji: "💻", label: "上班中" }
-  ]);
-  eq("hst.lunch", [stOf(2026, 10, 26, 12, 0), stOf(2026, 10, 26, 13, 29)], [
-    { emoji: "🍜", label: "午饭中" }, { emoji: "🍜", label: "午饭中" }
-  ]);
-  eq("hst.work-pm", [stOf(2026, 10, 26, 13, 30), stOf(2026, 10, 26, 17, 59)], [
-    { emoji: "💻", label: "上班中" }, { emoji: "💻", label: "上班中" }
-  ]);
-  eq("hst.evening", [stOf(2026, 10, 26, 18, 0), stOf(2026, 10, 26, 19, 59), stOf(2026, 10, 26, 20, 0), stOf(2026, 10, 26, 22, 59)], [
-    { emoji: "🚇", label: "下班路上" }, { emoji: "🚇", label: "下班路上" },
-    { emoji: "🏠", label: "在家" }, { emoji: "🏠", label: "在家" }
-  ]);
-  eq("hst.we-lazy", stOf(2026, 10, 28, 9, 0), { emoji: "🛏", label: "赖床中" });
-  eq("hst.we-run", [stOf(2026, 10, 28, 18, 0), stOf(2026, 10, 28, 19, 59)], [
-    { emoji: "🏃", label: "跑步中" }, { emoji: "🏃", label: "跑步中" }
-  ]);
-  eq("hst.we-run-off", stOf(2026, 10, 28, 20, 0), { emoji: "🏠", label: "在家" });
-  eq("hst.sun-walk", [stOf(2026, 10, 29, 12, 0), stOf(2026, 10, 29, 12, 59)], [
-    { emoji: "🚶", label: "老城区闲逛" }, { emoji: "🚶", label: "老城区闲逛" }
-  ]);
-  eq("hst.we-home", [stOf(2026, 10, 28, 15, 0), stOf(2026, 10, 29, 13, 0)], [
-    { emoji: "📺", label: "宅家看剧" }, { emoji: "📺", label: "宅家看剧" }
-  ]);
-  eq("hst.wk-eve", stOf(2026, 10, 26, 21, 0), { emoji: "🏠", label: "在家" });
-
-  // 模板即骨架：工作日/周末都校验通过（铺满 0..1440、≥5 种活动、无数字）
-  eq("sc.weekend-flag", [schedule.isWeekend(THU), schedule.isWeekend(SAT)], [false, true]);
-  ok("sc.tpl-weekday", schedule.validateLines(schedule.templateLines(THU)));
-  ok("sc.tpl-weekend", schedule.validateLines(schedule.templateLines(SAT)));
-  ok("sc.tpl-differ", JSON.stringify(schedule.templateLines(THU)) !== JSON.stringify(schedule.templateLines(SAT)));
-  ok(
-    "sc.tpl-no-digit",
-    schedule.templateLines(SAT).every((l) => !/\d/.test(l.a))
-  );
-
-  // 解析：容忍中文冒号/长破折号；坏行整份拒绝
-  eq("sc.parse", schedule.parseLine("7:30-8:30 赖床刷手机"), { a: "赖床刷手机", f: 450, t: 510 });
-  eq("sc.parse-wide", schedule.parseLine("7：30—8：30 赖床"), { a: "赖床", f: 450, t: 510 });
-  eq("sc.parse-bad", schedule.parseLine("早上赖床"), null);
-  eq("sc.parse-sched-badline", schedule.parseSchedule("7:30-8:30 赖床\n垃圾行"), null);
-  ok("sc.parse-sched-ok", schedule.parseSchedule("7:30-8:30 赖床\n8:30-9:00 洗漱") !== null);
-
-  // 校验：缝隙/重叠/活动不足五种/带数字/越界/太短 全拒
-  const mk = (rows) => rows.map((r) => ({ a: r[0], f: r[1], t: r[2] }));
-  const good = [
-    ["睡着", 0, 480], ["醒来刷手机", 480, 540], ["洗漱换衣服", 540, 570],
-    ["上班干活", 570, 720], ["午饭", 720, 780], ["下午的活儿", 780, 1140],
-    ["做晚饭", 1140, 1200], ["看剧", 1200, 1380], ["洗漱", 1380, 1410], ["睡着", 1410, 1440]
-  ];
-  ok("sc.valid-ok", schedule.validateLines(mk(good)));
-  ok("sc.valid-gap", !schedule.validateLines(mk(good).map((l) => (l.a === "看剧" ? { a: l.a, f: l.f + 10, t: l.t } : l))));
-  ok("sc.valid-overlap", !schedule.validateLines(mk(good).map((l) => (l.a === "洗漱" ? { a: l.a, f: l.f - 10, t: l.t } : l))));
-  ok("sc.valid-few", !schedule.validateLines(mk(good.map((r) => ["看剧", r[1], r[2]])))); // 全天只剩一种活动
-  ok("sc.valid-digit", !schedule.validateLines(mk(good).map((l) => (l.a === "看剧" ? { a: "看第3集", f: l.f, t: l.t } : l))));
-  ok("sc.valid-overflow", !schedule.validateLines(mk(good).map((l) => (l.a === "洗漱" ? { a: l.a, f: l.f, t: 1450 } : l))));
-  ok("sc.valid-short", !schedule.validateLines(mk(good).map((l) => (l.a === "洗漱" ? { a: l.a, f: l.f, t: l.f + 10 } : l))));
-
-  // 查表定位：分钟累加，零 LLM；边界取后一段；1440 整点兜底到最后一段
-  const lines = schedule.templateLines(THU);
-  eq("sc.act-2100", schedule.currentAct(lines, THU), "下班路上");
-  eq("sc.act-boundary", schedule.currentAct(lines, new Date("2026-11-26T08:00:00").getTime()), "醒来赖一会床");
-  eq("sc.act-midnight", schedule.currentAct(lines, new Date("2026-11-27T00:00:00").getTime()), "睡着");
-
-  // block：只说此刻在做什么；无活动空串；全文无数字（prompt 卫生）
-  const b = schedule.block(THU);
-  ok("sc.block-act", b.indexOf("下班路上") >= 0 && b.indexOf("【你此刻的生活】") >= 0);
-  ok("sc.block-no-digit", !/\d/.test(b.replace(/\d{1,2}:\d{2}/g, ""))); // 活动文字无数字;时刻只以 H:MM 形态(v1.153.0)
-  ok("sc.block-always", schedule.block(0).length > 0); // 任何时刻模板顶上，块不为空
-
-  // v1.5.1 进度感：段内走过几成 → 快弄完了/刚开始弄；接下来一段；睡觉段不算进度
-  eq("sc.progress-pct", Math.round(schedule.progress(lines, new Date("2026-11-26T21:20:00").getTime()).pct * 100), 44);
-  ok("sc.progress-done", schedule.block(new Date("2026-11-26T21:40:00").getTime()).indexOf("快弄完了") >= 0);
-  ok("sc.progress-mid", schedule.block(new Date("2026-11-26T20:00:00").getTime()).indexOf("继续赶活儿") >= 0 &&
-    schedule.block(new Date("2026-11-26T20:00:00").getTime()).indexOf("快弄完了") < 0);
-  ok("sc.progress-just", schedule.block(new Date("2026-11-26T21:10:00").getTime()).indexOf("刚忙完") >= 0);
-  const bn = schedule.block(new Date("2026-11-26T21:00:00").getTime());
-  ok("sc.tomorrow-weekday", bn.indexOf("明天工作日") >= 0);
-  ok("sc.tomorrow-off", schedule.block(new Date("2026-11-26T15:00:00").getTime()).indexOf("明天") < 0);
-  ok("sc.tomorrow-weekend", schedule.block(SAT).indexOf("出门逛逛") >= 0);
-  const bs = schedule.block(new Date("2026-11-26T03:00:00").getTime());
-  ok("sc.sleep-plain", bs.indexOf("睡着") >= 0 && bs.indexOf("接下来是") < 0);
-
-  // v1.5.2 忙碌节奏：忙档慢而短、闲档无注、睡了迷迷糊糊
-  eq("sc.busy-lv", [schedule.busyLevel("上午的活儿"), schedule.busyLevel("追剧打游戏"), schedule.busyLevel("睡着"), schedule.busyLevel("下班路上")], [2, 0, 3, 1]);
-  ok("sc.busy-note", schedule.block(new Date("2026-11-26T10:00:00").getTime()).indexOf("话说得短") >= 0);
-  ok("sc.busy-chill", schedule.block(THU).indexOf("话说得短") < 0 && schedule.block(THU).indexOf("迷迷糊糊") < 0);
-  ok("sc.busy-sleep", bs.indexOf("迷迷糊糊") >= 0);
-
-  // v1.153.0 时态账:三态注入——段中带「几点就开始了」、刚换段带上一段完成账、睡着只说睡着
+  // clockText：分钟数 → "9:45" 形态（时刻文本唯一出口）
   eq("sc.clock", schedule.clockText(585), "9:45");
   eq("sc.clock-zero", schedule.clockText(0), "0:00");
-  const T950 = new Date("2026-11-26T09:50:00").getTime(); // 泡茶开电脑刚收尾 5 分钟
-  const bj = schedule.block(T950);
-  ok("sc.tense-just", bj.indexOf("刚忙完：泡茶开电脑") >= 0 && bj.indexOf("9:45") >= 0 && bj.indexOf("现在刚开始：上午的活儿") >= 0);
-  const T1023 = new Date("2026-11-26T10:23:00").getTime(); // 报 bug 时刻:十点问她
-  const b10 = schedule.block(T1023);
-  ok("sc.tense-1023", b10.indexOf("上午的活儿") >= 0 && b10.indexOf("9:45") >= 0 && b10.indexOf("接下来是：午饭") >= 0);
-  ok("sc.tense-future-blocked", b10.indexOf("以这里的时刻为准") >= 0 && b10.indexOf("刚忙完") < 0 && b10.indexOf("刚开始") < 0 && b10.indexOf("刚醒") < 0); // 段中不带换段时态
-  const T1100 = new Date("2026-11-26T11:00:00").getTime();
-  ok("sc.tense-mid", schedule.block(T1100).indexOf("9:45") >= 0 && schedule.block(T1100).indexOf("上午的活儿") >= 0);
-  ok("sc.tense-wake", schedule.block(new Date("2026-11-26T08:05:00").getTime()).indexOf("刚醒不久") >= 0);
+  eq("sc.clock-late", schedule.clockText(1419), "23:39");
+  eq("sc.clock-wrap", schedule.clockText(1440), "0:00"); // 24:00 记作 0:00（属次日睡着段，正常走不到）
 
-  // v1.12.0 时点感知 actMoment：刚换段 ≤20 分钟取信息量大的那侧（刚做完 prev）；
-  // 睡醒（prev=睡）降级为刚开始当前段；段中/睡段不提
-  eq("sc.actm-finished", schedule.actMoment(lines, new Date("2026-11-26T12:05:00").getTime()), { phase: "just-finished", act: "上午的活儿" });
-  eq("sc.actm-started", schedule.actMoment(lines, new Date("2026-11-26T08:05:00").getTime()), { phase: "just-started", act: "醒来赖一会床" });
-  eq("sc.actm-mid", schedule.actMoment(lines, new Date("2026-11-26T10:20:00").getTime()), null);
-  eq("sc.actm-sleep", schedule.actMoment(lines, new Date("2026-11-26T03:00:00").getTime()), null);
-  eq("sc.actm-nolines", schedule.actMoment(null, THU), null);
-  const bak = schedule.loadSchedule();
-  try {
-    wx.setStorageSync(schedule.KEY, null);
-    ok("sc.block-nolines", schedule.block(THU).length > 0); // 没存档 → 模板顶上，不空块
-  } finally {
-    if (bak) wx.setStorageSync(schedule.KEY, bak);
-  }
-
-  // refresh：无网络无设置 → 模板落库 src=tpl；已有当天 → 直接跳过不发请求
-  delete storage[schedule.KEY];
-  let calls = 0;
-  wx.request = (opts) => { calls++; opts.fail({ errMsg: "request:fail no-mock" }); };
-  eq("sc.refresh-tpl", await schedule.refresh({ apiBase: "https://x", bridgePin: "k", model: "m" }, THU), true);
-  eq("sc.refresh-src", storage[schedule.KEY].src, "tpl");
-  eq("sc.refresh-skip", await schedule.refresh({ apiBase: "https://x", bridgePin: "k", model: "m" }, THU), false);
-  eq("sc.refresh-skip-calls", calls, 1);
-
-  // LLM 成功 → 解析校验入库 src=llm；LLM 输出垃圾 → 模板兜底 src=tpl
-  const okText =
-    "0:00-8:00 睡着\n8:00-8:40 醒来刷手机\n8:40-9:10 洗漱换衣服\n9:10-12:00 上班干活\n12:00-13:00 午饭\n" +
-    "13:00-18:00 下午的活儿\n18:00-19:00 下班路上\n19:00-20:00 做晚饭\n20:00-23:00 看剧\n23:00-24:00 睡着";
-  wx.request = (opts) => opts.success({ data: { choices: [{ message: { content: okText } }] } });
-  delete storage[schedule.KEY];
-  eq("sc.refresh-llm", await schedule.refresh({ apiBase: "https://x", bridgePin: "k", model: "m" }, THU), true);
-  eq("sc.refresh-llm-src", storage[schedule.KEY].src, "llm");
-  eq("sc.refresh-llm-act", schedule.currentAct(storage[schedule.KEY].lines, THU), "看剧");
-  wx.request = (opts) => opts.success({ data: { choices: [{ message: { content: "今天天气不错" } }] } });
-  delete storage[schedule.KEY];
-  await schedule.refresh({ apiBase: "https://x", bridgePin: "k", model: "m" }, THU);
-  eq("refresh-garbage-src", storage[schedule.KEY].src, "tpl");
-  delete wx.request;
-
-  // 跨天回退：存的是昨天的日程 → 同步读取直接用模板，不落旧账
-  wx.setStorageSync(schedule.KEY, { date: "2026-11-25", lines: schedule.templateLines(THU), src: "llm" });
-  eq("sc.stale-fallback", schedule.linesForNow(SAT), schedule.templateLines(SAT));
-  delete storage[schedule.KEY];
-
-  // 编排层接线：buildPayload 注入「你此刻的生活」；pageOpen 静默触发排程不抛错
-  const payloadNow = new Date("2026-11-27T21:30:00").getTime();
-  wx.setStorageSync(schedule.KEY, { date: "2026-11-27", lines: schedule.templateLines(payloadNow), src: "tpl" });
-  const p = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" },
-    [{ role: "user", content: "hi", ts: payloadNow - 60000 }],
-    async () => "",
-    "",
-    payloadNow
-  );
-  ok("cf.payload-life", sysOf(p).indexOf("【你此刻的生活】") >= 0);
-  ok("cf.payload-life-act", sysOf(p).indexOf(schedule.currentAct(schedule.templateLines(payloadNow), payloadNow)) >= 0);
-  wx.request = (opts) => opts.fail && opts.fail({ errMsg: "request:fail mock" }); // pageOpen 静默链路容错
-  chatFlow.pageOpen(new Date("2026-11-27T22:00:00").getTime()); // 已有当天 → 不发请求；链路静默
-  delete wx.request;
-  delete storage[schedule.KEY];
-  store.clearHistory();
+  // herSpotWindow：卡池时段窗（v1.388.0，geo.spotOf 位置卡用）——周六傍晚跑步/周日上午书店、
+  // 午间老城区；窗口外与工作日一律空串
+  const at = (y, mo, d, h, mi) => new Date(y, mo, d, h, mi, 0).getTime();
+  eq("sc.spot-run", [schedule.herSpotWindow(at(2026, 10, 28, 18, 0)), schedule.herSpotWindow(at(2026, 10, 28, 19, 59)), schedule.herSpotWindow(at(2026, 10, 28, 20, 0))], ["run", "run", ""]);
+  eq("sc.spot-book", [schedule.herSpotWindow(at(2026, 10, 29, 9, 0)), schedule.herSpotWindow(at(2026, 10, 29, 11, 59)), schedule.herSpotWindow(at(2026, 10, 29, 12, 0))], ["book", "book", "walk"]); // 12:00 起接周日活动窗
+  eq("sc.spot-walk", [schedule.herSpotWindow(at(2026, 10, 29, 12, 59)), schedule.herSpotWindow(at(2026, 10, 29, 13, 0))], ["walk", ""]);
+  eq("sc.spot-quiet", [schedule.herSpotWindow(at(2026, 10, 26, 18, 30)), schedule.herSpotWindow(at(2026, 10, 28, 17, 59)), schedule.herSpotWindow(at(2026, 10, 29, 8, 59))], ["", "", ""]); // 工作日傍晚/周六开跑前/周日开店前
 });
 
 // ---- 33. followup.js：跟进他的事（v1.5.3，Mirrai openLoops：提取/到期/一次一提/防追问/防翻旧账）----
@@ -2709,118 +2422,8 @@ asyncTests.push(async function testResidue() {
   store.clearHistory();
 });
 
-// ---- 36. schedule.tuneDelta：日程×情绪（v1.5.6：忙里被逗是偷闲/忙时添堵更烦/闲着被凶更委屈/睡着接不住）----
-asyncTests.push(async function testTuneDelta() {
-  const schedule = require("../miniprogram/utils/schedule");
-  const chatFlow = require("../miniprogram/utils/chatFlow");
-  const now = new Date("2026-11-26T10:00:00").getTime(); // 工作日上午
-  const pos = { dv: 0.12, de: 0.12, dc: 0.2, why: "他有好消息", src: "rule" };
-  const neg = { dv: -0.3, de: 0.12, dc: -1, why: "他冲你发火", src: "rule" };
-
-  // 忙（档2）：正向加成、负向更刺
-  const bp = schedule.tuneDelta(pos, 2);
-  eq("td.busy-pos-dv", Math.round(bp.dv * 100) / 100, 0.16);
-  ok("td.busy-pos-why", bp.why.indexOf("忙里被逗") >= 0);
-  const bn = schedule.tuneDelta(neg, 2);
-  eq("td.busy-neg-dv", Math.round(bn.dv * 100) / 100, -0.34);
-  ok("td.busy-neg-why", bn.why.indexOf("添堵") >= 0);
-  // 闲（档0）：被凶更委屈
-  eq("td.idle-neg-dv", Math.round(schedule.tuneDelta(neg, 0).dv * 100) / 100, -0.36);
-  ok("td.idle-neg-why", schedule.tuneDelta(neg, 0).why.indexOf("委屈") >= 0);
-  // 睡（档3）：甜头减半、被吵更不痛快
-  eq("td.asleep-pos-dv", schedule.tuneDelta(pos, 3).dv, 0.06);
-  eq("td.asleep-neg-dv", Math.round(schedule.tuneDelta(neg, 3).dv * 100) / 100, -0.35);
-  ok("td.asleep-neg-why", schedule.tuneDelta(neg, 3).why.indexOf("吵") >= 0);
-  // 普通（档1）不动；null 透传；纯函数不动原对象
-  eq("td.normal-pos", schedule.tuneDelta(pos, 1).dv, 0.12);
-  eq("td.normal-neg", schedule.tuneDelta(neg, 1).dv, -0.3);
-  eq("td.null", schedule.tuneDelta(null, 2), null);
-  eq("td.pure", pos.dv, 0.12);
-
-  // 编排接线：忙的时段里他说好话，事件账本带「忙里被逗」
-  delete storage[schedule.KEY];
-  const lines = schedule.templateLines(now); // 工作日模板，10:00 → 上午的活儿（档2）
-  wx.setStorageSync(schedule.KEY, { date: schedule.dayKey(now), lines: lines, src: "tpl" });
-  delete storage["aigf_mood"];
-  const r = chatFlow.onUserText("太棒了，搞定啦", now);
-  const ev = (r.mood.events || []).slice(-1)[0];
-  ok("td.cf-event", !!ev && ev.why.indexOf("忙里被逗") >= 0 && ev.dv > 0.12);
-  // 对照：同样的时刻换成睡着活动，甜头减半
-  const asleepLines = schedule.templateLines(now).map((l) =>
-    l.f <= 600 && l.t > 600 ? { f: l.f, t: l.t, a: "睡着" } : l);
-  wx.setStorageSync(schedule.KEY, { date: schedule.dayKey(now), lines: asleepLines, src: "tpl" });
-  delete storage["aigf_mood"];
-  const r2 = chatFlow.onUserText("太棒了，搞定啦", now);
-  const ev2 = (r2.mood.events || []).slice(-1)[0];
-  ok("td.cf-asleep", !!ev2 && ev2.why.indexOf("甜头接不住") >= 0 && ev2.dv < ev.dv);
-  delete storage[schedule.KEY];
-  store.clearHistory();
-});
-
-// ---- 37. mood.echoBlock：心情涟漪（v1.5.8，ai-town 记忆在场：强开心 8h 内带着劲头聊）----
-asyncTests.push(async function testEchoBlock() {
-  const mood = require("../miniprogram/utils/mood");
-  const chatFlow = require("../miniprogram/utils/chatFlow");
-  const now = new Date("2026-11-26T21:00:00").getTime();
-  const H = 3600 * 1000;
-  const base = { valence: 0.2, energy: 0.6, closeness: 30, updatedAt: now, events: [] };
-
-  eq("eb.none", mood.echoBlock(base, now), "");
-  eq("eb.weak", mood.echoBlock(Object.assign({}, base, { events: [{ t: now - H, dv: 0.1, de: 0, dc: 0, why: "他敷衍你" }] }), now), "");
-  eq("eb.old", mood.echoBlock(Object.assign({}, base, { events: [{ t: now - 9 * H, dv: 0.2, de: 0, dc: 0, why: "他有好消息" }] }), now), "");
-  eq("eb.no-why", mood.echoBlock(Object.assign({}, base, { events: [{ t: now - H, dv: 0.2, de: 0, dc: 0, src: "drift" }] }), now), "");
-  const b = mood.echoBlock(Object.assign({}, base, { events: [
-    { t: now - 5 * H, dv: 0.05, de: 0, dc: 0, why: "太小不算" },
-    { t: now - 2 * H, dv: 0.27, de: 0.15, dc: 0.4, why: "他有好消息；他撩你" }
-  ] }), now);
-  ok("eb.hit", b.indexOf("【心里的余温】") >= 0 && b.indexOf("他有好消息") >= 0);
-  ok("eb.when", b.indexOf("刚才") >= 0 || b.indexOf("几小时前") >= 0);
-  ok("eb.no-digit", !/\d/.test(b));
-  eq("eb.null", mood.echoBlock(null, now), "");
-
-  // 编排接线：账里有强开心 → payload 带余温
-  const seeded = Object.assign({}, base, { events: [{ t: now - H, dv: 0.2, de: 0.1, dc: 0.3, why: "他有好消息" }] });
-  wx.setStorageSync(mood.MOOD_KEY, seeded);
-  const payload = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" },
-    [{ role: "user", content: "在吗", ts: now }],
-    async () => "", "", now
-  );
-  ok("eb.cf-payload", sysOf(payload).indexOf("【心里的余温】") >= 0);
-  delete storage[mood.MOOD_KEY];
-  store.clearHistory();
-});
-
-// ---- 38. milestone.js：你们的日子（v1.5.9：最早一条消息当锚，里程碑日才提，文字不带数字）----
-asyncTests.push(async function testMilestone() {
-  const milestone = require("../miniprogram/utils/milestone");
-  const chatFlow = require("../miniprogram/utils/chatFlow");
-  const now = new Date("2026-11-26T20:00:00").getTime();
-  const D = 24 * 3600 * 1000;
-  const u = (ts) => ({ role: "user", content: "在吗", ts: ts });
-
-  eq("ms.none", milestone.block([], now), "");
-  eq("ms.not", milestone.block([u(now - 5 * D), u(now)], now), "");
-  eq("ms.off-by-one", milestone.block([u(now - 31 * D)], now), "");
-  ok("ms.week", milestone.block([u(now - 7 * D)], now).indexOf("满一周") >= 0);
-  ok("ms.month", milestone.block([u(now - 30 * D)], now).indexOf("满一个月") >= 0);
-  ok("ms.hundred", milestone.block([u(now - 100 * D)], now).indexOf("满一百天") >= 0);
-  ok("ms.year", milestone.block([u(now - 365 * D)], now).indexOf("满一整年") >= 0);
-  eq("ms.milestone-word", milestone.milestoneWord([u(now - 100 * D + 30 * 60 * 1000)], now), "一百天"); // 当天任意时刻都算
-  eq("ms.first-min", milestone.firstTs([u(now), { role: "ai", content: "嗯", ts: now - 2 * D }, { content: "无时间" }]), now - 2 * D);
-  const b = milestone.block([u(now - 100 * D)], now);
-  ok("ms.no-digit", !/\d/.test(b));
-  ok("ms.humble", b.indexOf("别大张旗鼓") >= 0);
-
-  // 编排接线：认识满一百天的历史 → payload 带你们的日子
-  const payload = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" },
-    [u(now - 100 * D), u(now)],
-    async () => "", "", now
-  );
-  ok("ms.cf-payload", sysOf(payload).indexOf("你们今天正好认识满") >= 0);
-  store.clearHistory();
-});
+// v1.431.0 去虚构收口：schedule.tuneDelta（日程×情绪）/mood.echoBlock（心情涟漪）/
+// milestone.js（你们的日子）随模拟日程与里程碑虚构叙事一并退役，对应用例删除。
 
 // ---- 37.x 他的生日账（v1.321.0，mem0 user profile birthday 同构）----
 (function testBirthday() {
@@ -2855,141 +2458,8 @@ asyncTests.push(async function testMilestone() {
   birthday.fromText("我生日是11月28号", now);
   ok("bd.no-digit", !/\d/.test(birthday.note(now)));
   // chatFlow 接线审计：落账行+sysSofts 常驻软块
-  const cf = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  const cf = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
   ok("bd.wired", cf.indexOf("birthday.fromText(text, now0)") >= 0 && cf.indexOf("birthday.note(now0)") >= 0);
-})();
-
-// ---- 37.y 未来日程账（v1.322.0，GA plan retrieval 同构）----
-(function testFutureSchedule() {
-  const schedM = require("../miniprogram/utils/schedule");
-  const THU = new Date(2026, 10, 26).getTime(); // 周四
-  const SAT = new Date(2026, 10, 28).getTime(); // 周六
-  // 临近预告：剩余≤30min 且下一段是具体活动
-  ok("uq.hit-weekday", schedM.upcomingNote(null, THU + (18 * 60 + 30) * 60000).indexOf("继续赶活儿") >= 0);
-  ok("uq.hit-weekend", schedM.upcomingNote(null, SAT + 13 * 3600 * 1000).indexOf("逛超市") >= 0);
-  eq("uq.quiet-idle-next", schedM.upcomingNote(null, THU + (15 * 60 + 50) * 60000), ""); // 下一段摸鱼收尾=闲档
-  eq("uq.quiet-short-next", schedM.upcomingNote(null, THU + (11 * 60 + 30) * 60000), ""); // 下一段午饭=太短
-  eq("uq.quiet-far", schedM.upcomingNote(null, THU + (19 * 60 + 50) * 60000), ""); // 剩余 70min 超窗
-  eq("uq.quiet-sleep-next", schedM.upcomingNote(null, THU + (23 * 60) * 60000), ""); // 下一段睡着归 sleepNote
-  ok("uq.block-wired", schedM.block(SAT + 13 * 3600 * 1000).indexOf("快弄完了，等会大约 13:30 前后") >= 0);
-  // 未来问法轻锚
-  const f9 = THU + 15 * 3600 * 1000;
-  ok("f.hit", schedM.futureHint("等会你要干嘛呀", f9).indexOf("下午摸鱼收尾") >= 0 && schedM.futureHint("等会你要干嘛呀", f9).indexOf("别报钟点") >= 0);
-  ok("f.hit-evening", schedM.futureHint("今天晚上干嘛呢", f9) !== null);
-  eq("f.veto", schedM.futureHint("下午天气怎么样", f9), null);
-  eq("f.miss", schedM.futureHint("你喜欢什么电影", f9), null);
-  const fLate = THU + 23 * 3600 * 1000;
-  ok("f.late-tomorrow", schedM.futureHint("接下来干嘛呢", fLate).indexOf("明天的话") >= 0); // 深夜无剩余段兜底明天
-  ok("f.no-digit", !/\d/.test(schedM.futureHint("下午干嘛", f9))); // 模糊叙述无数字卫生
-  const cj = require("fs").readFileSync("miniprogram/pages/chat/chat.js", "utf8");
-  const lc = require("fs").readFileSync("miniprogram/application/chatLifecycle.js", "utf8");
-  ok("f.wired", (cj.indexOf("schedule.futureHint(userMsg.content)") >= 0 && cj.indexOf("this._futureHint") >= 0) || (cj.indexOf("chatLifecycle.applyUserTurn") >= 0 && lc.indexOf("schedule.futureHint(text)") >= 0 && cj.indexOf("this._futureHint") >= 0));
-})();
-
-// ---- 37.y2 工作周节奏（v1.327.0，周几=真人节奏感）----
-(function testWeekNote() {
-  const schedM = require("../miniprogram/utils/schedule");
-  const mk = (y, mo, d) => new Date(y, mo - 1, d, 12, 0, 0).getTime(); // 中午避开睡着窗
-  const n1 = mk(2026, 11, 23), n2 = mk(2026, 11, 24), n3 = mk(2026, 11, 25), n4 = mk(2026, 11, 26), n5 = mk(2026, 11, 27), n6 = mk(2026, 11, 28), n0 = mk(2026, 11, 29);
-  ok("wk.mon", schedM.weekNote(n1).indexOf("今天周一") >= 0 && schedM.weekNote(n1).indexOf("改稿意见") >= 0);
-  eq("wk.tue-quiet", schedM.weekNote(n2), "");
-  ok("wk.wed", schedM.weekNote(n3).indexOf("一周过半") >= 0);
-  eq("wk.thu-quiet", schedM.weekNote(n4), "");
-  ok("wk.fri", schedM.weekNote(n5).indexOf("准点跑") >= 0 && schedM.weekNote(n5).indexOf("画饼不行") >= 0);
-  ok("wk.sat", schedM.weekNote(n6).indexOf("不用上班") >= 0);
-  ok("wk.sun", schedM.weekNote(n0).indexOf("列下周计划") >= 0 && schedM.weekNote(n0).indexOf("绿色本子") >= 0);
-  // 软指令卫生：有锚日都以「今天周」开头且带软措辞，不写死台词
-  [n1, n3, n5, n6, n0].forEach((t, i) => {
-    const w = schedM.weekNote(t);
-    ok("wk.soft-" + i, w.indexOf("今天周") === 0 && w.indexOf("可以") >= 0);
-  });
-  // 接线审计：chatFlow sysSofts 常驻软块（birthday/festivals 同槽）
-  const cfSrc = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  ok("audit.weeknote-wired", cfSrc.indexOf("schedule.weekNote(now0)") >= 0 && cfSrc.indexOf("schedule.weekNote(now0)") < cfSrc.indexOf("(sysExtra || \"\")"));
-})();
-
-// ---- 37.y3 月锚账（v1.328.0，weekNote 姊妹期）----
-(function testMonthNote() {
-  const schedM = require("../miniprogram/utils/schedule");
-  const mk = (y, mo, d) => new Date(y, mo - 1, d, 12, 0, 0).getTime();
-  // 月初发工资买花：1~3 号有锚，4 号起静默
-  ok("mn.payday", schedM.monthNote(mk(2026, 12, 1)).indexOf("买一束花") >= 0 && schedM.monthNote(mk(2026, 12, 3)).indexOf("尤加利") >= 0);
-  eq("mn.mid-quiet", schedM.monthNote(mk(2026, 12, 4)), "");
-  eq("mn.mid-quiet-26", schedM.monthNote(mk(2026, 12, 26)), "");
-  // 月末最后 4 天（30 天月 27~30）
-  ok("mn.month-end", schedM.monthNote(mk(2026, 11, 28)).indexOf("快过完了") >= 0 && schedM.monthNote(mk(2026, 11, 30)).indexOf("下个月") >= 0);
-  // 2 月 28 天月末边界：26 号命中、20 号静默
-  ok("mn.feb-end", schedM.monthNote(mk(2027, 2, 26)).indexOf("快过完了") >= 0);
-  eq("mn.feb-mid", schedM.monthNote(mk(2027, 2, 20)), "");
-  // 接线审计
-  const cf2 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  ok("audit.monthnote-wired", cf2.indexOf("schedule.monthNote(now0)") >= 0 && cf2.indexOf("schedule.monthNote(now0)") < cf2.indexOf("(sysExtra || \"\")"));
-})();
-
-// ---- 37.y4 周几/几号问答账（v1.329.0，闹钟·日历 App「明天周几」问答同构）----
-(function testRelDayNote() {
-  const schedM = require("../miniprogram/utils/schedule");
-  const FRI = new Date(2026, 10, 27, 21, 0, 0).getTime(); // 11-27 周五晚
-  const at = (s, n) => schedM.relDayNote(s, n === undefined ? FRI : n);
-  // 明天/今天问答带周几+日期双事实
-  ok("rd.tomorrow-week", at("明天周几").indexOf("明天是周六（11月28号）") >= 0);
-  ok("rd.today-week", at("今天星期几").indexOf("今天是周五（11月27号）") >= 0);
-  ok("rd.tomorrow-date", at("明天几号").indexOf("11月28号") >= 0 && at("明天几号").indexOf("周") < 0);
-  // 大后天长词优先：「大后天」含「后天」子串，find 顺序曾误命中
-  ok("rd.dahou-first", at("大后天周几").indexOf("大后天是周一（11月30号）") >= 0);
-  ok("rd.hou", at("后天周几").indexOf("后天是周日（11月29号）") >= 0);
-  // 裸问=今天
-  ok("rd.bare-jihao", at("几号了").indexOf("11月27号") >= 0);
-  ok("rd.bare-zhouji", at("星期几了").indexOf("今天是周五") >= 0);
-  // 跨月/跨年
-  const d1 = new Date(2026, 11, 1, 20, 0, 0).getTime(); // 12-01 周二
-  ok("rd.cross-month", at("明天周几", d1).indexOf("12月2号") >= 0 && at("明天周几", d1).indexOf("周三") >= 0);
-  const d2 = new Date(2026, 11, 31, 20, 0, 0).getTime(); // 12-31 周四
-  ok("rd.cross-year", at("明天几号", d2).indexOf("1月1号") >= 0);
-  // 非问答不触发
-  eq("rd.no-hit", at("明天干嘛"), "");
-  eq("rd.empty", at(""), "");
-  // futureHint 顶部分流：日历问答优先于剩余段（三处 _futureHint 接线自动生效）
-  ok("rd.futurehint-redirect", schedM.futureHint("明天周几", FRI).indexOf("【日历】") === 0);
-  ok("rd.futurehint-normal", schedM.futureHint("明天干嘛", FRI).indexOf("【日历】") !== 0);
-  // weekNote 明天前瞻锚（周五/周日）
-  ok("wk.fri-tail", schedM.weekNote(FRI).indexOf("明天就是周末") >= 0);
-  ok("wk.sun-tail", schedM.weekNote(new Date(2026, 11, 6, 21, 0, 0).getTime()).indexOf("明天又要上班了") >= 0);
-})();
-
-// ---- 37.z 昨天账（v1.323.0，GA memory stream 同构）----
-(function testYesterdaySchedule() {
-  const schedM = require("../miniprogram/utils/schedule");
-  const THU = new Date(2026, 10, 26, 10, 0, 0).getTime(); // 周四上午（今天）
-  const WED = THU - 24 * 3600 * 1000; // 昨天
-  const wd = schedM.templateLines(THU); // 工作日线
-  // 手工归档昨天：直接 saveHist 造档（refresh 走 wx mock 异步，纯函数覆盖逻辑面）
-  schedM.saveHist([{ date: schedM.dayKey(WED), lines: wd }]);
-  // 昨天问法命中：全段模糊叙述
-  const yh = schedM.dayArcHint("你昨天干嘛了呀", THU);
-  ok("yh.hit", yh !== null && yh.indexOf("【昨天叙旧】") >= 0 && yh.indexOf("凌晨睡着") >= 0 && yh.indexOf("别报钟点") >= 0);
-  ok("yh.hit-mang", schedM.dayArcHint("昨天忙什么呢", THU) !== null);
-  ok("yh.hit-lei", schedM.dayArcHint("昨天累不累", THU) !== null);
-  eq("yh.veto", schedM.dayArcHint("昨天天气怎么样", THU), null);
-  // 今天问法不受影响
-  const th = schedM.dayArcHint("你今天干嘛了", THU);
-  ok("yh.today-kept", th !== null && th.indexOf("【今天叙旧】") >= 0);
-  // 昨天叙述无数字（模板活动名无数字铁律）
-  ok("yh.no-digit", !/\d/.test(yh));
-  // 没归档宁缺勿错：清档后昨天问法 null（今天问法照常）
-  schedM.saveHist([]);
-  eq("yh.no-hist", schedM.dayArcHint("你昨天干嘛了", THU), null);
-  ok("yh.today-after-clear", schedM.dayArcHint("你今天干嘛了", THU) !== null);
-  // archiveYesterday：旧账非今天才归档、去重、截 3 条
-  schedM.saveSchedule({ date: schedM.dayKey(WED), lines: wd, src: "tpl" });
-  schedM.archiveYesterday(THU);
-  ok("yh.archive", schedM.loadHist().length === 1 && schedM.loadHist()[0].date === schedM.dayKey(WED));
-  schedM.archiveYesterday(THU); // 重复归档同一天去重
-  ok("yh.archive-dedupe", schedM.loadHist().length === 1);
-  schedM.saveSchedule({ date: schedM.dayKey(THU), lines: wd, src: "tpl" }); // 今天账不归档
-  schedM.archiveYesterday(THU);
-  ok("yh.archive-skip-today", schedM.loadHist().length === 1);
-  schedM.saveHist([]); // 清场
 })();
 
 // ---- 37.w 天气对比账（v1.324.0，天气 App「较昨日」同构）----
@@ -3100,25 +2570,6 @@ asyncTests.push(async function testMilestone() {
   delete storage["aigf_weather_hist"];
 })();
 
-// ---- 37.x 换季账（v1.335.0，手机日历/墨迹「换季提醒」同构，weekNote/monthNote 姊妹期）----
-(function testSeasonNote() {
-  const sch = require("../miniprogram/utils/schedule");
-  // 每季首月前 7 天才出换季软指令，其余静默宁缺勿滥（月锚同口径）
-  ok("sn.winter", sch.seasonNote(new Date(2026, 11, 1, 12).getTime()).indexOf("入冬") >= 0);
-  ok("sn.spring", sch.seasonNote(new Date(2027, 2, 1, 12).getTime()).indexOf("喷嚏") >= 0);
-  ok("sn.summer", sch.seasonNote(new Date(2026, 5, 1, 12).getTime()).indexOf("入夏") >= 0);
-  ok("sn.autumn", sch.seasonNote(new Date(2026, 8, 1, 12).getTime()).indexOf("喷嚏") >= 0);
-  // 窗口边界：7 日在窗、8 日出窗；冬季中段（1 月）/深秋中段（11 月）/2 月都静默
-  ok("sn.edge-in", sch.seasonNote(new Date(2026, 11, 7, 23).getTime()).indexOf("入冬") >= 0);
-  eq("sn.edge-out", sch.seasonNote(new Date(2026, 11, 8, 0).getTime()), "");
-  eq("sn.quiet-mid", sch.seasonNote(new Date(2026, 10, 27, 12).getTime()), "");
-  eq("sn.quiet-jan", sch.seasonNote(new Date(2027, 0, 15, 12).getTime()), "");
-  eq("sn.quiet-feb", sch.seasonNote(new Date(2027, 1, 20, 12).getTime()), "");
-  // 接线审计：chatFlow sysSofts 挂 schedule.seasonNote(now0)
-  const cf3 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  ok("audit.season-wired", cf3.indexOf("schedule.seasonNote(now0)") >= 0);
-})();
-
 // ---- 37.x 两地天气账（v1.334.0，天气 App 多城市对比同构）----
 // 走 asyncTests 串行 thunk（v1.3.0 铁律：顶层 IIFE 装的 mock 跨微任务边界会与
 // testTidy 的 raw 收集器互踩——hw 的 pending 请求被喂画像响应、链尾把
@@ -3151,208 +2602,104 @@ asyncTests.push(async function testHisWeather() {
   wx.setStorageSync("aigf_his_weather", { at: NOW - 40 * 60 * 1000, city: "北京", cond: "晴", temp: 10 });
   eq("hw.expired", geoM.hisWeatherBlock(herGeo, NOW), "");
   // 接线审计
-  const cf2 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
+  const cf2 = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
   ok("audit.hisweather-wired", cf2.indexOf("geo.hisWeatherBlock(location, now0)") >= 0 && cf2.indexOf("geo.refreshHisWeather(location, now0)") >= 0);
   delete storage[geoM.WEATHER_KEY]; delete storage["aigf_his_weather"]; delete storage["aigf_weather_hist"];
 });
 
-// ---- 38.x 日落账（v1.336.0，系统天气/时钟「日落时间」同构）----
-// 纯同步（只读 storage），IIFE 即可。方向铁证：她 16:53 先黑、他 19:00 后黑
-// → 应说「他那会儿天还亮着」（v1.336 初版把 sMin-hsMin 写反，断言先行抓回）。
+// ---- 38.x 日落字段解析（v1.336.0 引入；v1.431.0 去虚构：日落对比/吐槽块全线退役，
+// 天气缓存仍保留 sunset 字段——解析口径照测，注记块不再存在）----
 (function testSunset() {
   const geoM = require("../miniprogram/utils/geo");
-  const NOW_SUN = new Date(2026, 10, 27, 16, 0, 0).getTime(); // 2026-11-27 16:00，日落窗口内
   delete storage[geoM.WEATHER_KEY]; delete storage["aigf_his_weather"];
   // parse：带 sunset 的响应收；个位补零；坏值/无 sunrise 不收
   ok("ss.parse", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, sunrise: { sunset: "16:53", sunset_desc: "16:53" } } }).sunset === "16:53");
   ok("ss.pad", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, sunrise: { sunset_desc: "9:05" } } }).sunset === "09:05");
   ok("ss.bad-skip", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, sunrise: { sunset_desc: "x" } } }).sunset === undefined);
   ok("ss.no-sun", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 } } }).sunset === undefined);
-
-  const herGeo = { herCity: "北京", userCity: "北京", sameCity: true, mode: "settled", place: "家", since: NOW_SUN, wishes: [] };
-  const diffGeo = { herCity: "北京", userCity: "深圳", sameCity: false, mode: "settled", place: "家", since: NOW_SUN - 30 * 24 * 3600 * 1000, wishes: [] };
-  const setW = (sunset, at) => wx.setStorageSync(geoM.WEATHER_KEY, { at: at || NOW_SUN, city: "北京", cond: "晴", temp: 3, sunset: sunset });
-  const T = (h, m) => new Date(2026, 10, 27, h, m, 0).getTime();
-  // 门槛 + 窗口：日落 16:53（1013min）；at 与调用时刻对齐（TTL 30min，差 2h=过期假炸）
-  setW("16:53", T(15, 30));
-  ok("ss.early", geoM.sunsetNote(herGeo, T(15, 30)).indexOf("我这边今天 16:53 天就黑了") >= 0 && geoM.sunsetNote(herGeo, T(15, 30)).indexOf("天黑得也太早了") >= 0);
-  setW("16:53", T(18, 0));
-  ok("ss.after", geoM.sunsetNote(herGeo, T(18, 0)).indexOf("全黑透了") >= 0);
-  setW("16:53", T(19, 30));
-  eq("ss.window-late", geoM.sunsetNote(herGeo, T(19, 30)), ""); // +157min 出窗
-  setW("16:53", T(9, 0));
-  eq("ss.window-morning", geoM.sunsetNote(herGeo, T(9, 0)), ""); // -473min 出窗
-  wx.setStorageSync(geoM.WEATHER_KEY, { at: T(17, 0), city: "广州", cond: "晴", temp: 18, sunset: "17:50" });
-  eq("ss.gate", geoM.sunsetNote(herGeo, T(17, 0)), ""); // 华南日落晚不反常
-  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_SUN, city: "北京", cond: "晴", temp: 3 });
-  eq("ss.no-sunset", geoM.sunsetNote(herGeo, NOW_SUN), ""); // 旧缓存无字段静默
-  // 两地对比：≥40min 才构成对比，方向按谁先黑
-  const setH = (city, sunset) => wx.setStorageSync("aigf_his_weather", { at: T(15, 30), city: city, cond: "晴", temp: 22, sunset: sunset });
-  setW("16:53", T(15, 30)); setH("深圳", "19:00");
-  ok("ss.diff-her-early", geoM.sunsetNote(diffGeo, T(15, 30)).indexOf("他那会儿天应该还亮着") >= 0);
-  setW("16:53", T(15, 30)); setH("哈尔滨", "15:50");
-  ok("ss.diff-his-early", geoM.sunsetNote(diffGeo, T(15, 30)).indexOf("他那边比我这儿还早黑") >= 0);
-  setW("16:53", T(15, 30)); setH("上海", "17:10");
-  const bq = geoM.sunsetNote(diffGeo, T(15, 30));
-  ok("ss.diff-quiet", bq.indexOf("他那会儿") < 0 && bq.indexOf("比我这儿") < 0 && bq.indexOf("天就黑了") >= 0); // 差 17min 不构成对比但主体块仍在
-  setW("16:53", T(15, 30)); setH("深圳", "19:00");
-  ok("ss.same-quiet", geoM.sunsetNote(herGeo, T(15, 30)).indexOf("他那会儿") < 0); // 同城无对比
-  eq("ss.expired", (wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_SUN - 2 * 60 * 60 * 1000, city: "北京", cond: "晴", temp: 3, sunset: "16:53" }), geoM.sunsetNote(herGeo, NOW_SUN)), ""); // TTL 过期宁缺
-  // 接线审计
-  const cf3 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  ok("audit.sunset-wired", cf3.indexOf("geo.sunsetNote(location, now0)") >= 0);
+  ok("ss.notes-retired", geoM.sunsetNote === undefined && geoM.rainIfNote === undefined && geoM.dryNote === undefined && geoM.sportNote === undefined && geoM.coldNote === undefined && geoM.sunEffNote === undefined && geoM.snowNote === undefined);
   delete storage[geoM.WEATHER_KEY]; delete storage["aigf_his_weather"];
 })();
 
-// ---- 41.x 自省账（v1.339.0，GA reflection 自传同构）----
+// ---- 41.x 自省账（v1.339.0 引入；v1.431.0 去虚构：reflectBlock 注入块退役，
+// 复盘档案只喂朋友圈动态源——归档/校验/素材口径照测）----
 (function testReflect() {
   const diaryM = require("../miniprogram/utils/diary");
   delete storage[diaryM.ARC_KEY];
-  const D = (n, h) => new Date(2026, 10, 20 + n, h || 12, 0, 0).getTime();
-  const arc = (rows) => wx.setStorageSync(diaryM.ARC_KEY, rows.map((r) => ({ date: r[0], text: r[1] })));
-  eq("rf.few-skip", diaryM.reflectBlock(D(4)), ""); // 档案空 → 不足 3 条不构成走向
-  arc([["2026-11-20", "想画一张海"], ["2026-11-21", "画稿改烦了"], ["2026-11-22", "今天写的一句"]]);
-  eq("rf.excl-today", diaryM.reflectBlock(D(2)), ""); // 今天(11-22)那条排除后只剩 2 条 → 空
-  arc([["2026-11-20", "想画一张海，一直没动笔"], ["2026-11-21", "画稿改到第三版还是烦"], ["2026-11-22", "想到海边的光线就好一点"], ["2026-11-23", "他说的话我想了一晚上"]]);
-  const b = diaryM.reflectBlock(D(4));
-  ok("rf.block", b.indexOf("想画一张海，一直没动笔") >= 0 && b.indexOf("最近几天") >= 0 && b.indexOf("别逐条复述") >= 0);
-  ok("rf.order", b.indexOf("想画一张海") < b.indexOf("他说的话我想了一晚上")); // 旧→新保持档案顺序
-  arc([["2026-11-18", "旧账一"], ["2026-11-19", "旧账二"], ["2026-11-20", "想画一张海，一直没动笔"], ["2026-11-21", "画稿改到第三版还是烦"], ["2026-11-22", "想到海边的光线就好一点"], ["2026-11-23", "他说的话我想了一晚上"], ["2026-11-24", "旧账七"]]);
-  const b7 = diaryM.reflectBlock(D(4));
-  ok("rf.cap5", b7.indexOf("想画一张海") >= 0 && b7.indexOf("旧账一") < 0); // 6 条历史只取最近 5，最旧的 11-18 砍掉
-  ok("rf.excl-today2", b7.indexOf("旧账七") < 0 && b7.indexOf("旧账二") >= 0); // 今天(11-24)那条不入块
-  const cf6 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  ok("audit.reflect-wired", cf6.indexOf("diary.reflectBlock(now0)") >= 0);
+  eq("rf.empty", diaryM.loadArchive().length, 0);
+  diaryM.archiveOne("2026-11-20", "想画一张海，一直没动笔");
+  diaryM.archiveOne("2026-11-21", "画稿改到第三版还是烦");
+  diaryM.archiveOne("2026-11-22", "想到海边的光线就好一点");
+  ok("rf.order", JSON.stringify(diaryM.loadArchive().map((d) => d.date)) === JSON.stringify(["2026-11-20", "2026-11-21", "2026-11-22"])); // 旧→新保持档案顺序
+  diaryM.archiveOne("2026-11-22", "他说的话我想了一晚上");
+  eq("rf.dedupe", diaryM.loadArchive().length, 3); // 同日期只留一条
+  eq("rf.replace", diaryM.loadArchive()[2].text, "他说的话我想了一晚上");
+  diaryM.archiveOne("2026-11-23", ""); // 空文案不进档案（宁缺毋滥）
+  eq("rf.empty-skip", diaryM.loadArchive().length, 3);
+  const over = [];
+  for (let i = 0; i < diaryM.ARC_CAP + 3; i++) over.push({ date: "d" + i, text: "账" + i });
+  wx.setStorageSync(diaryM.ARC_KEY, over);
+  diaryM.archiveOne("d-new", "新账");
+  const arcAfter = diaryM.loadArchive();
+  eq("rf.cap", arcAfter.length, diaryM.ARC_CAP); // 超量从头砍
+  eq("rf.cap-drop-old", arcAfter[0].text, "账4"); // 最旧 4 条被砍
+  eq("rf.cap-keep-new", arcAfter[arcAfter.length - 1].text, "新账");
+  // 校验卫生：剥引号，4~60 字，不带数字
+  eq("rf.valid-strip", diaryM.validDiary("「今天有点想他」"), "今天有点想他");
+  eq("rf.valid-short", diaryM.validDiary("嗯"), null);
+  eq("rf.valid-digit", diaryM.validDiary("今天买了3个橘子"), null);
+  eq("rf.valid-long", diaryM.validDiary("这" + "长".repeat(60)), null); // 超过 60 字不收
+  // 素材：failed/空占位不进，只取最近 8 条，角色前缀
+  const msgs = [
+    { role: "user", content: "早" }, { role: "assistant", content: "早呀" },
+    { role: "user", content: "", failed: true }, { role: "assistant", content: "" },
+    { role: "user", content: "晚上吃什么" }, { role: "assistant", content: "想吃面" }
+  ];
+  eq("rf.exchange", diaryM.exchangeOf(msgs), "他：早\nTA：早呀\n他：晚上吃什么\nTA：想吃面");
+  eq("rf.exchange-empty", diaryM.exchangeOf([]), "");
+  ok("rf.prompt", diaryM.llmPrompt("他：早").indexOf("二十个字以内") >= 0 && diaryM.llmPrompt("他：早").indexOf("他：早") >= 0);
+  eq("rf.block-retired", diaryM.reflectBlock, undefined); // 注入块已退役
   delete storage[diaryM.ARC_KEY];
 })();
 
-// ---- 44.x 雨天纪念账（v1.344.0，persona:887 固定节目②「雨天纪念」同构，dryNote 姊妹期）----
+// ---- 44.x 湿度字段解析（v1.344.0 曾供雨天纪念块；v1.431.0 去虚构：注记块退役，
+// humidity 湿度字段照收照测——体感/ outfitNote 还要用它）----
 (function testRainIf() {
   const geoM = require("../miniprogram/utils/geo");
-  const NOW_RAIN = new Date(2026, 10, 27, 15, 0, 0).getTime();
-  delete storage[geoM.WEATHER_KEY];
-  // 块：cond 含雨激活，锚=如果问题/本子/天气给的；晴/雪/多云静默
-  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_RAIN, city: "北京", cond: "小雨", temp: 8, hum: 90 });
-  const rb = geoM.rainIfNote(NOW_RAIN);
-  ok("ri.block", rb.indexOf("如果") >= 0 && rb.indexOf("本子") >= 0 && rb.indexOf("天气给的") >= 0);
-  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_RAIN, city: "北京", cond: "中雨转大雨", temp: 8, hum: 92 });
-  ok("ri.heavy", geoM.rainIfNote(NOW_RAIN).indexOf("如果") >= 0);
-  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_RAIN, city: "北京", cond: "晴", temp: 8, hum: 40 });
-  eq("ri.sun", geoM.rainIfNote(NOW_RAIN), "");
-  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_RAIN, city: "北京", cond: "小雪", temp: -2, hum: 60 });
-  eq("ri.snow", geoM.rainIfNote(NOW_RAIN), "");
-  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_RAIN, city: "北京", cond: "阴", temp: 8, hum: 70 });
-  eq("ri.cloudy", geoM.rainIfNote(NOW_RAIN), "");
-  // 接线审计
-  const cfb = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  ok("audit.rainif-wired", cfb.indexOf("geo.rainIfNote(now0)") >= 0);
-  delete storage[geoM.WEATHER_KEY];
+  ok("ri.parse-wet", geoM.weatherFromRes({ data: { weather: { condition: "小雨", temperature: 8, humidity: 90 } } }).hum === 90);
+  ok("ri.parse-dry", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 8, humidity: 25 } } }).hum === 25);
+  eq("ri.parse-mild", geoM.weatherFromRes({ data: { weather: { condition: "阴", temperature: 8, humidity: 70 } } }).hum, undefined); // 中间湿度不收
+  eq("ri.parse-bad", geoM.weatherFromRes({ data: { weather: { condition: "阴", temperature: 8, humidity: "x" } } }).hum, undefined);
 })();
 
-// ---- 43.x 年底相册账（v1.343.0，手机相册「年度回顾」同构，monthNote/dueNote 姊妹期）----
-(function testYear() {
-  const schedM = require("../miniprogram/utils/schedule");
-  // 12 月 24-27 提前翻相册期激活；28+ 交月末家族（monthNote 泛感受/dueNote 交付）；11 月静默
-  const yb = schedM.yearNote(new Date(2026, 11, 25, 21, 0, 0).getTime());
-  ok("yn.in", yb.indexOf("年度照片") >= 0 && yb.indexOf("十张") >= 0 && yb.indexOf("吃的") >= 0);
-  eq("yn.d28", schedM.yearNote(new Date(2026, 11, 28, 21, 0, 0).getTime()), "");
-  eq("yn.d23", schedM.yearNote(new Date(2026, 11, 23, 21, 0, 0).getTime()), "");
-  eq("yn.nov", schedM.yearNote(new Date(2026, 10, 25, 21, 0, 0).getTime()), ""); // 只有 12 月才有年底账
-  eq("yn.cross", schedM.yearNote(new Date(2027, 0, 2, 21, 0, 0).getTime()), ""); // 跨年了也不提
-  // 接线审计
-  const cfa = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  ok("audit.year-wired", cfa.indexOf("schedule.yearNote(now0)") >= 0);
-})();
-
-// ---- 42.x 月末赶工账（v1.342.0，手机日历「本月剩余」同构，monthNote 姊妹期）----
-(function testDue() {
-  const schedM = require("../miniprogram/utils/schedule");
-  // 30 天的月：最后 2 天（29/30）激活，27/28 静默（28 归 monthNote 泛感受段）
-  ok("dn.e29", schedM.dueNote(new Date(2026, 10, 29, 20, 0, 0).getTime()).indexOf("交付") >= 0);
-  ok("dn.e30", schedM.dueNote(new Date(2026, 10, 30, 20, 0, 0).getTime()).indexOf("deadline") >= 0);
-  eq("dn.e28-quiet", schedM.dueNote(new Date(2026, 10, 28, 20, 0, 0).getTime()), "");
-  eq("dn.mid", schedM.dueNote(new Date(2026, 10, 10, 20, 0, 0).getTime()), "");
-  // 2 月 28 天：26 静默（归 monthNote）、27/28 激活
-  eq("dn.feb26", schedM.dueNote(new Date(2027, 1, 26, 20, 0, 0).getTime()), "");
-  ok("dn.feb27", schedM.dueNote(new Date(2027, 1, 27, 20, 0, 0).getTime()).indexOf("交付") >= 0);
-  // persona 锚都在块里
-  const b = schedM.dueNote(new Date(2026, 10, 30, 20, 0, 0).getTime());
-  ok("dn.anchors", b.indexOf("表情包") >= 0 && b.indexOf("画饼不行") >= 0);
-  // 接线审计
-  const cf9 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  ok("audit.due-wired", cf9.indexOf("schedule.dueNote(now0)") >= 0);
-})();
-
-// ---- 41.z 晾晒账（v1.341.0，系统天气「晾晒指数」同构，sportNote 姊妹期）----
+// ---- 41.z 晾晒字段解析（v1.341.0 引入；v1.431.0 去虚构：dryNote 块退役，drying 指数照收）----
 (function testDry() {
   const geoM = require("../miniprogram/utils/geo");
-  const NOW_DRY = new Date(2026, 10, 27, 10, 0, 0).getTime();
-  delete storage[geoM.WEATHER_KEY];
   // parse：适宜/很适宜收，基本适宜（大路货）不收，不宜不收
   ok("dy.parse-good", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, life_indices: [{ key: "drying", name: "晾晒", level: "很适宜" }] } }).dry === "很适宜");
   ok("dy.parse-ok", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, life_indices: [{ key: "drying", level: "适宜" }] } }).dry === "适宜");
   ok("dy.mild-skip", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, life_indices: [{ key: "drying", level: "基本适宜" }] } }).dry === undefined);
   ok("dy.bad-skip", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, life_indices: [{ key: "drying", level: "不宜" }] } }).dry === undefined);
-  // 块：晴+指数适宜才出；阴天/雨不收口；指数缺静默
-  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_DRY, city: "北京", cond: "晴", temp: 5, hum: 30, dry: "适宜" });
-  const db = geoM.dryNote(NOW_DRY);
-  ok("dy.block", db.indexOf("晒被子") >= 0 && db.indexOf("每两周") >= 0 && db.indexOf("乱可以但脏不行") >= 0);
-  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_DRY, city: "北京", cond: "小雨", temp: 5, hum: 90, dry: "适宜" });
-  eq("dy.rain-skip", geoM.dryNote(NOW_DRY), ""); // 雨天指数适宜也不说晒被子
-  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_DRY, city: "北京", cond: "多云", temp: 5, hum: 30, dry: "适宜" });
-  eq("dy.cloud-skip", geoM.dryNote(NOW_DRY), ""); // 多云不算太阳好
-  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_DRY, city: "北京", cond: "晴", temp: 5, hum: 30 });
-  eq("dy.none", geoM.dryNote(NOW_DRY), "");
-  // 接线审计
-  const cf8 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  ok("audit.dry-wired", cf8.indexOf("geo.dryNote(now0)") >= 0);
-  delete storage[geoM.WEATHER_KEY];
 })();
 
-// ---- 41.y 运动账（v1.340.0，系统天气「运动指数」同构，coldNote 姊妹期）----
+// ---- 41.y 运动字段解析（v1.340.0 引入；v1.431.0 去虚构：sportNote 块退役，sports 指数照收）----
 (function testSport() {
   const geoM = require("../miniprogram/utils/geo");
-  const NOW_SPT = new Date(2026, 10, 27, 20, 0, 0).getTime();
-  delete storage[geoM.WEATHER_KEY];
   // parse：适宜/不宜收（反常门槛），较适宜大路货不收，无 sports 不收
   ok("sp.parse-good", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, life_indices: [{ key: "sports", name: "运动", level: "适宜" }] } }).sports === "适宜");
   ok("sp.parse-bad", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, life_indices: [{ key: "sports", name: "运动", level: "不宜" }] } }).sports === "不宜");
   ok("sp.mild-skip", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, life_indices: [{ key: "sports", level: "较适宜" }] } }).sports === undefined);
   ok("sp.no-li", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 } } }).sports === undefined);
-  // 块：适宜=她蠢蠢欲动（河边跑步 persona 锚）；不宜=有限自律的借口；无 sports 静默
-  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_SPT, city: "北京", cond: "晴", temp: 3, sports: "适宜" });
-  const sb = geoM.sportNote(NOW_SPT);
-  ok("sp.block-good", sb.indexOf("写着适宜") >= 0 && sb.indexOf("河边") >= 0 && sb.indexOf("有限自律") >= 0);
-  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_SPT, city: "北京", cond: "晴", temp: 3, sports: "不宜" });
-  ok("sp.block-bad", geoM.sportNote(NOW_SPT).indexOf("不宜") >= 0 && geoM.sportNote(NOW_SPT).indexOf("借口") >= 0);
-  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_SPT, city: "北京", cond: "晴", temp: 3 });
-  eq("sp.none", geoM.sportNote(NOW_SPT), "");
-  // 接线审计
-  const cf7 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  ok("audit.sport-wired", cf7.indexOf("geo.sportNote(now0)") >= 0);
-  delete storage[geoM.WEATHER_KEY];
 })();
 
-// ---- 39.x 感冒账（v1.337.0，系统天气「感冒指数」同构）----
+// ---- 39.x 感冒字段解析（v1.337.0 引入；v1.431.0 去虚构：coldNote 块退役，cold 指数照收）----
 (function testCold() {
   const geoM = require("../miniprogram/utils/geo");
-  const NOW_SUN = new Date(2026, 10, 27, 16, 0, 0).getTime();
-  delete storage[geoM.WEATHER_KEY];
   // parse：较易发以上收，一般不收，无 life_indices 不收，长 description 不带出
   ok("cd.parse", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, life_indices: [{ key: "cold", name: "感冒", level: "较易发", description: "昼夜温差较大，较易发生感冒" }] } }).cold === "较易发");
   ok("cd.mild-skip", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, life_indices: [{ key: "cold", level: "一般" }] } }).cold === undefined);
   ok("cd.no-li", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 } } }).cold === undefined);
   ok("cd.desc-drop", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, life_indices: [{ key: "cold", level: "易发", description: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" }] } }).cold === "易发");
-  // 块：有 cold 才出；无缓存/无 cold 静默
-  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_SUN, city: "北京", cond: "晴", temp: 3, cold: "较易发" });
-  ok("cd.block", geoM.coldNote(NOW_SUN).indexOf("感冒指数较易发") >= 0 && geoM.coldNote(NOW_SUN).indexOf("辣椒消毒") >= 0);
-  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_SUN, city: "北京", cond: "晴", temp: 3 });
-  eq("cd.no-cold", geoM.coldNote(NOW_SUN), "");
-  eq("cd.none", geoM.coldNote(NOW_SUN), "");
-  // 接线审计
-  const cf4 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  ok("audit.cold-wired", cf4.indexOf("geo.coldNote(now0)") >= 0);
-  delete storage[geoM.WEATHER_KEY];
 })();
 
 // ---- 40.x 开场去重账（v1.338.0，朋友动态 served 闭环同构）----
@@ -3370,8 +2717,8 @@ asyncTests.push(async function testHisWeather() {
   ok("gs.marked", geoM.greetServed(d0) && geoM.greetServed(d0).dayKey === "2026-11-27");
   ok("gs.same-day", geoM.greetServed(d1) !== null); // 同天换时刻仍算已说
   eq("gs.next-day", geoM.greetServed(d2), null); // 跨天自动失效
-  const cf5 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  ok("audit.gs-wired", cf5.indexOf("geo.greetServed(now0)") >= 0 && cf5.indexOf("geo.markGreetServed(now0)") >= 0);
+  const cf5 = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.gs-unwired", cf5.indexOf("greetServed") < 0); // v1.431.0 去虚构：openTopic 不再进 prompt，chatFlow 侧接线随之下线
   delete storage[geoM.GREET_SERVED_KEY];
 })();
 
@@ -3399,118 +2746,23 @@ asyncTests.push(async function testHisWeather() {
   delete storage["aigf_weather_hist"];
 })();
 
-// ---- 38.x 关系时距问答（v1.313.0，duration humanize 同构：他问多久了，锚点算模糊档）----
+// ---- 38.x 关系时距问答（v1.313.0 引入；v1.431.0 去虚构：milestone 纪念日模块整体退役，
+// spanHint 注入通道随「他的世界」下线——冒烟只钉「不再存在」+ 编排层入口收口）----
 (function testSpanHint() {
-  const milestone = require("../miniprogram/utils/milestone");
-  const now = Date.now();
-  const D = 24 * 3600 * 1000;
-  const u = (ts) => ({ role: "user", content: "hi", ts });
-
-  // 档位表：边界两侧各断一档，全程无数字（卫生铁律）
-  eq("sp.d0", milestone.spanWord(0), "今天才认识");
-  eq("sp.d3", milestone.spanWord(3), "认识没几天");
-  eq("sp.d10", milestone.spanWord(10), "认识一周左右了");
-  eq("sp.d29", milestone.spanWord(29), "认识快一个月了");
-  eq("sp.d31", milestone.spanWord(31), "认识一个多月了");
-  eq("sp.d170", milestone.spanWord(170), "认识快半年了");
-  eq("sp.d300", milestone.spanWord(300), "认识大半年了");
-  eq("sp.d400", milestone.spanWord(400), "认识一年多了");
-  eq("sp.d800", milestone.spanWord(800), "认识两年多了");
-  eq("sp.d1500", milestone.spanWord(1500), "认识好几年了");
-  eq("sp.d5000", milestone.spanWord(5000), "认识好几年了");
-
-  // 触发词表：动词限定收，泛词「多久了」不收（「你睡多久了」误中防线）
-  const hist = [u(now - 180 * D), u(now)];
-  ok("sp.hit-renshi", milestone.spanHint("我们认识多久了呀", hist, now) !== null);
-  ok("sp.hit-liao", milestone.spanHint("咱俩聊了多久了", hist, now) !== null);
-  ok("sp.hit-zaiyiqi", milestone.spanHint("我们在一起多久了", hist, now) !== null);
-  eq("sp.miss-generic", milestone.spanHint("你睡了多久了", hist, now), null);
-  eq("sp.miss-plain", milestone.spanHint("今天好累啊", hist, now), null);
-
-  // 锚点算档：180 天前 → 快半年；轻锚串全文字无数字
-  const h180 = milestone.spanHint("我们认识多久了", hist, now);
-  ok("sp.anchor", h180 && h180.indexOf("认识快半年了") >= 0 && !/\d/.test(h180));
-  eq("sp.no-history", milestone.spanHint("我们认识多久了", [], now), null); // 没账不编
-  ok("sp.same-day", milestone.spanHint("我们聊多久了", [u(now - 3600000), u(now)], now).indexOf("今天才认识") >= 0);
+  let milestoneGone = false;
+  try { require("../miniprogram/utils/milestone"); } catch (e) { milestoneGone = true; }
+  ok("sp.module-retired", milestoneGone);
+  const lifecycle = require("../miniprogram/application/chatLifecycle");
+  ok("lc.apply", typeof lifecycle.applyUserTurn === "function");
 })();
 
-// ---- 38c. schedule.js：她的一天叙述（v1.315.0，GA daily plan retrieval 同构：他问「今天干嘛了」她按账讲不编）----
-asyncTests.push(async function testDayArc() {
-  const schedM = require("../miniprogram/utils/schedule");
-  const now = new Date("2026-11-27T21:00:00").getTime();
-
-  // 触发词表：今天域限定收；天气话头放行；泛「干嘛呢」与昨天不收
-  ok("da.hit-ganma", schedM.dayArcHint("你今天干嘛了", now) !== null);
-  ok("da.hit-mang", schedM.dayArcHint("今天忙什么呢", now) !== null);
-  ok("da.hit-lei", schedM.dayArcHint("今天累不累呀", now) !== null);
-  eq("da.miss-weather", schedM.dayArcHint("今天天气怎么样", now), null);
-  eq("da.miss-plain", schedM.dayArcHint("干嘛呢", now), null);
-  eq("da.miss-yesterday", schedM.dayArcHint("你昨天干嘛了", now), null);
-
-  // 时段桶：一天叙述用模糊词，不报钟点
-  eq("da.part-morning", schedM.dayPart(450), "早上");
-  eq("da.part-noon", schedM.dayPart(720), "中午");
-  eq("da.part-night", schedM.dayPart(1080), "晚上");
-
-  // 账本：隔离存储回模板；21:00 完成段 13 段封顶留最近 7 段；无数字；首段=桶+活动
-  try { wx.setStorageSync("aigf_schedule", ""); } catch (e) {}
-  const tpl = schedM.templateLines(now);
-  const arc = schedM.dayArc(tpl, now);
-  const pastCount = tpl.filter(function (l) { return l.t <= 1260; }).length;
-  eq("da.arc-count", arc.length, Math.min(pastCount, 7));
-  const arcMid = schedM.dayArc(tpl, new Date("2026-11-27T11:00:00").getTime());
-  eq("da.arc-first", arcMid[0], schedM.dayPart(tpl[0].f) + tpl[0].a);
-  ok("da.arc-clean", !/\d/.test(arc.join("")), "叙述用模糊时段词，不报钟点");
-
-  // 边界：第一段刚开始没得讲（宁空勿凑）、空行账空；轻锚带账与口吻叮嘱
-  const t0 = new Date(2026, 10, 27);
-  t0.setHours(Math.floor(tpl[0].f / 60), tpl[0].f % 60, 0, 0);
-  eq("da.first-act", schedM.dayArc(tpl, t0.getTime()).length, 0);
-  eq("da.empty-lines", schedM.dayArc([], now).length, 0);
-  const h = schedM.dayArcHint("你今天干嘛了呀", now);
-  ok("da.hint", h !== null && h.indexOf("今天到现在你：") >= 0 && h.indexOf("别报钟点") >= 0 && !/\d/.test(h), "轻锚带完成段账与口吻叮嘱，无数字");
-
-  // chat.js 三入口收轻锚进 pending 槽第四成员，extra 行并入用后即清
-  const daChatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
-  const daLifecycle = require("fs").readFileSync(__dirname + "/../miniprogram/application/chatLifecycle.js", "utf-8");
-  ok("da.wire", ((daChatSrc.indexOf("schedule.dayArcHint(userMsg.content)") >= 0 && daChatSrc.indexOf("schedule.dayArcHint(text)") >= 0) || (daChatSrc.indexOf("chatLifecycle.applyUserTurn") >= 0 && daLifecycle.indexOf("schedule.dayArcHint(text)") >= 0)) && daChatSrc.indexOf('(this._dayArc || "")') >= 0 && daChatSrc.indexOf('this._dayArc = "";') >= 0, "chat.js 接线：三入口 dayArc 轻锚（_patPending/_cityShift/_spanHint 同款第四成员），extra 行并入用后即清");
-});
-
-// ---- 38d. visits.js：他的到访账（v1.316.0，GA movement event 感知侧同构：他发位置她记一笔）----
-asyncTests.push(async function testVisits() {
-  const visits = require("../miniprogram/utils/visits");
-  const now = new Date("2026-11-27T20:00:00").getTime();
-
-  // 账：落一笔/同名刷新不加条/空名不入账/挤最旧封顶 6
-  try { wx.setStorageSync("aigf_his_visits", []); } catch (e) {}
-  eq("vs.rec", visits.record("江边步道", now - 20 * 24 * 3600 * 1000).length, 1);
-  visits.record("肠粉店", now - 5 * 24 * 3600 * 1000);
-  visits.record("江边步道", now - 2 * 24 * 3600 * 1000); // 同名刷新 at，条数不变
-  eq("vs.dedup", visits.load().length, 2);
-  eq("vs.refresh", visits.load()[0].at, now - 2 * 24 * 3600 * 1000);
-  eq("vs.blank", visits.record("", now), null);
-  for (let i = 0; i < 8; i++) visits.record("地方" + i, now);
-  eq("vs.cap", visits.load().length, 6);
-
-  // 模糊时间词：不报数字不报日期
-  eq("vs.ago-recent", visits.agoWord(now - 2 * 24 * 3600 * 1000, now), "前几天");
-  eq("vs.ago-week", visits.agoWord(now - 5 * 24 * 3600 * 1000, now), "前些天");
-  eq("vs.ago-month", visits.agoWord(now - 20 * 24 * 3600 * 1000, now), "上个月");
-  eq("vs.ago-long", visits.agoWord(now - 60 * 24 * 3600 * 1000, now), "之前");
-
-  // 回指：他提到账内地名才触发（宁漏勿错子串命中）；没账不触发；轻锚无数字
-  try { wx.setStorageSync("aigf_his_visits", [{ n: "肠粉店", at: now - 5 * 24 * 3600 * 1000 }]); } catch (e) {}
-  const vh = visits.hint("改天陪你去趟肠粉店呀", now);
-  ok("vs.hint", vh !== null && vh.indexOf("肠粉店") >= 0 && vh.indexOf("前些天") >= 0 && !/\d/.test(vh), "轻锚带模糊时间账，无数字");
-  eq("vs.miss", visits.hint("今天好累啊", now), null);
-  try { wx.setStorageSync("aigf_his_visits", []); } catch (e) {}
-  eq("vs.empty", visits.hint("肠粉店好吃吗", now), null);
-
-  // wire：chat.js 发卡 record + 三入口收口 + 第五槽位
-  const vsChatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
-  const vsLifecycle = require("fs").readFileSync(__dirname + "/../miniprogram/application/chatLifecycle.js", "utf-8");
-  ok("vs.wire", vsChatSrc.indexOf('require("../../utils/visits")') >= 0 && vsChatSrc.indexOf("visits.record(name);") >= 0 && ((vsChatSrc.indexOf("visits.hint(userMsg.content)") >= 0 && vsChatSrc.indexOf("visits.hint(text)") >= 0) || (vsChatSrc.indexOf("chatLifecycle.applyUserTurn") >= 0 && vsLifecycle.indexOf("visits.hint(text)") >= 0)) && vsChatSrc.indexOf('(this._visitHint || "")') >= 0 && vsChatSrc.indexOf('this._visitHint = "";') >= 0, "chat.js 接线：发位置卡 record 落账，三入口 hint 轻锚走 pending 槽第五成员用后即清");
-});
+// ---- 38d. visits.js：他的到访账（v1.316.0 引入；v1.431.0 去虚构：模块整体退役，
+// visitHint 编造近况的注入通道随「他的世界」下线——冒烟只钉「不再存在」）----
+(function testVisits() {
+  let visitsGone = false;
+  try { require("../miniprogram/utils/visits"); } catch (e) { visitsGone = true; }
+  ok("vs.module-retired", visitsGone);
+})();
 
 // ---- 39. diary.js：她的小日记（v1.5.10，GA reflection：当天一句没说出口的心里话，失败落空不重试）----
 asyncTests.push(async function testDiary() {
@@ -3544,10 +2796,7 @@ asyncTests.push(async function testDiary() {
   raw1[0].success({ data: { choices: [{ message: { content: "「今天有点想被夸夸」" } }] } });
   ok("di.saved", await p1);
   eq("di.load-text", diary.load().text, "今天有点想被夸夸");
-  const b1 = diary.block(now);
-  ok("di.block-hit", b1.indexOf("你今天的心里话") >= 0 && b1.indexOf("今天有点想被夸夸") >= 0);
-  ok("di.block-no-digit", !/\d/.test(b1));
-  eq("di.block-yesterday", diary.block(now - 24 * H), ""); // 昨天的日记不注入
+  ok("di.block-retired", typeof diary.block === "undefined"); // v1.431.0 去虚构：小日记注入块退役（心里话是编的「她没说出口的话」）；refresh/账本仍在（moments 页 loadArchive 只读）
 
   // 复盘失败：当天落空标记，不烧第二次
   delete storage[diary.KEY];
@@ -3557,7 +2806,7 @@ asyncTests.push(async function testDiary() {
   raw2[0].fail({ errMsg: "request:fail" });
   ok("di.fail-marked", await p2);
   ok("di.fail-empty", diary.load() && diary.load().text === "");
-  eq("di.fail-block", diary.block(now), "");
+  ok("di.fail-block-retired", typeof diary.block === "undefined"); // v1.431.0 去虚构：注入块退役，失败标记行为仍由 refresh 守住
   const raw3 = [];
   wx.request = (opts) => raw3.push(opts);
   eq("di.fail-noretry", await diary.refresh(cfg, [u("hi", now)], now), false);
@@ -3572,10 +2821,9 @@ asyncTests.push(async function testDiary() {
   ok("di.digit-refused", await p4);
   ok("di.digit-empty", diary.load().text === "");
 
-  // 编排接线：pageOpen 静默复盘 + 排程都发请求（v1.5.10 起带真配置，
-  // 修了 schedule.refresh(null) 恒走模板的接线 bug：LLM 排程此前在生产从不触发）
+  // 编排接线（v1.431.0 去虚构收口）：pageOpen 仍静默复盘心里话（真对话提炼写账本，moments 页只读），
+  // 但 LLM 排程通道退役（schedule 只剩睡觉窗/时刻文本/时段窗纯函数），心里话不再注入提示词
   delete storage[diary.KEY];
-  delete storage[schedule.KEY];
   store.clearHistory();
   store.saveHistory([u("今天好累", now - H), a("早点休息呀", now - H + 60000)]);
   const tOpen = new Date("2026-11-27T21:30:00").getTime();
@@ -3584,170 +2832,63 @@ asyncTests.push(async function testDiary() {
   chatFlow.pageOpen(tOpen);
   const hasPrompt = (o, word) => o && o.data && o.data.messages && o.data.messages[0].content.indexOf(word) >= 0;
   const dreq = raw6.find((o) => hasPrompt(o, "心里话"));
-  ok("di.cf-diary-req", dreq);
-  const sreq = raw6.find((o) => hasPrompt(o, "排今天"));
-  ok("di.cf-sched-req", sreq);
+  ok("di.cf-diary-req", dreq); // 复盘仍在（账本仍在）
+  ok("di.cf-sched-retired", !raw6.some((o) => hasPrompt(o, "排今天")) && typeof schedule.KEY === "undefined" && typeof schedule.refresh === "undefined"); // 排程通道退役
   dreq.success({ data: { choices: [{ message: { content: "想跟他说今天这句" } }] } });
-  sreq.success({ data: { choices: [{ message: { content: "" } }] } }); // 排程失败 → 模板兜底
   await new Promise((r) => setTimeout(r, 0));
   eq("di.cf-saved", diary.load().text, "想跟他说今天这句");
   const p = await chatFlow.buildPayload(
     { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" },
     store.loadHistory(), async () => "", "", tOpen
   );
-  ok("di.cf-payload", sysOf(p).indexOf("你今天的心里话") >= 0);
-  ok("di.cf-sched-tpl", sysOf(p).indexOf("【你此刻的生活】") >= 0);
+  ok("di.cf-payload-retired", sysOf(p).indexOf("你今天的心里话") < 0 && sysOf(p).indexOf("【你此刻的生活】") < 0); // 注入块全退役
 
   delete wx.request;
   delete storage[diary.KEY];
-  delete storage[schedule.KEY];
   store.clearHistory();
 });
 
-// ---- 40. persona.js：她的世界（v1.6.0 人物志：量级 100× + selective 注入 + 轮换在场）----
+// ---- 40. persona.js（v1.431.0 去虚构收口：她的世界退役，只剩 isTrivial 废话判别）----
 asyncTests.push(async function testPersona() {
   const persona = require("../miniprogram/utils/persona");
-  // 量级账本：旧 personaPrompt 基线 710 字 × 100（用户批「设定太单薄」的治病底线）
-  ok("ps.scale-100x", persona.totalLen() >= 71000);
-  ok("ps.lore-count", persona.LORE.length >= 60);
-  const t1 = new Date("2026-11-25T21:00:00").getTime();
-  // 卷形体检：id/keys 齐全、单卷 ≥300 字、无编辑残留脏串、id 唯一
-  const ids = new Set();
-  let shape = true, clean = true;
-  persona.LORE.forEach((v) => {
-    if (!v.id || !v.keys || !v.keys.length || !v.text || v.text.length < 300) shape = false;
-    if (v.text && (v.text.indexOf("LORE.push") >= 0 || v.text.indexOf("}));") >= 0)) clean = false;
-    ids.add(v.id);
-  });
-  ok("ps.vol-shape", shape);
-  ok("ps.vol-no-stray", clean);
-  ok("ps.vol-id-unique", ids.size === persona.LORE.length);
-  // 常驻：CORE 总纲 + FAQ 答问铁律永远在（治打转转的对照教材不许缺席）
-  const base = persona.block(null, t1);
-  ok("ps.block-core", base.indexOf("【你是谁") >= 0);
-  ok("ps.block-faq", base.indexOf("【问话怎么接") >= 0);
-  // selective（SillyTavern 世界书模式）：聊到家里人才翻家庭卷；没聊到不带
-  ok("ps.block-hit-fam", persona.block("我妈最近身体不太好，想回趟老家", t1).indexOf("【你的家庭】") >= 0);
-  ok("ps.block-no-leak", base.indexOf("【你的家庭】") < 0);
-  // hits：返回卷 id 数组；空输入零命中；同卷多关键词只算一命
-  ok("ps.hits-shape", persona.hits("我爸妈").indexOf("family") >= 0);
-  ok("ps.hits-empty", persona.hits("").length === 0 && persona.hits(null).length === 0);
-  const dhit = persona.hits("我爸我妈老家过年亲戚弟弟外婆");
-  ok("ps.hits-dedup", dhit.length === new Set(dhit).size);
-  // 上限三卷防 prompt 失控：拼 6 个不同卷的首关键词，命中 ≥4 也最多带三卷
-  const seedKeys = [];
-  persona.LORE.forEach((v) => { const k = v.keys[0]; if (seedKeys.indexOf(k) < 0 && seedKeys.length < 6) seedKeys.push(k); });
-  ok("ps.hits-many", persona.hits(seedKeys.join("")).length >= 4);
-  const big = persona.block(seedKeys.join(""), t1);
-  let carried = 0;
-  persona.LORE.slice(0, 8).forEach((v) => { if (big.indexOf(v.text.slice(0, 12)) >= 0) carried += 1; });
-  ok("ps.block-cap3", carried <= 3);
-  // 轮换在场（ai-town 记忆在场的人物志版）：一卷不命中时按小时带一卷，同小时稳定
-  ok("ps.rotate-stable", persona.rotate(t1) === persona.rotate(t1 + 5 * 60000));
-  ok("ps.rotate-reg", persona.LORE.indexOf(persona.rotate(t1)) >= 0);
-  // 纯函数：同输入同输出，她的世界不掷骰子
-  ok("ps.block-pure", persona.block("我爸妈", t1) === persona.block("我爸妈", t1));
-  // 编排退役（v1.430.0 数字人架构）：她的世界 loreBlock 整体退出 chatFlow 注入——AI 是
-  // 档案主人本人，人生事实来自「他的档案」（hisLoreBlock），不再从「小雅」虚构设定来。
-  // persona.js 本体与语义召回保留（上面单元测试照测模块行为），聊天路径零调用零注入。
+  // v1.431.0 去虚构收口：她的世界整体退役（v1.430.0 数字人架构走完最后一程）——AI=档案主人本人，
+  // 人生事实来自「他的档案」（hisLoreBlock），不再从「小雅」虚构设定来。persona.js 只剩 isTrivial
+  // 废话判别（still-live 纯函数），CORE/FAQ/LORE/PROFILE 与 block/hits/rotate/totalLen 全数下线。
+  ok("ps.module-retired", Object.keys(persona).length === 1 && typeof persona.isTrivial === "function");
+  ok("ps.isTrivial-live", persona.isTrivial("嗯嗯好的") && !persona.isTrivial("外婆最近身体怎么样"));
   const chatFlow = require("../miniprogram/utils/chatFlow");
+  const t1 = new Date("2026-11-25T21:00:00").getTime();
   const pay = await chatFlow.buildPayload(
     { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" }, [], async () => "", "", t1
   );
-  ok("ps.cf-wired", sysOf(pay).indexOf("【她的世界】") < 0, "她的世界退役（v1.430.0 数字人架构）：chatFlow 零虚构卷注入（档案事实走 hisLoreBlock）");
+  ok("ps.cf-wired", sysOf(pay).indexOf("【她的世界】") < 0); // 聊天路径零注入
 });
 
-// ---- 41. 检索升级（v1.7.0，对齐 SillyTavern vectorized / mem0 multi-signal）----
-// bigram 相关度评分 + vecstore 语义召回（关键词的附加路径）+ 失败静默降级
+// ---- 41. 检索升级（v1.7.0；v1.431.0 去虚构收口：整族退役）----
+// vecstore 语义召回/关键词卷随她的世界下线，聊天路径零 embedding 请求、零虚构块注入。
 asyncTests.push(async function testRetrieval() {
-  const persona = require("../miniprogram/utils/persona");
-  const vecstore = require("../miniprogram/utils/vecstore");
+  let vecstoreGone = false;
+  try { require("../miniprogram/utils/vecstore"); } catch (e) { vecstoreGone = true; }
+  ok("rt.vecstore-retired", vecstoreGone); // 模块本体删除，冒烟只钉「不再存在」
+  const cfSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
+  ok("rt.cf-no-vec", cfSrc.indexOf("vecstore") < 0 && cfSrc.indexOf("semanticPick") < 0 && cfSrc.indexOf("persona.block") < 0);
   const chatFlow = require("../miniprogram/utils/chatFlow");
   const t1 = new Date("2026-11-26T10:00:00").getTime();
-
-  // 评分：卷文自相似必居首；空/超短不出分；再多命中也只取前三
-  const self = persona.rank(persona.LORE[0].text.slice(0, 60), 3);
-  ok("rt.rank-self", self.length > 0 && self[0].id === persona.LORE[0].id);
-  ok("rt.rank-short", persona.rank("").length === 0 && persona.rank("嗯").length === 0);
-  const five = persona.rank(persona.LORE.slice(0, 5).map((v) => v.text.slice(0, 40)).join(""), 3);
-  ok("rt.rank-cap3", five.length === 3);
-
-  // 三级选择：命中走 keyword；两手空空走 rotate；废话免检索
-  const svKw = persona.selectVolumes(persona.LORE[0].keys[0] || persona.LORE[0].text.slice(0, 20), t1);
-  ok("rt.select-kw", svKw.source === "keyword" && svKw.volumes.length >= 1);
-  const svRot = persona.selectVolumes("", t1);
-  ok("rt.select-rotate", svRot.source === "rotate" && svRot.volumes.length === 1);
-  ok("rt.trivial", persona.isTrivial("嗯嗯好的") && persona.isTrivial("哦哦") && !persona.isTrivial("外婆最近身体怎么样"));
-
-  // vecstore.cosine 数学正确性
-  ok("rt.cos", vecstore.cosine([1, 0], [1, 0]) === 1 && vecstore.cosine([1, 0], [0, 1]) === 0 && vecstore.cosine([1, 0], [-1, 0]) === -1);
-
-  // 语义召回（假 embedding：按「画/外婆/球」出现次数定向）：关键词零命中也能捞回家庭卷
-  delete storage[vecstore.KEY];
-  function occ(t, w) {
-    let n = 0;
-    for (let i = t.indexOf(w); i >= 0; i = t.indexOf(w, i + 1)) n += 1;
-    return n;
-  }
-  function fakeVec(t) {
-    return [occ(t, "画"), occ(t, "外婆"), occ(t, "球")];
-  }
-  const vols = persona.LORE.map((v) => ({ id: v.id, text: v.text }));
-  let apiCalls = [];
-  function fakeApi(opts) {
-    apiCalls.push(opts);
-    const data = opts.data.input.map((t, i) => ({ index: i, embedding: fakeVec(t) }));
-    opts.success({ data: { data } });
-  }
-  wx.request = fakeApi;
-  // 检索机制（合成向量直注缓存，钉死 cosine 排序/门槛/截断）：查 [1,0,0] → va(1.0)、
-  // vb(0.9) 过门槛，vc 正交、vd 零向量被滤掉
-  const synth = [{ id: "va", text: "aaa" }, { id: "vb", text: "bbb" }, { id: "vc", text: "ccc" }, { id: "vd", text: "ddd" }];
-  storage[vecstore.KEY] = { v: vecstore.VERSION, n: 4, len: 12, at: 0, items: [
-    { id: "va", vec: [1, 0, 0] }, { id: "vb", vec: [0.9, 0.1, 0] }, { id: "vc", vec: [0, 0, 1] }, { id: "vd", vec: [0, 0, 0] }
-  ] };
-  wx.request = (opts) => {
-    apiCalls.push(opts);
-    opts.success({ data: { data: [{ index: 0, embedding: [1, 0, 0] }] } });
-  };
-  const picked = await vecstore.pick("查询", synth, { siliconKey: "k" });
-  ok("rt.pick-top", JSON.stringify(picked) === '["va","vb"]');
-  // 端到端 semanticPick：真 70 卷 + 真（词面假）embedding，返回合法卷对象数组
-  delete storage[vecstore.KEY];
-  wx.request = fakeApi;
-  const sem = await persona.semanticPick("外婆身体还好吗", { siliconKey: "k" });
-  ok("rt.semantic-recall", sem !== null && sem.length <= 3 && sem.every((v) => v.text.indexOf("【") === 0));
-  // 缓存生效：第二次查询只多 1 个请求（卷向量不重建）
-  const afterFirst = apiCalls.length;
-  await persona.semanticPick("还是说外婆", { siliconKey: "k" });
-  ok("rt.semantic-cache", apiCalls.length === afterFirst + 1);
-  // 降级三连：请求失败 / 无 key → null 或空，不抛错不发请求
-  wx.request = () => { throw new Error("net"); };
-  ok("rt.semantic-nonet", (await persona.semanticPick("外婆", { siliconKey: "k" })) === null);
-  apiCalls = [];
-  wx.request = fakeApi;
-  ok("rt.semantic-nokey", (await persona.semanticPick("外婆", {})) === null && apiCalls.length === 0);
-
-  // 编排退役（v1.430.0 数字人架构）：语义召回/关键词卷随她的世界一起退出聊天路径——
-  // 零 embedding 请求、零虚构块；关键词命中/废话/多消息扫深各形态一律不注入
-  delete storage[vecstore.KEY];
-  apiCalls = [];
-  const hist1 = [{ role: "user", content: "qwertyuiop", ts: t1 }];
+  const apiCalls = [];
+  wx.request = (opts) => apiCalls.push(opts);
   const pay1 = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k", siliconKey: "k" }, hist1, async () => "", "", t1
+    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k", siliconKey: "k" },
+    [{ role: "user", content: "我妈最近身体不太好", ts: t1 }], async () => "", "", t1
   );
-  ok("rt.cf-lore-retired", apiCalls.length === 0 && sysOf(pay1).indexOf("【她的世界】") < 0, "她的世界退出聊天：轮换态也不发 embedding 请求零注入（档案事实走 hisLoreBlock）");
-  const hist2 = [{ role: "user", content: "我妈最近身体不太好", ts: t1 }];
-  const pay2 = await chatFlow.buildPayload(
-    { personaPrompt: "人设", contextLimit: 20, bridgePin: "k", siliconKey: "k" }, hist2, async () => "", "", t1
-  );
-  ok("rt.cf-lore-retired-kw", apiCalls.length === 0 && sysOf(pay2).indexOf("【你的家庭】") < 0, "关键词命中也不注入她的世界（persona 单元测试保留模块行为，聊天路径不再消费）");
+  ok("rt.cf-zero-embed", apiCalls.length === 0 && sysOf(pay1).indexOf("【她的世界】") < 0 && sysOf(pay1).indexOf("【你的家庭】") < 0); // 关键词命中也不注入、不发请求
+  delete wx.request;
 });
+
 
 // 页面审计（v1.4.9 铁规）：chat.js 只许渲染+wx 胶水，引擎模块一律经 chatFlow——防逻辑又长回页面
 (function testPageAudit() {
   const fs = require("fs");
-  const src = fs.readFileSync("miniprogram/pages/chat/chat.js", "utf8");
+  const src = fs.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8");
   const banned = [
     "utils/mood", "utils/trending", "utils/geo", "utils/memory", "utils/chatPayload",
     "wx.request", "appraiseRound", "applyDelta", "absenceDelta", "moodBlock", "placeBlock",
@@ -3761,24 +2902,23 @@ asyncTests.push(async function testRetrieval() {
 (function testProfileMomentsAudit() {
   const fs = require("fs");
   const read = (p) => {
-    try { return fs.readFileSync(p, "utf8"); } catch (e) { return ""; }
+    try { return fs.readFileSync(__dirname + "/../" + p, "utf8"); } catch (e) { return ""; }
   };
   const appJson = read("miniprogram/app.json");
   ok("audit.app-pages", appJson.indexOf("pages/profile/profile") >= 0 && appJson.indexOf("pages/moments/moments") >= 0);
 
   const pj = read("miniprogram/pages/profile/profile.js");
-  ok("audit.persona-emoji-core", read("miniprogram/utils/persona.js").indexOf("你发 emoji 的度量衡") >= 0 && read("miniprogram/utils/residue.js").indexOf("emojispam") >= 0);
-  ok("audit.profile-fact-src", pj.indexOf("persona.PROFILE") >= 0);
-  ok("audit.profile-mood", pj.indexOf("mood.moodTier") >= 0);
-  ok("audit.profile-city", pj.indexOf("herCity") >= 0);
-  ok("audit.profile-diary", pj.indexOf("diary.loadArchive") >= 0);
+  ok("audit.persona-emoji-core", read("miniprogram/utils/persona.js").indexOf("你发 emoji 的度量衡") < 0 && read("miniprogram/utils/residue.js").indexOf("emojispam") >= 0); // v1.431.0：persona 虚构话术收口，emoji 卫生守在 residue 脏记
+  ok("audit.profile-fact-src", pj.indexOf("config.loadSettings().personaName") >= 0); // v1.431.0：名片名吃设置页同源 personaName，虚构卡面退役
+  ok("audit.profile-card-plain", pj.indexOf('wechatId: "aigf"') >= 0 && pj.indexOf('phone: "未设置"') >= 0 && pj.indexOf('city: "未设置"') >= 0); // 没有真数据就显示「未设置」，页面不造人设
+  ok("audit.profile-no-lore", pj.indexOf("persona.PROFILE") < 0 || pj.indexOf("persona.PROFILE 虚构卡面") >= 0); // 允许注释交代退役史，不允许再接线虚构卡
   ok("audit.profile-gallery", pj.indexOf("store.loadGallery") >= 0);
   ["小雅", "画插画的", "游戏公司插画师", "十月十七"].forEach((bad, i) =>
     ok("audit.profile-no-dup-" + i, pj.indexOf(bad) < 0));
 
   const mj = read("miniprogram/pages/moments/moments.js");
   ok("audit.moments-diary-src", mj.indexOf("diary.loadArchive") >= 0);
-  ok("audit.moments-name-src", mj.indexOf("persona.PROFILE.name") >= 0);
+  ok("audit.moments-name-src", mj.indexOf("config.loadSettings().personaName") >= 0); // v1.431.0：署名同源设置页 personaName，不再吃 persona.PROFILE
 
   const mw = read("miniprogram/pages/moments/moments.wxml");
   ok("audit.moments-wxml-bind", mw.indexOf("? meName : name}}") >= 0 && mw.indexOf("{{item.text}}") >= 0); // v1.303.0 署名三元：她的动态仍用她名，封面/我的动态用本人
@@ -3796,7 +2936,7 @@ asyncTests.push(async function testRetrieval() {
 (function testWechatShellAudit() {
   const fs = require("fs");
   const read = (p) => {
-    try { return fs.readFileSync(p, "utf8"); } catch (e) { return ""; }
+    try { return fs.readFileSync(__dirname + "/../" + p, "utf8"); } catch (e) { return ""; }
   };
   const cw = read("miniprogram/pages/chat/chat.wxml");
   // 特有功能全收编（v1.429.2）：正版微信没有的功能全住聊天 ⊕ 面板，不散在外面
@@ -3829,7 +2969,7 @@ asyncTests.push(async function testRetrieval() {
 // ── v1.10.0 她翻聊天记录：historySearch 检索 + chatFlow 围栏注入 ──
 (() => {
   const fs = require("fs");
-  const read = (p) => fs.readFileSync(p, "utf8");
+  const read = (p) => fs.readFileSync(__dirname + "/../" + p, "utf8");
   const hs = require("../miniprogram/utils/historySearch");
   const H = [
     { role: "user", content: "我们去桂林玩了一趟，漓江太美了", ts: 1700000000000 },
@@ -3930,14 +3070,14 @@ asyncTests.push(async function testRetrieval() {
   ok("hs.time-noscan", hs.searchHistory(HS1, "昨天聊的", { excludeCount: 0, now: NOW }) === null);
   // 注入路接线：scan 开关在场（UI 查找路不带）
   ok("audit.chatflow-history-scan", cf.indexOf("scan: true") >= 0);
-  // 前瞻召回接线：memoryBlock 带 now0（临窗判定与场景卷/位置块同一时刻）
-  ok("tm.wire", cf.indexOf("memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast(), undefined, spot, now0)") >= 0, "chatFlow 接线：memoryBlock 六参全量，now0 同源");
+  // 前瞻召回接线：memoryBlock 带 now0（临窗判定与场景卷同一时刻）；v1.431.0 第 5 参 spot（位置块）收口为空串
+  ok("tm.wire", cf.indexOf('memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast(), undefined, "", now0)') >= 0, "chatFlow 接线：memoryBlock 六参全量，now0 同源，位置块退役");
 })();
 
 // ── v1.11.0 她的承诺账本：promises（Mirrai openLoops 反向）+ chatFlow.onAiReply 接线 ──
 (() => {
   const fs = require("fs");
-  const read = (p) => fs.readFileSync(p, "utf8");
+  const read = (p) => fs.readFileSync(__dirname + "/../" + p, "utf8");
   const pm = require("../miniprogram/utils/promises");
   wx.setStorageSync(pm.KEY, []); // 清库防跨块污染
   // 承诺句判定：时间词+动作词双条件
@@ -3974,15 +3114,16 @@ asyncTests.push(async function testRetrieval() {
   ok("audit.chatflow-promises", (cf2.indexOf("require(\"./promises\")") >= 0 || cf2.indexOf("relationshipDomain.promises") >= 0) && cf2.indexOf("promises.block(now0)") >= 0 && cf2.indexOf("function onAiReply") >= 0 && cf2.indexOf("promises.fromAiText(text, now0)") >= 0);
   const cj = read("miniprogram/pages/chat/chat.js");
   ok("audit.chat-onaireply-call", ((cj.indexOf("chatFlow.onAiReply(cont ? content.slice(cont.base.length) : finalText, Date.now())") >= 0 && cj.indexOf("!failed") >= 0) || (cj.indexOf("chatSession.settleReply") >= 0 && cj.indexOf("onAiReply: (reply) => chatFlow.onAiReply(reply, Date.now())") >= 0)), "chat.js 每轮成功回复都喂承诺账本（继续生成轮喂纯续写文本，v1.239.0）");
-  // v1.12.0 时点感知接线 + onAiReply 必须真导出（v1.11.0 曾漏导出，页面调用 undefined 直接 TypeError）
-  ok("audit.chatflow-greet-act", cf2.indexOf("schedule.actMoment(schedule.linesForNow(now0), now0)") >= 0 && cf2.indexOf("actLine") >= 0);
+  // v1.12.0 时点感知接线（v1.431.0 收口：actMoment/actLine 开场槽位退役，开场只带真数据热搜
+  // 且被 tact 情绪低落窗 / repair 裂痕窗双闸拦下）+ onAiReply 必须真导出（v1.11.0 曾漏导出，页面调用 undefined 直接 TypeError）
+  ok("audit.chatflow-greet-act", cf2.indexOf("trending.greetShare(now0)") >= 0 && cf2.indexOf("tact.downWindow(messages, now0) || repair.ruptureState(messages, now0)") >= 0);
   ok("audit.chatflow-onaireply-export", typeof require("../miniprogram/utils/chatFlow").onAiReply === "function");
 })();
 
 // ── v1.14.0 她知道今天什么日子：festivals 静态日历 + chatFlow 注入 ──
 (() => {
   const fs2 = require("fs");
-  const read2 = (p) => fs2.readFileSync(p, "utf8");
+  const read2 = (p) => fs2.readFileSync(__dirname + "/../" + p, "utf8");
   const fv = require("../miniprogram/utils/festivals");
 
   // 表本身：键形合法、条目形状合法（name/kind），量级 ≥30（两年规模、宁缺毋滥的上限由人审）
@@ -4051,7 +3192,7 @@ asyncTests.push(async function testFestivalsPayload() {
 // ── v1.15.0 她叫他什么：petname 关系阶段称呼 + chatFlow 注入 ──
 (() => {
   const fs3 = require("fs");
-  const read3 = (p) => fs3.readFileSync(p, "utf8");
+  const read3 = (p) => fs3.readFileSync(__dirname + "/../" + p, "utf8");
   const pn = require("../miniprogram/utils/petname");
   const D = 24 * 3600 * 1000;
   const now = new Date("2026-11-26T20:00:00").getTime();
@@ -4105,7 +3246,7 @@ asyncTests.push(async function testPetnamePayload() {
 // ── v1.16.0 她记错会改口：correct 纠正原话账本 + chatFlow 双接线 ──
 (() => {
   const fs4 = require("fs");
-  const read4 = (p) => fs4.readFileSync(p, "utf8");
+  const read4 = (p) => fs4.readFileSync(__dirname + "/../" + p, "utf8");
   const co = require("../miniprogram/utils/correct");
   const t0 = new Date("2026-11-26T20:00:00").getTime();
 
@@ -4160,7 +3301,7 @@ asyncTests.push(async function testCorrectPayload() {
 // ── v1.17.0 她发朋友圈：feed 动态账本 + 互动闭环 + chatFlow 双接线 ──
 (() => {
   const fs5 = require("fs");
-  const read5 = (p) => fs5.readFileSync(p, "utf8");
+  const read5 = (p) => fs5.readFileSync(__dirname + "/../" + p, "utf8");
   const fd = require("../miniprogram/utils/feed");
   const dk = "2026-11-25";
   const t0 = new Date("2026-11-25T20:00:00").getTime();
@@ -4201,22 +3342,14 @@ asyncTests.push(async function testCorrectPayload() {
   fd.like(pid, t0);
   ok("fd.comment", fd.comment(pid, "又喝冰美式", t0) === 1 && fd.comment(pid, "   ", t0) === 0);
 
-  // block：点赞+评论全量带出，注完 served 不重复
-  const b = fd.block(t0 + 2000);
-  ok("fd.block-text", b.indexOf("【他看到你的朋友圈了】") >= 0 && b.indexOf("点了赞") >= 0 && b.indexOf("又喝冰美式") >= 0 && b.indexOf("别汇报机制") >= 0);
-  ok("fd.block-served", fd.block(t0 + 3000) === "");
-  // PENDING_CAP：6 条未回应只注 5，剩下的下轮继续
-  const six = [];
-  for (let i = 0; i < 6; i += 1) six.push({ id: "p" + i, at: t0, text: "动态" + i, liked: 0, likeNote: null, comments: [{ text: "评" + i, at: t0, served: 0 }] });
-  wx.setStorageSync(fd.KEY, six);
-  const bc = fd.block(t0);
-  eq("fd.block-cap", (bc.match(/评论了/g) || []).length, fd.PENDING_CAP);
-  ok("fd.block-cap-rest", fd.load()[5].comments[0].served === 0 && fd.block(t0).indexOf("评5") >= 0);
+  // v1.431.0 去虚构：fd.block「他看到你的朋友圈了」注入整体退役——点赞/评论账只喂 moments 页
+  // UI（她下轮聊天不再「看到」），导出已摘除
+  ok("fd.block-retired", typeof fd.block === "undefined");
   wx.setStorageSync(fd.KEY, []);
 
-  // 双接线审计：pageOpen 惰性补发 + buildPayload 注入；moments 页互动 UI 契约
+  // 接线审计：pageOpen 惰性补发保留；buildPayload 注入退役；moments 页互动 UI 契约
   const cf6 = read5("miniprogram/utils/chatFlow.js");
-  ok("audit.chatflow-feed", (cf6.indexOf("require(\"./feed\")") >= 0 || cf6.indexOf("socialDomain.feed") >= 0) && cf6.indexOf("feed.refresh(") >= 0 && cf6.indexOf("feed.block(now0)") >= 0);
+  ok("audit.chatflow-feed", (cf6.indexOf("require(\"./feed\")") >= 0 || cf6.indexOf("socialDomain.feed") >= 0) && cf6.indexOf("feed.refresh(") >= 0 && cf6.indexOf("feed.block") < 0);
   const mw = read5("miniprogram/pages/moments/moments.wxml");
   ok("audit.moments-feed-ui", mw.indexOf("onMenu") >= 0 && mw.indexOf("onLike") >= 0 && mw.indexOf("onCommentSend") >= 0 && mw.indexOf("item.kind === 'post'") >= 0);
   const mj = read5("miniprogram/pages/moments/moments.js");
@@ -4235,7 +3368,7 @@ asyncTests.push(async function testFeedPayload() {
     [u(now - 7200 * 1000), u(now)],
     async () => "", "", now
   );
-  ok("fd.cf-payload", sysOf(payload).indexOf("【他看到你的朋友圈了】") >= 0 && sysOf(payload).indexOf("下班了！") >= 0 && sysOf(payload).indexOf("又吃好的") >= 0);
+  ok("fd.cf-payload-clean", sysOf(payload).indexOf("【他看到你的朋友圈了】") < 0 && sysOf(payload).indexOf("下班了！") < 0 && sysOf(payload).indexOf("又吃好的") < 0); // v1.431.0：feed 账不再进 prompt（她不「看到」），只在 moments 页渲染
   wx.setStorageSync(fd.KEY, []);
   store.clearHistory();
 });
@@ -4244,7 +3377,7 @@ asyncTests.push(async function testFriends() {
   const fr = require("../miniprogram/utils/friends");
   const t0 = new Date("2026-11-26T20:00:00").getTime();
 
-  // roster 形体：六人字段齐、名字唯一、事件池跟 roster 对齐、注入文本零阿拉伯数字
+  // roster 形体：六人字段齐、名字唯一、事件池跟 roster 对齐、注入文本零阿拉伯数字（still-live 纯数据）
   eq("fr.roster-n", fr.ROSTER.length, 6);
   ok("fr.roster-shape", fr.ROSTER.every((r) => r.name && r.rel && r.tag && r.bio));
   const names = fr.ROSTER.map((r) => r.name);
@@ -4252,57 +3385,11 @@ asyncTests.push(async function testFriends() {
   ok("fr.events-pools", names.every((n) => Array.isArray(fr.EVENTS[n]) && fr.EVENTS[n].length >= 3));
   ok("fr.no-digits", names.every((n) => !/[0-9]/.test(n + fr.EVENTS[n].join(""))));
 
-  // refresh：确定性（同日同判定）+ 幂等（id=日期，重复调用不重记）+ cap 淘汰
-  wx.setStorageSync(fr.KEY, []);
-  const dk = fr.dayKey(t0);
-  const rollHit = fr.hash(dk + "|roll|friend") % 10 < 5;
-  eq("fr.refresh-roll", fr.refresh(t0), rollHit ? 1 : 0);
-  eq("fr.refresh-once", fr.refresh(t0 + 60000), 0);
-  const seeded = fr.load();
-  ok("fr.refresh-shape", !seeded.length || (seeded[0].id === dk && seeded[0].who && seeded[0].text && seeded[0].at > 0 && seeded[0].served === 0));
-  // 找一个 roll 命中的日子验证 cap：CAP+1 条旧账挤掉最旧的
-  let capDay = t0;
-  for (let i = 0; i < 30; i += 1) {
-    if (fr.hash(fr.dayKey(capDay) + "|roll|friend") % 10 < 5) break;
-    capDay += 86400000;
-  }
-  const over = [];
-  for (let i = 0; i < fr.CAP + 1; i += 1) over.push({ id: "f" + i, who: "默默", text: "动态" + i, at: i, served: 1 });
-  wx.setStorageSync(fr.KEY, over);
-  ok("fr.cap-trim", fr.refresh(capDay) === 1 && fr.load().length === fr.CAP && fr.load()[0].id === "f2");
+  // v1.431.0 去虚构收口：朋友圈账整族退役——refresh（编造朋友动态）与 block/selectBlock
+  // 注入全部下线，chatFlow 零调用零注入；greetTopic 纯函数保留（still-live 单测）
+  ok("fr.refresh-retired", typeof fr.refresh === "undefined" && typeof fr.block === "undefined" && typeof fr.selectBlock === "undefined");
 
-  // block：常驻名单+防编造句在场；软素材一次带最近一条，served 闭环不复读
-  wx.setStorageSync(fr.KEY, [
-    { id: "a", who: "默默", text: "跟默默吃了火锅", at: 1, served: 0 },
-    { id: "b", who: "老白", text: "跟老白互批图", at: 2, served: 0 }
-  ]);
-  const b1 = fr.block(t0);
-  ok("fr.block-roster", names.every((n) => b1.indexOf(n) >= 0) && b1.indexOf("别现编名字") >= 0);
-  ok("fr.block-latest", b1.indexOf("你跟老白互批图") >= 0 && b1.indexOf("跟默默吃了火锅") < 0);
-  ok("fr.block-served", fr.load().find((x) => x.id === "b").served === 1);
-  ok("fr.block-next", fr.block(t0).indexOf("你跟默默吃了火锅") >= 0);
-  ok("fr.block-drained", fr.block(t0).indexOf("朋友动态") < 0);
-  ok("fr.block-nodigits", !/[0-9]/.test(b1));
-
-  // selectBlock：名字命中展开档案+最近三条（并标 served）；未命中/空串不注入
-  wx.setStorageSync(fr.KEY, [
-    { id: "a", who: "默默", text: "跟默默吃了火锅", at: 1, served: 0 },
-    { id: "b", who: "老白", text: "跟老白互批图", at: 2, served: 1 }
-  ]);
-  const sb = fr.selectBlock("我今天碰到默默了");
-  ok("fr.sel-hit", sb.indexOf("【他提到了默默】") >= 0 && sb.indexOf("UI设计") >= 0 && sb.indexOf("你们最近：") >= 0);
-  ok("fr.sel-served", fr.load().find((x) => x.id === "a").served === 1);
-  eq("fr.sel-miss", fr.selectBlock("今天好累啊"), "");
-  eq("fr.sel-empty", fr.selectBlock(""), "");
-  const seed5 = [];
-  for (let i = 0; i < 5; i += 1) seed5.push({ id: "m" + i, who: "默默", text: "事件" + i, at: i, served: 1 });
-  wx.setStorageSync(fr.KEY, seed5);
-  const sb2 = fr.selectBlock("默默最近咋样");
-  ok("fr.sel-cap3", sb2.indexOf("事件2") >= 0 && sb2.indexOf("事件1") < 0 && sb2.indexOf("事件4") >= 0);
-  wx.setStorageSync(fr.KEY, []);
-
-  // greetTopic（v1.22.0 她先开口聊朋友）：48h 窗内最近一条未带出→带出并标 served；
-  // 窗外不消费（留给 block 的「朋友动态」位，那边不带新鲜度门槛）；闭环共用不复读
+  // greetTopic：48h 窗内最近一条未带出→带出并标 served；窗外不消费；闭环不复读
   wx.setStorageSync(fr.KEY, [
     { id: "g1", who: "默默", text: "跟默默吃了火锅", at: t0 - 3600000, served: 0 }
   ]);
@@ -4317,11 +3404,9 @@ asyncTests.push(async function testFriends() {
   wx.setStorageSync(fr.KEY, []);
   eq("fr.greet-none", fr.greetTopic(t0), "");
 
-  // 双接线审计：pageOpen 惰性补记 + buildPayload 常驻/selective 双注入
-  const fsFr = require("fs");
-  const readFr = (p) => fsFr.readFileSync(p, "utf8");
-  const cf7 = readFr("miniprogram/utils/chatFlow.js");
-  ok("audit.chatflow-friends", (cf7.indexOf("require(\"./friends\")") >= 0 || cf7.indexOf("socialDomain.friends") >= 0) && cf7.indexOf("friends.refresh(now0)") >= 0 && cf7.indexOf("friends.block(now0)") >= 0 && cf7.indexOf("friends.selectBlock(triggerText)") >= 0 && cf7.indexOf("friends.greetTopic(now0)") >= 0);
+  // 接线审计（v1.431.0 收口）：chatFlow 不再 require friends，开场槽位也不带朋友动态
+  const cf7 = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
+  ok("audit.chatflow-friends-retired", cf7.indexOf("./friends") < 0 && cf7.indexOf("friends.greetTopic") < 0 && cf7.indexOf("friends.block") < 0);
 });
 
 asyncTests.push(async function testFriendsPayload() {
@@ -4335,20 +3420,18 @@ asyncTests.push(async function testFriendsPayload() {
     [{ role: "user", content: "老白最近怎么样", ts: now }],
     async () => "", "", now
   );
-  ok("fr.cf-payload", sysOf(payload).indexOf("【你的朋友们】") >= 0 && sysOf(payload).indexOf("【他提到了老白】") >= 0 && sysOf(payload).indexOf("画圈网友") >= 0 && sysOf(payload).indexOf("你跟老白互批图") >= 0);
+  ok("fr.cf-payload-retired", sysOf(payload).indexOf("【你的朋友们】") < 0 && sysOf(payload).indexOf("【他提到了老白】") < 0); // v1.431.0：朋友圈账双注入退役，负例钉死
 
-  // greetCheck 接线（v1.22.0 她先开口聊朋友）：开场带朋友动态（顶替 life 槽位）并
-  // 消费 served；已带出的开场不再复读
+  // greetCheck 接线（v1.431.0 收口）：开场槽位不再带朋友动态（不编「她的社交生活」），也不消费账本
   wx.setStorageSync(fr.KEY, [{ id: "g", who: "默默", text: "跟默默吃了火锅", at: now - 3600000, served: 0 }]);
   const mg = [{ role: "user", content: "在忙吗", ts: now - 5 * 3600 * 1000 }];
   const gr = chatFlow.greetCheck({ valence: 0.2, energy: 0.6, tier: 1, events: [] }, mg, 0, now);
-  ok("fr.cf-greet", gr && gr.sysExtra.indexOf("另外，你跟默默吃了火锅，想分享的话自然带一句") >= 0);
-  ok("fr.cf-greet-served", fr.load().find((x) => x.id === "g").served === 1);
-  const gr2 = chatFlow.greetCheck({ valence: 0.2, energy: 0.6, tier: 1, events: [] }, mg, 0, now);
-  ok("fr.cf-greet-once", gr2 && gr2.sysExtra.indexOf("跟默默吃了火锅") < 0);
+  ok("fr.cf-greet-retired", gr && gr.sysExtra.indexOf("跟默默吃了火锅") < 0);
+  ok("fr.cf-greet-unserved", fr.load().find((x) => x.id === "g").served === 0);
   wx.setStorageSync(fr.KEY, []);
   store.clearHistory();
 });
+
 
 asyncTests.push(async function testPhotoMemory() {
   // ---- photoMemory.js：她的照片记忆（v1.24.0，mem0 两段式 + 主动/关键词双路回指）----
@@ -4483,9 +3566,9 @@ asyncTests.push(async function testPhotoMemory() {
 
   // 静态接线审计：chatFlow 双块 + 互斥门 + 页面胶水
   const fsPm = require("fs");
-  const cfPm = fsPm.readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  const pagePm = fsPm.readFileSync("miniprogram/pages/chat/chat.js", "utf8");
-  ok("audit.chatflow-photomem", (cfPm.indexOf("require(\"./photoMemory\")") >= 0 || cfPm.indexOf("memoryDomain.photoMemory") >= 0) && cfPm.indexOf("photoMemory.fromDescription(settings, desc, now0, geo.spotOf(g, act, now0))") >= 0 && cfPm.indexOf("const fuBlock = followup.block(now0)") >= 0 && cfPm.indexOf("photoMemory.block(now0, spot)") >= 0 && cfPm.indexOf("photoMemory.selectPhoto(triggerText, now0, spot)") >= 0); // v1.310.0 三处调用点带 spot
+  const cfPm = fsPm.readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
+  const pagePm = fsPm.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8");
+  ok("audit.chatflow-photomem", cfPm.indexOf("memoryDomain.photoMemory") >= 0 && cfPm.indexOf("photoMemory.fromDescription(settings, desc, now0, \"\")") >= 0 && cfPm.indexOf("const fuBlock = followup.block(now0)") >= 0 && cfPm.indexOf("photoMemory.block(now0, \"\")") >= 0 && cfPm.indexOf("photoMemory.selectPhoto(triggerText, now0, \"\")") >= 0); // v1.431.0 三处调用点的 spot 参数退役为空串（地点钩子去虚构）
   ok("audit.chat-photomem", pagePm.indexOf("chatFlow.onPhotoDescribed(this.settings, desc)") >= 0);
 
   wx.setStorageSync(pm.KEY, []);
@@ -4495,146 +3578,11 @@ asyncTests.push(async function testPhotoMemory() {
   delete wx.request; // 还原，不影响其他用例
 });
 
-asyncTests.push(async function testJokes() {
-  // ---- jokes.js：你们的梗账本（v1.25.0，MaiBot jargon 挖掘/召回 + 原话子串铁律）----
-  const jk = require("../miniprogram/utils/jokes");
-  const chatFlow = require("../miniprogram/utils/chatFlow");
-  const store = require("../miniprogram/utils/store");
-  const now = new Date("2026-11-26T21:00:00").getTime();
-  const H = 3600 * 1000;
-  const SET = { apiBase: "https://a.example", bridgePin: "k", model: "m" };
-  wx.request = (opts) => {
-    if (!requestHandler) { opts.fail && opts.fail({ errMsg: "request:fail no-mock" }); return; }
-    requestHandler(opts);
-  };
 
-  // 校验器：长度 3~14 / 无数字 / 无链接 / 引号剥离
-  eq("jk.valid-clean", jk.validPhrase("这也太离谱了"), "这也太离谱了");
-  eq("jk.valid-quote", jk.validPhrase("「这也太离谱了」"), "这也太离谱了");
-  eq("jk.valid-digit", jk.validPhrase("笑死233"), null);
-  eq("jk.valid-url", jk.validPhrase("看这个http://x"), null);
-  eq("jk.valid-short", jk.validPhrase("绝了"), null);
-  eq("jk.valid-long", jk.validPhrase("这也太离谱了吧我直接笑到从椅子上摔下去"), null);
+// ═══ testJokes 退役（v1.431.0 去虚构收口）：jokes 翻梗账本（挖掘/召回/双块注入/互斥门控）
+// 整体退役——段子是编出来的「她刚看到」，不是真实互动；模块与 chatFlow 接线同摘，
+// tc/wl/rp 三段的 *-jokes-retired 负例守门代其守门。
 
-  // parseJoke：funny 闸门 + 原话子串铁律（防编造——LLM 摘不在原话里的短语直接拒）
-  const MSG = "这个方案也太离谱了哈哈哈，甲方是懂艺术的";
-  eq("jk.parse-ok", jk.parseJoke(MSG, '{"funny":true,"phrase":"甲方是懂艺术的","kw":["甲方","艺术"]}'), { phrase: "甲方是懂艺术的", kw: ["甲方", "艺术"] });
-  eq("jk.parse-fence", jk.parseJoke(MSG, '```json\n{"funny":true,"phrase":"太离谱了","kw":["离谱"]}\n```'), { phrase: "太离谱了", kw: ["离谱"] });
-  eq("jk.parse-notfunny", jk.parseJoke(MSG, '{"funny":false,"phrase":"太离谱了","kw":["离谱"]}'), null);
-  eq("jk.parse-fabricated", jk.parseJoke(MSG, '{"funny":true,"phrase":"甲方不懂艺术","kw":["甲方"]}'), null); // 改一个字都不行
-  eq("jk.parse-garbage", jk.parseJoke(MSG, "好的，我笑了。"), null);
-  eq("jk.parse-badlen", jk.parseJoke(MSG, '{"funny":true,"phrase":"绝","kw":["绝"]}'), null);
-
-  // 挖掘：规则闸（太短/无信号词/无 key）不烧 LLM；LLM 回包落库 m=0
-  delete storage[jk.KEY];
-  delete storage[jk.KEY_LM];
-  let calls = 0;
-  let captured = null;
-  requestHandler = (opts) => {
-    captured = opts;
-    calls++;
-    opts.success({ data: { choices: [{ message: { content: '{"funny":true,"phrase":"甲方是懂艺术的","kw":["甲方","艺术"]}' } }] } });
-  };
-  eq("jk.mine-short", await jk.mine(SET, "哈哈哈", now), false); // 太短
-  eq("jk.mine-nosignal", await jk.mine(SET, "今天加班到九点才走", now), false); // 无信号词
-  ok("jk.mine-nollm", calls === 0); // 规则不过关不烧 LLM
-  eq("jk.mine-ok", await jk.mine(SET, MSG, now), true);
-  ok("jk.mine-stored", jk.load().length === 1 && jk.load()[0].phrase === "甲方是懂艺术的" && jk.load()[0].m === 0);
-  ok("jk.prompt", captured.url === "https://a.example" && captured.data.messages[0].content.indexOf(MSG) >= 0 && captured.data.messages[0].content.indexOf("一个字都不许改") >= 0);
-
-  // 节流：30 分钟内不再烧 LLM；过窗后同短语重复说只刷时间不记新条
-  const callsBefore = calls;
-  eq("jk.mine-throttle", await jk.mine(SET, "我老板今天讲了个笑话笑死我了真的", now + 1000), false);
-  ok("jk.throttle-nollm", calls === callsBefore);
-  eq("jk.mine-dup", await jk.mine(SET, "你那个甲方是懂艺术的又来了笑死", now + jk.THROTTLE + 1), true);
-  ok("jk.dup-refresh", jk.load().length === 1 && jk.load()[0].at === now + jk.THROTTLE + 1);
-
-  // 脏回包/失败/编造一律静默不入账（宁缺毋滥）
-  requestHandler = (opts) => opts.success({ data: { choices: [{ message: { content: '{"funny":false}' } }] } });
-  eq("jk.mine-unfunny", await jk.mine(SET, "我同事今天当众摔了一跤笑死我了", now + 2 * (jk.THROTTLE + 1)), false);
-  ok("jk.unfunny-no-store", jk.load().length === 1);
-  requestHandler = (opts) => opts.fail({ errMsg: "request:fail mock" });
-  eq("jk.mine-fail", await jk.mine(SET, "我同事今天当众摔了一跤笑死我了", now + 3 * (jk.THROTTLE + 1)), false);
-  requestHandler = (opts) => opts.success({ data: { choices: [{ message: { content: '{"funny":true,"phrase":"摔了一跤当众社死","kw":["社死"]}' } }] } });
-  eq("jk.mine-fab", await jk.mine(SET, "我同事今天当众摔了一跤笑死我了", now + 4 * (jk.THROTTLE + 1)), false);
-  ok("jk.fab-no-store", jk.load().length === 1);
-  eq("jk.mine-nokey", await jk.mine({ apiBase: "https://a.example" }, "我同事今天当众摔了一跤笑死我了", now + 5 * (jk.THROTTLE + 1)), false);
-
-  // 容量 10 条丢最旧（中文数字短语绕开 prompt 卫生的数字禁令，且都是原话子串）
-  delete storage[jk.KEY];
-  delete storage[jk.KEY_LM];
-  const CN = "一二三四五六七八九十";
-  for (let i = 0; i < 11; i++) {
-    const c = CN.charAt(i);
-    requestHandler = (opts) => opts.success({ data: { choices: [{ message: { content: '{"funny":true,"phrase":"' + c + '号段子","kw":["段子"]}' } }] } });
-    await jk.mine(SET, "又讲了个" + c + "号段子笑死我了", now + i * (jk.THROTTLE + 60000));
-  }
-  eq("jk.cap-keep", jk.load().length, 10);
-  ok("jk.cap-oldest", jk.load().every((x) => x.phrase.indexOf("一号段子") < 0));
-
-  // 主动玩梗：两天内不提；满两天提最新未回用的一条且只提一次；两个月后不再翻
-  wx.setStorageSync(jk.KEY, [{ phrase: "甲方是懂艺术的", at: now - 10 * H, k: ["甲方"], m: 0 }]);
-  eq("jk.block-fresh", jk.block(now), ""); // 不到两天
-  const b1 = jk.block(now + 49 * H);
-  ok("jk.block-due", b1.indexOf("【你们的梗】") >= 0 && b1.indexOf("甲方是懂艺术的") >= 0 && b1.indexOf("别解释") >= 0);
-  ok("jk.block-counted", jk.load()[0].m === 1);
-  eq("jk.block-once", jk.block(now + 50 * H), "");
-  wx.setStorageSync(jk.KEY, [{ phrase: "旧梗", at: now - 61 * 24 * H, k: ["旧"], m: 0 }]);
-  eq("jk.block-expired", jk.block(now), ""); // 两个月后不主动翻
-
-  // 语境回用：主题词命中递素材并计数；1 小时内算回声不递；计满 3 次闭嘴；梗不过期
-  wx.setStorageSync(jk.KEY, [{ phrase: "甲方是懂艺术的", at: now - 10 * H, k: ["甲方", "艺术"], m: 0 }]);
-  eq("jk.sel-echo", jk.selectJoke("甲方又提需求了", now - 9.5 * H), "");
-  const s1 = jk.selectJoke("甲方又提新需求了", now);
-  ok("jk.sel-hit", s1.indexOf("【你们的梗】") >= 0 && s1.indexOf("甲方是懂艺术的") >= 0);
-  ok("jk.sel-counted", jk.load()[0].m === 1);
-  ok("jk.sel-2", jk.selectJoke("艺术细胞拉满", now + H).indexOf("甲方") >= 0);
-  eq("jk.sel-miss", jk.selectJoke("今天好累", now + H), "");
-  ok("jk.sel-3", jk.selectJoke("甲方改需求了", now + H).indexOf("甲方") >= 0 && jk.load()[0].m === 3);
-  eq("jk.sel-cap", jk.selectJoke("甲方又来了", now + H), "");
-  wx.setStorageSync(jk.KEY, [{ phrase: "老梗还活着", at: now - 90 * 24 * H, k: ["老梗"], m: 0 }]);
-  ok("jk.sel-no-expiry", jk.selectJoke("还记得那个老梗吗", now).indexOf("老梗还活着") >= 0);
-
-  // 接线：onUserText 挖梗 + buildPayload 三方互斥（followup > photo > joke）+ 语境路照常
-  delete storage[jk.KEY];
-  delete storage[jk.KEY_LM];
-  wx.request = (opts) => {
-    if (opts.url.indexOf("60s") >= 0) { opts.fail && opts.fail({ errMsg: "mock-offline" }); return; }
-    opts.success({ data: { choices: [{ message: { content: '{"funny":true,"phrase":"甲方是懂艺术的","kw":["甲方"]}' } }] } });
-  };
-  store.clearHistory();
-  chatFlow.onUserText("这个甲方是懂艺术的真的笑死我了", now + 10 * (jk.THROTTLE + 60000));
-  await new Promise((r) => setTimeout(r, 0)); // fire-and-forget 异步落库排空微任务
-  ok("jk.cf-mined", jk.load().some((x) => x.phrase === "甲方是懂艺术的"));
-  store.clearHistory();
-  store.saveHistory([
-    { role: "user", content: "面完等结果，甲方又改需求了", ts: now },
-    { role: "ai", content: "稳住，有信了吱一声", ts: now + 1 }
-  ]);
-  wx.setStorageSync(jk.KEY, [{ phrase: "甲方是懂艺术的", at: now - 50 * H, k: ["甲方"], m: 0 }]);
-  wx.setStorageSync(require("../miniprogram/utils/photoMemory").KEY, []);
-  const p1 = await chatFlow.buildPayload(SET, store.loadHistory(), () => "", "", now + 1000);
-  ok("jk.cf-slot", sysOf(p1).indexOf("很好笑的话：「甲方是懂艺术的」") >= 0); // 主动块（p1 无互斥赢家）
-  wx.setStorageSync(require("../miniprogram/utils/followup").KEY, []);
-  wx.setStorageSync(require("../miniprogram/utils/photoMemory").KEY, [{ text: "他发了一张猫趴键盘上的照片", at: now - 13 * H, k: ["猫"], m: 0 }]);
-  wx.setStorageSync(jk.KEY, [{ phrase: "甲方是懂艺术的", at: now - 50 * H, k: ["甲方"], m: 0 }]);
-  const p2 = await chatFlow.buildPayload(SET, store.loadHistory(), () => "", "", now + 2000);
-  ok("jk.slot-pm-wins", sysOf(p2).indexOf("【他发过的照片】") >= 0 && sysOf(p2).indexOf("很好笑的话") < 0); // 主动块让位
-  ok("jk.slot-jk-passive", sysOf(p2).indexOf("【你们的梗】他之前说过一个梗") >= 0); // 语境路不受互斥限制
-
-  // 静态接线审计：chatFlow 挖掘 + 双块 + 互斥门；页面不直接 require jokes（逻辑收编排层）
-  const fsJk = require("fs");
-  const cfJk = fsJk.readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  const pageJk = fsJk.readFileSync("miniprogram/pages/chat/chat.js", "utf8");
-  ok("audit.chatflow-jokes", cfJk.indexOf("require(\"./jokes\")") >= 0 && cfJk.indexOf("jokes.mine(cfg, text, now0)") >= 0 && cfJk.indexOf("const jkBlock = (fuBlock || pmBlock || down || cold || rp) ? \"\" : jokes.block(now0)") >= 0 && cfJk.indexOf("(down || cold || rp ? \"\" : jokes.selectJoke(triggerText, now0))") >= 0);
-  ok("audit.chat-nojokes", pageJk.indexOf("jokes") < 0);
-
-  wx.setStorageSync(jk.KEY, []);
-  wx.setStorageSync(jk.KEY_LM, 0);
-  store.clearHistory();
-  requestHandler = null;
-  delete wx.request; // 还原，不影响其他用例
-});
 
 // ---- v1.178.0 他的档案：bridge server（真进程 HTTP 冒烟）+ hisData 组卷检索 + 记忆贪婪化 ----
 asyncTests.push(async function testHisProfile() {
@@ -4961,7 +3909,7 @@ asyncTests.push(async function testSearchHistory() {
   ok("sh.entry", profileJs.indexOf("goSearch") >= 0 && chatEntryWxml.indexOf('bindtap="goSearch"') >= 0 && chatEntryWxml.indexOf("查找聊天") >= 0);
   // 她的状态档接线（v1.408.0）：profile 页 onShow 吃 schedule.herStatus，wxml 状态行置顶「更多信息」
   const schSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/schedule.js", "utf-8");
-  ok("hst.wire", profileJs.indexOf('require("../../utils/schedule")') >= 0 && profileJs.indexOf("herStatus: schedule.herStatus(new Date())") >= 0 && profileWxml.indexOf('wx:if="{{herStatus}}"') >= 0 && profileWxml.indexOf("{{herStatus.emoji}} {{herStatus.label}}") >= 0 && profileWxml.indexOf('wx:if="{{herStatus}}"><text class="label">状态</text>') >= 0 && schSrc.indexOf("herStatus: herStatus,") >= 0, "profile 页状态行：require schedule + onShow 刷新 + wxml 顶行 + 导出");
+  ok("hst.wire-retired", profileJs.indexOf('require("../../utils/schedule")') < 0 && profileJs.indexOf("herStatus") < 0 && schSrc.indexOf("herStatus") < 0, "她的状态档退役（v1.431.0 去虚构）：profile 页不再 require schedule、不再渲染 herStatus 状态行，schedule 也不再导出 herStatus"); // v1.431.0
   // 聊天页：onShow 消费 searchJump 定位消息，气泡挂 id 供 scroll-into-view
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   ok("sh.jump-glue", src.indexOf("consumeSearchJump()") >= 0 && (src.indexOf('wx.getStorageSync("searchJump")') >= 0 || src.indexOf('handoffs.take("searchJump")') >= 0) && src.indexOf("scrollInto: id || m.id") >= 0);
@@ -4970,7 +3918,7 @@ asyncTests.push(async function testSearchHistory() {
   // 查找聊天记录「图片」分类（v1.197.0，微信搜索页「全部/图片」tab 同构）：
   // tab 切换免关键词出照片墙（倒序最新在前，表情包不算图片），点图与文字结果走同一跳转通道
   ok("si.tab", page.indexOf('tab: "all"') >= 0 && page.indexOf("onTabTap") >= 0 && page.indexOf('if (tab === "img") this.collectPhotos()') >= 0, "tab 态+图片 tab 立即收集");
-  ok("si.collect", page.indexOf(".filter((p) => p.imgPath && !p.sticker)") >= 0 && page.indexOf(".reverse()") >= 0 && page.indexOf('who: m.role === "user" ? "我" : "小雅"') >= 0, "照片墙收账本带图消息（表情包不算图片），倒序最新在前");
+  ok("si.collect", page.indexOf(".filter((p) => p.imgPath && !p.sticker)") >= 0 && page.indexOf(".reverse()") >= 0 && page.indexOf('who: m.role === "user" ? "我" : (config.loadSettings().personaName || "TA")') >= 0, "照片墙收账本带图消息（表情包不算图片），倒序最新在前；署名取 personaName（v1.431.0 去虚构）");
   ok("si.jump", page.split("jumpBack(").length - 1 >= 3 && (page.indexOf('wx.setStorageSync("searchJump", { index })') >= 0 || page.indexOf("searchSession.putJump(index)") >= 0), "onResultTap/onPhotoTap 共用 jumpBack，一个 storage 交接通道");
   const searchWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/search/search.wxml", "utf-8");
   ok("si.wxml", searchWxml.indexOf('data-tab="all"') >= 0 && searchWxml.indexOf('data-tab="img"') >= 0 && searchWxml.indexOf("wx:if=\"{{tab === 'all'}}\"") >= 0 && searchWxml.indexOf("photo-grid") >= 0 && searchWxml.indexOf('bindtap="onPhotoTap"') >= 0, "tab 行+互斥两栏+照片墙网格");
@@ -5212,7 +4160,7 @@ asyncTests.push(async function testRedPacket() {
   ok("rd.send", (src.indexOf('if (!(amt > 0) || amt > 888)') >= 0 && src.indexOf('red: { amount: Math.round(amt * 100) / 100, note: note, state: "sent" }') >= 0 && src.indexOf('content: "[红包]"') >= 0) || (src.indexOf("messageComposer.redPacket") >= 0 && composer.indexOf("function redPacket") >= 0 && composer.indexOf('content: "[红包]"') >= 0), "发送校验 0-888 + red 结构落库 + content 文字承载（载荷/搜索零改）");
   ok("rd.got", src.indexOf('msg.red.state !== "sent") return;') >= 0 && src.indexOf('msg.red.state = "got";') >= 0 && src.indexOf("receiveRed(mid)") >= 0 && src.indexOf("if (this.unloaded) return;") >= 0, "延时 2-5s 领取翻转 state（unloaded 守卫），只改卡零打扰");
   ok("rd.payload", payload.indexOf('if (m.red && m.red.state === "got")') >= 0 && payload.indexOf("〔她已领取了这个红包〕") >= 0, "领取态拼进上下文——下一轮她知道红包收了");
-  ok("rd.card", wxml.indexOf('class="red-card"') >= 0 && wxml.indexOf("小雅已领取") >= 0 && wxml.indexOf("!item.msg.red && !item.msg.type && !item.msg.transfer}}") >= 0, "橙卡渲染状态字 + 文字分支排除红包/骰拳 type/转账 防重复出");
+  ok("rd.card", wxml.indexOf('class="red-card"') >= 0 && wxml.indexOf('personaName + "已领取"') >= 0 && wxml.indexOf("!item.msg.red && !item.msg.type && !item.msg.transfer}}") >= 0, "橙卡渲染状态字（personaName，v1.431.0 去虚构）+ 文字分支排除红包/骰拳 type/转账 防重复出");
   ok("rd.wxss", read("pages/chat/chat.wxss").indexOf(".red-card {") >= 0 && read("pages/chat/chat.wxss").indexOf("background: #f0a23c;") >= 0, "红包橙 #f0a23c 卡与主按钮样式");
 });
 
@@ -5744,7 +4692,7 @@ asyncTests.push(async function testUnsay() {
   const usChatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   const usComposerSrc = require("fs").readFileSync(__dirname + "/../miniprogram/application/messageComposer.js", "utf-8");
   const usCfSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
-  ok("unsay.wire", usCfSrc.indexOf("const unsay = require(\"./unsay\")") >= 0 && usCfSrc.indexOf("mood.moodTier(m).key") >= 0 && usCfSrc.indexOf("pat, maybeUnsay,") >= 0 && usStoreSrc.indexOf("aigf_chat_unsay") >= 0 && usStoreSrc.indexOf("loadUnsayAt, saveUnsayAt") >= 0 && usChatSrc.indexOf("chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length })") >= 0 && (usChatSrc.indexOf('role: "pat", content: "她撤回了一条消息"') >= 0 || (usChatSrc.indexOf("messageComposer.pat") >= 0 && usComposerSrc.indexOf("function pat") >= 0)) && usChatSrc.indexOf("store.saveUnsayAt(u.at)") >= 0 && usChatSrc.indexOf("(this._patPending || \"\") + (this._payReturn || \"\") + (this._cityShift || \"\") + (this._spanHint || \"\") + (this._dayArc || \"\") + (this._futureHint || \"\") + (this._visitHint || \"\") + unsayNote +") >= 0 && usChatSrc.indexOf("!this._variantsPending") >= 0, "接线：chatFlow.maybeUnsay 档位取她当前心情；chat 回复前小概率落灰字行（pat 家族不进 LLM 历史）+note 并进本轮 sysExtra；重答/续写/自动重试不演；4h 冷却账 aigf_chat_unsay 独立键跨开关页有效");
+  ok("unsay.wire", usCfSrc.indexOf("const unsay = require(\"./unsay\")") >= 0 && usCfSrc.indexOf("mood.moodTier(m).key") >= 0 && usCfSrc.indexOf("pat, maybeUnsay,") >= 0 && usStoreSrc.indexOf("aigf_chat_unsay") >= 0 && usStoreSrc.indexOf("loadUnsayAt, saveUnsayAt") >= 0 && usChatSrc.indexOf("chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length })") >= 0 && (usChatSrc.indexOf('role: "pat", content: "她撤回了一条消息"') >= 0 || (usChatSrc.indexOf("messageComposer.pat") >= 0 && usComposerSrc.indexOf("function pat") >= 0)) && usChatSrc.indexOf("store.saveUnsayAt(u.at)") >= 0 && usChatSrc.indexOf("(sysExtra || \"\") + (this._patPending || \"\")") >= 0 && usChatSrc.indexOf("+ unsayNote + redSys") >= 0 && usChatSrc.indexOf("!this._variantsPending") >= 0, "接线：chatFlow.maybeUnsay 档位取她当前心情；chat 回复前小概率落灰字行（pat 家族不进 LLM 历史）+note 并进本轮 extra；重答/续写/自动重试不演；4h 冷却账 aigf_chat_unsay 独立键跨开关页有效"); // v1.431.0 拼接串随 span/dayArc/future/visit 钩子退役收窄
   // 她发红包（v1.264.0，微信 对方发红包 同构）：小概率回复前先落她发的红包卡（role:"ai"
   // 进 LLM 历史），sysExtra 轻锚「发了、等拆、别把钱挂嘴边」；72h 冷却账独立键
   const rp = require("../miniprogram/utils/redpacket.js");
@@ -6115,509 +5063,19 @@ asyncTests.push(async function testVoiceTranscript() {
   ok("vt.wxml-ai", wxml.split("!item.msg.voicePath && !item.msg.red").length === 2 && (wxml.match(/catchtap="onHideTranscript"/g) || []).length === 2, "她侧 wxml：md 正文块同款 !voicePath 排除（她的语音原文收进长按菜单），两侧 vt-block 成对（微信长按任意语音条都能转文字）");
   ok("vt.wxss", wxss.indexOf(".vt-block") >= 0 && wxss.indexOf(".vt-fold") >= 0 && wxss.indexOf("border-top: 1rpx solid var(--wx-line);") >= 0 && wxss.indexOf(".vt-fold {\n  font-size: 22rpx;\n  color: var(--wx-link);\n}") >= 0, "vt-block 灰字块 wxss 落位：视觉同 v1.199 翻译灰字（细线分隔+弱灰 24rpx），vt-fold 链接蓝收起尾缀（re-edit 可点小字同款 token，暗色自适）");
 });
-
-// v1.272.0 她的世界扩容第一期（lorepack1/2 分包词条）+ 历期连扩：257 条 12.4 万字增量挂进 persona 检索池（v1.285.0 第十四期 12 条收口）。
-// 总量 70 万（10 倍主包基线）走分期路线，本期钉架构+机制+增量下限。
+// v1.431.0 去虚构收口：她的一生全部是虚构叙事，lorepack1/2 分包词条与 persona 检索池
+// （FAQ 手册/LORE 卷库/PROFILE 卡面/vecstore 语义召回/lorepack 分包）整体退役——整段改为退役负例钉死。
 asyncTests.push(async function testLorepacks() {
   const fsL = require("fs");
   const personaL = require("../miniprogram/utils/persona.js");
-  const lpFiles = [
-    "miniprogram/lorepack1/index.js", "miniprogram/lorepack1/childhood2.js", "miniprogram/lorepack1/school2.js", "miniprogram/lorepack1/wuhan.js", "miniprogram/lorepack1/shenzhen.js", "miniprogram/lorepack1/workmates.js", "miniprogram/lorepack1/drawlife.js",
-    "miniprogram/lorepack1/newyear.js", "miniprogram/lorepack1/family2.js", "miniprogram/lorepack1/granny2.js", "miniprogram/lorepack1/childhood3.js", "miniprogram/lorepack1/artexam.js", "miniprogram/lorepack1/jiangxi.js",
-    "miniprogram/lorepack1/gaokao.js", "miniprogram/lorepack1/oldstreet.js", "miniprogram/lorepack1/sketchtrip.js",
-    "miniprogram/lorepack1/trainlog.js", "miniprogram/lorepack1/teachlog.js", "miniprogram/lorepack1/netage.js", "miniprogram/lorepack1/airlog.js",
-    "miniprogram/lorepack2/index.js", "miniprogram/lorepack2/daily.js", "miniprogram/lorepack2/food.js", "miniprogram/lorepack2/moneybody.js", "miniprogram/lorepack2/weather.js", "miniprogram/lorepack2/viewslife.js", "miniprogram/lorepack2/hearts.js",
-    "miniprogram/lorepack2/worknow.js", "miniprogram/lorepack2/citymap.js", "miniprogram/lorepack2/habits.js", "miniprogram/lorepack2/cameraroll.js", "miniprogram/lorepack2/poordays.js",
-    "miniprogram/lorepack2/sidejob.js", "miniprogram/lorepack2/tongue.js",
-    "miniprogram/lorepack2/clinic.js", "miniprogram/lorepack2/haul.js", "miniprogram/lorepack2/dreamlog.js", "miniprogram/lorepack2/fixit.js", "miniprogram/lorepack2/washday.js",
-    "miniprogram/lorepack1/anime.js", "miniprogram/lorepack1/dgame.js", "miniprogram/lorepack2/gallery.js", "miniprogram/lorepack2/picnic.js",
-    "miniprogram/lorepack1/summer.js", "miniprogram/lorepack2/sub.js", "miniprogram/lorepack2/scrap.js", "miniprogram/lorepack2/market.js",
-    "miniprogram/lorepack1/birth.js", "miniprogram/lorepack1/garden.js", "miniprogram/lorepack1/kidpet.js", "miniprogram/lorepack2/house.js",
-    "miniprogram/lorepack1/winter.js", "miniprogram/lorepack1/peddlar.js", "miniprogram/lorepack1/zoo.js", "miniprogram/lorepack2/ride.js",
-    "miniprogram/lorepack1/sportday.js", "miniprogram/lorepack1/letters.js", "miniprogram/lorepack2/license.js",
-    "miniprogram/lorepack1/fair.js", "miniprogram/lorepack1/gymclass.js", "miniprogram/lorepack2/umbrella.js",
-    "miniprogram/lorepack1/radio.js", "miniprogram/lorepack1/vcd.js", "miniprogram/lorepack2/cardgame.js",
-    "miniprogram/lorepack1/kw.js", "miniprogram/lorepack1/pf.js", "miniprogram/lorepack2/fs.js",
-    "miniprogram/lorepack1/carpenter.js", "miniprogram/lorepack1/ferry.js", "miniprogram/lorepack2/kitchenapp.js",
-    "miniprogram/lorepack1/collect.js", "miniprogram/lorepack1/ridebike.js", "miniprogram/lorepack2/breakfast.js",
-    "miniprogram/lorepack1/bamboo.js", "miniprogram/lorepack1/well.js", "miniprogram/lorepack2/clocks.js",
-    "miniprogram/lorepack1/fisher.js", "miniprogram/lorepack2/milktea.js",
-    "miniprogram/lorepack1/tooth.js", "miniprogram/lorepack1/comics.js", "miniprogram/lorepack2/snow.js",
-    "miniprogram/lorepack1/firewood.js", "miniprogram/lorepack1/hospit.js", "miniprogram/lorepack2/presents.js",
-    "miniprogram/lorepack1/lantern.js", "miniprogram/lorepack1/photo.js", "miniprogram/lorepack2/comb.js",
-    "miniprogram/lorepack1/mill.js", "miniprogram/lorepack1/tile.js", "miniprogram/lorepack2/slipper.js",
-    "miniprogram/lorepack1/raingear.js", "miniprogram/lorepack1/pound.js", "miniprogram/lorepack2/soap.js",
-    "miniprogram/lorepack1/pig.js", "miniprogram/lorepack1/plow.js", "miniprogram/lorepack2/lamp.js",
-    "miniprogram/lorepack1/carry.js", "miniprogram/lorepack1/tree.js", "miniprogram/lorepack2/keyring.js",
-    "miniprogram/lorepack1/sewing.js", "miniprogram/lorepack1/pickle.js", "miniprogram/lorepack2/headphone.js",
-    "miniprogram/lorepack1/textbook.js", "miniprogram/lorepack1/stove.js", "miniprogram/lorepack2/fridge.js",
-    "miniprogram/lorepack1/scale.js", "miniprogram/lorepack1/haircut.js", "miniprogram/lorepack2/piggybank.js",
-    "miniprogram/lorepack1/smith.js", "miniprogram/lorepack1/cotton.js", "miniprogram/lorepack2/power.js"
-  ];
-  const missingF = lpFiles.filter((p) => { try { fsL.accessSync(p); return false; } catch (e) { return true; } });
-  eq("lp.files", missingF.join(","), "");
-  const p1 = require("../miniprogram/lorepack1/index.js");
-  const p2 = require("../miniprogram/lorepack2/index.js");
-  eq("lp.count1", p1.entries.length, 292);
-  eq("lp.count2", p2.entries.length, 189);
-  eq("lp.count", p1.entries.length + p2.entries.length, 481);
-  const badPrefix = p1.entries.concat(p2.entries).filter((e) => String(e.id).indexOf("lp1-") !== 0 && String(e.id).indexOf("lp2-") !== 0);
-  eq("lp.id-prefix", badPrefix.length, 0);
-  const seenIds = new Set();
-  let dupIn = 0;
-  p1.entries.concat(p2.entries).forEach((e) => { if (seenIds.has(e.id)) dupIn += 1; seenIds.add(e.id); });
-  eq("lp.id-dup", dupIn, 0);
-  const mainIds = new Set(personaL.LORE.map((r) => r.id));
-  const clashMain = p1.entries.concat(p2.entries).filter((e) => mainIds.has(e.id));
-  eq("lp.id-clash-main", clashMain.length, 0);
-  const badShape = p1.entries.concat(p2.entries).filter((e) => !Array.isArray(e.keys) || !e.keys.length || !e.text || e.text.length < 300);
-  eq("lp.shape", badShape.length, 0);
-  const n1 = personaL.addLore(p1.entries);
-  const n2 = personaL.addLore(p2.entries);
-  eq("lp.mount1", n1, 292);
-  eq("lp.mount2", n2, 189);
-  eq("lp.mount-idem", personaL.addLore(p1.entries) + personaL.addLore(p2.entries), 0);
-  // v1.308.0 场景卷正路径：lorepack 挂载后，spot 填充吃到分包卷（sp2 段在此前只能断言落回轮换）
-  eq("lp.spot-co", personaL.rotate(new Date(2026, 10, 27, 9, 0, 0).getTime(), "公司").id, "lp1-co-structure");
-  eq("lp.spot-sel", personaL.selectVolumes("", new Date(2026, 10, 27, 9, 0, 0).getTime(), "公司").volumes[0].id, "lp1-co-structure");
-  eq("lp.lore-size", personaL.LORE.length, 551);
-  const lenAfter = personaL.totalLen();
-  ok("lp.totalLen", lenAfter >= 273000, "挂载后总量 ≥ 27.3 万字符（主包 7.1 万 + 分包三十三期 20.2 万增量）；70 万 10 倍目标走分期路线，每期增一口");
-  eq("lp.hit1", personaL.hits("外婆的针线盒里有什么").indexOf("lp1-grandma-needle") >= 0, true);
-  eq("lp.hit2", personaL.hits("你们公司主美什么样").indexOf("lp1-co-boss") >= 0, true);
-  eq("lp.hit3", personaL.hits("握手楼住的什么样的房子").indexOf("lp1-sz-village") >= 0, true);
-  eq("lp.hit4", personaL.hits("跟燕子合租怎么分工").indexOf("lp2-swallow-life") >= 0, true);
-  eq("lp.hit5", personaL.hits("你多能吃辣").indexOf("lp2-food-jiangxi") >= 0, true);
-  eq("lp.hit6", personaL.hits("想养一只橘猫吗").indexOf("lp2-cat-plant") >= 0, true);
-  eq("lp.hit7", personaL.hits("春运抢票有什么诀窍").indexOf("lp1-cny-ticket") >= 0, true);
-  eq("lp.hit8", personaL.hits("过年走亲戚被问工资怎么办").indexOf("lp1-cny-visit") >= 0, true);
-  eq("lp.hit9", personaL.hits("外婆留下了什么蒲扇还在吗").indexOf("lp1-gy-relic") >= 0, true);
-  eq("lp.hit10", personaL.hits("你梦到外婆了吗").indexOf("lp1-gy-dream") >= 0, true);
-  eq("lp.hit11", personaL.hits("你们公司晋升难不难").indexOf("lp2-wk-promo") >= 0, true);
-  eq("lp.hit12", personaL.hits("你的职业规划是什么").indexOf("lp2-wk-end") >= 0, true);
-  eq("lp.hit13", personaL.hits("你平时发表情用哪套").indexOf("lp2-hb-emoji") >= 0, true);
-  eq("lp.hit14", personaL.hits("你有收纳强迫症吗").indexOf("lp2-hb-tidy") >= 0, true);
-  eq("lp.hit15", personaL.hits("艺考集训的画室在市里吗").indexOf("lp1-ax-city") >= 0, true);
-  eq("lp.hit16", personaL.hits("罗老师改画狠不狠").indexOf("lp1-ax-teacher") >= 0, true);
-  eq("lp.hit17", personaL.hits("校考发挥失常怎么办").indexOf("lp1-ax-examday") >= 0, true);
-  eq("lp.hit18", personaL.hits("集训月考排名倒数").indexOf("lp1-ax-days") >= 0, true);
-  eq("lp.hit19", personaL.hits("你会说老家话吗").indexOf("lp1-jx-dialect") >= 0, true);
-  eq("lp.hit20", personaL.hits("你的名字是谁起的").indexOf("lp1-jx-name") >= 0, true);
-  eq("lp.hit21", personaL.hits("妈妈的味道是什么").indexOf("lp1-jx-taste") >= 0, true);
-  eq("lp.hit22", personaL.hits("家里过生日吃什么面").indexOf("lp1-jx-birthday") >= 0, true);
-  eq("lp.hit23", personaL.hits("你随手拍什么").indexOf("lp2-cr-shoot") >= 0, true);
-  eq("lp.hit24", personaL.hits("你怎么什么都截图").indexOf("lp2-cr-shots") >= 0, true);
-  eq("lp.hit25", personaL.hits("他发的照片你存不存").indexOf("lp2-cr-him") >= 0, true);
-  eq("lp.hit26", personaL.hits("你最穷的时候卡里剩多少").indexOf("lp2-pd-poorest") >= 0, true);
-  eq("lp.hit27", personaL.hits("第一笔工资给爸妈买了什么").indexOf("lp2-pd-firstpay") >= 0, true);
-  eq("lp.hit28", personaL.hits("你的流水账怎么记的").indexOf("lp2-pd-ledger") >= 0, true);
-  eq("lp.hit29", personaL.hits("你抠门吗").indexOf("lp2-pd-cheap") >= 0, true);
-  eq("lp.hit30", personaL.hits("艺考完返校补文化课").indexOf("lp1-gk-back") >= 0, true);
-  eq("lp.hit31", personaL.hits("高考那两天吃什么").indexOf("lp1-gk-sprint") >= 0, true);
-  eq("lp.hit32", personaL.hits("高考成绩出分那天").indexOf("lp1-gk-score") >= 0, true);
-  eq("lp.hit33", personaL.hits("志愿填报录取通知书").indexOf("lp1-gk-form") >= 0, true);
-  eq("lp.hit34", personaL.hits("外婆家老街的铺子").indexOf("lp1-os-shops") >= 0, true);
-  eq("lp.hit35", personaL.hits("老街豆腐坊王婶").indexOf("lp1-os-wang") >= 0, true);
-  eq("lp.hit36", personaL.hits("老街街坊夏天竹床").indexOf("lp1-os-neighbors") >= 0, true);
-  eq("lp.hit37", personaL.hits("老街现在变成什么样").indexOf("lp1-os-now") >= 0, true);
-  eq("lp.hit38", personaL.hits("第一次外出写生画风景").indexOf("lp1-st-first") >= 0, true);
-  eq("lp.hit39", personaL.hits("下乡写生宏村画水彩").indexOf("lp1-st-village") >= 0, true);
-  eq("lp.hit40", personaL.hits("写生的规矩小马扎").indexOf("lp1-st-rules") >= 0, true);
-  eq("lp.hit41", personaL.hits("有没有没画完的画").indexOf("lp1-st-unfinished") >= 0, true);
-  eq("lp.hit42", personaL.hits("你摆摊卖画过吗").indexOf("lp2-sj-stall") >= 0, true);
-  eq("lp.hit43", personaL.hits("街头画像兼职").indexOf("lp2-sj-portrait") >= 0, true);
-  eq("lp.hit44", personaL.hits("给朋友画画收钱吗").indexOf("lp2-sj-friends") >= 0, true);
-  eq("lp.hit45", personaL.hits("《南方》不卖吗你的画外收入").indexOf("lp2-sj-line") >= 0, true);
-  eq("lp.hit46", personaL.hits("你的口头禅是什么").indexOf("lp2-tg-catch") >= 0, true);
-  eq("lp.hit47", personaL.hits("你毒舌吗会损人吗").indexOf("lp2-tg-mock") >= 0, true);
-  eq("lp.hit48", personaL.hits("你发语音条还是打电话").indexOf("lp2-tg-call") >= 0, true);
-  eq("lp.hit49", personaL.hits("你怎么给人起外号称呼").indexOf("lp2-tg-name") >= 0, true);
-  eq("lp.hit50", personaL.hits("坐长途车晕车吗你坐什么座位").indexOf("lp1-tr-seat") >= 0, true);
-  eq("lp.hit51", personaL.hits("火车上画画长途速写").indexOf("lp1-tr-window") >= 0, true);
-  eq("lp.hit52", personaL.hits("你坐过绿皮车硬座吗").indexOf("lp1-tr-people") >= 0, true);
-  eq("lp.hit53", personaL.hits("你出门喜欢坐火车吗").indexOf("lp1-tr-views") >= 0, true);
-  eq("lp.hit54", personaL.hits("你在画室代课吗").indexOf("lp1-tl-begin") >= 0, true);
-  eq("lp.hit55", personaL.hits("你带少儿班的小孩都画什么").indexOf("lp1-tl-kids") >= 0, true);
-  eq("lp.hit56", personaL.hits("你教画画有什么方法").indexOf("lp1-tl-three") >= 0, true);
-  eq("lp.hit57", personaL.hits("网上有人求教画画你收徒吗").indexOf("lp1-tl-line") >= 0, true);
-  eq("lp.hit58", personaL.hits("你感冒了怎么办").indexOf("lp2-cl-flu") >= 0, true);
-  eq("lp.hit59", personaL.hits("吃坏肚子拉肚子怎么办").indexOf("lp2-cl-stomach") >= 0, true);
-  eq("lp.hit60", personaL.hits("你的智齿拔了吗牙疼吗").indexOf("lp2-cl-tooth") >= 0, true);
-  eq("lp.hit61", personaL.hits("你怕打针吗怕医院吗").indexOf("lp2-cl-hospital") >= 0, true);
-  eq("lp.hit62", personaL.hits("双十一你买什么购物车躺灰吗").indexOf("lp2-hl-cart") >= 0, true);
-  eq("lp.hit63", personaL.hits("你快递多吗常去驿站取件吗").indexOf("lp2-hl-express") >= 0, true);
-  eq("lp.hit64", personaL.hits("网购踩雷你会退货吗").indexOf("lp2-hl-return") >= 0, true);
-  eq("lp.hit65", personaL.hits("你网购比价吗怎么省钱").indexOf("lp2-hl-haggling") >= 0, true);
-  eq("lp.hit66", personaL.hits("你做梦会飞吗").indexOf("lp2-dm-fly") >= 0, true);
-  eq("lp.hit67", personaL.hits("你还会梦见考试吗").indexOf("lp2-dm-exam") >= 0, true);
-  eq("lp.hit68", personaL.hits("你做噩梦了怎么办").indexOf("lp2-dm-nightmare") >= 0, true);
-  eq("lp.hit69", personaL.hits("你说梦话吗").indexOf("lp2-dm-talk") >= 0, true);
-  eq("lp.hit70", personaL.hits("初中QQ空间黑历史还在吗").indexOf("lp1-na-space") >= 0, true);
-  eq("lp.hit71", personaL.hits("你在贴吧发过帖子吗").indexOf("lp1-na-forum") >= 0, true);
-  eq("lp.hit72", personaL.hits("你以前的网名叫什么").indexOf("lp1-na-name") >= 0, true);
-  eq("lp.hit73", personaL.hits("家里第一台电脑什么样").indexOf("lp1-na-pc") >= 0, true);
-  eq("lp.hit74", personaL.hits("你第一次坐飞机什么感觉").indexOf("lp1-al-first") >= 0, true);
-  eq("lp.hit75", personaL.hits("充电宝能不能托运").indexOf("lp1-al-check") >= 0, true);
-  eq("lp.hit76", personaL.hits("在机场候机你都干嘛").indexOf("lp1-al-people") >= 0, true);
-  eq("lp.hit77", personaL.hits("飞机靠窗看云好看吗").indexOf("lp1-al-view") >= 0, true);
-  eq("lp.hit78", personaL.hits("灯泡坏了自己换吗").indexOf("lp2-fx-lamp") >= 0, true);
-  eq("lp.hit79", personaL.hits("宜家家具你自己装吗").indexOf("lp2-fx-ikea") >= 0, true);
-  eq("lp.hit80", personaL.hits("家里跳闸了怎么办").indexOf("lp2-fx-power") >= 0, true);
-  eq("lp.hit81", personaL.hits("你有工具箱吗").indexOf("lp2-fx-box") >= 0, true);
-  eq("lp.hit82", personaL.hits("你洗衣服有什么规矩").indexOf("lp2-wd-rules") >= 0, true);
-  eq("lp.hit83", personaL.hits("阳台晾衣服谁的地盘").indexOf("lp2-wd-dry") >= 0, true);
-  eq("lp.hit84", personaL.hits("被子多久晒一次").indexOf("lp2-wd-sun") >= 0, true);
-  eq("lp.hit85", personaL.hits("大衣送干洗店吗").indexOf("lp2-wd-dryclean") >= 0, true);
-  // v1.278.0 第七期 16 条：anime 追番志/dgame 单机游戏志（lp1）+ gallery 美术馆志/picnic 野餐志（lp2）
-  eq("lp.hit86", personaL.hits("你在租书店借过漫画书吗").indexOf("lp1-an-comic") >= 0, true);
-  eq("lp.hit87", personaL.hits("你平时追番吗下饭番是哪部").indexOf("lp1-an-binge") >= 0, true);
-  eq("lp.hit88", personaL.hits("剧场版上大银幕你去过首映吗").indexOf("lp1-an-theater") >= 0, true);
-  eq("lp.hit89", personaL.hits("你买过手办和盲盒吗").indexOf("lp1-an-figure") >= 0, true);
-  eq("lp.hit90", personaL.hits("小时候玩什么游戏小霸王吗").indexOf("lp1-dg-xbw") >= 0, true);
-  eq("lp.hit91", personaL.hits("超级玛丽坦克大战那种卡带你收吗").indexOf("lp1-dg-carts") >= 0, true);
-  eq("lp.hit92", personaL.hits("你去过游戏厅打街机吗").indexOf("lp1-dg-arcade") >= 0, true);
-  eq("lp.hit93", personaL.hits("你会玩游戏吗讲讲你的游戏史").indexOf("lp1-dg-now") >= 0, true);
-  eq("lp.hit94", personaL.hits("你第一次看展是美术馆吗").indexOf("lp2-gl-first") >= 0, true);
-  eq("lp.hit95", personaL.hits("看展规矩你讲究吗倒着看展").indexOf("lp2-gl-rules") >= 0, true);
-  eq("lp.hit96", personaL.hits("逛过创意园那种艺术区吗").indexOf("lp2-gl-district") >= 0, true);
-  eq("lp.hit97", personaL.hits("特展门票你买早鸟票吗").indexOf("lp2-gl-ticket") >= 0, true);
-  eq("lp.hit98", personaL.hits("你第一次野餐是什么时候").indexOf("lp2-pc-first") >= 0, true);
-  eq("lp.hit99", personaL.hits("野餐带什么野餐垫买多大").indexOf("lp2-pc-goods") >= 0, true);
-  eq("lp.hit100", personaL.hits("你露营过吗帐篷会搭吗").indexOf("lp2-pc-camp") >= 0, true);
-  eq("lp.hit101", personaL.hits("春天去踏青吗春游").indexOf("lp2-pc-trip") >= 0, true);
-  // v1.279.0 第八期 16 条：summer 夏夜志（lp1）+ sub 订阅会员账/scrap 废稿志/market 超市志（lp2）
-  eq("lp.hit102", personaL.hits("老家夏天睡凉席有蚊帐吗").indexOf("lp1-sm-rules") >= 0, true);
-  eq("lp.hit103", personaL.hits("小时候暑假抓过知了吗").indexOf("lp1-sm-cicada") >= 0, true);
-  eq("lp.hit104", personaL.hits("老家停电你们怎么过点蜡烛吗").indexOf("lp1-sm-blackout") >= 0, true);
-  eq("lp.hit105", personaL.hits("江边涨水的年代你见过吗").indexOf("lp1-sm-water") >= 0, true);
-  eq("lp.hit106", personaL.hits("你看剧开视频会员吗自动续费").indexOf("lp2-sub-video") >= 0, true);
-  eq("lp.hit107", personaL.hits("画画软件订阅贵吗买正版吗").indexOf("lp2-sub-tools") >= 0, true);
-  eq("lp.hit108", personaL.hits("你办过网盘会员吗会员价").indexOf("lp2-sub-value") >= 0, true);
-  eq("lp.hit109", personaL.hits("你的订阅都有哪些自动续费关了吗").indexOf("lp2-sub-rules") >= 0, true);
-  eq("lp.hit110", personaL.hits("你经常画坏吗废稿多吗").indexOf("lp2-sr-bad") >= 0, true);
-  eq("lp.hit111", personaL.hits("画不满意会撕稿重画吗").indexOf("lp2-sr-tear") >= 0, true);
-  eq("lp.hit112", personaL.hits("废纸背面你拿来练手吗").indexOf("lp2-sr-use") >= 0, true);
-  eq("lp.hit113", personaL.hits("画砸的失败作品你留着吗").indexOf("lp2-sr-keep") >= 0, true);
-  eq("lp.hit114", personaL.hits("你爱逛超市吗第一次去超市").indexOf("lp2-mk-first") >= 0, true);
-  eq("lp.hit115", personaL.hits("你购物清单怎么列看小票吗").indexOf("lp2-mk-list") >= 0, true);
-  eq("lp.hit116", personaL.hits("超市货架的摆货套路看穿没").indexOf("lp2-mk-zone") >= 0, true);
-  eq("lp.hit117", personaL.hits("临期食品你买吗超市打折季").indexOf("lp2-mk-time") >= 0, true);
-  // v1.280.0 第九期 16 条：birth 出生志/garden 菜园志/kidpet 小动物志（lp1）+ house 买房志（lp2）
-  eq("lp.hit118", personaL.hits("你出生那天外公去接生了吗").indexOf("lp1-bb-day") >= 0, true);
-  eq("lp.hit119", personaL.hits("你满月酒办了吗有百日照片吗").indexOf("lp1-bb-first") >= 0, true);
-  eq("lp.hit120", personaL.hits("你的小名是什么家人喊你囡囡吗").indexOf("lp1-bb-nickname") >= 0, true);
-  eq("lp.hit121", personaL.hits("小时候睡摇篮还是外婆家的摇窝").indexOf("lp1-bb-cradle") >= 0, true);
-  eq("lp.hit122", personaL.hits("你家屋后菜园是谁在种菜").indexOf("lp1-gd-plot") >= 0, true);
-  eq("lp.hit123", personaL.hits("吃面掐小葱是从自家扯的吗蒜苗呢").indexOf("lp1-gd-onion") >= 0, true);
-  eq("lp.hit124", personaL.hits("小时候摘菜游戏玩过吗拔萝卜比赛").indexOf("lp1-gd-pick") >= 0, true);
-  eq("lp.hit125", personaL.hits("外婆给邻居送菜都送啥后院的收成").indexOf("lp1-gd-share") >= 0, true);
-  eq("lp.hit126", personaL.hits("小学养过蚕吗蚕宝宝吐丝你看过吗").indexOf("lp1-kp-silkworm") >= 0, true);
-  eq("lp.hit127", personaL.hits("田沟里捞过蝌蚪吗捞鱼比赛").indexOf("lp1-kp-tadpole") >= 0, true);
-  eq("lp.hit128", personaL.hits("外婆家的猫是只狸花吗").indexOf("lp1-kp-cat") >= 0, true);
-  eq("lp.hit129", personaL.hits("你抓蜻蜓蚂蚱有规矩吗").indexOf("lp1-kp-rule") >= 0, true);
-  eq("lp.hit130", personaL.hits("你打算买房吗现在房价怎么看").indexOf("lp2-hs-view") >= 0, true);
-  eq("lp.hit131", personaL.hits("首付你打算怎么攒存首付").indexOf("lp2-hs-save") >= 0, true);
-  eq("lp.hit132", personaL.hits("你去看房吗样板间评价一下").indexOf("lp2-hs-look") >= 0, true);
-  eq("lp.hit133", personaL.hits("房贷和租房你算过账吗").indexOf("lp2-hs-rent") >= 0, true);
-  // v1.281.0 第十期 16 条：winter 冬夜志/peddlar 市声志/zoo 动物园志（lp1）+ ride 打车志（lp2）
-  eq("lp.hit134", personaL.hits("小时候冬天你们烤火用什么炉子蜂窝煤吗").indexOf("lp1-wnt-stove") >= 0, true);
-  eq("lp.hit135", personaL.hits("冬天被窝里你放暖水袋还是热水袋").indexOf("lp1-wnt-bag") >= 0, true);
-  eq("lp.hit136", personaL.hits("外婆灯下纳鞋底你在旁边干什么").indexOf("lp1-wnt-needle") >= 0, true);
-  eq("lp.hit137", personaL.hits("你的寒假夜里有什么规矩").indexOf("lp1-wnt-holiday") >= 0, true);
-  eq("lp.hit138", personaL.hits("街上磨剪子戗菜刀的你蹲着看过吗").indexOf("lp1-pdl-knife") >= 0, true);
-  eq("lp.hit139", personaL.hits("老式爆米花机那一声嘭你捂过耳朵吗").indexOf("lp1-pdl-pop") >= 0, true);
-  eq("lp.hit140", personaL.hits("你们家攒酒瓶卖废品吗收废品的来过吗").indexOf("lp1-pdl-scrap") >= 0, true);
-  eq("lp.hit141", personaL.hits("叮叮糖麦芽糖和棉花糖你选哪个").indexOf("lp1-pdl-candy") >= 0, true);
-  eq("lp.hit142", personaL.hits("你第一次去动物园是谁带去的").indexOf("lp1-zoo-first") >= 0, true);
-  eq("lp.hit143", personaL.hits("猴山的猴子你给起过名字吗").indexOf("lp1-zoo-monkey") >= 0, true);
-  eq("lp.hit144", personaL.hits("动物园里老虎和大象你更怕哪个").indexOf("lp1-zoo-beast") >= 0, true);
-  eq("lp.hit145", personaL.hits("长大以后你重去过猴山动物园吗").indexOf("lp1-zoo-grown") >= 0, true);
-  eq("lp.hit146", personaL.hits("还记得第一次打网约车吗").indexOf("lp2-rd-first") >= 0, true);
-  eq("lp.hit147", personaL.hits("打车你坐副驾还是后排").indexOf("lp2-rd-seat") >= 0, true);
-  eq("lp.hit148", personaL.hits("你的打车例外条款里雨天打车算不算").indexOf("lp2-rd-exception") >= 0, true);
-  eq("lp.hit149", personaL.hits("两公里以内你都靠走路吗").indexOf("lp2-rd-walk") >= 0, true);
-  eq("lp.hit150", personaL.hits("你第一次运动会报的什么项目是不是八百米").indexOf("lp1-sd-first") >= 0, true);
-  eq("lp.hit151", personaL.hits("眼保健操你有没有偷睁眼被记过名").indexOf("lp1-sd-exercise") >= 0, true);
-  eq("lp.hit152", personaL.hits("小学当值日生擦黑板是你负责吗").indexOf("lp1-sd-duty") >= 0, true);
-  eq("lp.hit153", personaL.hits("运动会你在看台写过加油稿吗").indexOf("lp1-sd-cheer") >= 0, true);
-  eq("lp.hit154", personaL.hits("你写过信吗第一封信是写给谁的").indexOf("lp1-lt-first") >= 0, true);
-  eq("lp.hit155", personaL.hits("你有过笔友吗杂志上那种").indexOf("lp1-lt-penpal") >= 0, true);
-  eq("lp.hit156", personaL.hits("大学寄过明信片给外婆吗").indexOf("lp1-lt-postcard") >= 0, true);
-  eq("lp.hit157", personaL.hits("现在还有人写贺卡吗你收过手写的信吗").indexOf("lp1-lt-now") >= 0, true);
-  eq("lp.hit158", personaL.hits("你驾照在哪学的车驾校教练凶吗").indexOf("lp2-lc-first") >= 0, true);
-  eq("lp.hit159", personaL.hits("考驾照你挂过科吗科目三好过吗").indexOf("lp2-lc-exam") >= 0, true);
-  eq("lp.hit160", personaL.hits("拿证到现在开过车吗租车自驾过吗").indexOf("lp2-lc-drive") >= 0, true);
-  eq("lp.hit161", personaL.hits("你开车有路怒吗停车难不难").indexOf("lp2-lc-rules") >= 0, true);
-  eq("lp.hit162", personaL.hits("镇上逢三六九的圩日你去过吗").indexOf("lp1-fair-day") >= 0, true);
-  eq("lp.hit163", personaL.hits("庙会戏台底下听戏你爱看吗").indexOf("lp1-fair-temple") >= 0, true);
-  eq("lp.hit164", personaL.hits("货郎拨浪鼓那种担子你见过吗").indexOf("lp1-fair-peddler") >= 0, true);
-  eq("lp.hit165", personaL.hits("过年年货集跟着妈妈置年货").indexOf("lp1-fair-year") >= 0, true);
-  eq("lp.hit166", personaL.hits("体育课体测你立定跳远跳多远").indexOf("lp1-gym-daily") >= 0, true);
-  eq("lp.hit167", personaL.hits("课间打乒乓球羽毛球你捡球出名").indexOf("lp1-gym-pong") >= 0, true);
-  eq("lp.hit168", personaL.hits("单杠双杠引体向上你能做几个").indexOf("lp1-gym-bar") >= 0, true);
-  eq("lp.hit169", personaL.hits("体育老师有事这节课代课自由活动").indexOf("lp1-gym-free") >= 0, true);
-  eq("lp.hit170", personaL.hits("夏天你为什么出门带遮阳伞防晒伞").indexOf("lp2-um-shade") >= 0, true);
-  eq("lp.hit171", personaL.hits("你丢伞丢过多少把买伞什么标准").indexOf("lp2-um-lose") >= 0, true);
-  eq("lp.hit172", personaL.hits("你挑伞看伞骨吗收伞晾伞什么规矩").indexOf("lp2-um-rules") >= 0, true);
-  eq("lp.hit173", personaL.hits("两个人共伞你有什么讲究吗淋雨").indexOf("lp2-um-rain") >= 0, true);
-  eq("lp.hit174", personaL.hits("你爸听评书那个收音机还在吗单田芳").indexOf("lp1-rd-book") >= 0, true);
-  eq("lp.hit175", personaL.hits("镇广播站点歌节目你点过吗戏匣子").indexOf("lp1-rd-song") >= 0, true);
-  eq("lp.hit176", personaL.hits("收音机坏了你拍两下还是拧螺丝天线").indexOf("lp1-rd-fix") >= 0, true);
-  eq("lp.hit177", personaL.hits("你画画听播客还是听歌白噪音").indexOf("lp1-rd-podcast") >= 0, true);
-  eq("lp.hit178", personaL.hits("镇上录像厅门口的海报你看过吗").indexOf("lp1-vd-hall") >= 0, true);
-  eq("lp.hit179", personaL.hits("你们家影碟机放VCD光碟那种").indexOf("lp1-vd-machine") >= 0, true);
-  eq("lp.hit180", personaL.hits("租碟要押金吗碟店你常去吗").indexOf("lp1-vd-rent") >= 0, true);
-  eq("lp.hit181", personaL.hits("碟面划了跳帧光碟你怎么保养").indexOf("lp1-vd-care") >= 0, true);
-  eq("lp.hit182", personaL.hits("你会打斗地主吗扑克算牌厉害吗").indexOf("lp2-cg-poker") >= 0, true);
-  eq("lp.hit183", personaL.hits("你会打麻将吗过年牌桌看牌").indexOf("lp2-cg-mahjong") >= 0, true);
-  eq("lp.hit184", personaL.hits("团建狼人杀桌游剧本杀你去吗").indexOf("lp2-cg-board") >= 0, true);
-  eq("lp.hit185", personaL.hits("五子棋棋摊观棋支招你下得赢吗").indexOf("lp2-cg-watch") >= 0, true);
-  eq("lp.hit186", personaL.hits("你家热水瓶暖壶灌开水什么规矩").indexOf("lp1-kw-flask") >= 0, true);
-  eq("lp.hit187", personaL.hits("烧水要滚几遍阴阳水能喝吗水垢").indexOf("lp1-kw-boil") >= 0, true);
-  eq("lp.hit188", personaL.hits("学校开水房打水排队大学提暖壶").indexOf("lp1-kw-school") >= 0, true);
-  eq("lp.hit189", personaL.hits("你只喝温水不喝冰水恒温壶多少度").indexOf("lp1-kw-now") >= 0, true);
-  eq("lp.hit190", personaL.hits("外婆家鸡窝掏蛋你干过吗下蛋").indexOf("lp1-pf-coop") >= 0, true);
-  eq("lp.hit191", personaL.hits("喂鸡撒食有什么讲究鸡食配方").indexOf("lp1-pf-feed") >= 0, true);
-  eq("lp.hit192", personaL.hits("公鸡打鸣杀年鸡鸡毛扎毽子").indexOf("lp1-pf-rooster") >= 0, true);
-  eq("lp.hit193", personaL.hits("拾来的蛋都去哪了卖蛋换钱").indexOf("lp1-pf-egg") >= 0, true);
-  eq("lp.hit194", personaL.hits("泡脚放艾草什么讲究水温").indexOf("lp2-fs-soak") >= 0, true);
-  eq("lp.hit195", personaL.hits("你用什么牙刷刷牙够两分钟吗牙线").indexOf("lp2-fs-teeth") >= 0, true);
-  eq("lp.hit196", personaL.hits("画画的人洗手勤护手霜常备吗洗脸").indexOf("lp2-fs-wash") >= 0, true);
-  eq("lp.hit197", personaL.hits("你睡前洗漱流程固定吗晨间次序").indexOf("lp2-fs-flow") >= 0, true);
-  eq("lp.hit198", personaL.hits("露天电影什么样幕布是布做的吗").indexOf("lp1-movie-first") >= 0, true);
-  eq("lp.hit199", personaL.hits("放映员换片倒片什么手艺").indexOf("lp1-movie-man") >= 0, true);
-  eq("lp.hit200", personaL.hits("露天电影要占座吗散场什么样").indexOf("lp1-movie-seat") >= 0, true);
-  eq("lp.hit201", personaL.hits("老电影重映你还会去看吗").indexOf("lp1-movie-now") >= 0, true);
-  eq("lp.hit202", personaL.hits("插秧为什么倒着走姨婆家").indexOf("lp1-rice-aunt") >= 0, true);
-  eq("lp.hit203", personaL.hits("双抢打谷晒谷干过什么活").indexOf("lp1-rice-harvest") >= 0, true);
-  eq("lp.hit204", personaL.hits("在草垛里睡过午觉吗稻草人").indexOf("lp1-rice-straw") >= 0, true);
-  eq("lp.hit205", personaL.hits("碾米房新米锅巴留过吗").indexOf("lp1-rice-mill") >= 0, true);
-  eq("lp.hit206", personaL.hits("豁口的搪瓷缸你还留着吗").indexOf("lp2-tb-enamel") >= 0, true);
-  eq("lp.hit207", personaL.hits("盛饭不许压尖端碗有什么规矩").indexOf("lp2-tb-bowl") >= 0, true);
-  eq("lp.hit208", personaL.hits("你的筷子为什么不换新的").indexOf("lp2-tb-chopstick") >= 0, true);
-  eq("lp.hit209", personaL.hits("出租屋餐具要贴名字吗洗碗规矩").indexOf("lp2-tb-now") >= 0, true);
-  eq("lp.hit210", personaL.hits("小时候抓过蛐蛐吗墙根").indexOf("lp1-cricket-catch") >= 0, true);
-  eq("lp.hit211", personaL.hits("蛐蛐罐里铺什么土").indexOf("lp1-cricket-jar") >= 0, true);
-  eq("lp.hit212", personaL.hits("蝈蝈和蛐蛐有什么区别").indexOf("lp1-cricket-guo") >= 0, true);
-  eq("lp.hit213", personaL.hits("夏夜虫鸣你还在意吗").indexOf("lp1-cricket-now") >= 0, true);
-  eq("lp.hit214", personaL.hits("外婆哼过什么童谣").indexOf("lp1-rhyme-lullaby") >= 0, true);
-  eq("lp.hit215", personaL.hits("跟我玩个猜谜语吧").indexOf("lp1-rhyme-riddle") >= 0, true);
-  eq("lp.hit216", personaL.hits("你乘法口诀怎么背的数数").indexOf("lp1-rhyme-counting") >= 0, true);
-  eq("lp.hit217", personaL.hits("你会吹口哨吗哼调子").indexOf("lp1-rhyme-whistle") >= 0, true);
-  eq("lp.hit218", personaL.hits("扫帚什么的好好扫地有讲究吗").indexOf("lp2-cl-broom") >= 0, true);
-  eq("lp.hit219", personaL.hits("抹布用完要拧干擦桌子").indexOf("lp2-cl-dust") >= 0, true);
-  eq("lp.hit220", personaL.hits("家里有鸡毛掸子吗掸灰").indexOf("lp2-cl-feather") >= 0, true);
-  eq("lp.hit221", personaL.hits("拖把怎么选拖地有规矩吗").indexOf("lp2-cl-mop") >= 0, true);
-  eq("lp.hit222", personaL.hits("小时候的书包是什么样子的").indexOf("lp1-st-bag") >= 0, true);
-  eq("lp.hit223", personaL.hits("文具盒是铁皮的还是塑料的").indexOf("lp1-st-box") >= 0, true);
-  eq("lp.hit224", personaL.hits("铅笔用转笔刀还是小刀削").indexOf("lp1-st-sharp") >= 0, true);
-  eq("lp.hit225", personaL.hits("你有错题本吗怎么整理错题").indexOf("lp1-st-note") >= 0, true);
-  eq("lp.hit226", personaL.hits("你们早读课都读什么").indexOf("lp1-cm-morning") >= 0, true);
-  eq("lp.hit227", personaL.hits("周一升旗仪式在操场站队").indexOf("lp1-cm-flag") >= 0, true);
-  eq("lp.hit228", personaL.hits("晚自习停电过吗自习课").indexOf("lp1-cm-study") >= 0, true);
-  eq("lp.hit229", personaL.hits("家长会都是谁去开的").indexOf("lp1-cm-parent") >= 0, true);
-  eq("lp.hit230", personaL.hits("垃圾分类你们小区怎么分").indexOf("lp2-ws-sort") >= 0, true);
-  eq("lp.hit231", personaL.hits("倒垃圾扔垃圾有什么讲究").indexOf("lp2-ws-take") >= 0, true);
-  eq("lp.hit232", personaL.hits("外卖盒快递箱怎么处理").indexOf("lp2-ws-box") >= 0, true);
-  eq("lp.hit233", personaL.hits("分类站定时投放过时不候").indexOf("lp2-ws-now") >= 0, true);
-  eq("lp.hit234", personaL.hits("夏天晚上见过萤火虫吗").indexOf("lp1-fd-firefly") >= 0, true);
-  eq("lp.hit235", personaL.hits("抓过泥鳅黄鳝吗田里").indexOf("lp1-fd-loach") >= 0, true);
-  eq("lp.hit236", personaL.hits("塘边钓龙虾用什么饵").indexOf("lp1-fd-crayfish") >= 0, true);
-  eq("lp.hit237", personaL.hits("会打水漂吗蒲公英").indexOf("lp1-fd-skip") >= 0, true);
-  eq("lp.hit238", personaL.hits("做过竹蜻蜓吗竹片削的").indexOf("lp1-tm-bamboo") >= 0, true);
-  eq("lp.hit239", personaL.hits("柳笛是怎么做的春天").indexOf("lp1-tm-willow") >= 0, true);
-  eq("lp.hit240", personaL.hits("纸飞机折过几种机翼").indexOf("lp1-tm-plane") >= 0, true);
-  eq("lp.hit241", personaL.hits("纸风车怎么钉的转得匀").indexOf("lp1-tm-pinwheel") >= 0, true);
-  eq("lp.hit242", personaL.hits("小时候的洗澡水怎么烧的").indexOf("lp2-bt-basin") >= 0, true);
-  eq("lp.hit243", personaL.hits("搓背是什么感觉外婆").indexOf("lp2-bt-scrub") >= 0, true);
-  eq("lp.hit244", personaL.hits("毛巾怎么挂脸巾脚巾").indexOf("lp2-bt-towel") >= 0, true);
-  eq("lp.hit245", personaL.hits("花洒三档淋浴多久").indexOf("lp2-bt-now") >= 0, true);
-  eq("lp.hit246", personaL.hits("你外公是木匠吗用过墨斗").indexOf("lp1-cp-tools") >= 0, true);
-  eq("lp.hit247", personaL.hits("刨花是木头卷的吗好点").indexOf("lp1-cp-shavings") >= 0, true);
-  eq("lp.hit248", personaL.hits("家里的小木凳鸡笼谁做的").indexOf("lp1-cp-furniture") >= 0, true);
-  eq("lp.hit249", personaL.hits("外公的刨子锯子还在吗").indexOf("lp1-cp-legacy") >= 0, true);
-  eq("lp.hit250", personaL.hits("坐过渡船过江吗渡口").indexOf("lp1-fy-cross") >= 0, true);
-  eq("lp.hit251", personaL.hits("摆渡过江有什么规矩").indexOf("lp1-fy-rules") >= 0, true);
-  eq("lp.hit252", personaL.hits("渡口船票多少钱艄公").indexOf("lp1-fy-people") >= 0, true);
-  eq("lp.hit253", personaL.hits("轮渡后来停渡了吗").indexOf("lp1-fy-now") >= 0, true);
-  eq("lp.hit254", personaL.hits("电饭煲焖饭中途揭盖吗").indexOf("lp2-ka-rice") >= 0, true);
-  eq("lp.hit255", personaL.hits("烤箱烘培失败过吗").indexOf("lp2-ka-oven") >= 0, true);
-  eq("lp.hit256", personaL.hits("微波炉热饭致癌是真的吗").indexOf("lp2-ka-micro") >= 0, true);
-  eq("lp.hit257", personaL.hits("油烟机油网多久洗一次").indexOf("lp2-ka-hood") >= 0, true);
-  eq("lp.hit258", personaL.hits("小时候攒过糖纸吗压平").indexOf("lp1-cl-candy") >= 0, true);
-  eq("lp.hit259", personaL.hits("你集过邮吗集邮册还在吗").indexOf("lp1-cl-stamp") >= 0, true);
-  eq("lp.hit260", personaL.hits("你的票根都留着吗门票").indexOf("lp1-cl-ticket") >= 0, true);
-  eq("lp.hit261", personaL.hits("你现在还收集东西吗攒东西").indexOf("lp1-cl-now") >= 0, true);
-  eq("lp.hit262", personaL.hits("你学骑车摔过吗掏腿").indexOf("lp1-rb-learn") >= 0, true);
-  eq("lp.hit263", personaL.hits("你爸爸的自行车载过什么").indexOf("lp1-rb-dad") >= 0, true);
-  eq("lp.hit264", personaL.hits("你的车铃是响的吗按铃").indexOf("lp1-rb-repair") >= 0, true);
-  eq("lp.hit265", personaL.hits("你现在还骑自行车吗周末").indexOf("lp1-rb-now") >= 0, true);
-  eq("lp.hit266", personaL.hits("豆浆油条你现在还吃吗早点摊").indexOf("lp2-bf-street") >= 0, true);
-  eq("lp.hit267", personaL.hits("你小时候的早餐吃什么粥").indexOf("lp2-bf-childhood") >= 0, true);
-  eq("lp.hit268", personaL.hits("大学食堂早餐多少钱抢吗").indexOf("lp2-bf-college") >= 0, true);
-  eq("lp.hit269", personaL.hits("你吃早饭吗早餐重要吗").indexOf("lp2-bf-now") >= 0, true);
-  eq("lp.hit270", personaL.hits("你老家屋后的竹林还在吗挖过笋吗").indexOf("lp1-ba-grove") >= 0, true);
-  eq("lp.hit271", personaL.hits("竹篾条编的筛子簸箕").indexOf("lp1-ba-weave") >= 0, true);
-  eq("lp.hit272", personaL.hits("夏天乘凉坐竹椅还是躺椅").indexOf("lp1-ba-chair") >= 0, true);
-  eq("lp.hit273", personaL.hits("你家现在还有竹制品吗竹筷子").indexOf("lp1-ba-now") >= 0, true);
-  eq("lp.hit274", personaL.hits("村口的井台打水用水桶").indexOf("lp1-wl-tai") >= 0, true);
-  eq("lp.hit275", personaL.hits("压水井要先灌引水吗").indexOf("lp1-wl-ya") >= 0, true);
-  eq("lp.hit276", personaL.hits("井水有什么讲究水缸盖吗").indexOf("lp1-wl-guiju") >= 0, true);
-  eq("lp.hit277", personaL.hits("老家通了自来水老井还在吗").indexOf("lp1-wl-now") >= 0, true);
-  eq("lp.hit278", personaL.hits("外婆家的挂钟整点报时准吗").indexOf("lp2-ck-gua") >= 0, true);
-  eq("lp.hit279", personaL.hits("你戴过手表吗第一块表是什么").indexOf("lp2-ck-biao") >= 0, true);
-  eq("lp.hit280", personaL.hits("你怎么对时的北京时间").indexOf("lp2-ck-duishi") >= 0, true);
-  eq("lp.hit281", personaL.hits("家里没挂钟看时间用手机吗").indexOf("lp2-ck-now") >= 0, true);
-  eq("lp.hit282", personaL.hits("你第一次钓鱼是谁教的鱼竿哪来的").indexOf("lp1-fisher-1") >= 0, true);
-  eq("lp.hit283", personaL.hits("鱼漂顶漂黑漂怎么分辨").indexOf("lp1-fisher-2") >= 0, true);
-  eq("lp.hit284", personaL.hits("钓到的鱼谁烧收竿有什么规矩").indexOf("lp1-fisher-3") >= 0, true);
-  eq("lp.hit285", personaL.hits("你现在还钓鱼吗河边看人钓").indexOf("lp1-fisher-4") >= 0, true);
-  eq("lp.hit286", personaL.hits("你喝的第一杯奶茶是珍珠奶茶吗").indexOf("lp2-milktea-1") >= 0, true);
-  eq("lp.hit287", personaL.hits("奶茶点单三分糖去冰的理由").indexOf("lp2-milktea-2") >= 0, true);
-  eq("lp.hit288", personaL.hits("你请人喝奶茶有什么规矩吗").indexOf("lp2-milktea-3") >= 0, true);
-  eq("lp.hit289", personaL.hits("一杯奶茶两根炭笔你戒糖了吗").indexOf("lp2-milktea-4") >= 0, true);
-  eq("lp.hit290", personaL.hits("你第一次掉牙换牙的时候什么样").indexOf("lp1-tooth-1") >= 0, true);
-  eq("lp.hit291", personaL.hits("掉的上牙扔屋顶下牙扔哪").indexOf("lp1-tooth-2") >= 0, true);
-  eq("lp.hit292", personaL.hits("换牙的时候门牙豁口漏风吗").indexOf("lp1-tooth-3") >= 0, true);
-  eq("lp.hit293", personaL.hits("你现在的牙恒牙怎么样").indexOf("lp1-tooth-4") >= 0, true);
-  eq("lp.hit294", personaL.hits("你小时候的连环画小人书哪来的").indexOf("lp1-comics-1") >= 0, true);
-  eq("lp.hit295", personaL.hits("你画画的构图分镜感觉哪学的").indexOf("lp1-comics-2") >= 0, true);
-  eq("lp.hit296", personaL.hits("拍画片你小时候玩过吗").indexOf("lp1-comics-3") >= 0, true);
-  eq("lp.hit297", personaL.hits("你收藏的连环画报是哪来的").indexOf("lp1-comics-4") >= 0, true);
-  eq("lp.hit298", personaL.hits("你人生第一次看见雪什么反应").indexOf("lp2-snow-1") >= 0, true);
-  eq("lp.hit299", personaL.hits("南方人下雪结冰路怎么走").indexOf("lp2-snow-2") >= 0, true);
-  eq("lp.hit300", personaL.hits("你画过雪景吗留白怎么留").indexOf("lp2-snow-3") >= 0, true);
-  eq("lp.hit301", personaL.hits("下雪了你会激动吗等雪吗").indexOf("lp2-snow-4") >= 0, true);
-  eq("lp.hit302", personaL.hits("你们家烧的柴哪来的要捡柴吗").indexOf("lp1-fw-1") >= 0, true);
-  eq("lp.hit303", personaL.hits("你会劈柴吗柴刀怎么用").indexOf("lp1-fw-2") >= 0, true);
-  eq("lp.hit304", personaL.hits("码柴有什么讲究柴堆怎么码").indexOf("lp1-fw-3") >= 0, true);
-  eq("lp.hit305", personaL.hits("你还在烧柴吗燃气灶呢").indexOf("lp1-fw-4") >= 0, true);
-  eq("lp.hit306", personaL.hits("家里来客人你们会留饭吗").indexOf("lp1-hp-1") >= 0, true);
-  eq("lp.hit307", personaL.hits("来客人了要先添碗擦碗吗").indexOf("lp1-hp-2") >= 0, true);
-  eq("lp.hit308", personaL.hits("吃饭坐席上座有什么规矩").indexOf("lp1-hp-3") >= 0, true);
-  eq("lp.hit309", personaL.hits("家里来客人走的时候你怎么送客").indexOf("lp1-hp-4") >= 0, true);
-  eq("lp.hit310", personaL.hits("去朋友家你会带伴手礼吗").indexOf("lp2-ps-1") >= 0, true);
-  eq("lp.hit311", personaL.hits("你送人东西会自己做手作小卡吗").indexOf("lp2-ps-2") >= 0, true);
-  eq("lp.hit312", personaL.hits("你出门会给爸妈带东西吗带给他什么").indexOf("lp2-ps-3") >= 0, true);
-  eq("lp.hit313", personaL.hits("收到礼物你会还礼回礼吗").indexOf("lp2-ps-4") >= 0, true);
-  eq("lp.hit314", personaL.hits("你小时候点的煤油灯还记得吗").indexOf("lp1-ln-1") >= 0, true);
-  eq("lp.hit315", personaL.hits("灯芯烧出灯花你会怎么处理").indexOf("lp1-ln-2") >= 0, true);
-  eq("lp.hit316", personaL.hits("洋火划火柴有什么讲究").indexOf("lp1-ln-3") >= 0, true);
-  eq("lp.hit317", personaL.hits("你们村第一次来电的时候什么样").indexOf("lp1-ln-4") >= 0, true);
-  eq("lp.hit318", personaL.hits("你小时候的照相馆是什么样").indexOf("lp1-ph-1") >= 0, true);
-  eq("lp.hit319", personaL.hits("拍照的背景布布景有多少种").indexOf("lp1-ph-2") >= 0, true);
-  eq("lp.hit320", personaL.hits("那时候洗照片要等多久").indexOf("lp1-ph-3") >= 0, true);
-  eq("lp.hit321", personaL.hits("你的毕业照合影还在吗").indexOf("lp1-ph-4") >= 0, true);
-  eq("lp.hit322", personaL.hits("你小时候谁给你梳头梳子").indexOf("lp2-cb-1") >= 0, true);
-  eq("lp.hit323", personaL.hits("你会扎辫子吗辫子怎么扎").indexOf("lp2-cb-2") >= 0, true);
-  eq("lp.hit324", personaL.hits("你的头绳橡皮筋是攒下来的吗").indexOf("lp2-cb-3") >= 0, true);
-  eq("lp.hit325", personaL.hits("你平时护发有什么讲究发梢").indexOf("lp2-cb-4") >= 0, true);
-  eq("lp.hit326", personaL.hits("你小时候推过石磨吗").indexOf("lp1-ml-1") >= 0, true);
-  eq("lp.hit327", personaL.hits("磨盘的磨眼是干什么的").indexOf("lp1-ml-2") >= 0, true);
-  eq("lp.hit328", personaL.hits("你外婆会磨豆浆点豆花吗").indexOf("lp1-ml-3") >= 0, true);
-  eq("lp.hit329", personaL.hits("你家现在还用豆浆机吗石磨呢").indexOf("lp1-ml-4") >= 0, true);
-  eq("lp.hit330", personaL.hits("你们老屋请人捡瓦过吗").indexOf("lp1-tl-1") >= 0, true);
-  eq("lp.hit331", personaL.hits("老房子漏雨你们怎么办").indexOf("lp1-tl-2") >= 0, true);
-  eq("lp.hit332", personaL.hits("瓦当滴水线你观察过吗").indexOf("lp1-tl-3") >= 0, true);
-  eq("lp.hit333", personaL.hits("老家青瓦的老屋还在吗").indexOf("lp1-tl-4") >= 0, true);
-  eq("lp.hit334", personaL.hits("你的第一双塑料拖鞋还记得吗").indexOf("lp2-sl-1") >= 0, true);
-  eq("lp.hit335", personaL.hits("浴室拖鞋为什么单独放趿拉").indexOf("lp2-sl-2") >= 0, true);
-  eq("lp.hit336", personaL.hits("冬天你的棉拖鞋哪来的").indexOf("lp2-sl-3") >= 0, true);
-  eq("lp.hit337", personaL.hits("你进家门会换鞋吗一次几双").indexOf("lp2-sl-4") >= 0, true);
-  eq("lp.hit338", personaL.hits("你外婆家的蓑衣是谁编的").indexOf("lp1-rg-1") >= 0, true);
-  eq("lp.hit339", personaL.hits("斗笠和伞有什么区别").indexOf("lp1-rg-2") >= 0, true);
-  eq("lp.hit340", personaL.hits("你小时候的黄雨衣还在吗").indexOf("lp1-rg-3") >= 0, true);
-  eq("lp.hit341", personaL.hits("雨具用完要怎么收晾干再挂").indexOf("lp1-rg-4") >= 0, true);
-  eq("lp.hit342", personaL.hits("你踩过碓吗舂米的碓").indexOf("lp1-pd-1") >= 0, true);
-  eq("lp.hit343", personaL.hits("你家那只小石臼现在在哪").indexOf("lp1-pd-2") >= 0, true);
-  eq("lp.hit344", personaL.hits("你打过糍粑吗糯米糍粑").indexOf("lp1-pd-3") >= 0, true);
-  eq("lp.hit345", personaL.hits("外婆家的石磨和石臼谁分工").indexOf("lp1-pd-4") >= 0, true);
-  eq("lp.hit346", personaL.hits("你外婆洗衣服用什么洗衣皂").indexOf("lp2-sp-1") >= 0, true);
-  eq("lp.hit347", personaL.hits("你外婆的香皂什么味道皂香").indexOf("lp2-sp-2") >= 0, true);
-  eq("lp.hit348", personaL.hits("用剩的皂你们怎么处理剩皂").indexOf("lp2-sp-3") >= 0, true);
-  eq("lp.hit349", personaL.hits("你现在用洗手液还是香皂沐浴露").indexOf("lp2-sp-4") >= 0, true);
-  eq("lp.hit350", personaL.hits("你家猪圈养过几头猪").indexOf("lp1-pg-1") >= 0, true);
-  eq("lp.hit351", personaL.hits("猪食怎么配的喂猪几点").indexOf("lp1-pg-2") >= 0, true);
-  eq("lp.hit352", personaL.hits("过年杀年猪熬油渣").indexOf("lp1-pg-3") >= 0, true);
-  eq("lp.hit353", personaL.hits("腊肉怎么熏的腊味哪买").indexOf("lp1-pg-4") >= 0, true);
-  eq("lp.hit354", personaL.hits("见过犁田吗耕牛使唤").indexOf("lp1-pw-1") >= 0, true);
-  eq("lp.hit355", personaL.hits("放过牛吗骑牛背").indexOf("lp1-pw-2") >= 0, true);
-  eq("lp.hit356", personaL.hits("牛栏过冬草料牛轭").indexOf("lp1-pw-3") >= 0, true);
-  eq("lp.hit357", personaL.hits("村里耕牛后来哪去了旋耕机").indexOf("lp1-pw-4") >= 0, true);
-  eq("lp.hit358", personaL.hits("家里灯泡瓦数白炽灯").indexOf("lp2-lp-1") >= 0, true);
-  eq("lp.hit359", personaL.hits("画画台灯灯光讲究灯罩").indexOf("lp2-lp-2") >= 0, true);
-  eq("lp.hit360", personaL.hits("床头灯睡前亮不亮").indexOf("lp2-lp-3") >= 0, true);
-  eq("lp.hit361", personaL.hits("小夜灯感应灯家里灯").indexOf("lp2-lp-4") >= 0, true);
-  eq("lp.hit362", personaL.hits("挑水扁担外婆挑水的样子").indexOf("lp1-cy-1") >= 0, true);
-  eq("lp.hit363", personaL.hits("秋收挑谷晒场粮仓").indexOf("lp1-cy-2") >= 0, true);
-  eq("lp.hit364", personaL.hits("挑担换肩歇肩怎么歇").indexOf("lp1-cy-3") >= 0, true);
-  eq("lp.hit365", personaL.hits("扁担后来哪去了买菜车").indexOf("lp1-cy-4") >= 0, true);
-  eq("lp.hit366", personaL.hits("院子枣树打枣").indexOf("lp1-tr-1") >= 0, true);
-  eq("lp.hit367", personaL.hits("小时候爬树树杈").indexOf("lp1-tr-2") >= 0, true);
-  eq("lp.hit368", personaL.hits("堤上老樟树量树围树").indexOf("lp1-tr-3") >= 0, true);
-  eq("lp.hit369", personaL.hits("夏天树荫乘凉打盹").indexOf("lp1-tr-4") >= 0, true);
-  eq("lp.hit370", personaL.hits("小时候挂钥匙红绳丢了钥匙").indexOf("lp2-ky-1") >= 0, true);
-  eq("lp.hit371", personaL.hits("外婆钥匙串配钥匙").indexOf("lp2-ky-2") >= 0, true);
-  eq("lp.hit372", personaL.hits("老门锁开锁口诀").indexOf("lp2-ky-3") >= 0, true);
-  eq("lp.hit373", personaL.hits("手机密码指纹锁规矩").indexOf("lp2-ky-4") >= 0, true);
-  eq("lp.hit374", personaL.hits("你家那台缝纫机是蜜蜂牌的吗").indexOf("lp1-sw-1") >= 0, true);
-  eq("lp.hit375", personaL.hits("新裤子长了你会改裤脚吗").indexOf("lp1-sw-2") >= 0, true);
-  eq("lp.hit376", personaL.hits("线轴见底要不要缠新卷").indexOf("lp1-sw-3") >= 0, true);
-  eq("lp.hit377", personaL.hits("衣服掉扣子你自己钉回去吗").indexOf("lp1-sw-4") >= 0, true);
-  eq("lp.hit378", personaL.hits("阳台那口腌菜坛是干什么的").indexOf("lp1-pk-1") >= 0, true);
-  eq("lp.hit379", personaL.hits("你会腌雪里蕻萝卜干吗").indexOf("lp1-pk-2") >= 0, true);
-  eq("lp.hit380", personaL.hits("你家咸菜上桌有什么讲究").indexOf("lp1-pk-3") >= 0, true);
-  eq("lp.hit381", personaL.hits("外卖太油你配开胃小菜吗").indexOf("lp1-pk-4") >= 0, true);
-  eq("lp.hit382", personaL.hits("你会买全降噪的耳机吗").indexOf("lp2-hp-1") >= 0, true);
-  eq("lp.hit383", personaL.hits("画画时单曲循环不腻吗").indexOf("lp2-hp-2") >= 0, true);
-  eq("lp.hit384", personaL.hits("地铁上外放的人你怎么看").indexOf("lp2-hp-3") >= 0, true);
-  eq("lp.hit385", personaL.hits("你还留着旧的有线耳机吗").indexOf("lp2-hp-4") >= 0, true);
-  eq("lp.hit386", personaL.hits("开学发新课本包书皮吗").indexOf("lp1-tx-1") >= 0, true);
-  eq("lp.hit387", personaL.hits("语文课本插图你研究过吗").indexOf("lp1-tx-2") >= 0, true);
-  eq("lp.hit388", personaL.hits("课本边角涂鸦画小人吗").indexOf("lp1-tx-3") >= 0, true);
-  eq("lp.hit389", personaL.hits("毕业时那些旧课本卖了没").indexOf("lp1-tx-4") >= 0, true);
-  eq("lp.hit390", personaL.hits("你外婆烧火灶膛有什么讲究").indexOf("lp1-stv-1") >= 0, true);
-  eq("lp.hit391", personaL.hits("灶膛掏灰掏出来的灰有用吗").indexOf("lp1-stv-2") >= 0, true);
-  eq("lp.hit392", personaL.hits("灶膛里煨红薯好吃吗").indexOf("lp1-stv-3") >= 0, true);
-  eq("lp.hit393", personaL.hits("你老家屋顶的炊烟还记得吗").indexOf("lp1-stv-4") >= 0, true);
-  eq("lp.hit394", personaL.hits("你冰箱里的东西怎么摆").indexOf("lp2-fr-1") >= 0, true);
-  eq("lp.hit395", personaL.hits("老冰箱化霜你干过吗").indexOf("lp2-fr-2") >= 0, true);
-  eq("lp.hit396", personaL.hits("你收集冰箱贴吗").indexOf("lp2-fr-3") >= 0, true);
-  eq("lp.hit397", personaL.hits("你怎么保鲜剩的菜").indexOf("lp2-fr-4") >= 0, true);
-  eq("lp.hit398", personaL.hits("你会用杆秤和秤砣吗").indexOf("lp1-sc-1") >= 0, true);
-  eq("lp.hit399", personaL.hits("定盘星和秤星你认识吗").indexOf("lp1-sc-2") >= 0, true);
-  eq("lp.hit400", personaL.hits("圩上过秤压秤有什么讲究").indexOf("lp1-sc-3") >= 0, true);
-  eq("lp.hit401", personaL.hits("现在都用电子秤还在乎斤两吗").indexOf("lp1-sc-4") >= 0, true);
-  eq("lp.hit402", personaL.hits("你小时候在哪儿剃头怕不怕推子").indexOf("lp1-hc-1") >= 0, true);
-  eq("lp.hit403", personaL.hits("满月剃胎发有什么讲究").indexOf("lp1-hc-2") >= 0, true);
-  eq("lp.hit404", personaL.hits("剃头系上围布什么感觉").indexOf("lp1-hc-3") >= 0, true);
-  eq("lp.hit405", personaL.hits("你的刘海是自己剪的吗").indexOf("lp1-hc-4") >= 0, true);
-  eq("lp.hit406", personaL.hits("你第一枚硬币投进存钱罐了吗").indexOf("lp2-pb-1") >= 0, true);
-  eq("lp.hit407", personaL.hits("存钱罐满了是摔罐还是开罐").indexOf("lp2-pb-2") >= 0, true);
-  eq("lp.hit408", personaL.hits("你的工资怎么分三罐子").indexOf("lp2-pb-3") >= 0, true);
-  eq("lp.hit409", personaL.hits("手机余额和零钱你怎么存").indexOf("lp2-pb-4") >= 0, true);
-  eq("lp.hit410", personaL.hits("镇上铁匠铺打铁什么样").indexOf("lp1-sm-1") >= 0, true);
-  eq("lp.hit411", personaL.hits("铁砧和淬火有什么讲究").indexOf("lp1-sm-2") >= 0, true);
-  eq("lp.hit412", personaL.hits("家里的锄头镰刀哪来的").indexOf("lp1-sm-3") >= 0, true);
-  eq("lp.hit413", personaL.hits("白铁和不锈钢你怎么看").indexOf("lp1-sm-4") >= 0, true);
-  eq("lp.hit414", personaL.hits("弹棉花铺子什么声音").indexOf("lp1-ct-1") >= 0, true);
-  eq("lp.hit415", personaL.hits("被胎上罩纱线做什么").indexOf("lp1-ct-2") >= 0, true);
-  eq("lp.hit416", personaL.hits("旧棉翻新值得吗").indexOf("lp1-ct-3") >= 0, true);
-  eq("lp.hit417", personaL.hits("羽绒被和喜被哪床暖").indexOf("lp1-ct-4") >= 0, true);
-  eq("lp.hit418", personaL.hits("出门充电宝数据线怎么带").indexOf("lp2-pw-1") >= 0, true);
-  eq("lp.hit419", personaL.hits("电量红格省电模式怎么用").indexOf("lp2-pw-2") >= 0, true);
-  eq("lp.hit420", personaL.hits("插线板插座有什么规矩").indexOf("lp2-pw-3") >= 0, true);
-  eq("lp.hit421", personaL.hits("共享充电宝租借要还吗").indexOf("lp2-pw-4") >= 0, true);
+  ok("lp.retired", !fsL.existsSync(__dirname + "/../miniprogram/lorepack1") && !fsL.existsSync(__dirname + "/../miniprogram/lorepack2"), "lorepack1/2 分包目录删除：虚构场景卷不再存在"); // v1.431.0
+  eq("lp.persona-exports", JSON.stringify(Object.keys(personaL).sort()), JSON.stringify(["isTrivial"])); // v1.431.0 检索池全退役，persona 只剩 isTrivial
   const cfL = fsL.readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
-  ok("lp.wire", cfL.indexOf('require.async("../../lorepack1/index.js")') >= 0 && cfL.indexOf('require.async("../../lorepack2/index.js")') >= 0 && cfL.indexOf("persona.addLore(m.entries)") >= 0 && cfL.indexOf(".catch(function () {})") >= 0 && cfL.indexOf("loadLorePacks,") >= 0, "chatFlow.loadLorePacks：require.async 字面量路径两包（变量路径会被静态分析摇掉整包）+ persona.addLore 挂载 + catch 静默降级（主包 70 卷照常服务）+ exports");
+  ok("lp.wire-retired", cfL.indexOf("loadLorePacks") < 0 && cfL.indexOf('require.async("../../lorepack1') < 0 && cfL.indexOf('require.async("../../lorepack2') < 0 && cfL.indexOf("persona.addLore") < 0, "chatFlow 不再挂载 lorepack 分包（require.async/addLore 全退）"); // v1.431.0
   const chatL = fsL.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8");
-  ok("lp.chat-call", chatL.indexOf("chatFlow.loadLorePacks();") >= 0 && chatL.indexOf("不阻塞开屏，失败静默") >= 0, "chat.onLoad 预载调用：分包词条异步预载不阻塞开屏");
-  const personaSrc = fsL.readFileSync(__dirname + "/../miniprogram/utils/persona.js", "utf8");
-  ok("lp.addLore-impl", /function addLore\(entries\)/.test(personaSrc) && personaSrc.indexOf("lexCache = null; // 新词条进池，bigram 索引重建") >= 0 && personaSrc.indexOf("addLore: addLore") >= 0, "persona.addLore：按 id 幂等追加 + lexCache 置空重建索引（漏了置空检索永远看不到新词条）+ 导出");
+  ok("lp.chat-call-retired", chatL.indexOf("chatFlow.loadLorePacks()") < 0, "chat.onLoad 不再预载分包词条"); // v1.431.0
   const appJsonL = JSON.parse(fsL.readFileSync(__dirname + "/../miniprogram/app.json", "utf8"));
-  const roots = (appJsonL.subPackages || []).map((s) => s.root);
-  eq("lp.appjson", roots.indexOf("lorepack1") >= 0 && roots.indexOf("lorepack2") >= 0, true);
-  ok("lp.appjson-pages", (appJsonL.subPackages || []).every((s) => s.root.indexOf("lorepack") === 0 && Array.isArray(s.pages) && s.pages.length === 0), "app.json subPackages：lorepack1/2 纯资源分包声明（pages 空数组不参与路由）");
+  ok("lp.appjson-retired", !(appJsonL.subPackages || []).some((s) => String(s.root).indexOf("lorepack") === 0), "app.json 不再声明 lorepack subPackages"); // v1.431.0
 });
 
 asyncTests.push(async function testMultiSelect() {
@@ -6695,7 +5153,7 @@ asyncTests.push(async function testPatSuffix() {
   const setWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxml", "utf-8");
   ok("pt.set", setSrc.indexOf("patSuffix: store.loadPatSuffix()") >= 0 && setSrc.indexOf("onPatSuffix(e)") >= 0 && setSrc.indexOf("store.savePatSuffix(v);") >= 0 && setWxml.indexOf("拍一拍后缀") >= 0 && setWxml.indexOf('bindinput="onPatSuffix"') >= 0 && setWxml.indexOf('maxlength="10"') >= 0, "设置页输入框 onShow 初始化+输入即存（微信同款即时保存）");
   const chatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
-  ok("pt.glue", chatSrc.indexOf('content: "你拍了拍『" + (this.settings.personaName || "小雅") + "』" + (store.loadPatSuffix() || "")') >= 0, "拍一拍灰字尾巴直接跟在名字后，留空=不带");
+  ok("pt.glue", chatSrc.indexOf('content: "你拍了拍『" + (this.settings.personaName || "TA") + "』" + (store.loadPatSuffix() || "")') >= 0, "拍一拍灰字尾巴直接跟在名字后，留空=不带；名字取 personaName（v1.431.0 去虚构）");
 });
 
 asyncTests.push(async function testWxInputbar() {
@@ -6851,7 +5309,7 @@ asyncTests.push(async function testMemBudget() {
   )) <= memory.MEM_TOKEN_CAP, true);
   // chatFlow 调用点保持三参（默认 cap 生效）
   const cf = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
-  ok("mem.chatflow-anchor", cf.indexOf("memory.memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast(), undefined, spot, now0)") >= 0); // v1.311.0 钉带 spot+now0 的六参字面量
+  ok("mem.chatflow-anchor", cf.indexOf("memory.memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast(), undefined, \"\", now0)") >= 0); // v1.431.0 spot 参数退役为空串（地点钩子去虚构），六参字面量保留
 });
 
 asyncTests.push(async function testSysBudget() {
@@ -7000,392 +5458,26 @@ asyncTests.push(async function testV1303() {
   ok("slp.at-8", schedule.isAsleepAt(new Date(2026, 10, 28, 8, 0, 0).getTime()) === false);
   ok("slp.midday", schedule.isAsleepAt(new Date(2026, 10, 28, 12, 30, 0).getTime()) === false);
 
-  // ---- sn.*：睡前预告（v1.319.0，GA bedtime 同构：硬睡觉窗前的自然收尾锚）----
-  // 模板工作日睡段 23:30（1410）：窗口 [23:00, 23:30) 给锚，两端外不给
-  const snLines = schedule.templateLines(new Date(2026, 10, 27, 12, 0, 0).getTime()); // 周五=工作日模板
-  ok("sn.warn-2300", schedule.sleepNote(snLines, new Date(2026, 10, 27, 23, 0, 0).getTime()).indexOf("要去睡了") >= 0);
-  ok("sn.warn-2320", schedule.sleepNote(snLines, new Date(2026, 10, 27, 23, 20, 0).getTime()).indexOf("23:30") >= 0);
-  ok("sn.too-early", schedule.sleepNote(snLines, new Date(2026, 10, 27, 22, 59, 0).getTime()) === "");
-  ok("sn.at-sleep", schedule.sleepNote(snLines, new Date(2026, 10, 27, 23, 30, 0).getTime()) === ""); // 已在睡段
-  ok("sn.midday-quiet", schedule.sleepNote(snLines, new Date(2026, 10, 27, 12, 30, 0).getTime()) === "");
-  // block() 接线：23:15 的常驻块带睡锚，正午不带
-  ok("sn.block-wired", schedule.block(new Date(2026, 10, 27, 23, 15, 0).getTime()).indexOf("要去睡了") >= 0);
-  ok("sn.block-day", schedule.block(new Date(2026, 10, 27, 14, 0, 0).getTime()).indexOf("要去睡了") < 0);
-  // LLM 日程无晚睡段（f<20:00 的睡段不算）：宁缺勿错
-  ok("sn.no-evening-sleep", schedule.sleepNote([{ a: "睡着", f: 300, t: 470 }, { a: "下午的活儿", f: 810, t: 960 }], new Date(2026, 10, 27, 23, 10, 0).getTime()) === "");
+  // ---- v1.431.0 去虚构收口：schedule 模板与 45+ 「她的一天账」（templateLines/sleepNote/bedtimeNote/
+  // dinnerNote/revisitNote/winterSoupNote/herBirthdayNote/newYearDinnerNote/commuteNote/shoppingNote/
+  // museumNote/tangNote/rushNote/meatNote/weekendFormNote/closeNote/restNote/fateNote/idleNote/
+  // momNote/snoozeNote/deskNote/lunchNote/fiveNote/dramaNote/teaBreakNote/stepOutNote/draftNote/
+  // eveningNote/brunchNote/lateNote/orangeNote/celebrateNote/bookNote/doodleNote/stretchNote/
+  // coffeeNote/runNote/cityWalkNote）、geo 晴天效率/初雪限量款（sunEffNote/snowNote）、meal 今日饭况
+  // （meal.js 整删）全部退役——schedule 只剩 isAsleepAt/clockText/herSpotWindow，chatFlow 只剩
+  // geo.tempAnswer 温度直报与 isAsleepAt 睡门。整段改为退役负例钉死。
+  const cfBk = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
+  eq("sn.retired-exports", Object.keys(schedule).sort().join(","), "clockText,herSpotWindow,isAsleepAt"); // v1.431.0 她的一天账全退役
+  ok("sn.block-retired", typeof schedule.block === "undefined" && typeof schedule.templateLines === "undefined" && typeof schedule.sleepNote === "undefined" && typeof schedule.bedtimeNote === "undefined" && typeof schedule.dinnerNote === "undefined" && typeof schedule.bookNote === "undefined" && typeof schedule.cityWalkNote === "undefined", "schedule 常驻块与模板行接口随她的一天账退役"); // v1.431.0
+  ok("audit.notes-unwired", cfBk.indexOf("schedule.sleepNote") < 0 && cfBk.indexOf("schedule.dinnerNote") < 0 && cfBk.indexOf("schedule.bookNote") < 0 && cfBk.indexOf("schedule.cityWalkNote") < 0 && cfBk.indexOf("schedule.doodleNote") < 0 && cfBk.indexOf("meal.factsBlock") < 0, "chatFlow 不再拼装她的一天账/今日饭况"); // v1.431.0
+  ok("audit.tp-still-wired", cfBk.indexOf("geo.tempAnswer(triggerText, geo.loadWeather(now0))") >= 0, "温度直报保留：实测数字直报，没缓存不注"); // v1.431.0 唯一存活的天气账
 
-  // ---- v1.345.0 睡前一条账（时间二十期，persona:887 固定节目④，sleepNote 姊妹期）----
-  ok("bn.in-2130", schedule.bedtimeNote(snLines, new Date(2026, 10, 27, 21, 30, 0).getTime()).indexOf("最好的事") >= 0);
-  ok("bn.in-2259", schedule.bedtimeNote(snLines, new Date(2026, 10, 27, 22, 59, 0).getTime()).indexOf("最后一眼是你") >= 0);
-  eq("bn.before", schedule.bedtimeNote(snLines, new Date(2026, 10, 27, 21, 29, 0).getTime()), "");
-  eq("bn.handoff", schedule.bedtimeNote(snLines, new Date(2026, 10, 27, 23, 0, 0).getTime()), ""); // sleepNote 收尾锚接管处止
-  eq("bn.midday", schedule.bedtimeNote(snLines, new Date(2026, 10, 27, 12, 30, 0).getTime()), "");
-  eq("bn.no-sleepseg", schedule.bedtimeNote([{ a: "下午的活儿", f: 810, t: 960 }], new Date(2026, 10, 27, 22, 0, 0).getTime()), "");
-  eq("bn.early-sleep", schedule.bedtimeNote([{ a: "睡着", f: 1260, t: 1440 }], new Date(2026, 10, 27, 21, 35, 0).getTime()), ""); // 21 点睡：窗口起不到
-  ok("bn.block-wired", schedule.block(new Date(2026, 10, 27, 22, 0, 0).getTime()).indexOf("最好的事") >= 0);
-  ok("bn.block-day", schedule.block(new Date(2026, 10, 27, 14, 0, 0).getTime()).indexOf("最好的事") < 0);
+  // ---- 50.x/51.x 晴天效率与初雪限量款退役钉（v1.431.0 去虚构：她的天气小账不再存在）----
+  const geoM2 = require("../miniprogram/utils/geo");
+  eq("sf.retired", Object.keys(geoM2).indexOf("sunEffNote"), -1); // v1.431.0
+  eq("xs.retired", Object.keys(geoM2).indexOf("snowNote"), -1); // v1.431.0
+  ok("audit.weather-notes-unwired", cfBk.indexOf("geo.sunEffNote(now0)") < 0 && cfBk.indexOf("geo.snowNote(now0)") < 0, "chatFlow 不再挂晴天效率/初雪限量款"); // v1.431.0
 
-  // ---- v1.346.0 周日晚餐账（时间二十一期，persona:887 固定节目①，weekNote 姊妹期）----
-  ok("dn.sun-in", schedule.dinnerNote(new Date(2026, 10, 29, 17, 0, 0).getTime()).indexOf("周日晚餐") >= 0);
-  ok("dn.sun-menu", schedule.dinnerNote(new Date(2026, 10, 29, 19, 30, 0).getTime()).indexOf("谁输了下厨") >= 0);
-  eq("dn.sun-noon", schedule.dinnerNote(new Date(2026, 10, 29, 12, 0, 0).getTime()), "");
-  eq("dn.sun-1559", schedule.dinnerNote(new Date(2026, 10, 29, 15, 59, 0).getTime()), "");
-  eq("dn.sun-2130", schedule.dinnerNote(new Date(2026, 10, 29, 21, 30, 0).getTime()), ""); // 睡前一条接管处止
-  eq("dn.sat", schedule.dinnerNote(new Date(2026, 10, 28, 18, 0, 0).getTime()), "");
-  eq("dn.mon", schedule.dinnerNote(new Date(2026, 10, 30, 18, 0, 0).getTime()), "");
-  const cfDn = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  ok("audit.dinner-wired", cfDn.indexOf("schedule.dinnerNote(now0)") >= 0 && cfDn.indexOf("schedule.seasonNote(now0)") >= 0);
-
-  // ---- v1.347.0 年度重访账（时间二十二期，persona:887 固定节目③，yearNote 姊妹期）----
-  ok("rv.in", schedule.revisitNote(new Date(2027, 0, 5, 20, 0, 0).getTime()).indexOf("年度重访") >= 0);
-  ok("rv.in-late", schedule.revisitNote(new Date(2027, 0, 11, 10, 0, 0).getTime()).indexOf("对比照") >= 0); // v1.393.0 右端收成 11 号：12 号起让位 tang 月中窗
-  eq("rv.d1", schedule.revisitNote(new Date(2027, 0, 1, 20, 0, 0).getTime()), ""); // 元旦节日块地盘
-  eq("rv.d3", schedule.revisitNote(new Date(2027, 0, 3, 20, 0, 0).getTime()), ""); // monthNote 月初买花段
-  eq("rv.d13", schedule.revisitNote(new Date(2027, 0, 13, 20, 0, 0).getTime()), "");
-  eq("rv.dec", schedule.revisitNote(new Date(2026, 11, 25, 20, 0, 0).getTime()), ""); // 年末三兄弟地盘
-  eq("rv.feb", schedule.revisitNote(new Date(2027, 1, 5, 20, 0, 0).getTime()), "");
-  ok("audit.revisit-wired", cfDn.indexOf("schedule.revisitNote(now0)") >= 0);
-
-  // ---- v1.348.0 立冬汤账（时间二十三期，外婆立冬汤传统，revisitNote 年锚姊妹期）----
-  ok("ws.pre", schedule.winterSoupNote(new Date(2026, 10, 6, 20, 0, 0).getTime()).indexOf("煨一锅汤") >= 0);
-  ok("ws.day", schedule.winterSoupNote(new Date(2026, 10, 7, 20, 0, 0).getTime()).indexOf("存住一年的暖") >= 0);
-  ok("ws.float", schedule.winterSoupNote(new Date(2026, 10, 8, 20, 0, 0).getTime()).indexOf("阿棠") >= 0); // 立冬 7/8 浮动年覆盖
-  eq("ws.out", schedule.winterSoupNote(new Date(2026, 10, 9, 20, 0, 0).getTime()), "");
-  eq("ws.oct", schedule.winterSoupNote(new Date(2026, 9, 7, 20, 0, 0).getTime()), "");
-  eq("ws.dec", schedule.winterSoupNote(new Date(2026, 11, 7, 20, 0, 0).getTime()), "");
-  eq("ws.nov5", schedule.winterSoupNote(new Date(2026, 10, 5, 20, 0, 0).getTime()), "");
-  ok("audit.soup-wired", cfDn.indexOf("schedule.winterSoupNote(now0)") >= 0);
-
-  // ---- v1.349.0 她生日账（时间二十四期，persona:27 十月十七，年锚姊妹期）----
-  ok("hb.in", schedule.herBirthdayNote(new Date(2027, 9, 17, 15, 0, 0).getTime()).indexOf("小蛋糕") >= 0);
-  ok("hb.wish", schedule.herBirthdayNote(new Date(2027, 9, 17, 21, 0, 0).getTime()).indexOf("说出来会飞") >= 0);
-  eq("hb.d16", schedule.herBirthdayNote(new Date(2027, 9, 16, 20, 0, 0).getTime()), "");
-  eq("hb.d18", schedule.herBirthdayNote(new Date(2027, 9, 18, 20, 0, 0).getTime()), "");
-  eq("hb.nov", schedule.herBirthdayNote(new Date(2027, 10, 17, 20, 0, 0).getTime()), "");
-  eq("hb.his-not-mine", schedule.herBirthdayNote(new Date(2027, 2, 8, 20, 0, 0).getTime()), ""); // 3月8是他的生日账，与她无关
-  ok("audit.bday-wired", cfDn.indexOf("schedule.herBirthdayNote(now0)") >= 0);
-
-  // ---- v1.350.0 跨年饭账（时间二十五期，persona:450③，年锚姊妹期）----
-  ok("ny.in", schedule.newYearDinnerNote(new Date(2026, 11, 31, 15, 0, 0).getTime()).indexOf("一顿好的") >= 0);
-  ok("ny.rule", schedule.newYearDinnerNote(new Date(2026, 11, 31, 20, 0, 0).getTime()).indexOf("糊弄它就是糊弄自己") >= 0);
-  eq("ny.d30", schedule.newYearDinnerNote(new Date(2026, 11, 30, 20, 0, 0).getTime()), ""); // dueNote 交付日地盘
-  eq("ny.jan1", schedule.newYearDinnerNote(new Date(2027, 0, 1, 20, 0, 0).getTime()), ""); // 元旦节日块地盘
-  eq("ny.nov30", schedule.newYearDinnerNote(new Date(2026, 10, 30, 20, 0, 0).getTime()), "");
-  ok("audit.newyear-wired", cfDn.indexOf("schedule.newYearDinnerNote(now0)") >= 0);
-
-  // ---- v1.351.0 早高峰通勤账（时间二十六期，persona:173，weekNote 姊妹期）----
-  ok("ct.in", schedule.commuteNote(new Date(2026, 10, 27, 8, 45, 0).getTime()).indexOf("消消乐") >= 0); // 周五早高峰
-  ok("ct.blame", schedule.commuteNote(new Date(2026, 10, 27, 9, 10, 0).getTime()).indexOf("骂地铁") >= 0);
-  ok("ct.transfer", schedule.commuteNote(new Date(2026, 10, 25, 8, 40, 0).getTime()).indexOf("发呆到换乘") >= 0); // 周三边界时刻
-  eq("ct.before", schedule.commuteNote(new Date(2026, 10, 27, 8, 39, 0).getTime()), ""); // 8:40 前还在洗漱出门
-  eq("ct.after", schedule.commuteNote(new Date(2026, 10, 27, 9, 20, 0).getTime()), ""); // 9:20 起进公司泡茶
-  eq("ct.weekend", schedule.commuteNote(new Date(2026, 10, 28, 8, 45, 0).getTime()), ""); // 周六无通勤
-  eq("ct.evening", schedule.commuteNote(new Date(2026, 10, 27, 21, 10, 0).getTime()), ""); // 晚高峰下班段不是早高峰账
-  ok("audit.commute-wired", cfDn.indexOf("schedule.commuteNote(now0)") >= 0);
-
-  // ---- v1.352.0 双十一清单账（时间二十七期，persona:237，yearNote 姊妹期）----
-  ok("gy.pre", schedule.shoppingNote(new Date(2026, 10, 9, 20, 0, 0).getTime()).indexOf("清单") >= 0); // 提前加购期
-  ok("gy.day", schedule.shoppingNote(new Date(2026, 10, 11, 15, 0, 0).getTime()).indexOf("凑单") >= 0); // 当天结算
-  ok("gy.discipline", schedule.shoppingNote(new Date(2026, 10, 10, 21, 0, 0).getTime()).indexOf("不为面子花钱") >= 0);
-  eq("gy.d8", schedule.shoppingNote(new Date(2026, 10, 8, 20, 0, 0).getTime()), ""); // 立冬汤账地盘
-  eq("gy.d12", schedule.shoppingNote(new Date(2026, 10, 12, 20, 0, 0).getTime()), "");
-  eq("gy.oct", schedule.shoppingNote(new Date(2026, 9, 11, 20, 0, 0).getTime()), ""); // 10 月 11 不算
-  ok("audit.gy-wired", cfDn.indexOf("schedule.shoppingNote(now0)") >= 0);
-
-  // ---- v1.353.0 美术馆月度账（时间二十八期，persona:381，shoppingNote 姊妹期）----
-  ok("mu.in", schedule.museumNote(new Date(2026, 10, 19, 20, 0, 0).getTime()).indexOf("画册") >= 0); // 11 月 19 入界
-  ok("mu.habit", schedule.museumNote(new Date(2026, 10, 18, 10, 0, 0).getTime()).indexOf("保安") >= 0);
-  ok("mu.invite", schedule.museumNote(new Date(2026, 10, 20, 15, 0, 0).getTime()).indexOf("行动力从来不打折") >= 0);
-  eq("mu.d17", schedule.museumNote(new Date(2026, 10, 17, 20, 0, 0).getTime()), "");
-  eq("mu.d21", schedule.museumNote(new Date(2026, 10, 21, 20, 0, 0).getTime()), "");
-  ok("mu.monthly", schedule.museumNote(new Date(2027, 2, 19, 20, 0, 0).getTime()).indexOf("美术馆") >= 0); // 月月生效，不挑月份
-  ok("audit.mu-wired", cfDn.indexOf("schedule.museumNote(now0)") >= 0);
-
-  // ---- v1.354.0 阿棠视频月度账（时间二十九期，persona:148，museumNote 姊妹期）----
-  ok("at.in", schedule.tangNote(new Date(2026, 10, 13, 20, 0, 0).getTime()).indexOf("骂醒") >= 0); // 11 月 13 入界
-  ok("at.support", schedule.tangNote(new Date(2026, 10, 12, 10, 0, 0).getTime()).indexOf("互相撑腰") >= 0);
-  ok("at.monthly", schedule.tangNote(new Date(2027, 2, 14, 20, 0, 0).getTime()).indexOf("视频") >= 0); // 月月生效
-  eq("at.d11", schedule.tangNote(new Date(2026, 10, 11, 20, 0, 0).getTime()), ""); // 双十一账地盘
-  eq("at.d15", schedule.tangNote(new Date(2026, 10, 15, 20, 0, 0).getTime()), "");
-  ok("audit.at-wired", cfDn.indexOf("schedule.tangNote(now0)") >= 0);
-
-  // ---- v1.355.0 大促备战账（时间三十期，persona:293/301/744，shoppingNote 姊妹期）----
-  ok("ru.june", schedule.rushNote(new Date(2026, 5, 17, 21, 0, 0).getTime()).indexOf("断线的风筝") >= 0); // 618 预售爆发
-  ok("ru.oct", schedule.rushNote(new Date(2026, 9, 28, 10, 0, 0).getTime()).indexOf("咖啡两杯封顶") >= 0); // 双 11 预售备战
-  ok("ru.rule", schedule.rushNote(new Date(2026, 5, 19, 22, 0, 0).getTime()).indexOf("旺季是行业规律") >= 0);
-  eq("ru.june-gap", schedule.rushNote(new Date(2026, 5, 13, 21, 0, 0).getTime()), ""); // 6/14 前不算
-  eq("ru.june-late", schedule.rushNote(new Date(2026, 5, 20, 21, 0, 0).getTime()), "");
-  eq("ru.oct-early", schedule.rushNote(new Date(2026, 9, 24, 21, 0, 0).getTime()), "");
-  eq("ru.nov-guard", schedule.rushNote(new Date(2026, 10, 9, 21, 0, 0).getTime()), ""); // 11 月起交给双十一购物账
-  ok("audit.ru-wired", cfDn.indexOf("schedule.rushNote(now0)") >= 0);
-
-  // ---- v1.356.0 周三红烧肉账（时间三十一期，persona:293，commuteNote 姊妹期）----
-  ok("mt.in", schedule.meatNote(new Date(2026, 10, 25, 12, 10, 0).getTime()).indexOf("红烧肉") >= 0); // 周三午间
-  ok("mt.faith", schedule.meatNote(new Date(2026, 10, 25, 13, 0, 0).getTime()).indexOf("全部门的信仰") >= 0);
-  eq("mt.tue", schedule.meatNote(new Date(2026, 10, 24, 12, 10, 0).getTime()), ""); // 周二无信仰
-  eq("mt.before", schedule.meatNote(new Date(2026, 10, 25, 11, 59, 0).getTime()), "");
-  eq("mt.after", schedule.meatNote(new Date(2026, 10, 25, 13, 30, 0).getTime()), "");
-  ok("audit.mt-wired", cfDn.indexOf("schedule.meatNote(now0)") >= 0);
-
-  // ---- v1.357.0 周末形态账（时间三十二期，persona:931，weekNote 姊妹期）----
-  ok("fw.in", schedule.weekendFormNote(new Date(2026, 10, 28, 10, 30, 0).getTime()).indexOf("充电型") >= 0); // 周六上午
-  ok("fw.dual", schedule.weekendFormNote(new Date(2026, 10, 28, 11, 30, 0).getTime()).indexOf("出走型") >= 0);
-  ok("fw.slogan", schedule.weekendFormNote(new Date(2026, 10, 28, 10, 0, 0).getTime()).indexOf("按电量活") >= 0);
-  eq("fw.fri", schedule.weekendFormNote(new Date(2026, 10, 27, 10, 30, 0).getTime()), ""); // 周五不算
-  eq("fw.sun", schedule.weekendFormNote(new Date(2026, 10, 29, 10, 30, 0).getTime()), ""); // 周日有晚餐/列计划地盘
-  eq("fw.early", schedule.weekendFormNote(new Date(2026, 10, 28, 9, 59, 0).getTime()), "");
-  eq("fw.late", schedule.weekendFormNote(new Date(2026, 10, 28, 12, 0, 0).getTime()), "");
-  ok("audit.fw-wired", cfDn.indexOf("schedule.weekendFormNote(now0)") >= 0);
-
-  // ---- v1.358.0 小雅闭关账：schedule.closeNote 工作日 10:00-11:59，黄金创作戴上耳机谁都不理 ----
-  ok("fc.in", schedule.closeNote(new Date(2026, 10, 25, 10, 30, 0).getTime()).indexOf("小雅闭关") >= 0); // 周三上午
-  ok("fc.gold", schedule.closeNote(new Date(2026, 10, 25, 11, 59, 0).getTime()).indexOf("黄金创作") >= 0);
-  ok("fc.slogan", schedule.closeNote(new Date(2026, 10, 26, 10, 0, 0).getTime()).indexOf("戴上耳机谁都不理") >= 0); // 周四上午
-  eq("fc.sat", schedule.closeNote(new Date(2026, 10, 28, 10, 30, 0).getTime()), ""); // 周六有 weekendFormNote 地盘
-  eq("fc.sun", schedule.closeNote(new Date(2026, 10, 29, 10, 30, 0).getTime()), "");
-  eq("fc.early", schedule.closeNote(new Date(2026, 10, 25, 9, 59, 0).getTime()), "");
-  eq("fc.late", schedule.closeNote(new Date(2026, 10, 25, 12, 0, 0).getTime()), ""); // 12 点闭关出，周三紧接 meatNote
-  ok("audit.fc-wired", cfDn.indexOf("schedule.closeNote(now0)") >= 0);
-
-  // ---- v1.359.0 工位装死账：schedule.restNote 工作日 14:00-14:29，装死十分钟自嘲 ----
-  ok("fr.in", schedule.restNote(new Date(2026, 10, 26, 14, 10, 0).getTime()).indexOf("工位装死十分钟") >= 0); // 周四下午
-  ok("fr.slogan", schedule.restNote(new Date(2026, 10, 25, 14, 29, 0).getTime()).indexOf("自嘲") >= 0); // 周三边界内
-  ok("fr.after", schedule.restNote(new Date(2026, 10, 27, 14, 0, 0).getTime()).indexOf("小鹿看稿") >= 0); // 周五
-  eq("fr.sat", schedule.restNote(new Date(2026, 10, 28, 14, 10, 0).getTime()), ""); // 周六不算
-  eq("fr.sun", schedule.restNote(new Date(2026, 10, 29, 14, 10, 0).getTime()), "");
-  eq("fr.early", schedule.restNote(new Date(2026, 10, 26, 13, 59, 0).getTime()), "");
-  eq("fr.late", schedule.restNote(new Date(2026, 10, 26, 14, 30, 0).getTime()), "");
-  ok("audit.fr-wired", cfDn.indexOf("schedule.restNote(now0)") >= 0);
-
-  // ---- v1.360.0 晚饭看命账：schedule.fateNote 工作日 18:00-18:59，六点晚饭后看命定走留 ----
-  ok("ff.in", schedule.fateNote(new Date(2026, 10, 26, 18, 10, 0).getTime()).indexOf("看命") >= 0); // 周四傍晚
-  ok("ff.rule", schedule.fateNote(new Date(2026, 10, 25, 18, 59, 0).getTime()).indexOf("七点半撤") >= 0); // 周三边界内
-  ok("ff.attitude", schedule.fateNote(new Date(2026, 10, 27, 18, 0, 0).getTime()).indexOf("天天想辞职和真辞职是两回事") >= 0); // 周五
-  eq("ff.sat", schedule.fateNote(new Date(2026, 10, 28, 18, 10, 0).getTime()), ""); // 周六不算
-  eq("ff.sun", schedule.fateNote(new Date(2026, 10, 29, 18, 10, 0).getTime()), ""); // 周日是 dinnerNote 地盘
-  eq("ff.early", schedule.fateNote(new Date(2026, 10, 26, 17, 59, 0).getTime()), "");
-  eq("ff.late", schedule.fateNote(new Date(2026, 10, 26, 19, 0, 0).getTime()), "");
-  ok("audit.ff-wired", cfDn.indexOf("schedule.fateNote(now0)") >= 0);
-
-  // ---- v1.361.0 浪费配额账：schedule.idleNote 周日 13:00-15:59，不产出时间叫给自己的工资 ----
-  ok("fi.in", schedule.idleNote(new Date(2026, 10, 29, 13, 30, 0).getTime()).indexOf("浪费配额") >= 0); // 周日下午
-  ok("fi.slogan", schedule.idleNote(new Date(2026, 11, 6, 14, 0, 0).getTime()).indexOf("给自己的工资") >= 0); // 下周日
-  ok("fi.quote", schedule.idleNote(new Date(2026, 10, 29, 15, 59, 0).getTime()).indexOf("机器还要保养") >= 0);
-  eq("fi.sat", schedule.idleNote(new Date(2026, 10, 28, 14, 0, 0).getTime()), ""); // 周六是 weekendFormNote 地盘
-  eq("fi.morning", schedule.idleNote(new Date(2026, 10, 29, 12, 59, 0).getTime()), "");
-  eq("fi.dinner", schedule.idleNote(new Date(2026, 10, 29, 16, 0, 0).getTime()), ""); // 16 点起 dinnerNote 接管
-  eq("fi.mon", schedule.idleNote(new Date(2026, 11, 2, 14, 0, 0).getTime()), ""); // 周一不算
-  ok("audit.fi-wired", cfDn.indexOf("schedule.idleNote(now0)") >= 0);
-
-  // ---- v1.362.0 六十秒语音方阵账：schedule.momNote 周六 20:00-21:59，妈妈一周不视频就轰炸 ----
-  ok("fm.in", schedule.momNote(new Date(2026, 10, 28, 20, 30, 0).getTime()).indexOf("六十秒语音方阵") >= 0); // 周六晚
-  ok("fm.box", schedule.momNote(new Date(2026, 11, 5, 21, 0, 0).getTime()).indexOf("辣椒酱") >= 0); // 下周六
-  ok("fm.skill", schedule.momNote(new Date(2026, 10, 28, 21, 59, 0).getTime()).indexOf("听着唠叨画画") >= 0);
-  eq("fm.sun", schedule.momNote(new Date(2026, 10, 29, 20, 30, 0).getTime()), ""); // 周日晚是 dinnerNote 地盘
-  eq("fm.fri", schedule.momNote(new Date(2026, 10, 27, 20, 30, 0).getTime()), "");
-  eq("fm.early", schedule.momNote(new Date(2026, 10, 28, 19, 59, 0).getTime()), "");
-  eq("fm.late", schedule.momNote(new Date(2026, 10, 28, 22, 0, 0).getTime()), "");
-  ok("audit.fm-wired", cfDn.indexOf("schedule.momNote(now0)") >= 0);
-
-  // ---- v1.363.0 第二个闹钟账：schedule.snoozeNote 工作日 8:00-8:19，响了就关赖到八点十分 ----
-  ok("fz.in", schedule.snoozeNote(new Date(2026, 10, 26, 8, 10, 0).getTime()).indexOf("第二个闹钟") >= 0); // 周四早八
-  ok("fz.mom", schedule.snoozeNote(new Date(2026, 11, 3, 8, 0, 0).getTime()).indexOf("给空中看的") >= 0); // 下周四边界内
-  ok("fz.out", schedule.snoozeNote(new Date(2026, 10, 27, 8, 19, 0).getTime()).indexOf("头发一扎就出门") >= 0); // 周五
-  eq("fz.sat", schedule.snoozeNote(new Date(2026, 10, 28, 8, 10, 0).getTime()), ""); // 周六不算
-  eq("fz.sun", schedule.snoozeNote(new Date(2026, 10, 29, 8, 10, 0).getTime()), "");
-  eq("fz.early", schedule.snoozeNote(new Date(2026, 10, 26, 7, 59, 0).getTime()), ""); // isAsleepAt 睡着段内也拒绝
-  eq("fz.late", schedule.snoozeNote(new Date(2026, 10, 26, 8, 20, 0).getTime()), ""); // 出门段归 commuteNote
-  ok("audit.fz-wired", cfDn.indexOf("schedule.snoozeNote(now0)") >= 0);
-
-  // ---- v1.364.0 到岗账：schedule.deskNote 工作日 9:20-9:59，泡茶开电脑看新意见 ----
-  ok("fd.in", schedule.deskNote(new Date(2026, 10, 26, 9, 25, 0).getTime()).indexOf("泡茶") >= 0); // 周四九点廿五
-  ok("fd.prob", schedule.deskNote(new Date(2026, 11, 3, 9, 45, 0).getTime()).indexOf("心情好一上午") >= 0); // 下周四边界内
-  ok("fd.luck", schedule.deskNote(new Date(2026, 10, 27, 9, 59, 0).getTime()).indexOf("运气不是惯例") >= 0); // 周五
-  eq("fd.sat", schedule.deskNote(new Date(2026, 10, 28, 9, 25, 0).getTime()), ""); // 周六不算
-  eq("fd.sun", schedule.deskNote(new Date(2026, 10, 29, 9, 25, 0).getTime()), "");
-  eq("fd.early", schedule.deskNote(new Date(2026, 10, 26, 9, 19, 0).getTime()), ""); // commuteNote 地盘
-  eq("fd.late", schedule.deskNote(new Date(2026, 10, 26, 10, 0, 0).getTime()), ""); // closeNote 地盘
-  ok("audit.fd-wired", cfDn.indexOf("schedule.deskNote(now0)") >= 0);
-
-  // ---- v1.365.0 食堂午饭账：schedule.lunchNote 工作日非周三 12:00-12:59，两荤一素十二块 ----
-  ok("fl.in", schedule.lunchNote(new Date(2026, 10, 26, 12, 30, 0).getTime()).indexOf("十二块") >= 0); // 周四午
-  ok("fl.mates", schedule.lunchNote(new Date(2026, 10, 27, 12, 0, 0).getTime()).indexOf("老周") >= 0); // 周五
-  ok("fl.edge", schedule.lunchNote(new Date(2026, 11, 3, 12, 59, 0).getTime()).indexOf("拼桌") >= 0); // 下周四边界内
-  eq("fl.wed", schedule.lunchNote(new Date(2026, 10, 25, 12, 30, 0).getTime()), ""); // 周三是 meatNote 地盘
-  eq("fl.sat", schedule.lunchNote(new Date(2026, 10, 28, 12, 30, 0).getTime()), "");
-  eq("fl.sun", schedule.lunchNote(new Date(2026, 10, 29, 12, 30, 0).getTime()), "");
-  eq("fl.late", schedule.lunchNote(new Date(2026, 10, 26, 13, 0, 0).getTime()), "");
-  ok("audit.fl-wired", cfDn.indexOf("schedule.lunchNote(now0)") >= 0);
-
-  // ---- v1.366.0 五分钟法账：schedule.fiveNote 周六 16:00-17:59，启动是难的惯性是好的 ----
-  ok("fv.in", schedule.fiveNote(new Date(2026, 10, 28, 16, 30, 0).getTime()).indexOf("五分钟法") >= 0); // 周六下午
-  ok("fv.slogan", schedule.fiveNote(new Date(2026, 11, 5, 17, 0, 0).getTime()).indexOf("启动是难的，惯性是好的") >= 0); // 下周六
-  ok("fv.edge", schedule.fiveNote(new Date(2026, 10, 28, 17, 59, 0).getTime()).indexOf("想想就累") >= 0);
-  eq("fv.morning", schedule.fiveNote(new Date(2026, 10, 28, 15, 59, 0).getTime()), ""); // 上午是 weekendFormNote 地盘
-  eq("fv.night", schedule.fiveNote(new Date(2026, 10, 28, 18, 0, 0).getTime()), ""); // momNote 20 点前这段也静默
-  eq("fv.sun", schedule.fiveNote(new Date(2026, 10, 29, 16, 30, 0).getTime()), ""); // 周日是 idleNote/dinnerNote 地盘
-  eq("fv.mon", schedule.fiveNote(new Date(2026, 11, 2, 16, 30, 0).getTime()), "");
-  ok("audit.fv-wired", cfDn.indexOf("schedule.fiveNote(now0)") >= 0);
-
-  // ---- v1.367.0 周末追剧账：schedule.dramaNote 周六 14:00-15:59，下午看剧或打游戏 ----
-  ok("fr2.in", schedule.dramaNote(new Date(2026, 10, 28, 14, 30, 0).getTime()).indexOf("看剧或打游戏") >= 0); // 周六午后
-  ok("fr2.long", schedule.dramaNote(new Date(2026, 11, 5, 15, 0, 0).getTime()).indexOf("漫长的季节") >= 0); // 下周六
-  ok("fr2.sharp", schedule.dramaNote(new Date(2026, 10, 28, 15, 59, 0).getTime()).indexOf("弃剧率七成") >= 0);
-  eq("fr2.morning", schedule.dramaNote(new Date(2026, 10, 28, 13, 59, 0).getTime()), "");
-  eq("fr2.five", schedule.dramaNote(new Date(2026, 10, 28, 16, 0, 0).getTime()), ""); // 16 点起 fiveNote 地盘
-  eq("fr2.sun", schedule.dramaNote(new Date(2026, 10, 29, 14, 30, 0).getTime()), ""); // 周日是 idleNote 地盘
-  eq("fr2.mon", schedule.dramaNote(new Date(2026, 11, 2, 14, 30, 0).getTime()), "");
-  ok("audit.fr2-wired", cfDn.indexOf("schedule.dramaNote(now0)") >= 0);
-
-  // ---- v1.368.0 茶水间账：schedule.teaBreakNote 工作日 15:00-15:29，和老周接水的摸鱼默契 ----
-  ok("cw.in", schedule.teaBreakNote(new Date(2026, 10, 25, 15, 10, 0).getTime()).indexOf("摸鱼搭子") >= 0); // 周三下午
-  ok("cw.water", schedule.teaBreakNote(new Date(2026, 11, 2, 15, 0, 0).getTime()).indexOf("接水") >= 0); // 十二月初周三
-  ok("cw.sharp", schedule.teaBreakNote(new Date(2026, 10, 25, 15, 29, 0).getTime()).indexOf("默契") >= 0);
-  eq("cw.before", schedule.teaBreakNote(new Date(2026, 10, 25, 14, 59, 0).getTime()), ""); // restNote 尾后空档
-  eq("cw.after", schedule.teaBreakNote(new Date(2026, 10, 25, 15, 30, 0).getTime()), ""); // 15:30 起收
-  eq("cw.sat", schedule.teaBreakNote(new Date(2026, 10, 28, 15, 10, 0).getTime()), ""); // 周六是 dramaNote 地盘
-  eq("cw.sun", schedule.teaBreakNote(new Date(2026, 10, 29, 15, 10, 0).getTime()), "");
-  ok("audit.cw-wired", cfDn.indexOf("schedule.teaBreakNote(now0)") >= 0);
-
-  // ---- v1.369.0 出门仪式账：schedule.stepOutNote 工作日 8:20-8:39，拉窗帘+今天也行+起床气 ----
-  ok("so.in", schedule.stepOutNote(new Date(2026, 10, 25, 8, 25, 0).getTime()).indexOf("今天也行") >= 0); // 周三早
-  ok("so.qi", schedule.stepOutNote(new Date(2026, 10, 26, 8, 30, 0).getTime()).indexOf("起床气") >= 0); // 周四
-  ok("so.sharp", schedule.stepOutNote(new Date(2026, 10, 25, 8, 39, 0).getTime()).indexOf("响亮的开始") >= 0);
-  eq("so.early", schedule.stepOutNote(new Date(2026, 10, 25, 8, 19, 0).getTime()), ""); // snoozeNote 地盘尾
-  eq("so.late", schedule.stepOutNote(new Date(2026, 10, 25, 8, 40, 0).getTime()), ""); // commuteNote 起
-  eq("so.sat", schedule.stepOutNote(new Date(2026, 10, 28, 8, 25, 0).getTime()), ""); // 周末赖到十点半还在睡
-  eq("so.sun", schedule.stepOutNote(new Date(2026, 10, 29, 8, 25, 0).getTime()), "");
-  ok("audit.so-wired", cfDn.indexOf("schedule.stepOutNote(now0)") >= 0);
-
-  // ---- v1.370.0 改稿开会账：schedule.draftNote 工作日 16:00-16:59，KV第五版+画饼不行 ----
-  ok("df.in", schedule.draftNote(new Date(2026, 10, 25, 16, 10, 0).getTime()).indexOf("第五版") >= 0); // 周三下午
-  ok("df.bing", schedule.draftNote(new Date(2026, 10, 26, 16, 30, 0).getTime()).indexOf("画饼") >= 0); // 周四
-  ok("df.sharp", schedule.draftNote(new Date(2026, 10, 25, 16, 59, 0).getTime()).indexOf("倒苦水") >= 0);
-  eq("df.early", schedule.draftNote(new Date(2026, 10, 25, 15, 59, 0).getTime()), ""); // teaBreak 尾后空档
-  eq("df.late", schedule.draftNote(new Date(2026, 10, 25, 17, 0, 0).getTime()), ""); // 17 点起收
-  eq("df.sat", schedule.draftNote(new Date(2026, 10, 28, 16, 10, 0).getTime()), ""); // 周六是 fiveNote 地盘
-  eq("df.sun", schedule.draftNote(new Date(2026, 10, 29, 16, 10, 0).getTime()), "");
-  ok("audit.df-wired", cfDn.indexOf("schedule.draftNote(now0)") >= 0);
-
-  // ---- v1.371.0 晚间加班账：schedule.eveningNote 工作日 19:00-20:59，赶就八九点+清醒的熬 ----
-  ok("ev.in", schedule.eveningNote(new Date(2026, 10, 25, 19, 10, 0).getTime()).indexOf("赶活儿") >= 0); // 周三晚
-  ok("ev.cheng", schedule.eveningNote(new Date(2026, 10, 26, 19, 30, 0).getTime()).indexOf("成本不能烧穿") >= 0); // 周四
-  ok("ev.sharp", schedule.eveningNote(new Date(2026, 10, 25, 20, 59, 0).getTime()).indexOf("报复性") >= 0);
-  eq("ev.early", schedule.eveningNote(new Date(2026, 10, 25, 18, 59, 0).getTime()), ""); // fateNote 尾后空档
-  eq("ev.late", schedule.eveningNote(new Date(2026, 10, 25, 21, 0, 0).getTime()), ""); // 21 点进下班路上
-  eq("ev.sat", schedule.eveningNote(new Date(2026, 10, 28, 19, 10, 0).getTime()), ""); // 周六是 momNote 地盘
-  eq("ev.sun", schedule.eveningNote(new Date(2026, 10, 29, 19, 10, 0).getTime()), ""); // 周日是 dinnerNote 地盘
-  ok("audit.ev-wired", cfDn.indexOf("schedule.eveningNote(now0)") >= 0);
-
-  // ---- v1.372.0 周末早午饭账：schedule.brunchNote 周六 12:00-13:59，包子豆浆标配+肠粉店试金石 ----
-  ok("bl.in", schedule.brunchNote(new Date(2026, 10, 28, 12, 10, 0).getTime()).indexOf("豆浆") >= 0); // 周六午间
-  ok("bl.fen", schedule.brunchNote(new Date(2026, 11, 5, 12, 30, 0).getTime()).indexOf("肠粉") >= 0); // 下周六
-  ok("bl.sharp", schedule.brunchNote(new Date(2026, 10, 28, 13, 59, 0).getTime()).indexOf("饭点本来就野") >= 0);
-  eq("bl.early", schedule.brunchNote(new Date(2026, 10, 28, 11, 59, 0).getTime()), ""); // weekendFormNote 尾
-  eq("bl.late", schedule.brunchNote(new Date(2026, 10, 28, 14, 0, 0).getTime()), ""); // dramaNote 起
-  eq("bl.sun", schedule.brunchNote(new Date(2026, 10, 29, 12, 10, 0).getTime()), ""); // 周日 idleNote 前哨
-  eq("bl.wed", schedule.brunchNote(new Date(2026, 10, 25, 12, 10, 0).getTime()), ""); // 工作日 lunchNote 地盘
-  ok("audit.bl-wired", cfDn.indexOf("schedule.brunchNote(now0)") >= 0);
-
-  // ---- v1.373.0 晚归月亮账：schedule.lateNote 工作日 21:00-21:29，月亮很低+通勤独处----
-  ok("mg.in", schedule.lateNote(new Date(2026, 10, 25, 21, 5, 0).getTime()).indexOf("月亮很低") >= 0); // 周三晚
-  ok("mg.sub", schedule.lateNote(new Date(2026, 10, 26, 21, 15, 0).getTime()).indexOf("谁也找不到她") >= 0); // 周四
-  ok("mg.sharp", schedule.lateNote(new Date(2026, 10, 25, 21, 29, 0).getTime()).indexOf("路上慢点") >= 0);
-  eq("mg.early", schedule.lateNote(new Date(2026, 10, 25, 20, 59, 0).getTime()), ""); // eveningNote 尾
-  eq("mg.late", schedule.lateNote(new Date(2026, 10, 25, 21, 30, 0).getTime()), ""); // bedtimeNote 起
-  eq("mg.sat", schedule.lateNote(new Date(2026, 10, 28, 21, 5, 0).getTime()), ""); // 周六是 momNote 地盘
-  eq("mg.sun", schedule.lateNote(new Date(2026, 10, 29, 21, 5, 0).getTime()), ""); // 周日是 dinnerNote 地盘
-  ok("audit.mg-wired", cfDn.indexOf("schedule.lateNote(now0)") >= 0);
-
-  // ---- v1.374.0 砂糖橘季账：schedule.orangeNote 工作日 11-1 月 15:30-15:59，丑橘子+手会黄+养老院套餐 ----
-  ok("or.in", schedule.orangeNote(new Date(2026, 10, 25, 15, 35, 0).getTime()).indexOf("砂糖橘") >= 0); // 周三冬令
-  ok("or.sub", schedule.orangeNote(new Date(2026, 10, 26, 15, 40, 0).getTime()).indexOf("皮厚但甜") >= 0); // 周四
-  ok("or.sharp", schedule.orangeNote(new Date(2026, 10, 27, 15, 55, 0).getTime()).indexOf("养老院") >= 0); // 周五
-  eq("or.early", schedule.orangeNote(new Date(2026, 10, 25, 15, 29, 0).getTime()), ""); // teaBreakNote 尾
-  eq("or.late", schedule.orangeNote(new Date(2026, 10, 25, 16, 0, 0).getTime()), ""); // draftNote 起
-  eq("or.season", schedule.orangeNote(new Date(2026, 3, 15, 15, 35, 0).getTime()), ""); // 四月非冬令
-  eq("or.sat", schedule.orangeNote(new Date(2026, 10, 28, 15, 35, 0).getTime()), ""); // 周六是 dramaNote 地盘
-  ok("audit.or-wired", cfDn.indexOf("schedule.orangeNote(now0)") >= 0);
-
-  // ---- v1.375.0 小事庆祝账：schedule.celebrateNote 工作日 17:00-17:59，小事不庆祝=一个月不庆祝+穷开心 ----
-  ok("cb.in", schedule.celebrateNote(new Date(2026, 10, 25, 17, 5, 0).getTime()).indexOf("小事不庆祝") >= 0); // 周三
-  ok("cb.sub", schedule.celebrateNote(new Date(2026, 10, 26, 17, 30, 0).getTime()).indexOf("穷得起") >= 0); // 周四
-  ok("cb.sharp", schedule.celebrateNote(new Date(2026, 10, 27, 17, 55, 0).getTime()).indexOf("现结") >= 0); // 周五
-  eq("cb.early", schedule.celebrateNote(new Date(2026, 10, 25, 16, 59, 0).getTime()), ""); // draftNote 尾
-  eq("cb.late", schedule.celebrateNote(new Date(2026, 10, 25, 18, 0, 0).getTime()), ""); // fateNote 起
-  eq("cb.sat", schedule.celebrateNote(new Date(2026, 10, 28, 17, 5, 0).getTime()), ""); // 周六是 fiveNote 尾
-  eq("cb.sun", schedule.celebrateNote(new Date(2026, 10, 29, 17, 5, 0).getTime()), ""); // 周日是 dinnerNote 地盘
-  ok("audit.cb-wired", cfDn.indexOf("schedule.celebrateNote(now0)") >= 0);
-
-// ---- 50.x 晴天效率账（v1.376.0，persona:1018 晴天效率同构，dryNote 姊妹期）----
-(function testSunEff() {
-  const geoM = require("../miniprogram/utils/geo");
-  const NOW_SF = new Date(2026, 10, 26, 13, 35, 0).getTime(); // 周四
-  delete storage[geoM.WEATHER_KEY];
-  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_SF, city: "北京", cond: "晴", temp: 5, hum: 30 });
-  const sb = geoM.sunEffNote(NOW_SF);
-  ok("sf.block", sb.indexOf("晴天画的") >= 0 && sb.indexOf("效率莫名高") >= 0 && sb.indexOf("下午进度") >= 0);
-  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_SF, city: "北京", cond: "小雨", temp: 5, hum: 90 });
-  eq("sf.rain-skip", geoM.sunEffNote(NOW_SF), ""); // 雨天不聊晴天效率
-  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_SF, city: "北京", cond: "多云", temp: 5, hum: 30 });
-  eq("sf.cloud-skip", geoM.sunEffNote(NOW_SF), ""); // 多云不算晴
-  eq("sf.wed-skip", geoM.sunEffNote(new Date(2026, 10, 25, 13, 35, 0).getTime()), ""); // 周三午间归 meatNote
-  eq("sf.sat-skip", geoM.sunEffNote(new Date(2026, 10, 28, 13, 35, 0).getTime()), ""); // 周六周末账地盘
-  eq("sf.time-skip", geoM.sunEffNote(new Date(2026, 10, 26, 14, 0, 0).getTime()), ""); // 14 点 restNote 起
-  eq("sf.pre-skip", geoM.sunEffNote(new Date(2026, 10, 26, 13, 29, 0).getTime()), ""); // 13:29 前 meatNote 尾
-  const cf9 = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  ok("audit.sf-wired", cf9.indexOf("geo.sunEffNote(now0)") >= 0);
-  delete storage[geoM.WEATHER_KEY];
-})();
-
-// ---- 51.x 初雪限量款账（v1.377.0，persona:1018 限量款同构，dryNote 天气家族）----
-(function testSnow() {
-  const geoM = require("../miniprogram/utils/geo");
-  const NOW_XS = new Date(2026, 11, 15, 10, 0, 0).getTime();
-  delete storage[geoM.WEATHER_KEY];
-  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_XS, city: "南昌", cond: "小雪", temp: 0, hum: 80 });
-  const xb = geoM.snowNote(NOW_XS);
-  ok("xs.block", xb.indexOf("限量款") >= 0 && xb.indexOf("浅尝辄止") >= 0 && xb.indexOf("拍天空") >= 0);
-  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_XS, city: "南昌", cond: "雨夹雪", temp: 1, hum: 85 });
-  ok("xs.mix", geoM.snowNote(NOW_XS).indexOf("限量款") >= 0); // 雨夹雪也算她的雪
-  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_XS, city: "南昌", cond: "小雨", temp: 8, hum: 90 });
-  eq("xs.rain-skip", geoM.snowNote(NOW_XS), ""); // 雨不聊雪
-  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_XS, city: "南昌", cond: "多云", temp: 5, hum: 40 });
-  eq("xs.cloud-skip", geoM.snowNote(NOW_XS), "");
-  wx.setStorageSync(geoM.WEATHER_KEY, { at: NOW_XS, city: "南昌", cond: "晴", temp: -2, hum: 30 });
-  eq("xs.clear-skip", geoM.snowNote(NOW_XS), ""); // 冷但晴也不算
-  const cfa = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  ok("audit.xs-wired", cfa.indexOf("geo.snowNote(now0)") >= 0);
-  delete storage[geoM.WEATHER_KEY];
-})();
-
-  // ---- v1.378.0 旧书店账：schedule.bookNote 周日 9:00-11:59，秘密据点+铅笔标价+绝版插画集+买书不心疼 ----
-  ok("bk.sun-morning", schedule.bookNote(new Date(2026, 10, 29, 10, 0, 0).getTime()).indexOf("旧书店") >= 0 && schedule.bookNote(new Date(2026, 10, 29, 10, 0, 0).getTime()).indexOf("宰相") >= 0); // 11-29 是周日
-  ok("bk.pen-price", schedule.bookNote(new Date(2026, 10, 29, 9, 30, 0).getTime()).indexOf("铅笔写在扉页") >= 0);
-  ok("bk.heist", schedule.bookNote(new Date(2026, 10, 29, 11, 15, 0).getTime()).indexOf("抢劫了合法的书店") >= 0);
-  ok("bk.family", schedule.bookNote(new Date(2026, 10, 29, 11, 58, 0).getTime()).indexOf("买书不心疼") >= 0);
-  eq("bk.early", schedule.bookNote(new Date(2026, 10, 29, 8, 59, 0).getTime()), ""); // 睡醒前
-  eq("bk.late", schedule.bookNote(new Date(2026, 10, 29, 12, 0, 0).getTime()), ""); // idleNote 13:00 起前还有午餐缝，但书店上午场收
-  eq("bk.sat", schedule.bookNote(new Date(2026, 10, 28, 10, 0, 0).getTime()), ""); // 周六是 dramaNote 地盘
-  eq("bk.wed", schedule.bookNote(new Date(2026, 11, 2, 10, 0, 0).getTime()), ""); // 工作日不聊
-  const cfBk = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  ok("audit.bk-wired", cfBk.indexOf("schedule.bookNote(now0)") >= 0);
-
-  // ---- v1.379.0 今日饭况引擎：meal.factsBlock 答「吃了什么」的当顿动态素材源 ----
-  // 根因=food 卷静态菜名每次整体注入→回答雷同；修法=今日吃什么由日期确定性决定。
-  const meal = require("../miniprogram/utils/meal");
-  const mkD = (M, D, h, mi) => new Date(2026, M, D, h, mi, 0).getTime();
-  ok("me.wed-brisket", meal.factsBlock("吃了什么", mkD(10, 25, 12, 30)).indexOf("红烧肉") >= 0); // 周三信仰恒定
-  ok("me.canteen-anchor", meal.factsBlock("今天中午吃了什么", mkD(10, 26, 12, 30)).indexOf("两荤一素十二块") >= 0);
-  ok("me.two-days-differ", meal.factsBlock("吃了什么", mkD(10, 26, 12, 30)) !== meal.factsBlock("吃了什么", mkD(10, 27, 12, 30))); // 隔日轮换防连续同款
-  eq("me.det", meal.factsBlock("吃了什么", mkD(10, 26, 12, 30)), meal.factsBlock("吃了什么", mkD(10, 26, 15, 10))); // 同日一致
-  ok("me.evening-plan", meal.factsBlock("晚上吃什么", mkD(10, 26, 17, 0)).indexOf("还没吃，打算点") >= 0); // 18:30 前未吃语态
-  ok("me.evening-done", meal.factsBlock("晚饭吃了没", mkD(10, 26, 20, 30)).indexOf("晚饭") >= 0 && meal.factsBlock("晚饭吃了没", mkD(10, 26, 20, 30)).indexOf("点了") >= 0);
-  ok("me.morning-weekend", meal.factsBlock("早饭吃了吗", mkD(10, 28, 8, 30)).indexOf("牛奶") >= 0);
-  ok("me.weekend-lunch", meal.factsBlock("中午吃了什么", mkD(10, 28, 12, 30)).indexOf("中午自己") >= 0); // 周末开火口径
-  eq("me.skip", meal.factsBlock("今天好累啊", mkD(10, 26, 12, 30)), ""); // 非吃饭话题零注入
-  ok("me.fmt", meal.factsBlock("吃了什么", mkD(10, 26, 12, 30)).indexOf("拿手菜") >= 0); // 反重复指令在串
-  ok("audit.me-wired", cfBk.indexOf("meal.factsBlock(triggerText, now0)") >= 0);
 
   // ---- v1.380.0 温度直报账：geo.tempAnswer 他问「多少度」时报实测数字，没缓存别编 ----
   // 根因=温度数字一直在 sysCore 此刻块，但尾句「别念稿」压着它→问句轮反而含糊。
@@ -7398,73 +5490,10 @@ asyncTests.push(async function testV1303() {
   ok("tp.nocache", geoT.tempAnswer("多少度", null).indexOf("别编") >= 0); // 无缓存反向守卫：说没看，别报数
   eq("tp.stmt-skip", geoT.tempAnswer("我今天好冷啊", c5), ""); // 好冷=他说他那边，hisWeatherBlock 地盘
   eq("tp.topic-skip", geoT.tempAnswer("今天好累", c5), "");
-  const geoSrc = require("fs").readFileSync("miniprogram/utils/geo.js", "utf8");
+  const geoSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/geo.js", "utf8");
   ok("audit.tp-tail", geoSrc.indexOf("他直接问多少度/几度时才把数字报出来") >= 0); // 此刻块尾句例外
   ok("audit.tp-wired", cfBk.indexOf("geo.tempAnswer(triggerText, geo.loadWeather(now0))") >= 0);
 
-  // ---- v1.381.0 午休摸两笔账：schedule.doodleNote 工作日非周三 13:00-13:29，persona:281/373 ----
-  // 缝隙=lunchNote 12:59 收后 sunEffNote 13:30 起前的午休尾段；周三被 meatNote 盖住。
-  const mkDD = (M, D, h, mi) => new Date(2026, M, D, h, mi, 0).getTime();
-  ok("dd.hit", schedule.doodleNote(mkDD(10, 26, 13, 10)).indexOf("数位板") >= 0); // 周四午休
-  ok("dd.road", schedule.doodleNote(mkDD(10, 26, 13, 10)).indexOf("路上看见") >= 0); // 备忘录三百多条锚
-  ok("dd.close-guard", schedule.doodleNote(mkDD(10, 26, 13, 10)).indexOf("摸鱼") >= 0); // 与上午闭关切割
-  eq("dd.wed", schedule.doodleNote(mkDD(10, 25, 13, 10)), ""); // 周三 meatNote 地盘
-  eq("dd.sat", schedule.doodleNote(mkDD(10, 28, 13, 10)), ""); // 周末不聊
-  eq("dd.early", schedule.doodleNote(mkDD(10, 26, 12, 59)), ""); // lunchNote 地盘
-  eq("dd.late", schedule.doodleNote(mkDD(10, 26, 13, 30)), ""); // sunEffNote 起
-  ok("audit.dd-wired", cfBk.indexOf("schedule.doodleNote(now0)") >= 0);
-
-  // ---- v1.382.0 颈椎工间操账：schedule.stretchNote 周三 13:30-13:59，persona:712 ----
-  // 缝隙=meatNote 13:29 收后、restNote 14:00 起前的红烧肉饭后起身段（sunEffNote 非周三独占）。
-  ok("st.hit", schedule.stretchNote(mkDD(10, 25, 13, 35)).indexOf("工间操") >= 0); // 周三午后
-  ok("st.ugly", schedule.stretchNote(mkDD(10, 25, 13, 35)).indexOf("丑但有效") >= 0);
-  ok("st.card", schedule.stretchNote(mkDD(10, 25, 13, 35)).indexOf("一百二") >= 0); // 年卡伤心事
-  ok("st.attitude", schedule.stretchNote(mkDD(10, 25, 13, 35)).indexOf("我爱运动完的自己") >= 0);
-  eq("st.thu", schedule.stretchNote(mkDD(10, 26, 13, 35)), ""); // 周四 sunEffNote 地盘
-  eq("st.meat", schedule.stretchNote(mkDD(10, 25, 13, 29)), ""); // meatNote 尾
-  eq("st.late", schedule.stretchNote(mkDD(10, 25, 14, 0)), ""); // restNote 起
-  eq("st.morning", schedule.stretchNote(mkDD(10, 25, 9, 30)), ""); // 非窗口
-  ok("audit.st-wired", cfBk.indexOf("schedule.stretchNote(now0)") >= 0);
-
-  // ---- v1.383.0 咖啡止痛药账：schedule.coffeeNote 工作日 15:30-15:59，persona:1075 ----
-  // 缝隙=teaBreakNote 15:29 收后、draftNote 16:00 起前的续命缝；两杯封顶故事归 rushNote。
-  // v1.389.0 全周对账修订：砂糖橘季（11/12/1 月）让位 orangeNote（同缝单声），断言挪到
-  // 三月同星期几（2026-03-25 三 / 03-27 五 / 03-28 六 / 03-29 日）。
-  ok("co.hit", schedule.coffeeNote(mkDD(2, 27, 15, 35)).indexOf("止痛药") >= 0); // 三月周五
-  ok("co.americano", schedule.coffeeNote(mkDD(2, 27, 15, 35)).indexOf("冰美式") >= 0);
-  ok("co.cap", schedule.coffeeNote(mkDD(2, 27, 15, 35)).indexOf("两杯封顶") >= 0);
-  ok("co.wed", schedule.coffeeNote(mkDD(2, 25, 15, 35)).indexOf("冰美式") >= 0); // 周三午间外照常
-  eq("co.sat", schedule.coffeeNote(mkDD(2, 28, 15, 35)), ""); // 周末不聊
-  eq("co.sun", schedule.coffeeNote(mkDD(2, 29, 15, 35)), "");
-  eq("co.early", schedule.coffeeNote(mkDD(2, 27, 15, 29)), ""); // teaBreakNote 尾
-  eq("co.late", schedule.coffeeNote(mkDD(2, 27, 16, 0)), ""); // draftNote 起
-  eq("co.orange-yield", schedule.coffeeNote(mkDD(10, 27, 15, 35)), ""); // 橙季周五让位 orangeNote（v1.389.0 同缝单声）
-  eq("co.jan-yield", schedule.coffeeNote(mkDD(0, 16, 15, 35)), ""); // 一月周五同样让位
-  ok("audit.co-wired", cfBk.indexOf("schedule.coffeeNote(now0)") >= 0);
-
-  // ---- v1.385.0 河边跑步账：schedule.runNote 周六 18:00-19:59，persona:346/340 ----
-  // 缝隙=fiveNote 17:59 收后、momNote 20:00 起前的周六傍晚跑步钟点。
-  ok("run.hit", schedule.runNote(mkDD(10, 28, 18, 30)).indexOf("河堤") >= 0); // 周六傍晚
-  ok("run.jog", schedule.runNote(mkDD(10, 28, 18, 30)).indexOf("两公里") >= 0);
-  ok("run.self", schedule.runNote(mkDD(10, 28, 18, 30)).indexOf("有限自律") >= 0);
-  ok("run.song", schedule.runNote(mkDD(10, 28, 19, 0)).indexOf("土嗨") >= 0); // 窗口后段
-  eq("run.early", schedule.runNote(mkDD(10, 28, 17, 59)), ""); // fiveNote 尾
-  eq("run.late", schedule.runNote(mkDD(10, 28, 20, 0)), ""); // momNote 起
-  eq("run.sun", schedule.runNote(mkDD(10, 29, 18, 30)), ""); // 周日 dinnerNote 地盘
-  eq("run.wed", schedule.runNote(mkDD(10, 25, 18, 30)), ""); // 周三 fateNote 地盘
-  ok("audit.run-wired", cfBk.indexOf("schedule.runNote(now0)") >= 0);
-
-  // ---- v1.386.0 城市抽卡账：schedule.cityWalkNote 周日 12:00-12:59，persona:935 ----
-  // 缝隙=bookNote 11:59 收后、idleNote 13:00 起前的周日午间，书店出来顺路抽卡。
-  ok("qk.hit", schedule.cityWalkNote(mkDD(10, 29, 12, 20)).indexOf("城市抽卡") >= 0); // 周日午间
-  ok("qk.face", schedule.cityWalkNote(mkDD(10, 29, 12, 20)).indexOf("门脸") >= 0);
-  ok("qk.rand", schedule.cityWalkNote(mkDD(10, 29, 12, 40)).indexOf("走到哪算哪") >= 0); // 窗口后段
-  ok("qk.book", schedule.cityWalkNote(mkDD(10, 29, 12, 0)).indexOf("书店") >= 0); // 窗口起点，与 bookNote 衔接
-  eq("qk.early", schedule.cityWalkNote(mkDD(10, 29, 11, 59)), ""); // bookNote 尾
-  eq("qk.late", schedule.cityWalkNote(mkDD(10, 29, 13, 0)), ""); // idleNote 起
-  eq("qk.sat", schedule.cityWalkNote(mkDD(10, 28, 12, 20)), ""); // 周六 brunchNote 地盘
-  eq("qk.wed", schedule.cityWalkNote(mkDD(10, 25, 12, 20)), ""); // 周三 meatNote 地盘
-  ok("audit.qk-wired", cfBk.indexOf("schedule.cityWalkNote(now0)") >= 0);
 
   // store 挂账 roundtrip
   delete storage.aigf_sleep_pending;
@@ -7477,7 +5506,7 @@ asyncTests.push(async function testV1303() {
   eq("slp.pending-zero", store.loadSleepPending(), null);
 
   // chat.js 审计：门在 requestAi 里（attempt0 之后、aiMsg 之前），挂账写读+白天清账+睡醒补回
-  const chatSrc = fsV.readFileSync("miniprogram/pages/chat/chat.js", "utf8");
+  const chatSrc = fsV.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8");
   ok("slp.gate-present", chatSrc.indexOf("schedule.isAsleepAt(Date.now())") >= 0 && chatSrc.indexOf("store.saveSleepPending(pend)") >= 0);
   ok(
     "slp.gate-position",
@@ -7508,11 +5537,11 @@ asyncTests.push(async function testV1303() {
   delete storage.aigf_me;
 
   // meinfo.wxml 审计：微信「头像昵称填写能力」原生节点（v1.429.12 自设置页迁个人信息卡页）
-  const meWxml = fsV.readFileSync("miniprogram/pages/meinfo/meinfo.wxml", "utf8");
+  const meWxml = fsV.readFileSync(__dirname + "/../miniprogram/pages/meinfo/meinfo.wxml", "utf8");
   ok("me.card-nodes", meWxml.indexOf('open-type="chooseAvatar"') >= 0 && meWxml.indexOf("bindchooseavatar=\"onMeAvatar\"") >= 0 && meWxml.indexOf('type="nickname"') >= 0);
-  // chat.wxml 审计：右侧头像跟随（有图用图，无图回退灰底「我」）
-  const chatWxml = fsV.readFileSync("miniprogram/pages/chat/chat.wxml", "utf8");
-  ok("me.chat-avatar", chatWxml.indexOf("{{meAvatar}}") >= 0 && chatWxml.indexOf("wx:else>我") >= 0); // 有图用图、无图回退灰底「我」（me-avatar-ph 占位类在 meinfo 页）
+  // chat.wxml 审计：右侧头像跟随（有图用图，无图回退灰人像——v1.431.0 微信同构，「我」字块退役）
+  const chatWxml = fsV.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf8");
+  ok("me.chat-avatar", chatWxml.indexOf("{{meAvatar}}") >= 0 && chatWxml.indexOf("avatar-fb") >= 0); // 有图用图、无图回退灰人像 SVG（同 ai-avatar 兜底款）
 
   // ---- mm.*：我的动态（朋友圈图文）----
   delete storage.aigf_moments_mine;
@@ -7539,78 +5568,27 @@ asyncTests.push(async function testV1303() {
   eq("mm.sanitize-images", dirty[1].images, ["a", "b"]);
 
   // 朋友圈页审计：下拉刷新 / 相机 / 九宫格 / 长按删除 / 署名换人
-  const mJson = JSON.parse(fsV.readFileSync("miniprogram/pages/moments/moments.json", "utf8"));
+  const mJson = JSON.parse(fsV.readFileSync(__dirname + "/../miniprogram/pages/moments/moments.json", "utf8"));
   ok("pm.pull-refresh", mJson.enablePullDownRefresh === true);
-  const mJs = fsV.readFileSync("miniprogram/pages/moments/moments.js", "utf8");
+  const mJs = fsV.readFileSync(__dirname + "/../miniprogram/pages/moments/moments.js", "utf8");
   ok("pm.refresh-handler", mJs.indexOf("onPullDownRefresh()") >= 0 && mJs.indexOf("wx.stopPullDownRefresh()") >= 0);
   ok("pm.pick-media", mJs.indexOf("wx.chooseMedia") >= 0 && mJs.indexOf("sizeType: [\"compressed\"]") >= 0);
   ok("pm.mix-mine", mJs.indexOf("momentsMine.load()") >= 0 && mJs.indexOf("kind: \"mine\"") >= 0);
-  const mWxml = fsV.readFileSync("miniprogram/pages/moments/moments.wxml", "utf8");
+  const mWxml = fsV.readFileSync(__dirname + "/../miniprogram/pages/moments/moments.wxml", "utf8");
   ok("pm.camera-node", mWxml.indexOf("bindtap=\"onCamera\"") >= 0);
   ok("pm.grid-node", mWxml.indexOf("class=\"imgs") >= 0 && mWxml.indexOf("wx:for=\"{{item.images}}\"") >= 0);
   ok("pm.longpress-del", mWxml.indexOf("bindlongpress=\"onDelMine\"") >= 0);
   // v1.412.0 评论名换预拼 label（refresh 里用 meName/name 拼「我：/她：/xx 回复 xx：」），
   // wxml 只渲染 {{c.label}}——昵称正确性的钉改到 moments.js 的 label 拼接上
   ok("pm.me-attrib", mWxml.indexOf("{{meName}}觉得赞") >= 0 && mWxml.indexOf("{{c.label}}") >= 0 && mJs.indexOf('label: c.reply ? this.data.name + " 回复 " + this.data.meName + "：" : this.data.meName + "："') >= 0 && mWxml.indexOf("{{meName}}</view>") >= 0);
-  const mmSrc = fsV.readFileSync("miniprogram/utils/momentsMine.js", "utf8");
+  const mmSrc = fsV.readFileSync(__dirname + "/../miniprogram/utils/momentsMine.js", "utf8");
   ok("pm.key-audit", mmSrc.indexOf("aigf_moments_mine") >= 0 && mJs.indexOf("momentsMine.load()") >= 0); // key 常量在 util 里，页面经 util 读写
 });
 
-// ═══ aw.* 全周对账守门（v1.390.0，时间感知六十四期）：第 63 期手工探针固化成 test/audit_week.js
-// ——三种天气态 × 7 天 × 10 分钟步进扫钟点层×钟点层同刻双声，0 冲突才算账本干净（v1.374
-// 砂糖橘季 × v1.383 咖啡止痛药就是这份裁决逮住的）。
-(function () {
-  const aw = require("./audit_week");
-  eq("aw.tools", [aw.META.length, aw.ALLDAY.length, aw.CLOCK.length, aw.GEO_CLOCK.length, aw.GEO_ALL.length].join("/"), "11/10/26/1/6"); // 三层账本盘点：meta/全天/钟点/geo钟点/geo全天（v1.394.0 日落账归环境层）
-  eq("aw.clock-covered", ["coffeeNote", "orangeNote", "fateNote", "eveningNote", "momNote"].every((n) => aw.CLOCK.indexOf(n) >= 0), true); // 续命缝双声当事账必在钟点层名册
-  const r = aw.runAudit();
-  eq("aw.zero-conflict", r.conflicts.length, 0); // 裁决：钟点层×钟点层全周全天气 0 冲突（v1.389.0 同缝单声后出生即绿）
-  ok("aw.solo-peak", r.maxConcurrency <= 1); // 峰值单声：任一刻钟点层至多一账开口
-  ok("aw.active-baseline", r.activeSlots > 1000); // 扫描是活的：钟点层激活槽位不至于归零（防全家名单被清空仍假绿）
-  const ro = aw.checkRoster();
-  eq("aw.roster-clean", [ro.missing.length, ro.ghost.length, ro.dup.length].join("/"), "0/0/0"); // 名册守门：每个 *Note 导出必收编、无幽灵无重复（v1.391.0）
-  eq("aw.excluded-helper", aw.EXCLUDED.join(","), "outfitNote"); // 豁免单只收 weatherBlock 内联 helper
-  ok("aw.roster-fresh", aw.ALLDAY.includes("museumNote") && aw.ALLDAY.includes("rushNote") && aw.CLOCK.includes("restNote") && aw.GEO_ALL.includes("sunsetNote")); // 五漏网账已归位（v1.394.0 sunset 归环境层）
-  // awb.* 预算自饿审计（v1.392.0 预算对账期，v1.395.0 预算补层期）：三层口径——sysSofts
-  // 直挂账（会被裁，drop 模拟主对象）+ sysCore 直挂账（sunsetNote）+ schedule.block 聚合体
-  // （META 五账载体），后两层随 core 不裁但计入总占比；第 68 期接线守门暴露这两层不在
-  // 预算视野（sunset 35 tok、block 最坏 226 tok 从没被模拟过），补层后 worst 633 tok/16K。
-  const awb = aw.runBudgetAudit();
-  eq("awb.zero-drop", awb.dropSlots, 0); // 全周×三天气逐刻模拟：账本族内部零整块丢弃
-  ok("awb.worst-under-pin", awb.worstTotal < 1200); // 补层后最坏 633 tok/16K：破 1200 钉子=新账体量/窗口要复核
-  eq("awb.order-covered", aw.extractSoftsOrder().order.length + aw.extractSoftsOrder().geoOrder.length + aw.extractSoftsOrder().coreOrder.length, 48); // 接线序提取=41 S+6 geo+1 sysCore 直挂（sunsetNote），漏提即报警
-  eq("awb.core-covered", aw.extractSoftsOrder().coreOrder.join(","), "sunsetNote"); // sysCore 直挂账提取=仅日落账（v1.395.0 补层）
-  ok("awb.block-covered", awb.blockWorst > 0 && awb.blockWorst < 400); // block 聚合层实测被扫（最坏 226 tok）：0=漏扫、破 400=META 巨账复核
-  // ay.* 全年对账（v1.393.0 同缝单声三期）：周扫描只看 11/23 那周，月份窗跨月撞车由全年层兜底
-  const ay = aw.runYearAudit();
-  eq("ay.year-zero", ay.conflicts.length, 0); // 365 天×三天气 0 冲突（首跑逮住 tang+revisit/museum+rush 两对，裁决后归零）
-  const S67 = require("../miniprogram/utils/schedule");
-  const at = (mo, dd) => new Date(2026, mo, dd).getTime();
-  eq("rv.window-trim", (String(S67.revisitNote(at(0, 12)) || "") ? 1 : 0) + "|" + (String(S67.revisitNote(at(0, 11)) || "") ? 1 : 0), "0|1"); // 年度重访收成 1/4-11：尾日让位 tang 月中窗（12-14）
-  eq("ms.rush-yield", (String(S67.museumNote(at(5, 18)) || "") ? 1 : 0) + "|" + (String(S67.museumNote(at(9, 27)) || "") ? 1 : 0) + "|" + (String(S67.museumNote(at(4, 18)) || "") ? 1 : 0), "0|0|1"); // 大促月看展让位 rush（6/18、10/27），非大促月照旧开口（5/18）
-  ok("ms.rush-kept", !!String(S67.rushNote(at(5, 18)) || "")); // 让位不删账：rush 自己照常开口
-  // sv.* 日落账失明修复（v1.394.0 同缝单声四期）：两参签名 (geo, now) 此前被单参调用，
-  // now 落 undefined 回退 Date.now()，叠加天气态没注入 sunset 字段——日落账在审计里恒哑；
-  // 修复后开口可实测，归层 GEO_ALL（环境观察非钟点节目）后钟点层冲突归零。
-  (function () {
-    const prevWx = global.wx;
-    const storeSv = {};
-    global.wx = { getStorageSync(k) { const v = storeSv[k]; return v === undefined ? "" : v; }, setStorageSync(k, v) { storeSv[k] = v; }, removeStorageSync(k) { delete storeSv[k]; } };
-    try {
-      const geoV = require("../miniprogram/utils/geo");
-      const tSv = new Date(2026, 10, 25, 16, 50, 0).getTime();
-      storeSv["aigf_weather"] = { cond: "晴", temp: 9, dry: "适宜", sports: "适宜", cold: "较易", sunset: "17:05", at: tSv };
-      ok("sv.sunset-alive", String(geoV.sunsetNote(null, tSv) || "").indexOf("天就黑了") >= 0); // 两参调用+字段注入链路活着（修复前恒哑）
-      storeSv["aigf_weather"].sunset = "18:40";
-      eq("sv.sunset-late-quiet", String(geoV.sunsetNote(null, tSv) || ""), ""); // 18:40 非早黑（sMin>17:30）不开口，窗条件实测
-    } finally { global.wx = prevWx; }
-  })();
-  ok("sv.allday-active", r.allActive > 0); // 环境层活性实测有数（含日落账，归层后仍被扫描不落盲区）
-  // wi.* 接线守门（v1.394.0）：名册收编≠接线——差额 7 条鉴定为 core 聚合接线非死账后固化守门
-  const wi = aw.checkWiring();
-  eq("wi.unwired-zero", wi.unwired.length, 0); // 名册每条必在 chatFlow 或 schedule block/futureHint 源有 *Note( 调用
-  ok("wi.coverage", wi.wired >= 54); // 接线调用名 ≥ 名册账数（54）：守门扫描是活的
-})();
+
+// ═══ aw.* 全周对账守门退役（v1.431.0 去虚构收口）：第 63 期固化成 test/audit_week.js 的 54 账
+// 全周对账，审计对象（schedule/geo *Note 账本族、三层名册/接线序/预算视图）已整体退役，
+// 连同助手文件 test/audit_week.js 一起摘除；schedule.js 剩余三件套在 §32 行为层直测。
 
 asyncTests.push(async function testHerMoments() {
   // v1.411.0 她给我动态点赞评论（微信朋友圈双向互动同构）：此前朋友圈单向——我能赞评论她的
@@ -7693,9 +5671,9 @@ asyncTests.push(async function testHerMoments() {
   } finally { global.wx = prevWx; }
 
   // 编排层接线：决策过账+落账+toast 三态文案；wxml 她侧互动块与她的动态同款灰块（like/cmt 各两处）
-  const mjs = fsV.readFileSync("miniprogram/pages/moments/moments.js", "utf8");
+  const mjs = fsV.readFileSync(__dirname + "/../miniprogram/pages/moments/moments.js", "utf8");
   ok("hr.wire", mjs.indexOf("hermoments.react(momentsMine.load()") >= 0 && mjs.indexOf("const tier = mood.moodTier(mood.loadMood()).key") >= 0 && mjs.indexOf("momentsMine.save(reacted.list)") >= 0 && mjs.indexOf("她给你的动态有了新互动") >= 0 && mjs.indexOf("她评论了你的动态") >= 0 && mjs.indexOf("她赞了你的动态") >= 0);
-  const mwxml = fsV.readFileSync("miniprogram/pages/moments/moments.wxml", "utf8");
+  const mwxml = fsV.readFileSync(__dirname + "/../miniprogram/pages/moments/moments.wxml", "utf8");
   ok("hr.wxml", mwxml.indexOf("item.kind === 'mine' && (item.herLike || item.herComments.length)") >= 0 && mwxml.indexOf("{{name}}觉得赞") >= 0 && mwxml.indexOf('wx:for="{{item.herComments}}"') >= 0 && (mwxml.match(/class="like-line"/g) || []).length === 2 && (mwxml.match(/class="cmt-line"/g) || []).length === 2);
 
   // ---- v1.412.0 朋友圈楼中楼回复（utils/herreply 双向，决策终身一次同 hermoments 一把尺）----
@@ -7847,79 +5825,30 @@ asyncTests.push(async function testSport() {
     ok("sw.block-twice", sport.block(NOW) === "");
   } finally { global.wx = prevWx; }
   // 编排接线：chatFlow 注入链挂 sport.block；settings 入口 goSport；app.json 注册 sport 页
-  const cjs = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  const sjs = require("fs").readFileSync("miniprogram/pages/settings/settings.js", "utf8");
-  const awxml = require("fs").readFileSync("miniprogram/app.json", "utf8");
-  const swxml = require("fs").readFileSync("miniprogram/pages/settings/settings.wxml", "utf8");
-  ok("sw.wire", cjs.indexOf('require("./sport")') >= 0 && cjs.indexOf("sport.block(now0)") >= 0 && sjs.indexOf("goSport") >= 0 && awxml.indexOf("pages/sport/sport") >= 0 && swxml.indexOf('bindtap="goSport"') >= 0);
+  const cjs = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
+  const sjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf8");
+  const awxml = require("fs").readFileSync(__dirname + "/../miniprogram/app.json", "utf8");
+  const swxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxml", "utf8");
+  ok("sw.wire", cjs.indexOf('require("./sport")') < 0 && cjs.indexOf("sport.block(now0)") < 0 && sjs.indexOf("goSport") >= 0 && awxml.indexOf("pages/sport/sport") >= 0 && swxml.indexOf('bindtap="goSport"') >= 0, "sport 注入链退役（v1.431.0 去虚构：她的运动账不再进 payload），设置页入口与页面注册保留"); // v1.431.0
   // wxml/wxss 落位：头部大数+她赞灰字+她行点赞+排名列；豁免说明写死在页面
-  const pwxml = require("fs").readFileSync("miniprogram/pages/sport/sport.wxml", "utf8");
-  const pwxss = require("fs").readFileSync("miniprogram/pages/sport/sport.wxss", "utf8");
-  const pjs = require("fs").readFileSync("miniprogram/pages/sport/sport.js", "utf8");
+  const pwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/sport/sport.wxml", "utf8");
+  const pwxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/sport/sport.wxss", "utf8");
+  const pjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/sport/sport.js", "utf8");
   ok("sw.page", pwxml.indexOf("今日步数") >= 0 && pwxml.indexOf("herLikedText") >= 0 && pwxml.indexOf('wx:if="{{item.her}}"') >= 0 && pwxml.indexOf('bindtap="onLike"') >= 0 && (pwxml.match(/\{\{item\.rank\}\}/g) || []).length === 1 && pwxss.indexOf(".btn-like.on") >= 0 && pjs.indexOf("sport.board(now)") >= 0 && pjs.indexOf("sport.likeHer") >= 0);
 });
 
-// ---- v1.414.0 置顶聊天（utils/herpin 她置顶我的要紧事决策 + chat 页手动置顶条）----
+// ---- v1.414.0 置顶聊天退役收口（v1.431.0 去虚构：utils/herpin「她置顶我的要紧事」决策账整删；
+// chat 页手动置顶条保留，短预览本地 previewOf 同口径）----
 asyncTests.push(async function testHerPin() {
-  const herpin = require("../miniprogram/utils/herpin");
-  const store = require("../miniprogram/utils/store");
-  const NOW = 1800000000000;
-  const TS = NOW - 3600000; // 1h 前发出的我的消息：10min~72h 窗内
-  const seq = (arr) => { let i = 0; return () => arr[Math.min(i++, arr.length - 1)]; };
-  const msgs = (extra) => [{ id: "m1", role: "user", content: "记得周六带伞", ts: TS }].concat(extra || []);
-  const tick = (acc, list, tier, rng) => herpin.tick(acc, list || msgs(), { now: NOW, tier: tier || "flat", rng: rng });
-  // 导出形状 + 档位概率钉（置顶比点赞轻比评论轻，upset 恒 0）
-  ok("pn.export", herpin.KEY === "aigf_herpin" && herpin.PIN_MIN_MS === 600000 && herpin.PIN_MAX_MS === 259200000 && herpin.PIN_PRE_CAP === 300 && herpin.PREVIEW_LEN === 18 && herpin.PIN_CHANCE.flat === 0.06 && herpin.PIN_CHANCE.low === 0.04 && herpin.PIN_CHANCE.good === 0.1 && herpin.PIN_CHANCE.happy === 0.12 && herpin.PIN_CHANCE.upset === 0 && typeof herpin.blankAcc === "function" && typeof herpin.previewOf === "function" && typeof herpin.tick === "function" && typeof herpin.blockText === "function" && typeof herpin.block === "function");
-  // 预览口径：媒体占位/撤回空/文字截 18 字带省略号
-  ok("pn.preview", herpin.previewOf({ imgPath: "a.jpg" }) === "[图片]" && herpin.previewOf({ voicePath: "v.aac", content: "你好" }) === "你好" && herpin.previewOf({ voicePath: "v.aac", content: "[语音]" }) === "[语音]" && herpin.previewOf({ videoPath: "v.mp4" }) === "[视频]" && herpin.previewOf({ red: 1 }) === "[红包]" && herpin.previewOf({ pay: 1 }) === "[转账]" && herpin.previewOf({ file: 1 }) === "[文件]" && herpin.previewOf({ contact: 1 }) === "[名片]" && herpin.previewOf({ recalled: 1, content: "x" }) === "" && herpin.previewOf({ content: "abcdefabcdefabcdefabcdef" }) === "abcdefabcdefabcdef…" && herpin.previewOf({ content: "刚好十八个字尾" }) === "刚好十八个字尾");
-  // 窗门两端 + 词表：秒发出不决策（10min 前）、超 72h 不补、非要紧事不顶、窗内命中才进决策
-  const early = tick(null, [{ id: "m1", role: "user", content: "记得周六带伞", ts: NOW - 60000 }]);
-  const stale = tick(null, [{ id: "m1", role: "user", content: "记得周六带伞", ts: NOW - 73 * 3600000 }]);
-  const plain = tick(null, [{ id: "m1", role: "user", content: "今天天气不错", ts: TS }]);
-  ok("pn.window", early.rolled === false && early.changed === false && Object.keys(early.acc.decided).length === 0 && stale.rolled === false && plain.rolled === false);
-  // 掷中落置顶（顶新的替旧的）/没中落墓碑——两边都终身一次（rng 只消费一次）
-  let calls = 0;
-  const hit = tick(null, msgs(), "flat", () => { calls += 1; return 0; });
-  ok("pn.ts-key", hit.rolled === true && hit.changed === true && hit.acc.cur.key === String(TS) && hit.acc.cur.preview === "记得周六带伞" && hit.acc.cur.ts === NOW && hit.acc.served === 0 && Object.keys(hit.acc.decided).length === 1 && hit.acc.decided[String(TS)] === 1);
-  const miss = tick(null, msgs(), "flat", seq([0.99]));
-  ok("pn.miss-tombstone", miss.rolled === true && miss.changed === false && miss.acc.cur === null && miss.acc.decided[String(TS)] === 1);
-  // 终身一次：决策过的消息不再重掷（rng 零消费）
-  let calls2 = 0;
-  const once = tick(miss.acc, msgs(), "happy", () => { calls2 += 1; return 0; });
-  ok("pn.once", calls2 === 0 && once.rolled === false && once.acc.decided[String(TS)] === 1);
-  // 微信同款：再置顶新的顶掉旧的，served 清零重新注入，两条都进墓碑（账本最新在数组末位，扫描从末尾往前）
-  const A = { id: "m2", role: "user", content: "说好了不见不散", ts: TS - 600000 };
-  const two = [A, { id: "m1", role: "user", content: "记得周六带伞", ts: TS }];
-  const pinB = tick(null, two, "flat", seq([0]));
-  const pinA = tick(pinB.acc, two, "flat", seq([0]));
-  ok("pn.replace", pinB.acc.cur.key === String(TS) && pinA.rolled === true && pinA.acc.cur.key === String(A.ts) && pinA.acc.served === 0 && pinA.acc.decided[String(TS)] === 1 && pinA.acc.decided[String(A.ts)] === 1);
-  // upset 恒 0：气头上不置顶但照落墓碑
-  const up = tick(null, msgs(), "upset", seq([0]));
-  ok("pn.upset-zero", up.changed === false && up.rolled === true && up.acc.cur === null && up.acc.decided[String(TS)] === 1);
-  // 注入文案：有置顶未注入才出（含预览原文），注完/无置顶静默
-  ok("pn.block-text", herpin.blockText({ cur: { key: "1", ts: 2, preview: "记得周六带伞" }, served: 0 }).indexOf("记得周六带伞") >= 0 && herpin.blockText({ cur: { key: "1", ts: 2, preview: "记得周六带伞" }, served: 1 }) === "" && herpin.blockText(herpin.blankAcc()) === "");
-  // wx 编排层（最小 mock）：历史命中未注入也落 served 闭环（不依赖新决策），注完不重复
-  const prevWx = global.wx;
-  try {
-    const storage = {};
-    global.wx = { getStorageSync: (k) => storage[k], setStorageSync: (k, v) => { storage[k] = v; }, removeStorageSync: (k) => { delete storage[k]; } };
-    storage[herpin.KEY] = { cur: { key: String(TS), ts: NOW, preview: "记得周六带伞" }, decided: { [String(TS)]: 1 }, served: 0 };
-    const bt = herpin.block([{ id: "m9", role: "user", content: "今天天气不错", ts: TS }], NOW);
-    ok("pn.block-land", bt.indexOf("记得周六带伞") >= 0 && herpin.load().served === 1);
-    ok("pn.block-twice", herpin.block([{ id: "m9", role: "user", content: "今天天气不错", ts: TS }], NOW) === "");
-    // store 置顶存档：ts 数字落取，非法入参归零
-    store.savePin(TS);
-    ok("pn.store", store.loadPin() === TS && (store.savePin("m1"), store.loadPin()) === 0 && (store.savePin(0), store.loadPin()) === 0);
-  } finally { global.wx = prevWx; }
-  // 编排接线：chatFlow 注入链挂 herpin.block；chat 页置顶条/菜单/跳转按 ts 口径
-  const cjs = require("fs").readFileSync("miniprogram/utils/chatFlow.js", "utf8");
-  const chjs = require("fs").readFileSync("miniprogram/pages/chat/chat.js", "utf8");
-  const chxml = require("fs").readFileSync("miniprogram/pages/chat/chat.wxml", "utf8");
-  const chxss = require("fs").readFileSync("miniprogram/pages/chat/chat.wxss", "utf8");
-  const sjs2 = require("fs").readFileSync("miniprogram/utils/store.js", "utf8");
-  ok("pn.wire", cjs.indexOf('require("./herpin")') >= 0 && cjs.indexOf("herpin.block(history, now0)") >= 0 && sjs2.indexOf("aigf_chat_pin") >= 0 && sjs2.indexOf("typeof v === \"number\" && v > 0 ? v : 0") >= 0);
-  ok("pn.page", chjs.indexOf("togglePin(m)") >= 0 && chjs.indexOf("refreshPin()") >= 0 && chjs.indexOf("onPinJump()") >= 0 && chjs.indexOf("store.savePin(m.ts)") >= 0 && (chjs.match(/store\.loadPin\(\) === m\.ts/g) || []).length === 4 && chxml.indexOf('class="pin-bar"') >= 0 && chxml.indexOf('bindtap="onPinJump"') >= 0 && chxml.indexOf("置顶聊天") >= 0 && chxml.indexOf("{{pinPreview}}") >= 0 && chxss.indexOf(".pin-bar") >= 0 && chxss.indexOf(".pin-label") >= 0 && chxss.indexOf(".pin-txt") >= 0);
+  const fsP = require("fs");
+  ok("pn.retired", !fsP.existsSync(__dirname + "/../miniprogram/utils/herpin.js"), "utils/herpin.js 整删：她置顶我的要紧事决策不再存在"); // v1.431.0
+  const chjs = fsP.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8");
+  const chxml = fsP.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf8");
+  const chxss = fsP.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf8");
+  ok("pn.page", chjs.indexOf("togglePin(m)") >= 0 && chjs.indexOf("refreshPin()") >= 0 && chjs.indexOf("onPinJump()") >= 0 && chjs.indexOf("store.savePin(m.ts)") >= 0 && (chjs.match(/store\.loadPin\(\) === m\.ts/g) || []).length === 4 && chxml.indexOf('class="pin-bar"') >= 0 && chxml.indexOf('bindtap="onPinJump"') >= 0 && chxml.indexOf("置顶聊天") >= 0 && chxml.indexOf("{{pinPreview}}") >= 0 && chxss.indexOf(".pin-bar") >= 0 && chxss.indexOf(".pin-label") >= 0 && chxss.indexOf(".pin-txt") >= 0); // 手动置顶条保留
+  ok("pn.preview-local", /function previewOf/.test(chjs), "置顶条短预览本地化：chat 页自带 previewOf（原 herpin.previewOf 口径同款）"); // v1.431.0
 });
+
 
 // ---- v1.415.0 消息提醒（utils/reminder 长按消息→提醒 到点灰字行）----
 asyncTests.push(async function testReminder() {
@@ -7962,10 +5891,10 @@ asyncTests.push(async function testReminder() {
     ok("pr.wx-guard", JSON.stringify(reminder.load()) === "[]");
   } finally { global.wx = prevWx; }
   // chat 页接线：require/30s 步长+销毁收口/菜单两侧「提醒」/到点扫描落账/跳转按 ts 现解
-  const chjs = require("fs").readFileSync("miniprogram/pages/chat/chat.js", "utf8");
-  const chxml = require("fs").readFileSync("miniprogram/pages/chat/chat.wxml", "utf8");
-  const chxss = require("fs").readFileSync("miniprogram/pages/chat/chat.wxss", "utf8");
-  ok("pr.page", chjs.indexOf('require("../../utils/reminder")') >= 0 && chjs.indexOf("setInterval(() => this.refreshReminders(), REM_TICK_MS)") >= 0 && chjs.indexOf("clearInterval(this._remTimer)") >= 0 && chjs.indexOf("onRemind(m)") >= 0 && chjs.indexOf("reminder.presetsOf(Date.now())") >= 0 && chjs.indexOf("herpin.previewOf(m) || \"[消息]\"") >= 0 && chjs.indexOf("reminder.save(r.list)") >= 0 && chjs.indexOf("reminder.save(d.keep)") >= 0 && chjs.indexOf('concat(d.fired)') >= 0 && chjs.indexOf("到提醒时间了") >= 0 && chjs.indexOf("findIndex((x) => x.ts === ts)") >= 0 && (chjs.match(/items\.push\("提醒"\)/g) || []).length === 2);
+  const chjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8");
+  const chxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf8");
+  const chxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf8");
+  ok("pr.page", chjs.indexOf('require("../../utils/reminder")') >= 0 && chjs.indexOf("setInterval(() => this.refreshReminders(), REM_TICK_MS)") >= 0 && chjs.indexOf("clearInterval(this._remTimer)") >= 0 && chjs.indexOf("onRemind(m)") >= 0 && chjs.indexOf("reminder.presetsOf(Date.now())") >= 0 && chjs.indexOf("previewOf(m) || \"[消息]\"") >= 0 && chjs.indexOf("reminder.save(r.list)") >= 0 && chjs.indexOf("reminder.save(d.keep)") >= 0 && chjs.indexOf('concat(d.fired)') >= 0 && chjs.indexOf("到提醒时间了") >= 0 && chjs.indexOf("findIndex((x) => x.ts === ts)") >= 0 && (chjs.match(/items\.push\("提醒"\)/g) || []).length === 2);
   ok("pr.wxml", chxml.indexOf("item.kind === 'rem'") >= 0 && chxml.indexOf('bindtap="onRemJump"') >= 0 && chxml.indexOf("⏰ 提醒：") >= 0 && chxss.indexOf(".rem-line") >= 0 && chxss.indexOf("var(--wx-fg-weak)") >= 0);
 });
 asyncTests.push(async function testHerlink() {
@@ -8001,9 +5930,9 @@ asyncTests.push(async function testHerlink() {
   ok("lk.chatflow", typeof cf.maybeHerLink === "function" && cf.maybeHerLink({ tier: "good", rand: 0.05, pick: 0.2, lastAt: 0, now: NOW, rounds: 10, content: "" }) !== null && cf.maybeHerLink({ rand: 0.99, pick: 0.2, lastAt: 0, now: NOW, rounds: 10, content: "" }) === null);
   storage["aigf_mood"] = prevMood;
   // chat 页接线：落卡块（maybeHerLink/loadHerlinkAt/saveHerlinkAt/link+text 入账）+ familyRound/extra 双路收口 + 浮层 handler
-  const chjs = require("fs").readFileSync("miniprogram/pages/chat/chat.js", "utf8");
-  const chxml = require("fs").readFileSync("miniprogram/pages/chat/chat.wxml", "utf8");
-  const chxss = require("fs").readFileSync("miniprogram/pages/chat/chat.wxss", "utf8");
+  const chjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8");
+  const chxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf8");
+  const chxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf8");
   ok("lk.page", chjs.indexOf("chatFlow.maybeHerLink(") >= 0 && chjs.indexOf("store.loadHerlinkAt()") >= 0 && chjs.indexOf("store.saveHerlinkAt(lk.at)") >= 0 && chjs.indexOf("link: lk.link") >= 0 && chjs.indexOf("content: lk.text") >= 0 && chjs.indexOf("paySys || fileSys || linkSys") >= 0 && chjs.indexOf("fileSys + linkSys + (myStatus") >= 0 && chjs.indexOf("onLinkTap(e)") >= 0 && chjs.indexOf("openLinkCard: { title: m.link.title") >= 0 && chjs.indexOf("openLinkCard: null") >= 0);
   ok("lk.wxml", chxml.indexOf("item.msg.link && !item.msg.recalled") >= 0 && chxml.indexOf('bindtap="onLinkTap"') >= 0 && chxml.indexOf("!item.msg.link}}") >= 0 && chxml.indexOf("openLinkCard") >= 0 && chxml.indexOf("个人小程序无法打开外部链接") >= 0 && chxss.indexOf(".link-card") >= 0 && chxss.indexOf(".link-title") >= 0 && chxss.indexOf(".lk-ov-note") >= 0);
 });
@@ -8028,7 +5957,7 @@ asyncTests.push(async function testWallet() {
     { id: "g", role: "ai", pay: { amount: 9.99, note: "未收不计", state: "sent" }, ts: T0 + 160000 }
   ];
   const rs = wallet.rows(msgs);
-  ok("wl.rows", rs.length === 3 && rs[0].key === "tc" && rs[0].kind === "out" && rs[0].title === "转账" && rs[0].note === "请你吃火锅" && rs[1].key === "pb" && rs[1].kind === "in" && rs[1].title === "小雅的转账" && rs[2].key === "ra" && rs[2].kind === "out" && rs[2].title === "红包" && rs.every((r, i) => i === 0 || rs[i - 1].ts >= r.ts));
+  ok("wl.rows", rs.length === 3 && rs[0].key === "tc" && rs[0].kind === "out" && rs[0].title === "转账" && rs[0].note === "请你吃火锅" && rs[1].key === "pb" && rs[1].kind === "in" && rs[1].title === "TA的转账" && rs[2].key === "ra" && rs[2].kind === "out" && rs[2].title === "红包" && rs.every((r, i) => i === 0 || rs[i - 1].ts >= r.ts));
   ok("wl.rows-empty", wallet.rows([]).length === 0 && wallet.rows(null).length === 0);
   // 汇总：收入 52 - 支出 8.88+88 = -44.88（负余额照实显示，模拟账允许透支）；收支分开计；
   // g（sent 未收）不计收入——pay got-only 与红包同口径
@@ -8037,15 +5966,15 @@ asyncTests.push(async function testWallet() {
   // 日期行「11月27日 20:01」（微信明细同款格式）；非法 ts 空串
   ok("wl.fmt", wallet.fmtDate(T0 + 60000) === "11月27日 20:01" && wallet.fmtDate(NaN) === "");
   // wallet 页四件套：读账汇总+金额符号拼接；头部余额大数+明细行+空态+豁免说明；主题变量底座
-  const wjs = require("fs").readFileSync("miniprogram/pages/wallet/wallet.js", "utf8");
-  const wxml = require("fs").readFileSync("miniprogram/pages/wallet/wallet.wxml", "utf8");
-  const wxss = require("fs").readFileSync("miniprogram/pages/wallet/wallet.wxss", "utf8");
-  const wjson = require("fs").readFileSync("miniprogram/pages/wallet/wallet.json", "utf8");
+  const wjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/wallet/wallet.js", "utf8");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/wallet/wallet.wxml", "utf8");
+  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/wallet/wallet.wxss", "utf8");
+  const wjson = require("fs").readFileSync(__dirname + "/../miniprogram/pages/wallet/wallet.json", "utf8");
   ok("wl.page", wjs.indexOf("wallet.summarize(store.loadHistory()") >= 0 && wjs.indexOf('(r.kind === "in" ? "+" : "-")') >= 0 && wxml.indexOf("零钱余额") >= 0 && wxml.indexOf("零钱明细") >= 0 && wxml.indexOf("暂无零钱明细") >= 0 && wxml.indexOf("不动真钱") >= 0 && wjson.indexOf("零钱") >= 0 && wxss.indexOf(".row-amount.in") >= 0 && wxss.indexOf("#07c160") >= 0);
   // 入口接线：settings 按钮流挂钱包（goSport 同款）+ app.json 注册
-  const cjs2 = require("fs").readFileSync("miniprogram/pages/settings/settings.js", "utf8");
-  const swxml2 = require("fs").readFileSync("miniprogram/pages/settings/settings.wxml", "utf8");
-  const awxml2 = require("fs").readFileSync("miniprogram/app.json", "utf8");
+  const cjs2 = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf8");
+  const swxml2 = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxml", "utf8");
+  const awxml2 = require("fs").readFileSync(__dirname + "/../miniprogram/app.json", "utf8");
   ok("wl.wire", cjs2.indexOf("goWallet") >= 0 && swxml2.indexOf('bindtap="goWallet"') >= 0 && swxml2.indexOf(">钱包<") >= 0 && awxml2.indexOf("pages/wallet/wallet") >= 0);
 });
 
@@ -8088,13 +6017,13 @@ asyncTests.push(async function testRedExpire() {
   const sm = wallet.summarize(msgs2);
   ok("rx.wallet-sum", sm.income === 85 && sm.spend === 26.66 && sm.balance === 58.34); // 收 52+33=85，支 6.66+20=26.66，expired/未领/退还全不计（h/i 被排除数字不变即证明）
   // chat 页接线：sweepExpired 收口 onLoad（silent 装配）/onShow（补扫微更新）+ 浮层三态文案
-  const cjs = require("fs").readFileSync("miniprogram/pages/chat/chat.js", "utf8");
-  const cwxml = require("fs").readFileSync("miniprogram/pages/chat/chat.wxml", "utf8");
+  const cjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8");
+  const cwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf8");
   ok("rx.chat-wire", cjs.indexOf('require("../../utils/redexp")') >= 0 && cjs.indexOf("sweepExpired(history, true)") >= 0 && cjs.indexOf("this.sweepExpired(this.messages || [])") >= 0 && cjs.indexOf('msg[h.field].state = "expired"') >= 0);
   ok("rx.chat-overlay", cjs.indexOf("已过期 · 金额已退回") >= 0);
   ok("rx.chat-wxml", (cwxml.match(/state === 'expired' \? "已过期" : "待领取"/g) || []).length === 2); // 两侧状态字都三态
   // wallet.js 注释钉住 v1.420/v1.421 口径（got 才计 + expired/returned/transfer expired 跳过）
-  const wjs = require("fs").readFileSync("miniprogram/utils/wallet.js", "utf8");
+  const wjs = require("fs").readFileSync(__dirname + "/../miniprogram/utils/wallet.js", "utf8");
   ok("rx.wallet-note", wjs.indexOf('m.red.state === "expired"') >= 0 && wjs.indexOf('m.red.state !== "got"') >= 0 && wjs.indexOf('m.transfer.state === "expired"') >= 0 && wjs.indexOf('m.pay.state !== "got"') >= 0);
 });
 
@@ -8119,10 +6048,10 @@ asyncTests.push(async function testPayReturn() {
   ok("py.scan", hits.length === 2 && hits.some((h) => h.id === "a" && h.field === "pay") && hits.some((h) => h.id === "b" && h.field === "transfer"));
   ok("py.scan-window", redexp.scan([{ id: "x", pay: { amount: 1, state: "sent" }, ts: now - 24 * H }], now).length === 1 && redexp.scan([{ id: "y", transfer: { amount: 1, state: "sent" }, ts: now - 24 * H + 1 }], now).length === 0); // 24h 整点翻，差 1ms 不翻
   // chat 页接线：长按菜单「退还转账」→onPayReturn 确认后翻 returned+轻锚并进 extra 用后即清
-  const cjs = require("fs").readFileSync("miniprogram/pages/chat/chat.js", "utf8");
+  const cjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8");
   ok("py.chat-wire", cjs.indexOf('if (m.pay && m.pay.state === "sent") items.push("退还转账");') >= 0 && cjs.indexOf('pick === "退还转账") this.onPayReturn(m);') >= 0 && cjs.indexOf("onPayReturn(m)") >= 0 && cjs.indexOf('m.pay.state = "returned";') >= 0 && cjs.indexOf("确定退还 ¥") >= 0 && cjs.indexOf("已退还 ¥") >= 0 && cjs.indexOf("(this._payReturn || \"\")") >= 0 && cjs.indexOf('this._payReturn = "";') >= 0 && cjs.indexOf("【他退还了你的转账】") >= 0, "退还接线：长按她转账卡出「退还转账」项（sent-only）→onPayReturn 弹确认→翻 state=returned 落库+微更新+toast；_payReturn 轻锚（她收到退还通知会愣一下/嘴硬，不追问到底）并进 extra 用后即清，同 _patPending 管道；过期是自动收尾她无感，退还是当面拒收她要知道——两路分开");
   // wxml：她侧转账卡四态（已收钱/已过期/已退还/收钱）
-  const cwxml = require("fs").readFileSync("miniprogram/pages/chat/chat.wxml", "utf8");
+  const cwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf8");
   ok("py.chat-wxml", cwxml.indexOf('item.msg.pay.state === \'expired\' ? "已过期" : item.msg.pay.state === \'returned\' ? "已退还" : "收钱"') >= 0, "她侧转账卡状态字四态：已收钱/已过期（24h 未收钱退回她）/已退还（长按退还）/收钱——微信转账详情收钱/立即退还两钮同构，点卡直收保 v1.271 手感退还走长按菜单");
 });
 

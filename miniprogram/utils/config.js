@@ -16,7 +16,9 @@ try { secret = require("./secret"); } catch (e) { secret = {}; }
 
 const BASE_DEFAULTS = {
   model: "deepseek-chat",
-  personaName: "小雅",
+  // 无性别默认名（v1.431.0）：AI 是由档案数据定义的数字人，不预设性别/预设名字——
+  // 显示层（聊天导航/拍一拍/朋友圈/资料卡/运动榜）一律用这个名字，设置页可改。
+  personaName: "TA",
   // 数字人架构（v1.430.0）：AI 不再固定是「女友小雅」——AI 是由灌入数据定义的数字人，
   // 「他的档案」里的事实就是 AI 本人的亲身经历（第一人称）；聊天另一端的身份是可换预设
   // （utils/roles.js，默认女朋友）。行为规矩（反迎合/去 AI 味）原样保留，称谓从「他」

@@ -6,8 +6,6 @@ const mdParse = require("../../utils/markdown");
 const { cleanDir } = require("../../utils/cleanup");
 const chatFlow = require("../../utils/chatFlow");
 const schedule = require("../../utils/schedule");
-const visits = require("../../utils/visits");
-const milestone = require("../../utils/milestone");
 const rp = require("../../utils/redpacket");
 const game = require("../../utils/dice");
 const lorebook = require("../../utils/lorebook");
@@ -27,6 +25,24 @@ const REM_TICK_MS = 30 * 1000; // 提醒到点扫描步长（v1.415.0）：前�
 // 聊天照片持久化目录：保存选择器返回的原图（temp 路径会失效），气泡和预览使用原图
 const fsm = files.manager();
 const CHAT_PHOTO_DIR = files.root() + "/aigf_chat";
+
+// 消息短预览（v1.431.0 本地化，原 herpin.previewOf 同款口径；微信置顶条同款短预览）：
+// 置顶条/提醒标签共用。撤回空、富媒体走方括号占位，文本截 18 字。
+const PREVIEW_LEN = 18;
+function previewOf(m) {
+  if (!m) return "";
+  if (m.recalled) return "";
+  if (m.imgPath) return "[图片]";
+  if (m.voicePath) return m.content && m.content !== "[语音]" ? m.content : "[语音]";
+  if (m.videoPath) return "[视频]";
+  if (m.red) return "[红包]";
+  if (m.pay) return "[转账]";
+  if (m.file) return "[文件]";
+  if (m.contact) return "[名片]";
+  const t = (m.content || "").trim();
+  if (!t) return "";
+  return t.length > PREVIEW_LEN ? t.slice(0, PREVIEW_LEN) + "…" : t;
+}
 
 function photoExtension(path) {
   const m = String(path || "").toLowerCase().match(/\.([a-z0-9]+)(?:\?|$)/);
@@ -171,7 +187,7 @@ Page({
     // 语音条下方出灰字文本块（content 原文）；只存内存不落库（同 v1.199 翻译灰字先例），重进即消
     showTranscript: "",
     // 置顶聊天（v1.414.0，微信 v8.0.24 长按消息→置顶聊天 同构）：pinId 指向置顶的消息，
-    // pinPreview 是置顶条短预览（与她的侧注入同用 herpin.previewOf 一个口径）；每会话一条
+    // pinPreview 是置顶条短预览（本地 previewOf，v1.431.0 起 herpin 模块退役）；每会话一条
     pinId: "",
     pinPreview: "",
     // 键盘垫层（v1.235.2，微信原生聊天同款）：整页推顶（adjust-position）在换行增高时会
@@ -239,9 +255,6 @@ Page({
     // 录音管理器：全局单例，onStop 挂一次（松开 stop 后回调 onVoiceRecorded）
     this.recorder = wx.getRecorderManager();
     this.recorder.onStop((res) => this.onVoiceRecorded(res));
-    // 她的世界扩容（v1.272.0）：lorepack1/2 分包词条异步预载挂进 persona 检索池
-    // （不阻塞开屏，失败静默，主包 69 卷照常服务）
-    chatFlow.loadLorePacks();
   },
 
   // 结构变化后重建渲染列表（含时间条）与 msg→render 下标映射。
@@ -327,7 +340,7 @@ Page({
     // 键盘垫层（v1.235.2）兜底：离开页面键盘必收，回来清残留防输入栏悬空
     if (this.data.kbH) this.setData({ kbH: 0 });
     this.settings = config.loadSettings();
-    this.setData({ personaName: this.settings.personaName || "小雅" });
+    this.setData({ personaName: this.settings.personaName || "TA" });
     // 聊天背景（v1.190.0）：onShow 刷新，设置页改完返回即生效
     const bg = store.loadChatBg();
     if (bg !== this.data.chatBg) this.setData({ chatBg: bg });
@@ -398,10 +411,6 @@ Page({
       this.mood = turn.mood;
       this._absenceSettledAt = turn.absenceSettledAt;
       if (turn.cityShift) this._cityShift = turn.cityShift;
-      if (turn.spanHint) this._spanHint = turn.spanHint;
-      if (turn.dayArc) this._dayArc = turn.dayArc;
-      if (turn.futureHint) this._futureHint = turn.futureHint;
-      if (turn.visitHint) this._visitHint = turn.visitHint;
       this.requestAi(messages);
     };
     if (!fav.imgPath) { send(""); return; }
@@ -590,7 +599,6 @@ Page({
         });
         if (!location) return;
         const messages = this.messages.concat(location);
-        visits.record(name); // 他的到访账（v1.316.0）：位置卡落账，他再提这地名她能回指
         store.saveHistory(messages);
         this.requestAi(messages);
       },
@@ -962,7 +970,7 @@ Page({
     const patMsg = messageComposer.pat({
       id: "m" + this.msgSeq++,
       // 后缀（v1.204.0，微信 我→头像→拍一拍 同构）：设置页配的尾巴直接跟在名字后
-      content: "你拍了拍『" + (this.settings.personaName || "小雅") + "』" + (store.loadPatSuffix() || ""),
+      content: "你拍了拍『" + (this.settings.personaName || "TA") + "』" + (store.loadPatSuffix() || ""),
       ts: Date.now()
     });
     const messages = this.messages.concat(patMsg);
@@ -1323,10 +1331,6 @@ Page({
     const turn = chatLifecycle.applyUserTurn({ mood: this.mood, previousMessages: this.messages, messages, text: userMsg.content, settleAbsence: false });
     this.mood = turn.mood;
     if (turn.cityShift) this._cityShift = turn.cityShift;
-    if (turn.spanHint) this._spanHint = turn.spanHint;
-    if (turn.dayArc) this._dayArc = turn.dayArc;
-    if (turn.futureHint) this._futureHint = turn.futureHint;
-    if (turn.visitHint) this._visitHint = turn.visitHint;
     this.requestAi(messages);
   },
 
@@ -1596,10 +1600,6 @@ Page({
     this.mood = turn.mood;
     this._absenceSettledAt = turn.absenceSettledAt;
     if (turn.cityShift) this._cityShift = turn.cityShift;
-    if (turn.spanHint) this._spanHint = turn.spanHint;
-    if (turn.dayArc) this._dayArc = turn.dayArc;
-    if (turn.futureHint) this._futureHint = turn.futureHint;
-    if (turn.visitHint) this._visitHint = turn.visitHint;
     this.requestAi(messages, draft.quoteExtra);
   },
 
@@ -1923,14 +1923,10 @@ Page({
     // 滚动摘要（v1.257.0，SillyTavern Summarize 同构）：窗口外旧对话的脉络每轮常驻注入，
     // 账本有摘要才拼（pickDigest 空串零影响），补上「今天聊了一天的整体线索」
     const digestBlock = chatFlow.pickDigest(store.loadDigestState());
-    const extra = (sysExtra || "") + (this._patPending || "") + (this._payReturn || "") + (this._cityShift || "") + (this._spanHint || "") + (this._dayArc || "") + (this._futureHint || "") + (this._visitHint || "") + unsayNote + redSys + patSys + diceSys + contactSys + locSys + songSys + paySys + fileSys + linkSys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + herQuoteSys + lore + digestBlock;
+    const extra = (sysExtra || "") + (this._patPending || "") + (this._payReturn || "") + (this._cityShift || "")  + unsayNote + redSys + patSys + diceSys + contactSys + locSys + songSys + paySys + fileSys + linkSys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + herQuoteSys + lore + digestBlock;
     this._patPending = "";
     this._payReturn = ""; // 退还轻锚用后即清（v1.421.0，同 _patPending 管道）
     this._cityShift = "";
-    this._spanHint = "";
-    this._dayArc = "";
-    this._futureHint = "";
-    this._visitHint = "";
     const version = this.historyVersion;
     const lifecycle = chatSession.createRequestLifecycle(version, () => this.historyVersion);
     const active = () => lifecycle.active();
@@ -2265,7 +2261,7 @@ Page({
       return;
     }
     // pinId 仍是本会话消息 id（wxml 锚点/跳转用），每次从 ts 现解——账本跨会话持久，锚点跟着重编
-    const pv = herpin.previewOf(m) || "[消息]";
+    const pv = previewOf(m) || "[消息]";
     if (this.data.pinId !== m.id || this.data.pinPreview !== pv) this.setData({ pinId: m.id, pinPreview: pv });
   },
 
@@ -2279,7 +2275,7 @@ Page({
       return;
     }
     store.savePin(m.ts);
-    this.setData({ pinId: m.id, pinPreview: herpin.previewOf(m) || "[消息]" });
+    this.setData({ pinId: m.id, pinPreview: previewOf(m) || "[消息]" });
     wx.showToast({ title: "已置顶", icon: "none" });
   },
 
@@ -2309,7 +2305,7 @@ Page({
     wx.showActionSheet({
       itemList: presets.map((p) => p.label),
       success: (res) => {
-        const r = reminder.add(reminder.load(), { msgTs: m.ts, preview: herpin.previewOf(m) || "[消息]", at: presets[res.tapIndex].at }, Date.now());
+        const r = reminder.add(reminder.load(), { msgTs: m.ts, preview: previewOf(m) || "[消息]", at: presets[res.tapIndex].at }, Date.now());
         if (!r.changed) return;
         reminder.save(r.list);
         wx.vibrateShort({ type: "light", fail() {} });

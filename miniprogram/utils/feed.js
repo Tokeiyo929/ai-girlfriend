@@ -186,40 +186,6 @@ function comment(id, text, now) {
   return 1;
 }
 
-// 注入块（同 correct 的 served 闭环）：未回应的点赞+评论全量带出（他刚互动的她下一条
-// 就该有反应），注完标记 served 不重复；上限 PENDING_CAP 防刷屏，剩下的下轮继续。
-// 旧互动不限时效（他给三天前的动态点赞也是互动），served 的不删数据（页面还要显示）。
-function block(now) {
-  const now0 = now || Date.now();
-  void now0;
-  const list = load();
-  let dirty = false;
-  const notes = [];
-  for (let i = 0; i < list.length; i += 1) {
-    const p = list[i];
-    if (p.likeNote && !p.likeNote.served && notes.length < PENDING_CAP) {
-      notes.push("给你发的「" + p.text + "」点了赞");
-      p.likeNote.served = 1;
-      dirty = true;
-    }
-    const cs = p.comments || [];
-    for (let j = 0; j < cs.length; j += 1) {
-      const c = cs[j];
-      if (!c.served && notes.length < PENDING_CAP) {
-        notes.push("给你发的「" + p.text + "」评论了：「" + c.text + "」");
-        c.served = 1;
-        dirty = true;
-      }
-    }
-  }
-  if (dirty) save(list);
-  if (!notes.length) return "";
-  return (
-    "\n\n【他看到你的朋友圈了】他" + notes.join("；") + "。想回应就在聊天里自然提一句" +
-    "（得意、谢他、吐槽他都行），也可以装没看见——别汇报机制。"
-  );
-}
-
 module.exports = {
   KEY: KEY,
   CAP: CAP,
@@ -237,5 +203,5 @@ module.exports = {
   refresh: refresh,
   like: like,
   comment: comment,
-  block: block
+
 };

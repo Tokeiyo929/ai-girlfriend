@@ -61,12 +61,12 @@ function archiveOne(date, text) {
 // 复盘素材：最近几轮对话（带角色），失败/空的占位不进
 function exchangeOf(messages) {
   const usable = (messages || []).filter((m) => m && !m.failed && m.content).slice(-8);
-  return usable.map((m) => (m.role === "user" ? "他：" : "小雅：") + m.content).join("\n");
+  return usable.map((m) => (m.role === "user" ? "他：" : "TA：") + m.content).join("\n");
 }
 
 function llmPrompt(exchange) {
   return [
-    "下面是你和小强的最近几轮聊天。你是小雅。",
+    "下面是你和对方的最近几轮聊天。你是和对方聊天的这个数字人本人。",
     "替你写一句今天没说出口的心里话：第一人称，一句话，二十个字以内，",
     "要有真实的小情绪或小念头（像「今天话没说完，有点意犹未尽」），别总结聊天内容，别出现数字。",
     "只输出这一句话，别的不要。",
@@ -131,33 +131,6 @@ async function refresh(settings, messages, now) {
   return true;
 }
 
-// 注入块：当天有心里话才注入；没有返回空串。
-function block(now) {
-  const now0 = now || Date.now();
-  const v = load();
-  if (!v || v.date !== dayKey(now0) || !v.text) return "";
-  return (
-    "\n\n【你今天的心里话】今天你心里一直有点想：「" + v.text + "」。这是你自己没说出口的念头，" +
-    "聊天时可以自然带出来，别当成任务汇报，也别把这句话原样念给他。"
-  );
-}
-
-// 自省块（v1.339.0，GA reflection 自传同构）：diary 是日粒度（今天一句），真人还会
-// 自己总结「最近这段时间的我」。零新增 LLM——日记档案就是现成的自传原料：排除今天
-// （block 已注入今天）取最近 5 条各截 40 字，聚合给 LLM 自己看走向；档案不足 3 条
-// 不构成走向，宁缺毋滥。与朋友圈档案同源，互不写坏。
-function reflectBlock(now) {
-  const now0 = now || Date.now();
-  const today = dayKey(now0);
-  const arc = loadArchive().filter((d) => d && d.date !== today && d.text);
-  if (arc.length < 3) return "";
-  const lines = arc.slice(-5).map((d) => "- " + d.text.slice(0, 40));
-  return (
-    "\n\n【你最近几天】你这几天没说出口的心里话连起来看：\n" + lines.join("\n") +
-    "\n这是你自己最近几天的内心走向，聊天时若自然相关可带一句「最近」的总感受，别逐条复述。"
-  );
-}
-
 module.exports = {
   KEY: KEY,
   ARC_KEY: ARC_KEY,
@@ -170,6 +143,6 @@ module.exports = {
   llmPrompt: llmPrompt,
   validDiary: validDiary,
   refresh: refresh,
-  block: block,
-  reflectBlock: reflectBlock
+
+
 };

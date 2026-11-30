@@ -19,6 +19,7 @@ const crypto = require("crypto");
 const asm = require("./assemble");
 const facts = require("./shared/facts");
 const chatContract = require("./shared/chat");
+const fetchText = require("./shared/fetchText");
 
 const PORT = Number(process.env.AIGF_BRIDGE_PORT) || 8787;
 const HOST = process.argv.includes("--lan") ? "0.0.0.0" : "127.0.0.1";
@@ -215,6 +216,62 @@ const server = http.createServer((req, res) => {
     const all = loadAll();
     const facts = since ? all.filter((f) => (f.ts || 0) >= since) : all;
     send(res, 200, { ok: true, count: facts.length, facts });
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/fetch") {
+    // 文章正文代理（v1.431.0 数据库文本资料口径）：?url= 抓公网页面拆纯文本回
+    // {text}——档案事实里的链接（他写过的文章/收藏的资料）是入口，正文不在库里，
+    // 小程序域名校验抓不了外站，服务端代抓。SSRF 门（shared/fetchText.guardUrl）
+    // 只放行公网 http(s)；拆文/上限同 Worker 内联同款（shared/fetchText）。
+    const target = url.searchParams.get("url") || "";
+    const deny = fetchText.guardUrl(target);
+    if (deny) {
+      send(res, 400, { ok: false, error: deny });
+      return;
+    }
+    const upMod = target.indexOf("https://") === 0 ? https : http;
+    const up = upMod.get(
+      target,
+      {
+        headers: {
+          "user-agent": "Mozilla/5.0 (compatible; aigf-bridge/1.431.0; +https://tuqingyu.xyz)",
+          accept: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5"
+        },
+        timeout: 10000
+      },
+      (upRes) => {
+        if (upRes.statusCode >= 300 && upRes.statusCode < 400 && upRes.headers.location) {
+          // 3xx 跟一跳就到（文章站常见 301/302），再深处不跟
+          const loc = new URL(upRes.headers.location, target).toString();
+          const deny2 = fetchText.guardUrl(loc);
+          if (deny2) {
+            send(res, 400, { ok: false, error: deny2 });
+          } else {
+            upRes.resume();
+            const up2 = (loc.indexOf("https://") === 0 ? https : http).get(
+              loc,
+              { headers: { "user-agent": "Mozilla/5.0 (compatible; aigf-bridge/1.431.0)" }, timeout: 10000 },
+              (upRes2) => {
+                let buf = "";
+                upRes2.setEncoding("utf8");
+                upRes2.on("data", (c) => { buf += c; if (buf.length > 512 * 1024) upRes2.destroy(); });
+                upRes2.on("end", () => send(res, 200, { ok: true, text: fetchText.htmlToText(buf) }));
+                upRes2.on("error", () => send(res, 502, { ok: false, error: "fetch error" }));
+              }
+            );
+            up2.on("error", () => send(res, 502, { ok: false, error: "fetch error" }));
+          }
+          return;
+        }
+        let buf = "";
+        upRes.setEncoding("utf8");
+        upRes.on("data", (c) => { buf += c; if (buf.length > 512 * 1024) upRes.destroy(); });
+        upRes.on("end", () => send(res, 200, { ok: true, text: fetchText.htmlToText(buf) }));
+        upRes.on("error", () => send(res, 502, { ok: false, error: "fetch error" }));
+      }
+    );
+    up.on("error", () => send(res, 502, { ok: false, error: "fetch error" }));
+    up.on("timeout", () => up.destroy());
     return;
   }
   send(res, 404, { ok: false, error: "not found" });

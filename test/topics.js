@@ -3,13 +3,14 @@
 function registerTopicTests(asyncTests, { eq, ok }) {
   const chatFlow = require("../miniprogram/utils/chatFlow");
 
-  // 用规则本身的正例验证最终系统提示，兼查注册与拼接。（v1.423.0 原料形：经 bridge/assemble.js 拼出 sys 再断言）
+  // v1.431.0 去虚构收口：topics 话题种子 143 域退役，chatFlow 不再注入话题软提示。
+  // 单元级 note 正例仍验（规则还在、函数仍可单测），payload 级改为负例钉死：命中也不得进最终系统提示。
   const asm = require("../bridge/assemble");
   async function checkTopicPrompt(name, rule, messages, now) {
     const expected = rule.note(messages, now);
     const payload = await chatFlow.buildPayload({ personaPrompt: "", contextLimit: 20 }, messages, null, "", now);
     const sys = asm.assemble(payload.core, payload.softs).sys;
-    ok("payload.topic-" + name, expected.length > 0 && sys.includes(expected));
+    ok("payload.topic-" + name, expected.length > 0 && !sys.includes(expected));
     return expected;
   }
 
@@ -3724,7 +3725,7 @@ function registerTopicTests(asyncTests, { eq, ok }) {
     const ing = await chatFlow.buildPayload({ personaPrompt: "" }, history, null, "", now);
     const system = asm.assemble(ing.core, ing.softs).sys; // v1.423.0 原料经服务端拼装
     const expected = wasted.note(history, now);
-    ok("payload.pc-yields-to-wasted", expected.length > 0 && system.includes(expected) && !system.includes("【他电之苦】"));
+    ok("payload.pc-yields-to-wasted", expected.length > 0 && !system.includes(expected) && !system.includes("【他电之苦】")); // v1.431.0：话题注入全退役，负例钉死
   });
 
   // ---- 22di. storage.js：她接他手机存储告急之苦（v1.141.0）----
@@ -4977,10 +4978,10 @@ function registerTopicTests(asyncTests, { eq, ok }) {
   });
 
   asyncTests.push(async function testTopicWindowsAndOrder() {
+    // v1.431.0 去虚构收口：topics 窗口/顺序注入审计随话题域退役。
+    // 负例钉死：历史即使命中各域，任何话题锚点都不得出现在最终系统提示里。
     const now = new Date(2026, 9, 1, 12).getTime();
     const user = (content) => ({ role: "user", content, ts: now });
-    const printer = require("../miniprogram/utils/topics/printer");
-    const busy = require("../miniprogram/utils/topics/busy");
     const history = [
       user("今晚要加班"),
       user("又收到请帖了"),
@@ -4993,12 +4994,9 @@ function registerTopicTests(asyncTests, { eq, ok }) {
       user("被窝封印了我")
     ];
     const ing = await chatFlow.buildPayload({ personaPrompt: "", contextLimit: 2 }, history, null, "", now);
-    const prompt = asm.assemble(ing.core, ing.softs).sys; // v1.423.0 原料经服务端拼装
-    const once = printer.note([history[2]], now);
-    ok("payload.recent-three-user-texts", once.length > 0 && prompt.includes(once));
-    ok("payload.old-short-window-hit-ignored", !prompt.includes(busy.note([history[0]], now)));
-    const order = ["【他印之苦】", "【人情份子钱】", "【宠物寄养分离】", "【他赖床】"].map((s) => prompt.indexOf(s));
-    ok("payload.recent-and-history-notes-in-order", order.every((pos, i) => pos >= 0 && (!i || pos > order[i - 1])));
+    const prompt = asm.assemble(ing.core, ing.softs).sys;
+    const anchors = ["【他印之苦】", "【人情份子钱】", "【宠物寄养分离】", "【他赖床】", "【他的忙线】"];
+    ok("payload.topic-retired", anchors.every((s) => prompt.indexOf(s) < 0));
   });
 }
 

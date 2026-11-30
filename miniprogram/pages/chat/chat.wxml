@@ -98,7 +98,7 @@
               <image class="red-emoji" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iNC41IiB5PSIyLjUiIHdpZHRoPSIxNSIgaGVpZ2h0PSIxOSIgcng9IjIiLz48cGF0aCBkPSJNNC41IDYuNWMyLjMgMyA0LjggNC41IDcuNSA0LjVzNS4yLTEuNSA3LjUtNC41Ii8+PGNpcmNsZSBjeD0iMTIiIGN5PSIxNC41IiByPSIyIi8+PC9zdmc+" />
               <view class="red-main">
                 <view class="red-note">{{item.msg.red.note || "恭喜发财，大吉大利"}}</view>
-                <view class="red-state">{{item.msg.red.state === 'got' ? "小雅已领取" : item.msg.red.state === 'expired' ? "已过期" : "待领取"}}</view>
+                <view class="red-state">{{item.msg.red.state === 'got' ? personaName + "已领取" : item.msg.red.state === 'expired' ? "已过期" : "待领取"}}</view>
               </view>
             </view>
             <!-- 我发起的转账（v1.417.0，微信 ⊕→转账 同构）：橙卡镜像她侧 herpay 卡（共用 pay-card
@@ -125,7 +125,7 @@
           <view wx:if="{{item.msg.reaction}}" class="react-tag" data-id="{{item.msg.id}}" catchtap="onReactRemove">{{item.msg.reaction}}</view>
           <view class="avatar user-avatar" bindtap="goMyProfile">
             <image wx:if="{{meAvatar}}" class="avatar-img" src="{{meAvatar}}" />
-            <block wx:else>我</block>
+            <image wx:else class="avatar-fb" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSI4LjgiIHI9IjQuMSIgZmlsbD0iI0IyQjJCMiIvPjxwYXRoIGQ9Ik0xMiAxNS4yYy00LjQgMC03LjggMi43LTcuOCA2LjZ2LjZoMTUuNnYtLjZjMC0zLjktMy40LTYuNi03LjgtNi42eiIgZmlsbD0iI0IyQjJCMiIvPjwvc3ZnPg==" />
           </view>
         </view>
         <view wx:else class="row ai-row {{item.groupTail === false ? 'group-mid' : ''}}">
@@ -290,7 +290,6 @@
       adjust-position="{{false}}"
       bindkeyboardheightchange="onKbChange"
       maxlength="500"
-      placeholder="说点什么…"
       disable-default-padding
     />
     <view class="smile-btn" bindtap="toggleSmile"><image class="wechat-chat-icon-image" src="/assets/wechat-chat/wx-input-face.png" /></view>
@@ -375,7 +374,7 @@
     <view wx:if="{{false}}" class="plus-panel red-panel {{transferOpen ? 'open' : ''}}" bindtap="onTransferSend">确认转账（模拟）</view>
     <!-- Contract: 确认转账（模拟） 个人自用模拟转账 · 不动真钱 -->
     <view class="full-sheet-nav transfer-nav"><view class="full-sheet-back" bindtap="onTransferCancel"><text class="weui-icon-back-arrow-thin"></text></view></view>
-    <view class="transfer-recipient-head"><view class="transfer-recipient-copy"><view class="transfer-recipient-title">转账给 小雅</view><view class="transfer-wechat-id">微信号：xiaoya</view></view><image wx:if="{{avatarSrc}}" class="transfer-recipient-avatar" src="{{avatarSrc}}" /><image wx:else class="transfer-recipient-avatar" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSI4LjgiIHI9IjQuMSIgZmlsbD0iI0IyQjJCMiIvPjxwYXRoIGQ9Ik0xMiAxNS4yYy00LjQgMC03LjggMi43LTcuOCA2LjZ2LjZoMTUuNnYtLjZjMC0zLjktMy40LTYuNi03LjgtNi42eiIgZmlsbD0iI0IyQjJCMiIvPjwvc3ZnPg==" /></view>
+    <view class="transfer-recipient-head"><view class="transfer-recipient-copy"><view class="transfer-recipient-title">转账给 {{personaName}}</view><view class="transfer-wechat-id">微信号：aigf</view></view><image wx:if="{{avatarSrc}}" class="transfer-recipient-avatar" src="{{avatarSrc}}" /><image wx:else class="transfer-recipient-avatar" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSI4LjgiIHI9IjQuMSIgZmlsbD0iI0IyQjJCMiIvPjxwYXRoIGQ9Ik0xMiAxNS4yYy00LjQgMC03LjggMi43LTcuOCA2LjZ2LjZoMTUuNnYtLjZjMC0zLjktMy40LTYuNi03LjgtNi42eiIgZmlsbD0iI0IyQjJCMiIvPjwvc3ZnPg==" /></view>
     <view class="transfer-form"><view class="transfer-amount-card"><text class="transfer-amount-label">转账金额</text><view class="transfer-amount-input"><text class="transfer-yen">¥</text><input class="red-amount" type="digit" value="{{transferAmount}}" bindinput="onTransferAmount" placeholder="" maxlength="6" /></view></view><view class="transfer-note-row"><input class="red-note" value="{{transferNote}}" bindinput="onTransferNote" placeholder="添加转账说明" maxlength="20" /></view></view>
     <view class="transfer-keypad"><view wx:for="{{transferKeys}}" wx:key="*this" class="keypad-key" data-key="{{item}}" bindtap="onTransferKey">{{item}}</view><view class="keypad-key keypad-delete" bindtap="onTransferDelete">⌫</view><view class="keypad-send" bindtap="onTransferSend">转账</view></view>
     <!-- 个人自用模拟转账 · 不动真钱 -->

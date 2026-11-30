@@ -154,7 +154,7 @@
 .ai-avatar {
   background: var(--wx-panel);
   /* 头像与气泡间距：微信 12px */
-  margin-right: 18rpx;
+  margin-right: 24rpx;
 }
 
 /* 头像兜底灰人像（v1.429.9，微信默认头像同构）：槽位灰底 + 灰剪影 SVG */
@@ -174,10 +174,9 @@
 }
 
 .user-avatar {
-  background: #e2e2e2;
-  color: #8a8a8a;
-  font-size: 26rpx;
-  margin-left: 18rpx;
+  background: var(--wx-panel);
+  /* 头像与气泡间距：微信 12px（与 ai-avatar 同规格） */
+  margin-left: 24rpx;
 }
 
 .bubble {
@@ -1371,7 +1370,6 @@ page .transfer-fullscreen .red-title {
 @media (prefers-color-scheme: dark) {
   .user-avatar {
     background: #33333a;
-    color: #9a9aa2;
   }
   .send-btn.stop {
     background: #3a3a3a;

@@ -2,6 +2,7 @@
 // 她那一行的点赞（微信同款 ♥/♡），点过置红。她给我点赞的账由 chatFlow 注入块消费
 // （「她赞了你的步数」），这里只展示。入口：设置页「微信运动」按钮。
 const sport = require("../../utils/sport");
+const config = require("../../utils/config");
 const me = require("../../utils/me");
 
 Page({
@@ -11,7 +12,8 @@ Page({
     myRank: 0,
     liked: false, // 我今天给她点过赞（她的行 ♥ 置红，再点不动账）
     herLiked: false, // 她今天给我点过赞（微信运动通知同构灰字）
-    herLikedText: ""
+    herLikedText: "",
+    herName: "" // 榜上她的名字 = personaName（无性别默认 TA，v1.431.0）
   },
 
   onShow() {
@@ -36,7 +38,8 @@ Page({
       myRank: mine.rank,
       liked: !!(acc && acc.mineLiked),
       herLiked: !!(acc && acc.herLiked),
-      herLikedText: acc && acc.herLiked && hm ? "今天 " + hm + " 赞了你的步数" : ""
+      herLikedText: acc && acc.herLiked && hm ? "今天 " + hm + " 赞了你的步数" : "",
+      herName: config.loadSettings().personaName || "TA"
     });
   },
 

@@ -1,25 +1,19 @@
-// 微信同款联系人主页（v1.8.0）：她的静态名片 + 朋友圈/相册两个入口。
-// 事实源铁律：名字/签名/老家/职业/生日全部取自 persona.PROFILE（文案即 CORE 自介原文），
-// 页面不造人设文本；城市动态值用 geo.herCity 覆盖；心情用 mood.js 的五档档位名。
-const persona = require("../../utils/persona");
-const mood = require("../../utils/mood");
-const geo = require("../../utils/geo");
-const diary = require("../../utils/diary");
+// 微信同款联系人主页（v1.8.0）→ v1.431.0 数字人名片收口：persona.PROFILE 虚构卡面
+// （签名/老家/职业/生日文案即「她的世界」自介原文）随其整体退役——名字吃设置页
+// personaName（无性别默认 TA），微信号固定 aigf，地区/电话没有真数据就显示「未设置」；
+// 照片/头像/各入口照旧（真账）。页面不造人设文本。
+const config = require("../../utils/config");
 const store = require("../../utils/store");
-const schedule = require("../../utils/schedule");
 const me = require("../../utils/me");
 
 Page({
   data: {
     profile: {},
-    moodName: "",
     city: "",
-    latestDiary: "",
     photoThumbs: [],
     photoCount: 0,
-    // 她的实时状态档（v1.408.0）：schedule.herStatus 粗粒度读数，每次进页刷新
-    herStatus: null,
-    // 头像图源：assets/avatar.png 存在即启用，加载失败回退灰人像 SVG（与聊天页/朋友圈同款兜底）
+    // 头像图源：meAvatar 优先（我的资料），avatarSrc 兼容位保留，加载失败回退灰人像
+    // SVG（与聊天页/朋友圈同款兜底）
     avatarSrc: "",
     meAvatar: "",
     statusBarH: 44
@@ -31,20 +25,14 @@ Page({
   },
 
   onShow() {
-    const m = mood.loadMood();
-    const g = geo.loadGeo();
-    const arc = diary.loadArchive();
-    const latest = arc.length ? arc[arc.length - 1] : null;
+    const name = config.loadSettings().personaName || "TA";
     const photos = store.loadGallery();
     this.setData({
-      profile: Object.assign({}, persona.PROFILE, { nickname: persona.PROFILE.nickname || persona.PROFILE.name, wechatId: persona.PROFILE.wechatId || 'xiaoya', phone: persona.PROFILE.phone || '未设置' }),
+      profile: { name: name, nickname: name, wechatId: "aigf", phone: "未设置" },
       meAvatar: me.displayMe().avatar,
-      moodName: mood.moodTier(m).name,
-      city: g.herCity || persona.PROFILE.region,
-      latestDiary: latest ? "「" + latest.text + "」" : "还没有动态",
+      city: "未设置",
       photoThumbs: photos.slice(0, 3),
-      photoCount: photos.length,
-      herStatus: schedule.herStatus(new Date())
+      photoCount: photos.length
     });
   },
 

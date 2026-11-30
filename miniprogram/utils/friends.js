@@ -98,76 +98,6 @@ function save(list) {
   } catch (e) {}
 }
 
-// 惰性补记（同 feed.refresh 当天幂等，id=日期）：每天最多 roll 一条「她和朋友的事」，
-// 五成概率发生；谁/什么事/几点都由日期 hash 决定——同一天重复调用结果一致。
-function refresh(now) {
-  const now0 = now || Date.now();
-  const dk = dayKey(now0);
-  const list = load();
-  if (list.some((x) => x.id === dk)) return 0;
-  if (hash(dk + "|roll|friend") % 10 >= 5) return 0; // 今天没到点的事
-  const who = ROSTER[hash(dk + "|who") % ROSTER.length];
-  const pool = EVENTS[who.name];
-  const d = new Date(now0);
-  const at = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12 + (hash(dk + "|at") % 9), 30).getTime();
-  list.push({ id: dk, who: who.name, text: pool[hash(dk + "|what") % pool.length], at: at, served: 0 });
-  while (list.length > CAP) list.shift();
-  save(list);
-  return 1;
-}
-
-// 常驻注入（每轮在场）：一行短名单防现编名字 + 最近一条未带出的朋友动态软素材
-//（served 闭环：带出即标记不复读）。名单铁律写进注入文本——MaiBot 事实核验的
-// 本地化替代：源头零编造（事件全本地生成）+ 输出口约束（名单外的人不认识）。
-function block(now) {
-  void now;
-  const names = ROSTER.map((r) => r.name + "（" + r.tag + "）").join("、");
-  const list = load();
-  let dirty = false;
-  let note = "";
-  for (let i = list.length - 1; i >= 0; i -= 1) {
-    if (!list[i].served) {
-      note = "你们最近的朋友动态：你" + list[i].text + "。想聊就自然带一句。";
-      list[i].served = 1;
-      dirty = true;
-      break; // 一次只带出最近一条，剩下的等 selective 或之后的轮次
-    }
-  }
-  if (dirty) save(list);
-  return (
-    "\n\n【你的朋友们】" + names + "。朋友就这几个人，名单外的人你不认识，" +
-    "别现编名字和身份。" + (note ? "\n" + note : "")
-  );
-}
-
-// selective 触发注入（SillyTavern 世界书 Bessie/Rufus 精神）：他的话里出现朋友名
-// 才展开该朋友完整档案+近期事件；未命中返回空串不花 token。带出过的事件顺手标记
-// served（她在对话里用过了，软素材不再复读）。
-function selectBlock(text) {
-  const s = String(text || "");
-  if (!s) return "";
-  const hits = ROSTER.filter((r) => s.indexOf(r.name) >= 0).slice(0, 2);
-  if (!hits.length) return "";
-  const list = load();
-  let dirty = false;
-  const parts = hits.map((r) => {
-    const evs = list.filter((x) => x.who === r.name);
-    evs.slice(-3).forEach((e) => {
-      if (!e.served) {
-        e.served = 1;
-        dirty = true;
-      }
-    });
-    const lines = evs.slice(-3).map((e) => "你" + e.text).join("；");
-    return (
-      "【他提到了" + r.name + "】" + r.name + "是你" + r.rel + "——" + r.bio +
-      (lines ? "。你们最近：" + lines : "") + "。聊起来自然带细节。"
-    );
-  });
-  if (dirty) save(list);
-  return "\n\n" + parts.join("\n\n");
-}
-
 // 主动开场素材（v1.22.0，GA decide_to_talk / ai-town conversation 精神）：她先开口时
 // 也聊起朋友——素材是社交事件检索，不是罐头指令（SillyTavern 官方 Idle 扩展=计时器+
 // 随机罐头动作 prompt，完全不走记忆，反面教材）。取最近一条未带出且 48h 内的事件
@@ -198,8 +128,8 @@ module.exports = {
   dayKey: dayKey,
   load: load,
   save: save,
-  refresh: refresh,
-  block: block,
-  selectBlock: selectBlock,
+
+
+
   greetTopic: greetTopic
 };

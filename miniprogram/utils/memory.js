@@ -182,7 +182,7 @@ function consolidate(settings, memoryList, exchange) {
   return new Promise((resolve) => {
     const lines = memoryList.map((m) => "- " + m.text).join("\n") || "（空）";
     const prompt =
-      "你在维护女朋友「小雅」与男朋友之间的长期记忆库。\n" +
+      "你在维护聊天数字人对对方这个人的长期记忆库。\n" +
       "当前记忆列表：\n" + lines + "\n\n" +
       "最新对话：\n" + exchange + "\n\n" +
       "对照列表输出变更，只输出 JSON：{\"add\":[{\"text\":\"新事实\",\"w\":3}],\"del\":[\"已经过时的旧事实原文\"]}\n" +
@@ -191,7 +191,7 @@ function consolidate(settings, memoryList, exchange) {
       "具体细节比抽象概括值钱（「他常吃食堂二楼的麻辣香锅」比「他爱吃辣」好记），但编不出来的一律不记；" +
       "他提到所在城市/搬家/去哪时必须记下位置事实（如「他在北京工作」「他月底去上海出差」），地点专名一字不差、带时间词，" +
       "旧住址与新住址冲突时把旧条目放进 del；" +
-      "不记寒暄、玩笑和「小雅」自己说的话；一条一句、简洁，用「他」开头的第三人称，如「他在杭州做程序员」「他对花生过敏」；" +
+      "不记寒暄、玩笑和你自己说的话；一条一句、简洁，用「他」开头的第三人称，如「他在杭州做程序员」「他对花生过敏」；" +
       "add 最多 3 条，没有值得记的就输出空数组；新信息与旧条目冲突/过时时，把旧条目原文放进 del。";
     const FIX =
       "你上一条回复不是合法 JSON，无法解析。重新对照上面的规则，只输出 JSON：" +
@@ -273,7 +273,7 @@ function tidy(settings, memoryList) {
   return new Promise((resolve) => {
     const lines = (memoryList || []).map((m) => "- " + m.text).join("\n") || "（空）";
     const prompt =
-      "你在整理女朋友「小雅」记的关于男朋友的长期记忆库，这份列表聊得越久越乱。\n" +
+      "你在整理聊天数字人对对方这个人的长期记忆库，这份列表聊得越久越乱。\n" +
       "当前记忆列表：\n" + lines + "\n\n" +
       "整理规则：合并重复/互相包含的条目（保留信息更全的那条说法）；删掉寒暄琐事和已经过时的；" +
       "没有冲突的事实一字不改（地点专名、称呼、数字都不能变）；不发明列表里没有的新事实；" +
@@ -400,7 +400,7 @@ function refreshProfile(settings, profile, memoryList) {
   return new Promise((resolve) => {
     const lines = memoryList.slice(-40).map((m) => "- " + m.text).join("\n") || "（暂无）";
     const prompt =
-      "你是「小雅」的内心。根据长期记忆更新你对他这个人的理解画像：120 字内、第三人称「他」，" +
+      "你根据长期记忆更新对对方这个人的理解画像：120 字内、第三人称「他」，" +
       "写性格脾气、相处方式、在意的事、雷点、最近的状况。只输出画像正文，不要任何解释。\n" +
       "当前画像：" + (profile || "（空）") + "\n长期记忆：\n" + lines;
     http.request({

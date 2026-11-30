@@ -8,12 +8,12 @@
 // v1.412.0 楼中楼回复：评论不再是单层——①她回复我在她动态下的评论（herreply.herReply，
 // 落 feed 账 comments 尾部 reply:1）；②我长按她的评论「回复」我的动态楼中楼（momentsMine.
 // addReply 落 reply:1），她可能回回一句（herreply.herAnswer 落 reply:2）。决策同终身一次，
-// 刷新时过账；评论/回回行拼 label（「我 回复 小雅：」微信同款句式），她的行长按弹
+// 刷新时过账；评论/回回行拼 label（「我 回复 TA：」微信同款句式（TA=personaName 显示名）），她的行长按弹
 // 回复/复制菜单（微信同款）。
 // v1.9.0 微信化：透明导航压封面、滚过封面后「朋友圈」标题浮现、头像图/emoji 兜底。
 // v1.303.0：封面右下改本人（真微信封面署名是查看者）、右上相机发图文（最多 9 图）、
 // 下拉刷新、评论名/点赞名用「我的资料」昵称（不再写死「他」）。
-const persona = require("../../utils/persona");
+const config = require("../../utils/config");
 const diary = require("../../utils/diary");
 const feed = require("../../utils/feed");
 const momentsMine = require("../../utils/momentsMine");
@@ -69,7 +69,9 @@ Page({
     const coverImage = mine.length && mine[mine.length - 1].images && mine[mine.length - 1].images[0]
       ? mine[mine.length - 1].images[0]
       : ((store.loadGallery() || [])[0] || "");
-    this.setData({ name: persona.PROFILE.name, meName: meInfo.nickname, meAvatar: meInfo.avatar, coverImage });
+    // 名字（v1.431.0）：设置页「我的身份」同源 personaName（无性别默认 TA），不再吃
+    // persona.PROFILE 虚构卡面——数字人的名字是可配置的显示名，不是代码里编的人。
+    this.setData({ name: config.loadSettings().personaName || "TA", meName: meInfo.nickname, meAvatar: meInfo.avatar, coverImage });
     this.refresh();
   },
 

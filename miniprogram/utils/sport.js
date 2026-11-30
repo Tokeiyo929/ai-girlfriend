@@ -17,7 +17,7 @@ const storage = require("../platform/storage");
 // 换了，超 24h 的旧赞不补。
 
 const KEY = "aigf_sport";
-const persona = require("./persona");
+const config = require("./config");
 const friends = require("./friends");
 
 // 确定性 hash（同 feed：无头测试可复现，同一天同人的步数永远一致）
@@ -77,7 +77,7 @@ function friendSteps(name, now) {
 
 // 今日排行榜（纯函数）：我+她+ROSTER 全员，按步数倒序，rank 从 1 起
 function board(now) {
-  const rows = [{ name: persona.PROFILE.name, steps: herSteps(now), me: 0, her: 1 }];
+  const rows = [{ name: config.loadSettings().personaName || "TA", steps: herSteps(now), me: 0, her: 1 }];
   friends.ROSTER.forEach((r) => {
     rows.push({ name: r.name, steps: friendSteps(r.name, now), me: 0, her: 0 });
   });

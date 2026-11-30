@@ -1,6 +1,7 @@
 // 我的收藏（v1.189.0，微信收藏同构）：长按消息存下来的独立副本清单。
 // 清空聊天记录不清收藏；长按条目弹菜单（v1.194.0）：再发一次转发回聊天 / 删除（只删收藏副本，账本不动）。
 const store = require("../../utils/store");
+const config = require("../../utils/config");
 const exporter = require("../../utils/exporter");
 const { cleanDir } = require("../../utils/cleanup");
 const handoffs = require("../../application/handoffs");
@@ -25,7 +26,7 @@ Page({
     const favs = store.loadFavorites();
     const items = favs.map((f, i) => ({
       index: i,
-      who: f.role === "user" ? "我" : "小雅",
+      who: f.role === "user" ? "我" : (config.loadSettings().personaName || "TA"),
       when: exporter.fmtTime(f.savedAt || f.ts),
       content: f.content,
       imgPath: f.imgPath,

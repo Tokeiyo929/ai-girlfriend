@@ -184,7 +184,7 @@ Page({
   },
 
   // 拍一拍后缀（v1.204.0，微信 我→头像→拍一拍 同构）：输入即存（微信也是即时保存），
-  // 拍她时灰字「你拍了拍『小雅』+ 后缀」直接跟在名字后
+  // 拍对方时灰字「你拍了拍『TA』+ 后缀」（TA=personaName）直接跟在名字后
   onPatSuffix(e) {
     const v = e.detail.value;
     this.setData({ patSuffix: v });
