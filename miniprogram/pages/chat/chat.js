@@ -506,13 +506,15 @@ Page({
   },
 
   onInput(e) {
-    // 输入框非受控（v1.235.1）：打字路径不 setData——textarea auto-height 换行增高瞬间，
-    // 受控回写会重建原生组件导致键盘收起；真实内容镜像在 _inputText，程序性回填才 setData
+    // 输入框受控同值同步（v1.431.6）：v1.235.1 起非受控——data.inputText 滞留空串、原生层
+    // 已输入的字不回写。真机「输入不了」根因：打字期间任何 setData（首键 hasInput 翻转、
+    // 键盘垫层 kbH、表情面板）触发页面复渲染时，value 属性按 data 里的旧值（空串）重设，
+    // 原生 textarea 已输入内容被冲掉、输入法组合被打断（微信 textarea 已知问题族，Android
+    // 重灾区）。受控回写 data 与原生显示逐字一致 → value 属性 diff 零变化 → 不重建组件、
+    // 不收键盘；v1.235.1 当年避开受控是因为回写值与显示值不一致（trim/变换）才触发重建。
     const value = e.detail.value || "";
     this._inputText = value;
-    // Keep the action button state in data without mirroring the full text
-    // back into textarea, which would recreate the native editor on every key.
-    if (this.data.hasInput !== !!value) this.setData({ hasInput: !!value });
+    this.setData({ inputText: value, hasInput: !!value });
     // 输入草稿（v1.229.0，微信会话草稿同构）：输入一半退出回来字还在。
     // v1.431.2 改 500ms 防抖：逐键 wx.setStorageSync 是打字线程上的同步写盘，
     // 真机拼音每个候选键落一次盘直接卡死输入法；防抖窗内的字由 onHide/onUnload 冲刷兜底

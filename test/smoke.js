@@ -5559,6 +5559,11 @@ asyncTests.push(async function testV1303() {
   // 用户气泡即时上屏（v1.431.3，微信同构）：send 内 setMessages(messages) 必须先于 requestAi——
   // 气泡渲染原来在 requestAi 深处，睡觉门静默 return 时消息「发出即蒸发」，迟滞期也有按了没反应的洞
   ok("me.bubble-instant-send", chatJsInput.indexOf("this.setMessages(messages);\n    this.scrollBottom(true);\n    this.requestAi(messages, draft.quoteExtra);") >= 0);
+  // 受控同值同步（v1.431.6）：非受控下 data.inputText 滞留空串，打字期间任何 setData（首键
+  // hasInput/垫层 kbH/表情面板）复渲染时 value 属性按旧值重设，原生 textarea 已输入内容被冲掉
+  // ——真机「输入不了」根因。onInput 必须同值回写 inputText（与原生显示逐字一致，diff 零变化
+  // 不重建组件），且同一次 setData 带上 hasInput
+  ok("me.input-controlled-sync", /onInput\(e\) \{[\s\S]*?const value = e\.detail\.value \|\| "";[\s\S]*?this\.setData\(\{ inputText: value, hasInput: !!(?:!!)?value \}\);/.test(chatJsInput) && chatJsInput.indexOf("打字期间任何 setData") >= 0);
 
   // ---- mm.*：我的动态（朋友圈图文）----
   delete storage.aigf_moments_mine;

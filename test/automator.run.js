@@ -71,9 +71,9 @@ async function main() {
     console.log("UI", !!input);
     await miniProgram.screenshot({ path: path.join(SHOT_DIR, "01-home.png") });
 
-    // 2. 发消息 → 等流式回复。v1.235.1 起打字非受控（真实内容镜像 _inputText，data.inputText 不动，
-    //    send-btn 不随打字渲染，发送走键盘 confirm 键）——实测改调真实 handler：onInput 落镜像+草稿，
-    //    onSendTap 与键盘发送同一链路。清存储首开可能有开屏问候在流式（此时 send-btn 是「停止」），
+    // 2. 发消息 → 等流式回复。v1.431.6 起打字受控同值同步（onInput 回写 inputText+hasInput），
+    //    实测仍走真实 handler：onInput 落 data+草稿，onSendTap 与键盘发送同一链路。
+    //    清存储首开可能有开屏问候在流式（此时 send-btn 是「停止」），
     //    先等它收尾再发，否则 onSendTap 会变成停止；流式出现即作为请求已发出的 UI 信号
     await page.callMethod("onInput", { detail: { value: "跟你说个事，我下个月要去杭州出差三天，到时候记得提醒我带伞" } });
     let greetSeen = false;
