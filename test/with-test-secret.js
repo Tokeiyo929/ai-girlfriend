@@ -28,6 +28,17 @@ if (!cmd) {
 
 const original = fs.existsSync(SECRET) ? fs.readFileSync(SECRET, "utf8") : null;
 const hadOriginal = original !== null;
+// 残留检测（v1.431.4 教训）：上次强杀会把注入态留在包里，再跑一次会把注入态当「原始」
+// 读进来，「还原」= 原样写回，测试模型名就永远滞留并随上传进生产包。见到注入标记一律
+// 拒绝启动，先手工还原再跑。
+if (hadOriginal && original.indexOf("临时测试配置") >= 0) {
+  console.error("TEST_SECRET_ABORT secret.js 仍是上次注入的测试态（缺还原），拒绝叠注入——先从 .bak 或 git 外备份还原 secret.js");
+  process.exit(3);
+}
+if (hadOriginal && original.indexOf("glm-5.3-flash") >= 0) {
+  console.error("TEST_SECRET_ABORT secret.js 带测试模型名，拒绝叠注入（防还原错位）");
+  process.exit(3);
+}
 if (hadOriginal) fs.writeFileSync(SECRET_BAK, original);
 
 const server = spawn(process.execPath, [BRIDGE], {

@@ -3732,6 +3732,12 @@ asyncTests.push(async function testHisProfile() {
   delete storage[hisData.SYNC_KEY];
 });
 
+// secret.js 生产包守门（v1.431.4 教训钉）：e2e 注入器强杀残留会把测试模型名带进上传包
+// （v1.431.2/1.431.3 就这么带上去的——上游 400，真机端表现即「网络开小差」气泡，与网络
+// 无关）。三特征：注入注释标记、glm-5.3-flash、model 覆盖字段，生产包一律不许出现。
+const secretSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/secret.js", "utf8");
+ok("me.secret-production-guard", secretSrc.indexOf("临时测试配置") < 0 && secretSrc.indexOf("glm-5.3-flash") < 0 && secretSrc.indexOf("model:") < 0, "secret.js 不带测试模型名/注入标记/model 覆盖（model 走 BASE_DEFAULTS）");
+
 // ---- v1.178.0 接线：chatFlow 注入【他的档案】卷 + memory 贪婪化常量与 prompt ----
 asyncTests.push(async function testHisProfileWiring() {
   const hisData = require("../miniprogram/utils/hisData");
