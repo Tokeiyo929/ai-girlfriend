@@ -4493,7 +4493,9 @@ asyncTests.push(async function testKeyboardPad() {
   ok("kb.bind", wxml.indexOf('bindkeyboardheightchange="onKbChange"') >= 0, "键盘高度事件接管推顶职责");
   ok("kb.pad", wxml.indexOf("style=\"{{kbH ? 'margin-bottom:' + kbH + 'px' : ''}}\"") >= 0, "输入栏按键盘高度垫起，flex 消息区自动缩短");
   ok("kb.guard", src.indexOf("if (h === this.data.kbH) return;") >= 0 && src.indexOf("if (h > 0 && this.data.follow) this.scrollBottom(true);") >= 0, "同高去重防抖动，弹起且贴底态就贴底不被键盘挡");
+  ok("kb.defer", /onKbChange\(e\) \{[\s\S]*?_kbTimer[\s\S]*?setTimeout\([\s\S]*?this\.setData\(\{ kbH: h \}\);[\s\S]*?\}, 50\);/.test(src), "keyboardheightchange 回调内零 setData——垫层推迟下一拍，防部分真机键盘弹起即被顶回（v1.431.5）");
   ok("kb.reset", src.indexOf("if (this.data.kbH) this.setData({ kbH: 0 });") >= 0, "onShow 兜底清残留防输入栏悬空");
+  ok("kb.pending-clear", src.indexOf("if (this._kbTimer) { clearTimeout(this._kbTimer); this._kbTimer = null; }") >= 0, "onShow/onUnload 撤挂起的垫层回调，回来后不补悬空垫高");
 });
 
 asyncTests.push(async function testMarkdown() {

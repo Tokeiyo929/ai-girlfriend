@@ -337,7 +337,9 @@ Page({
   onShow() {
     // 首次展示已在 onLoad 结算过，返回时才补算离开期间的心情。
     if (this.settings) this.mood = chatFlow.reenter().mood;
-    // 键盘垫层（v1.235.2）兜底：离开页面键盘必收，回来清残留防输入栏悬空
+    // 键盘垫层（v1.235.2）兜底：离开页面键盘必收，回来清残留防输入栏悬空；
+    // v1.431.5 撤挂起的垫层回调——离开时没来得及发 height=0 的话，挂起的垫高不许在回来后补上
+    if (this._kbTimer) { clearTimeout(this._kbTimer); this._kbTimer = null; }
     if (this.data.kbH) this.setData({ kbH: 0 });
     this.settings = config.loadSettings();
     this.setData({ personaName: this.settings.personaName || "TA" });
@@ -469,6 +471,7 @@ Page({
     this.flushDraft(); // 防抖窗内的草稿在销毁前落盘（v1.431.2）
     if (this._plusCloseTimer) clearTimeout(this._plusCloseTimer);
     if (this._sheetCloseTimer) clearTimeout(this._sheetCloseTimer);
+    if (this._kbTimer) { clearTimeout(this._kbTimer); this._kbTimer = null; } // 键盘垫层挂起随页面销毁一并收（v1.431.5）
     if (this._remTimer) { clearInterval(this._remTimer); this._remTimer = 0; } // 提醒扫描随页面销毁一并收（v1.415.0）
     ["_redTimers", "_transferTimers"].forEach((key) => {
       (this[key] || []).forEach((timer) => clearTimeout(timer));
@@ -531,12 +534,21 @@ Page({
 
   // 键盘垫层（v1.235.2，微信原生聊天同款）：textarea 已关整页推顶（adjust-position=false），
   // 按键盘高度把输入栏垫上去（页面 flex 布局，消息区自动缩短）；收键盘必发 height=0 事件
-  // 自动落回，同高去重防抖动；弹起瞬间还在贴底状态就贴一次底，新消息不被键盘挡住
+  // 自动落回，同高去重防抖动；弹起瞬间还在贴底状态就贴一次底，新消息不被键盘挡住。
+  // v1.431.5 真机键盘弹起即收：keyboardheightchange 回调栈内同步 setData，部分真机会把刚
+  // 弹起的键盘顶回去（社区同款报告，adjust-position=false 自垫层模式重灾区；此前「用不了
+  // 输入法」只修了打字卡顿层，键盘收回层一直没动）。回调内零 setData，垫层与贴底统一推迟
+  // 到回调外下一拍；快速开关时后到事件撤前一个挂起，以最后一次事件为准。
   onKbChange(e) {
     const h = (e.detail && e.detail.height) || 0;
     if (h === this.data.kbH) return;
-    this.setData({ kbH: h });
-    if (h > 0 && this.data.follow) this.scrollBottom(true);
+    if (this._kbTimer) clearTimeout(this._kbTimer);
+    this._kbTimer = setTimeout(() => {
+      this._kbTimer = null;
+      if (this.unloaded || h === this.data.kbH) return; // 已销毁，或快速开关后高度已落准
+      this.setData({ kbH: h });
+      if (h > 0 && this.data.follow) this.scrollBottom(true);
+    }, 50);
   },
 
   // ⊕ 面板：微信同款半屏网格，只留消息能力（相册/拍摄）；特有功能都在资料页
