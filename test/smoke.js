@@ -678,9 +678,15 @@ asyncTests.push(async function testSpot() {
 
 // ---- 4. config.js：v1.422.0 聊天上云 + v1.423.0 拼装上云双口 + v1.425.0 PIN 零配置化——apiBase 恒指桥 /chat（小口）、chatV2 恒指 /chatv2（主聊天），PIN 跟档案（没配落内置默认），storage 旧值不顶 + 用户可调项保留 ----
 (function testConfig() {
-  storage.aigf_settings = { apiKey: "", apiBase: "https://old.example.com", chatV2: "https://old.example.com/v1", bridgePin: "old-pin", model: "old-model", temperature: 0.5 };
+  storage.aigf_settings = { apiKey: "", apiBase: "https://old.example.com", chatV2: "https://old.example.com/v1", bridgePin: "old-pin", model: "old-model", temperature: 0.5, personaPrompt: "你是小雅，用户的女朋友", personaName: "小雅" };
   const s = config.loadSettings();
   eq("cfg.model-forced", s.model, config.DEFAULTS.model);
+  // v1.431.8 身份层只认内置配置：saveSettings 整包落盘曾把旧版提示词钉进 storage，旧值顶
+  // 新默认——v1.430.0 数字人架构被旧存档整体覆盖，真机 AI 仍自称女朋友。两键无编辑入口，
+  // 同 model 口径旧值一律不顶
+  eq("cfg.persona-prompt-forced", s.personaPrompt, config.DEFAULTS.personaPrompt);
+  eq("cfg.persona-name-forced", s.personaName, config.DEFAULTS.personaName);
+  ok("cfg.persona-stale-dropped", s.personaPrompt.indexOf("小雅") < 0 && s.personaName === "TA", "storage 旧身份层不顶——v1.430.0 架构翻转不被旧存档覆盖");
   eq("cfg.base-forced", s.apiBase, hisData.loadBridgeBase().replace(/\/+$/, "") + "/chat"); // 聊天接口永远指桥（小口）
   eq("cfg.chatv2-forced", s.chatV2, hisData.loadBridgeBase().replace(/\/+$/, "") + "/chatv2"); // 拼装端点同桥（主聊天）
   eq("cfg.pin-from-his", s.bridgePin, hisData.loadBridgePin()); // 鉴权与档案同步同一把

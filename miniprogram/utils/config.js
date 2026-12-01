@@ -55,6 +55,13 @@ function loadSettings() {
   // storage 旧值一律不顶——防换桥后旧地址/旧密钥残留。
   s.model = DEFAULTS.model;
   s.siliconKey = DEFAULTS.siliconKey; // 语义检索 key 同样只认内置配置（不填=语义召回关闭）
+  // 身份层只认内置配置（v1.431.8）：personaPrompt/personaName 是代码 owned 的架构配置，
+  // 设置页无编辑入口。saveSettings 整包落盘曾把旧版提示词（「你是小雅，用户的女朋友」
+  // 时代）钉进 storage，loadSettings 旧值顶新默认——v1.430.0 数字人架构翻转被旧存档
+  // 整体覆盖，真机 AI 仍被喂旧身份（真机反馈：问是谁答「你的女朋友」）。同 model 口径
+  // 旧值一律不顶；换版本即换身份层，不等存档自然刷新。
+  s.personaPrompt = DEFAULTS.personaPrompt;
+  s.personaName = DEFAULTS.personaName;
   const bridgeBase = hisData.loadBridgeBase().replace(/\/+$/, "");
   s.apiBase = bridgeBase + "/chat";
   s.chatV2 = bridgeBase + "/chatv2";
