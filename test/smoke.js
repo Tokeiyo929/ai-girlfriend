@@ -5207,27 +5207,6 @@ asyncTests.push(async function testVariant() {
   ok("vt.wxss", wxss.indexOf(".variant-bar") >= 0 && wxss.indexOf(".variant-arrow.off") >= 0 && wxss.indexOf(".variant-pos") >= 0);
 });
 
-asyncTests.push(async function testChatBg() {
-  // v1.190.0 聊天背景（微信 设置→聊天背景 同构）：选图拷独立目录，聊天页铺底
-  const store = require("../miniprogram/utils/store");
-  store.saveChatBg("/test/aigf_chatbg/bg.jpg");
-  ok("bg.store", store.loadChatBg() === "/test/aigf_chatbg/bg.jpg");
-  store.saveChatBg("");
-  ok("bg.reset", store.loadChatBg() === "");
-  // 设置页：选一张拷 /aigf_chatbg/bg.jpg + 恢复默认；清空聊天记录不碰背景目录
-  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
-  ok("bg.settings", src.indexOf("setChatBg") >= 0 && src.indexOf('"/aigf_chatbg"') >= 0 && src.indexOf('DIR + "/bg.jpg"') >= 0 && src.indexOf("store.saveChatBg(dest)") >= 0 && src.indexOf("resetChatBg") >= 0);
-  const swxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxml", "utf-8");
-  ok("bg.entry", swxml.indexOf('bindtap="setChatBg"') >= 0 && swxml.indexOf('bindtap="resetChatBg"') >= 0 && swxml.indexOf("设置聊天背景") >= 0);
-  // 聊天页：onShow 刷新路径（变了才 setData），背景层铺底，背景开启时导航透明
-  const chat = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
-  ok("bg.chat-glue", chat.indexOf("const bg = store.loadChatBg();") >= 0 && chat.indexOf("if (bg !== this.data.chatBg) this.setData({ chatBg: bg });") >= 0);
-  const chatWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
-  ok("bg.chat-wxml", chatWxml.indexOf('wx:if="{{chatBg}}"') >= 0 && chatWxml.indexOf('class="chat-bg"') >= 0 && chatWxml.indexOf("{{chatBg ? 'bg-on' : ''}}") >= 0);
-  const chatWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
-  ok("bg.chat-wxss", chatWxss.indexOf(".chat-bg") >= 0 && chatWxss.indexOf("z-index: 0") >= 0 && chatWxss.indexOf(".nav.bg-on") >= 0 && chatWxss.indexOf("background: transparent") >= 0);
-});
-
 asyncTests.push(async function testSticker() {
   // v1.191.0 表情包（微信表情面板同构）：贴纸清单独立留存，发送不进照片描述管线
   const store = require("../miniprogram/utils/store");

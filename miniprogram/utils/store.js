@@ -64,22 +64,6 @@ function saveFavorites(list) {
   }
 }
 
-// ---- 聊天背景（v1.190.0，微信 设置→聊天背景 同构）：只存图路径，图由设置页拷进用户目录 ----
-
-const BG_KEY = "aigf_chatbg";
-
-function loadChatBg() {
-  return storage.get(BG_KEY) || "";
-}
-
-function saveChatBg(path) {
-  try {
-    storage.set(BG_KEY, path || "");
-  } catch (e) {
-    // storage 异常静默
-  }
-}
-
 // ---- 拍一拍后缀（v1.204.0，微信 我→头像→拍一拍 同构）：只存尾巴文字，拍时灰字直接跟在名字后 ----
 
 const PAT_KEY = "aigf_pat_suffix";
@@ -569,7 +553,6 @@ module.exports = {
   loadHistory, saveHistory, clearHistory, onHistoryCleared,
   loadGallery, saveGallery,
   loadFavorites, saveFavorites,
-  loadChatBg, saveChatBg,
   loadStickers, saveStickers,
   loadPatSuffix, savePatSuffix,
   loadUnsayAt, saveUnsayAt,

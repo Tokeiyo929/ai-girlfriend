@@ -197,8 +197,6 @@ Page({
     quote: "",
     // 头像图源：assets/avatar.png 存在即启用，加载失败回退灰人像 SVG（换头像只需丢一张图进 assets）
     avatarSrc: "",
-    // 聊天背景（v1.190.0）：设置页选图后的路径，空串=默认底色
-    chatBg: "",
     // 我的资料（v1.303.0）：右侧头像跟随设置页；未设头像回退灰底「我」占位
     meAvatar: "",
     meName: "我"
@@ -340,9 +338,6 @@ Page({
     // 键盘垫层退役（v1.431.7）：原生推页随键盘自动落回，无残留垫高可清
     this.settings = config.loadSettings();
     this.setData({ personaName: this.settings.personaName || "TA" });
-    // 聊天背景（v1.190.0）：onShow 刷新，设置页改完返回即生效
-    const bg = store.loadChatBg();
-    if (bg !== this.data.chatBg) this.setData({ chatBg: bg });
     // 聊天字号（v1.196.0）：onShow 读档位换 rpx，变了才 setData（字号页拖完返回即生效）
     // 我的资料（v1.303.0）：设置页改完头像昵称返回即生效
     const meInfo = meStore.displayMe();
