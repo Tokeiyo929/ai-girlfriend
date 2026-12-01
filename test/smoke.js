@@ -4486,16 +4486,16 @@ asyncTests.push(async function testReaction() {
 });
 
 asyncTests.push(async function testKeyboardPad() {
-  // v1.235.2 键盘垫层（微信原生聊天同款）：关整页推顶防换行增高重推收键盘，按键盘高度垫输入栏
+  // v1.431.7 自垫层退役（微信原生聊天同款回归）：adjust-position=false+margin-bottom 自垫层
+  // 聚焦后必 setData（kbH），真机聚焦回调 setData 杀 IME——「输入不了/弹回/打不开」三轮全指向
+  // 这条链且 devtools 无 keyboardheightchange 全程测不到；回归原生推页，聚焦路径零 JS 零 setData
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
-  ok("kb.adjust", wxml.indexOf('adjust-position="{{false}}"') >= 0, "textarea 关整页推顶（换行增高重推会重建原生组件收键盘）");
-  ok("kb.bind", wxml.indexOf('bindkeyboardheightchange="onKbChange"') >= 0, "键盘高度事件接管推顶职责");
-  ok("kb.pad", wxml.indexOf("style=\"{{kbH ? 'margin-bottom:' + kbH + 'px' : ''}}\"") >= 0, "输入栏按键盘高度垫起，flex 消息区自动缩短");
-  ok("kb.guard", src.indexOf("if (h === this.data.kbH) return;") >= 0 && src.indexOf("if (h > 0 && this.data.follow) this.scrollBottom(true);") >= 0, "同高去重防抖动，弹起且贴底态就贴底不被键盘挡");
-  ok("kb.defer", /onKbChange\(e\) \{[\s\S]*?_kbTimer[\s\S]*?setTimeout\([\s\S]*?this\.setData\(\{ kbH: h \}\);[\s\S]*?\}, 50\);/.test(src), "keyboardheightchange 回调内零 setData——垫层推迟下一拍，防部分真机键盘弹起即被顶回（v1.431.5）");
-  ok("kb.reset", src.indexOf("if (this.data.kbH) this.setData({ kbH: 0 });") >= 0, "onShow 兜底清残留防输入栏悬空");
-  ok("kb.pending-clear", src.indexOf("if (this._kbTimer) { clearTimeout(this._kbTimer); this._kbTimer = null; }") >= 0, "onShow/onUnload 撤挂起的垫层回调，回来后不补悬空垫高");
+  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  ok("kb.adjust", wxml.indexOf('adjust-position="{{true}}"') >= 0, "textarea 回归原生推页（聚焦零 JS，键盘由系统托管）");
+  ok("kb.no-pad", wxml.indexOf("kbH") < 0 && wxml.indexOf("keyboardheightchange") < 0, "自垫层样式与高度事件全部退役");
+  ok("kb.zero-js", src.indexOf("onKbChange") < 0 && src.indexOf("_kbTimer") < 0 && src.indexOf("kbH:") < 0, "js 无垫层 data 字段/事件处理器/挂起定时器");
+  ok("kb.minh", wxss.indexOf("page .chat-dock { min-height: calc(92rpx + env(safe-area-inset-bottom)); }") >= 0 && wxss.indexOf("page .input-bar {\n  min-height:") >= 0, "dock/input-bar min-height：静息几何不变，多行长高不裁");
 });
 
 asyncTests.push(async function testMarkdown() {
@@ -5560,8 +5560,8 @@ asyncTests.push(async function testV1303() {
   // 气泡渲染原来在 requestAi 深处，睡觉门静默 return 时消息「发出即蒸发」，迟滞期也有按了没反应的洞
   ok("me.bubble-instant-send", chatJsInput.indexOf("this.setMessages(messages);\n    this.scrollBottom(true);\n    this.requestAi(messages, draft.quoteExtra);") >= 0);
   // 受控同值同步（v1.431.6）：非受控下 data.inputText 滞留空串，打字期间任何 setData（首键
-  // hasInput/垫层 kbH/表情面板）复渲染时 value 属性按旧值重设，原生 textarea 已输入内容被冲掉
-  // ——真机「输入不了」根因。onInput 必须同值回写 inputText（与原生显示逐字一致，diff 零变化
+  // hasInput/表情面板）复渲染时 value 属性按旧值重设，原生 textarea 已输入内容被冲掉。
+  // onInput 必须同值回写 inputText（与原生显示逐字一致，diff 零变化
   // 不重建组件），且同一次 setData 带上 hasInput
   ok("me.input-controlled-sync", /onInput\(e\) \{[\s\S]*?const value = e\.detail\.value \|\| "";[\s\S]*?this\.setData\(\{ inputText: value, hasInput: !!(?:!!)?value \}\);/.test(chatJsInput) && chatJsInput.indexOf("打字期间任何 setData") >= 0);
 

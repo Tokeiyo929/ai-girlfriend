@@ -81,7 +81,7 @@ async function main() {
 
     // 1) 空闲态
     await shot(miniProgram, "walk-01-idle.png");
-    await state(page, ["hasInput", "kbH", "voiceMode", "plusOpen", "smileOpen", "streaming"]);
+    await state(page, ["hasInput", "voiceMode", "plusOpen", "smileOpen", "streaming"]);
 
     // 2) 表情面板（真点击 smile 按钮）
     const smileBtn = await page.$(".smile-btn");

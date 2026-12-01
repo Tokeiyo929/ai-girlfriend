@@ -1980,11 +1980,13 @@ page .plus-icon-steps,
 page .plus-icon-clear,
 page .plus-icon-strong { background: none; font-size: 28rpx; }
 
-/* Keep the native composer and action sheet on one measured geometry. */
-page .chat-dock { height: calc(92rpx + env(safe-area-inset-bottom)); }
+/* Keep the native composer and action sheet on one measured geometry.
+   v1.431.7 自垫层退役回归原生 adjust-position 推页，dock 高度改 min-height：
+   静息几何不变（92rpx+safe-area），textarea auto-height 多行长高不再被裁。 */
+page .chat-dock { min-height: calc(92rpx + env(safe-area-inset-bottom)); }
 page .chat-dock { z-index: 40; }
 page .input-bar {
-  height: calc(92rpx + env(safe-area-inset-bottom));
+  min-height: calc(92rpx + env(safe-area-inset-bottom));
   align-items: center;
   padding: 4rpx 12rpx calc(4rpx + env(safe-area-inset-bottom));
   z-index: 42;

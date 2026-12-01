@@ -190,9 +190,9 @@ Page({
     // pinPreview 是置顶条短预览（本地 previewOf，v1.431.0 起 herpin 模块退役）；每会话一条
     pinId: "",
     pinPreview: "",
-    // 键盘垫层（v1.235.2，微信原生聊天同款）：整页推顶（adjust-position）在换行增高时会
-    // 重新推页触发原生组件重算失焦——关掉推顶，改按键盘高度把输入栏垫上去
-    kbH: 0,
+    // 键盘垫层已退役（v1.431.7）：自垫层模式（adjust-position=false + margin-bottom）聚焦后
+    // 必有两次 setData（kbH+scrollBottom），真机「输入不了/弹回/打不开」三轮全指向聚焦后复渲染
+    // 杀 IME；回归 adjust-position 默认原生推页，聚焦路径零 setData
     // 引用回复挂起态（v1.186.0）：她的摘录显示在输入栏上方，发送时进气泡与上下文
     quote: "",
     // 头像图源：assets/avatar.png 存在即启用，加载失败回退灰人像 SVG（换头像只需丢一张图进 assets）
@@ -337,10 +337,7 @@ Page({
   onShow() {
     // 首次展示已在 onLoad 结算过，返回时才补算离开期间的心情。
     if (this.settings) this.mood = chatFlow.reenter().mood;
-    // 键盘垫层（v1.235.2）兜底：离开页面键盘必收，回来清残留防输入栏悬空；
-    // v1.431.5 撤挂起的垫层回调——离开时没来得及发 height=0 的话，挂起的垫高不许在回来后补上
-    if (this._kbTimer) { clearTimeout(this._kbTimer); this._kbTimer = null; }
-    if (this.data.kbH) this.setData({ kbH: 0 });
+    // 键盘垫层退役（v1.431.7）：原生推页随键盘自动落回，无残留垫高可清
     this.settings = config.loadSettings();
     this.setData({ personaName: this.settings.personaName || "TA" });
     // 聊天背景（v1.190.0）：onShow 刷新，设置页改完返回即生效
@@ -471,7 +468,6 @@ Page({
     this.flushDraft(); // 防抖窗内的草稿在销毁前落盘（v1.431.2）
     if (this._plusCloseTimer) clearTimeout(this._plusCloseTimer);
     if (this._sheetCloseTimer) clearTimeout(this._sheetCloseTimer);
-    if (this._kbTimer) { clearTimeout(this._kbTimer); this._kbTimer = null; } // 键盘垫层挂起随页面销毁一并收（v1.431.5）
     if (this._remTimer) { clearInterval(this._remTimer); this._remTimer = 0; } // 提醒扫描随页面销毁一并收（v1.415.0）
     ["_redTimers", "_transferTimers"].forEach((key) => {
       (this[key] || []).forEach((timer) => clearTimeout(timer));
@@ -508,7 +504,7 @@ Page({
   onInput(e) {
     // 输入框受控同值同步（v1.431.6）：v1.235.1 起非受控——data.inputText 滞留空串、原生层
     // 已输入的字不回写。真机「输入不了」根因：打字期间任何 setData（首键 hasInput 翻转、
-    // 键盘垫层 kbH、表情面板）触发页面复渲染时，value 属性按 data 里的旧值（空串）重设，
+    // 表情面板）触发页面复渲染时，value 属性按 data 里的旧值（空串）重设，
     // 原生 textarea 已输入内容被冲掉、输入法组合被打断（微信 textarea 已知问题族，Android
     // 重灾区）。受控回写 data 与原生显示逐字一致 → value 属性 diff 零变化 → 不重建组件、
     // 不收键盘；v1.235.1 当年避开受控是因为回写值与显示值不一致（trim/变换）才触发重建。
@@ -532,25 +528,6 @@ Page({
       this._draftTimer = null;
     }
     store.saveDraft(this._inputText == null ? "" : this._inputText);
-  },
-
-  // 键盘垫层（v1.235.2，微信原生聊天同款）：textarea 已关整页推顶（adjust-position=false），
-  // 按键盘高度把输入栏垫上去（页面 flex 布局，消息区自动缩短）；收键盘必发 height=0 事件
-  // 自动落回，同高去重防抖动；弹起瞬间还在贴底状态就贴一次底，新消息不被键盘挡住。
-  // v1.431.5 真机键盘弹起即收：keyboardheightchange 回调栈内同步 setData，部分真机会把刚
-  // 弹起的键盘顶回去（社区同款报告，adjust-position=false 自垫层模式重灾区；此前「用不了
-  // 输入法」只修了打字卡顿层，键盘收回层一直没动）。回调内零 setData，垫层与贴底统一推迟
-  // 到回调外下一拍；快速开关时后到事件撤前一个挂起，以最后一次事件为准。
-  onKbChange(e) {
-    const h = (e.detail && e.detail.height) || 0;
-    if (h === this.data.kbH) return;
-    if (this._kbTimer) clearTimeout(this._kbTimer);
-    this._kbTimer = setTimeout(() => {
-      this._kbTimer = null;
-      if (this.unloaded || h === this.data.kbH) return; // 已销毁，或快速开关后高度已落准
-      this.setData({ kbH: h });
-      if (h > 0 && this.data.follow) this.scrollBottom(true);
-    }, 50);
   },
 
   // ⊕ 面板：微信同款半屏网格，只留消息能力（相册/拍摄）；特有功能都在资料页
