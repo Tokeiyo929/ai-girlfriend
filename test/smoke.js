@@ -687,6 +687,9 @@ asyncTests.push(async function testSpot() {
   eq("cfg.persona-prompt-forced", s.personaPrompt, config.DEFAULTS.personaPrompt);
   eq("cfg.persona-name-forced", s.personaName, config.DEFAULTS.personaName);
   ok("cfg.persona-stale-dropped", s.personaPrompt.indexOf("小雅") < 0 && s.personaName === "TA", "storage 旧身份层不顶——v1.430.0 架构翻转不被旧存档覆盖");
+  // v1.431.9 探针回归钉：日程/近况/位置块 v1.431.0 已退役，提示词不再引用（引用=诱导编造），
+  // 换上「不编造的硬门」——具体经历只来自注入记录，没记过就说没记过
+  ok("cfg.persona-nofabrication", config.DEFAULTS.personaPrompt.indexOf("不编造的硬门") >= 0 && config.DEFAULTS.personaPrompt.indexOf("日程、近况和位置") < 0, "人设去退役块引用 + 不编造门在场（探针两轮同题不同编的根子）");
   eq("cfg.base-forced", s.apiBase, hisData.loadBridgeBase().replace(/\/+$/, "") + "/chat"); // 聊天接口永远指桥（小口）
   eq("cfg.chatv2-forced", s.chatV2, hisData.loadBridgeBase().replace(/\/+$/, "") + "/chatv2"); // 拼装端点同桥（主聊天）
   eq("cfg.pin-from-his", s.bridgePin, hisData.loadBridgePin()); // 鉴权与档案同步同一把
@@ -3690,6 +3693,11 @@ asyncTests.push(async function testHisProfile() {
   ok("his.block-entity-hit", mh.indexOf("南昌市外国语学校") >= 0 && mh.indexOf("【你的工作】") < 0, "实体命中走 matched 块，卷词表零命中不注入 work 卷");
   ok("his.block-entity-clean", hisData.hisLoreBlock(["今天天气真好"], [RESUME_FACT]).indexOf("南昌市外国语学校") < 0, "问句与实体零重合不注入");
 
+  // contact 卷家人词（v1.431.9 探针回归钉）：家人事实（族记关系/称呼）就住 contact 源，
+  // 旧词表只有通讯录动作词——问「你爸妈是做什么的」零命中不注入，模型两轮编的职业还不一样
+  const CONTACT_KEYS = hisData.CATALOG.contact.keys;
+  ok("his.contact-family-keys", ["爸妈|父母|家人", "爷爷|奶奶", "哥|弟|姐|妹"].every((g) => new RegExp(g).test(CONTACT_KEYS)) && CONTACT_KEYS.indexOf("联系") >= 0, "contact 卷触发词含家人称谓词，家人话题必走卷注入");
+
   // 3.5) 身份预设（v1.430.0 数字人架构）：AI=档案主人本人，聊天另一端是可换预设——
   //      默认女朋友；换预设只改「你们的关系」层，档案事实永远第一人称属于 AI
   const roles = require("../miniprogram/utils/roles.js");
@@ -3700,7 +3708,10 @@ asyncTests.push(async function testHisProfile() {
   roles.saveRole("older-brother");
   eq("role.save-load", roles.loadRole(), "older-brother");
   eq("role.block-brother", roles.roleBlock().indexOf("你的哥哥") >= 0 && roles.roleBlock().indexOf("女朋友") < 0, true);
-  eq("role.block-brother-factfree", roles.roleBlock().indexOf("档案") < 0, true); // 关系层不带档案事实
+  // v1.431.9 身份锚：探针两轮实测模型把「正在跟你聊天的人是XX」安到自己头上（问你是男
+  // 是女答「女的啊」），块里补两侧钉死——预设描述对方、AI 恒为档案本人且男的
+  ok("role.anchor-side", roles.roleBlock().indexOf("不是你的") >= 0 && roles.roleBlock().indexOf("本人，男的") >= 0, "身份两侧钉死：预设说的是对方、AI 恒为档案本人男的（堵性别漂移）");
+  eq("role.block-brother-factfree", roles.roleBlock().indexOf("事实") < 0 && roles.roleBlock().indexOf("吃过") < 0, true); // 关系层只带身份锚不带档案事实（v1.431.9 提「档案」仅作身份指针）
   roles.saveRole("不存在的key");
   eq("role.unknown-fallback", roles.loadRole(), "girlfriend"); // 未知 key 兜底默认
   roles.saveRole("mother");
@@ -3759,11 +3770,12 @@ asyncTests.push(async function testHisProfileWiring() {
   ok("his.cf-inject", sysOf(p).indexOf("他的档案") >= 0 && sysOf(p).indexOf("【你的身体】") >= 0 && sysOf(p).indexOf("腰痛缓解了") >= 0);
   // 没聊作品时 blog 卷不进
   eq("his.cf-skip-blog", sysOf(p).indexOf("【你的作品】") >= 0, false);
-  // 零数据零注入：档案空串不出现在 sys
+  // 零数据零注入：档案卷块不出现在 sys（v1.431.9 指纹改卷块导语——roleBlock 身份锚
+  // 现在合法引用「他的档案」四个字，零数据也该有身份层，不能再拿它当档案指纹）
   wx.setStorageSync(hisData.SYNC_KEY, []);
   store.saveHistory([{ role: "user", content: "腰又疼了", ts: Date.now() }]);
   const p2 = await chatFlow.buildPayload(SET, store.loadHistory(), () => "", "", Date.now() + 20);
-  eq("his.cf-empty", sysOf(p2).indexOf("他的档案"), -1);
+  eq("his.cf-empty", sysOf(p2).indexOf("与现在话题相关的真实记录"), -1);
   delete storage[hisData.SYNC_KEY];
   store.clearHistory();
 
