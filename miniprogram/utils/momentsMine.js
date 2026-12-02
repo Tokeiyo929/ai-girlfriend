@@ -218,6 +218,20 @@ function setPinned(id, pinned) {
   return 1;
 }
 
+// 删除自己的楼中楼回复（v1.479.0，微信长按自己的评论→删除 同构）：只删 reply:1 的
+// 我的回复行——她的评论（无 reply）/她的回回（reply:2）不是我的楼，删不得。返回 1 成功 / 0 没删。
+function delReply(id, idx) {
+  const list = load();
+  const p = list.find((x) => x.id === id);
+  if (!p || !p.hr || !Array.isArray(p.hr.comments)) return 0;
+  const i = Number(idx);
+  const c = p.hr.comments[i];
+  if (!c || c.reply !== 1) return 0;
+  p.hr.comments.splice(i, 1);
+  save(list);
+  return 1;
+}
+
 module.exports = {
   KEY: KEY,
   DIR: DIR,
@@ -227,5 +241,6 @@ module.exports = {
   add: add,
   remove: remove,
   addReply: addReply,
-  setPinned: setPinned
+  setPinned: setPinned,
+  delReply: delReply
 };

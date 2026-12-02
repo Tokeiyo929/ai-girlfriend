@@ -3300,6 +3300,24 @@ asyncTests.push(async function testCorrectPayload() {
   fd.like(pid, t0);
   ok("fd.comment", fd.comment(pid, "又喝冰美式", t0) === 1 && fd.comment(pid, "   ", t0) === 0);
 
+  // v1.479.0 长按删除自己的评论（微信长按自己的评论→删除 同构）：我的评论连名下紧跟的
+  // 她的楼中楼回复（reply:1）一并删（楼没了回复没处挂），她的行不可删
+  fd.save([{ id: pid, at: mkTs(13), text: "p", liked: 0, likeNote: null, comments: [
+    { text: "我评一", at: t0, served: 1 },
+    { text: "她回一", at: t0 + 60000, reply: 1 },
+    { text: "我评二", at: t0 + 120000, served: 1 },
+    { text: "她回二", at: t0 + 180000, reply: 1 },
+    { text: "我评三", at: t0 + 240000, served: 1 }
+  ] }]);
+  ok("fd.rm-cmt", fd.removeComment("nope", 0) === 0
+    && fd.removeComment(pid, 0) === 1
+    && fd.load().find((p) => p.id === pid).comments.length === 3
+    && fd.load().find((p) => p.id === pid).comments[0].text === "我评二"
+    && fd.load().find((p) => p.id === pid).comments[2].text === "我评三"
+    && fd.removeComment(pid, 1) === 0
+    && fd.load().find((p) => p.id === pid).comments.length === 3, "长按删除自己的评论（feed.removeComment）：idx=0 删「我评一」连同紧跟的她的楼中楼回复「她回一」（楼没了回复没处挂）剩三条，idx=1 落在她的楼中楼回复「她回二」上拒删——别人的评论删不得，找不到动态返回 0");
+
+
   // v1.431.0 去虚构：fd.block「他看到你的朋友圈了」注入整体退役——点赞/评论账只喂 moments 页
   // UI（她下轮聊天不再「看到」），导出已摘除
   ok("fd.block-retired", typeof fd.block === "undefined");
@@ -5767,6 +5785,21 @@ asyncTests.push(async function testV1303() {
   // 置顶（v1.477.0，微信长按自己朋友圈→置顶 同构）：setPinned 落/删 pinned 字段（取消即删，
   // 账形归一），load 白名单只收 1
   ok("mm.pin", momentsMine.setPinned("me1700000005000", true) === 1 && momentsMine.load().find((x) => x.id === "me1700000005000").pinned === 1 && momentsMine.setPinned("me1700000005000", false) === 1 && momentsMine.load().find((x) => x.id === "me1700000005000").pinned === undefined, "置顶/取消置顶（momentsMine.setPinned）：置顶落 pinned:1、取消 delete 字段（sanitize 只收 1，未置顶无 pinned 账形归一），找不到 id 返回 0");
+  // 删除自己的楼中楼回复（v1.479.0，微信长按自己的评论→删除 同构）：只删 reply:1 的我的
+  // 回复行——她的评论（无 reply）/她的回回（reply:2）不是我的楼，删不得
+  storage.aigf_moments_mine = [{ id: "me479", at: 1, text: "我的动态", images: [], hr: { ts: 1, like: 1, comments: [
+    { text: "她评", ts: 1 },
+    { text: "我回", ts: 2, reply: 1 },
+    { text: "她回回", ts: 3, reply: 2 }
+  ] } }];
+  ok("mm.del-reply", momentsMine.delReply("me479", 0) === 0
+    && momentsMine.delReply("me479", 2) === 0
+    && momentsMine.delReply("me479", 1) === 1
+    && momentsMine.load()[0].hr.comments.length === 2
+    && momentsMine.load()[0].hr.comments[0].text === "她评"
+    && momentsMine.load()[0].hr.comments[1].text === "她回回"
+    && momentsMine.delReply("me999", 0) === 0, "长按删除自己的回复（momentsMine.delReply）：idx=0 她的评论/idx=2 她的回回都拒删（别人的话删不得），idx=1 我的回复行真删剩她评/她回回两条，找不到动态返回 0");
+  delete storage.aigf_moments_mine;
   // 决策器重建保真（v1.477.0）：hermoments.react/herreply.herAnswer 决策落账重建 post 时
   // 原来只挑 {id,at,text,images,hr}，把 video（v1.469）/loc（v1.474）在她互动那一刷全洗掉、
   // 动态掉成纯文字——改为 Object.assign({}, p, {...}) 全量带过只覆盖决策账
@@ -5820,6 +5853,9 @@ asyncTests.push(async function testV1303() {
   // 置顶（v1.477.0，微信长按自己朋友圈→置顶 同构）：长按弹菜单 + 置顶分桶排最上
   ok("pm.pin-wire", mJs.indexOf('itemList: [pinned ? "取消置顶" : "置顶", "删除"]') >= 0 && mJs.indexOf("momentsMine.setPinned(it.key, !pinned)") >= 0 && mJs.indexOf("this.refresh();") >= 0, "长按菜单（moments.js onPostLongPress）：mine 长按 wx.showActionSheet 两项——置顶（已置顶显「取消置顶」，setPinned 翻转后 refresh）/ 删除（tapIndex 1 走原 onDelMine 确认链零改），她侧 kind 守卫 return 依旧零动作");
   ok("pm.pin-sort", mJs.indexOf("pinned: p.pinned ? 1 : 0") >= 0 && mJs.indexOf("const pinnedTop = items.filter((x) => x.pinned)") >= 0 && mJs.indexOf("pinnedTop.concat(items.filter((x) => !x.pinned))") >= 0, "置顶排最上（moments.js refresh）：mine 映射带 pinned 字段，时间倒序排完后稳定分桶——置顶的我的动态提到列表头、桶内保持时间倒序，微信同款置顶无任何标记只挪序（空桶走原序零破坏）");
+  // 长按删除自己的评论/回复（v1.479.0，微信长按自己的评论→删除 同构）：两侧楼中楼行长按分岔
+  ok("pm.cmt-del-wire", mJs.indexOf("onCmtPress(e)") >= 0 && mJs.indexOf("if (e.currentTarget.dataset.her)") >= 0 && mJs.indexOf('"删除这条评论？"') >= 0 && mJs.indexOf("feed.removeComment(id, idx)") >= 0 && mJs.indexOf("her: c.reply ? 1 : 0") >= 0 && mWxml.indexOf('bindlongpress="onCmtPress"') >= 0 && mWxml.indexOf('data-her="{{c.her}}"') >= 0, "她的动态评论行长按（moments.js onCmtPress + wxml）：cmt-line 挂 bindlongpress 带 data-her（her=她的楼中楼回复行），我的评论行弹「删除」确认后 feed.removeComment 真删（楼没了回复没处挂），她的回复行长按只复制——别人的评论删不得");
+  ok("pm.reply-del-wire", mJs.indexOf('if (e.currentTarget.dataset.hers)') >= 0 && mJs.indexOf('"删除这条回复？"') >= 0 && mJs.indexOf("momentsMine.delReply(id, idx)") >= 0 && mWxml.indexOf('data-hers="{{c.hers}}"') >= 0 && mWxml.indexOf('bindlongpress="onHerCmtPress"') >= 0, "我的动态楼中楼行长按（moments.js onHerCmtPress + wxml）：她的评论/回回行（hers）保持「回复/复制」菜单零改，我的回复行改弹「删除」确认后 momentsMine.delReply 真删——自己的楼自己清，别人的话删不得");
   // 长文折叠（v1.478.0，微信朋友圈「全文/收起」同构）：超阈值折起 + 钮翻 open 位
   ok("pm.fold-js", mJs.indexOf("long: (p.text || \"\").length > 120") >= 0 && mJs.indexOf("long: (d.text || \"\").length > 120") >= 0 && mJs.indexOf("onFoldTap(e)") >= 0 && mJs.indexOf("items[idx].open = items[idx].open ? 0 : 1;") >= 0, "长文折叠映射+翻位（moments.js）：她侧/我侧/心里话三路 items 映射都带 long（>120 字约六行折起）与 open 位，onFoldTap 按 key 翻 open 整表 setData——赞/评等 refresh 重建回折叠态（操作即回列表态，不跨动作记忆）");
   ok("pm.fold-wxml", mWxml.indexOf("class=\"post-text {{item.long && !item.open ? 'fold' : ''}}\"") >= 0 && mWxml.indexOf("{{item.open ? '收起' : '全文'}}") >= 0 && mWxml.indexOf('bindtap="onFoldTap"') >= 0, "长文折叠挂点（moments.wxml）：post-text 折叠态条件 class（long 且未展开挂 fold），fold-btn 钮文案「全文/收起」按 open 翻转、data-key 回查条目，短文不渲染钮");

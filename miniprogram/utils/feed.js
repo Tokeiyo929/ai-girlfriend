@@ -186,6 +186,23 @@ function comment(id, text, now) {
   return 1;
 }
 
+// 删除自己的评论（v1.479.0，微信长按自己的评论→删除 同构）：她的楼中楼回复（reply:1）
+// 紧跟被回复那条排——我的评论连它名下的回复一并删，楼没了回复没处挂。她的行不可删。
+// 返回 1 成功 / 0 没删。
+function removeComment(id, idx) {
+  const list = load();
+  const p = list.find((x) => x.id === id);
+  if (!p || !Array.isArray(p.comments)) return 0;
+  const i = Number(idx);
+  const c = p.comments[i];
+  if (!c || c.reply) return 0;
+  let end = i + 1;
+  while (end < p.comments.length && p.comments[end] && p.comments[end].reply) end += 1;
+  p.comments.splice(i, end - i);
+  save(list);
+  return 1;
+}
+
 module.exports = {
   KEY: KEY,
   CAP: CAP,
@@ -203,5 +220,6 @@ module.exports = {
   refresh: refresh,
   like: like,
   comment: comment,
+  removeComment: removeComment,
 
 };

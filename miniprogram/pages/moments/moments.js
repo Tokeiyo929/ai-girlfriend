@@ -259,9 +259,11 @@ Page({
         long: (p.text || "").length > 120,
         open: 0,
         liked: p.liked ? 1 : 0,
-        // 楼中楼 label（v1.412.0）：她的回复行是「她 回复 我：」，普通评论行「我：」
+        // 楼中楼 label（v1.412.0）：她的回复行是「她 回复 我：」，普通评论行「我：」；
+        // her=她的行（v1.479.0 长按删除分岔——我的行可删、她的行只可复制）
         comments: (p.comments || []).map((c) => ({
           text: c.text,
+          her: c.reply ? 1 : 0,
           label: c.reply ? this.data.name + " 回复 " + this.data.meName + "：" : this.data.meName + "："
         }))
       });
@@ -367,23 +369,71 @@ Page({
     this.refresh();
   },
 
+  // 长按她的动态评论区的评论行（v1.479.0，微信长按自己的评论→删除 同构）：我的评论行
+  // 弹「删除」（名下她的楼中楼回复连删——楼没了回复没处挂），她的回复行只可复制——
+  // 别人的评论删不得
+  onCmtPress(e) {
+    const id = e.currentTarget.dataset.id;
+    const idx = e.currentTarget.dataset.cidx;
+    const post = this.data.items.find((x) => x.kind === "post" && x.key === id);
+    const c = post && post.comments ? post.comments[idx] : null;
+    if (!c) return;
+    if (e.currentTarget.dataset.her) {
+      if (c.text) wx.setClipboardData({ data: c.text });
+      return;
+    }
+    wx.showActionSheet({
+      itemList: ["删除"],
+      success: (res) => {
+        if (res.tapIndex !== 0) return;
+        wx.showModal({
+          title: "删除这条评论？",
+          confirmText: "删除",
+          confirmColor: "#fa5151",
+          success: (r) => {
+            if (!r.confirm || !feed.removeComment(id, idx)) return;
+            this.refresh();
+          }
+        });
+      }
+    });
+  },
+
   // 长按她的评论行（我的动态楼中楼，v1.412.0，微信长按评论同款菜单）：回复/复制。
-  // 只有她的行可回（hers 标记），我的回复行不可回自己。
+  // 只有她的行可回（hers 标记），我的回复行不可回自己——我的行长按弹「删除」（v1.479.0，
+  // 自己的楼自己清），她的评论/回回删不得
   onHerCmtPress(e) {
-    if (!e.currentTarget.dataset.hers) return;
     const id = e.currentTarget.dataset.id;
     const idx = e.currentTarget.dataset.cidx;
     const post = this.data.items.find((x) => x.kind === "mine" && x.key === id);
     const c = post && post.herComments ? post.herComments[idx] : null;
     if (!c) return;
-    wx.showActionSheet({
-      itemList: ["回复", "复制"],
-      success: (res) => {
-        if (res.tapIndex === 0) {
-          this.setData({ commentKey: id, draft: "", menuKey: "" });
-        } else if (res.tapIndex === 1 && c.text) {
-          wx.setClipboardData({ data: c.text });
+    if (e.currentTarget.dataset.hers) {
+      wx.showActionSheet({
+        itemList: ["回复", "复制"],
+        success: (res) => {
+          if (res.tapIndex === 0) {
+            this.setData({ commentKey: id, draft: "", menuKey: "" });
+          } else if (res.tapIndex === 1 && c.text) {
+            wx.setClipboardData({ data: c.text });
+          }
         }
+      });
+      return;
+    }
+    wx.showActionSheet({
+      itemList: ["删除"],
+      success: (res) => {
+        if (res.tapIndex !== 0) return;
+        wx.showModal({
+          title: "删除这条回复？",
+          confirmText: "删除",
+          confirmColor: "#fa5151",
+          success: (r) => {
+            if (!r.confirm || !momentsMine.delReply(id, idx)) return;
+            this.refresh();
+          }
+        });
       }
     });
   },

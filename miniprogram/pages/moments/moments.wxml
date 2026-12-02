@@ -112,7 +112,18 @@
 
         <view class="interact" wx:if="{{item.liked || item.comments.length}}">
           <view class="like-line" wx:if="{{item.liked}}">{{meName}}觉得赞</view>
-          <view class="cmt-line" wx:for="{{item.comments}}" wx:for-item="c" wx:key="index">
+          <!-- 评论行长按（v1.479.0，微信长按评论 同构菜单）：我的评论行弹「删除」，
+               她的楼中楼回复行（her 标记）长按复制——别人的评论删不得 -->
+          <view
+            class="cmt-line"
+            wx:for="{{item.comments}}"
+            wx:for-item="c"
+            wx:key="index"
+            data-id="{{item.key}}"
+            data-cidx="{{index}}"
+            data-her="{{c.her}}"
+            bindlongpress="onCmtPress"
+          >
             <text class="cmt-name">{{c.label}}</text><text class="cmt-text">{{c.text}}</text>
           </view>
         </view>
