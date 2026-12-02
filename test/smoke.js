@@ -3970,6 +3970,13 @@ asyncTests.push(async function testSearchHistory() {
   ok("lf.collect", spage.indexOf("keep: m.link && !m.recalled") >= 0 && spage.indexOf("keep: m.file && !m.recalled") >= 0 && spage.indexOf("(m.link && m.link.title) || \"\"") >= 0 && spage.indexOf("(m.file && m.file.sizeKB) || 0") >= 0, "卡片列表收 link/file 消息（撤回排除），安全取字段倒序最新在前");
   ok("lf.wxml", searchWxml.indexOf('data-tab="link"') >= 0 && searchWxml.indexOf('data-tab="file"') >= 0 && searchWxml.indexOf('bindtap="onLinkTap"') >= 0 && searchWxml.indexOf('bindtap="onFileTap"') >= 0 && searchWxml.indexOf("card-title") >= 0, "第六/七 tab+两列表块，点行跳回同一通道");
   ok("lf.wxss", searchWxss.indexOf(".card-cell") >= 0 && searchWxss.indexOf(".card-title") >= 0 && searchWxss.indexOf("text-overflow: ellipsis") >= 0, "卡片行白底+标题超长省略");
+  // 日期下钻（v1.448.0，微信点日子先看当天列表再跳同构）：此前点某天直接跳那天第一条，
+  // 当天几十条想看中间还得滚——下钻列当天全部消息一行摘要，点行跳回那条
+  ok("dd.preview", spage.indexOf('if (m.recalled) return "撤回了一条消息";') >= 0 && spage.indexOf('if (m.type === "dice") return "[骰子]";') >= 0 && spage.indexOf('return t.length > 24 ? t.slice(0, 24) + "…" : t;') >= 0, "当天行摘要覆盖全形态（撤回/骰子猜拳/图/语音秒数/视频/红包/转账/文件/名片/歌曲/位置/链接/文本截 24 字）");
+  ok("dd.collect", spage.indexOf("collectDay(Number(e.currentTarget.dataset.index))") >= 0 && spage.indexOf("dayKey(m.ts) !== dayKey(history[index].ts)") >= 0 && spage.indexOf("dayMsgs: msgs, dayLabelOpen: label") >= 0, "从那天首条走到跨天为止，渲染就绪行+当天标签");
+  ok("dd.back", spage.indexOf('this.setData({ tab, dayMsgs: [], dayLabelOpen: "" })') >= 0 && spage.indexOf('this.setData({ dayMsgs: [], dayLabelOpen: "" })') >= 0 && spage.indexOf("onDayMsgTap(e)") >= 0, "返回头/切 tab 清下钻态，点行与全部分类同一 jumpBack");
+  ok("dd.wxml", searchWxml.indexOf('bindtap="onDayBack"') >= 0 && searchWxml.indexOf('bindtap="onDayMsgTap"') >= 0 && searchWxml.indexOf("wx:if=\"{{dayMsgs.length}}\"") >= 0 && searchWxml.indexOf("wx:else class=\"date-list\"") >= 0, "日期块两态互斥：下钻列表/日子列表，返回头+摘要行");
+  ok("dd.wxss", searchWxss.indexOf(".day-head") >= 0 && searchWxss.indexOf(".day-msg-cell") >= 0 && searchWxss.indexOf(".day-msg-preview") >= 0, "返回头+时刻/署名/摘要三段行样式");
   // 搜一搜（v1.263.0，微信长按→搜一搜 同构）：纯文字消息长按菜单带「搜一搜」，带词跳搜索页
   // 自动查一发（q 参数进页即查+按确认同款入历史）；纯图/视频/[语音]占位不出词不演
   ok("ss.menu", src.split('pick === "搜一搜"').length - 1 === 2 && src.split("this.searchMsg(m)").length - 1 === 2 && src.split('items.push("搜一搜")').length - 1 === 2, "她/他的长按菜单各挂一个搜一搜，统一 items.push 挂菜单末尾（引用/重新生成/撤回位次不动）");

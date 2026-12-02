@@ -7,6 +7,8 @@
 // 想再听只能滚回原位，语音条此刻才有处翻——列表行内直接可播（点行跳回原消息）。
 // v1.447.0 补「链接」「文件」分类（微信搜索页链接/文件 tab 同构）：她转的文章卡和发来的
 // 文件卡点开只有浮层，翻旧卡同样只能滚——列表出标题/名字，点行跳回原消息再点开看。
+// v1.448.0 日期分类下钻（微信点日子先看当天列表再跳同款）：此前点某天直接跳到那天第一条，
+// 当天几十条想看中间还得自己滚——下钻列出当天全部消息一行摘要，点行跳回那条。
 const store = require("../../utils/store");
 const config = require("../../utils/config");
 const hs = require("../../utils/historySearch");
@@ -25,6 +27,8 @@ Page({
     voices: [],
     links: [],
     files: [],
+    dayMsgs: [],
+    dayLabelOpen: "",
     playingVoice: "",
     hist: []
   },
@@ -91,7 +95,7 @@ Page({
     const tab = e.currentTarget.dataset.tab;
     if (tab === this.data.tab) return;
     if (this.data.tab === "voice") this.stopVoice();
-    this.setData({ tab });
+    this.setData({ tab, dayMsgs: [], dayLabelOpen: "" }); // 下钻态只属于日期 tab，切走即清
     if (tab === "img") this.collectPhotos();
     if (tab === "date") this.collectDates();
     if (tab === "voice") this.collectVoices();
@@ -183,9 +187,56 @@ Page({
     this.jumpBack(e.currentTarget.dataset.index);
   },
 
-  // 点某天跳回那天第一条消息
+  // 点某天下钻（v1.448.0，微信点日子先看当天列表同款）：列出当天全部消息一行摘要，
+  // 点行跳回那条；关闭回日期列表
   onDateTap(e) {
-    this.jumpBack(e.currentTarget.dataset.index);
+    this.collectDay(Number(e.currentTarget.dataset.index));
+  },
+
+  onDayBack() {
+    this.setData({ dayMsgs: [], dayLabelOpen: "" });
+  },
+
+  // 当天消息一行摘要（口径同聊天页 previewOf，v1.431.0 同款：撤回空、富媒体方括号占位、
+  // 文本截断）。比置顶条略放宽到 24 字——列表行比置顶条长
+  dayPreview(m) {
+    if (!m) return "";
+    if (m.recalled) return "撤回了一条消息";
+    if (m.type === "dice") return "[骰子]";
+    if (m.type === "rps") return "[猜拳]";
+    if (m.imgPath) return m.sticker ? "[表情包]" : "[图片]";
+    if (m.voicePath) return "[语音] " + Math.max(1, m.voiceSec || 1) + "″";
+    if (m.videoPath) return "[视频]";
+    if (m.red) return "[红包]";
+    if (m.pay) return "[转账]";
+    if (m.file) return "[文件] " + (m.file.name || "");
+    if (m.contact) return "[名片] " + (m.contact.name || "");
+    if (m.song) return "[歌曲] " + (m.song.title || "");
+    if (m.location) return "[位置] " + (m.location.name || "");
+    if (m.link) return "[链接] " + (m.link.title || "");
+    const t = (m.content || "").trim();
+    if (!t) return "";
+    return t.length > 24 ? t.slice(0, 24) + "…" : t;
+  },
+
+  collectDay(index) {
+    const history = store.loadHistory();
+    if (!history[index]) return;
+    const label = dayLabel(history[index].ts, Date.now());
+    const msgs = [];
+    for (let i = index; i < history.length; i++) {
+      const m = history[i];
+      if (!m.ts || dayKey(m.ts) !== dayKey(history[index].ts)) break;
+      const d = new Date(m.ts);
+      const pad = (n) => (n < 10 ? "0" + n : "" + n);
+      msgs.push({
+        index: i,
+        preview: this.dayPreview(m),
+        who: m.role === "user" ? "我" : (config.loadSettings().personaName || "TA"),
+        when: pad(d.getHours()) + ":" + pad(d.getMinutes())
+      });
+    }
+    this.setData({ dayMsgs: msgs, dayLabelOpen: label });
   },
 
   // 语音分类（v1.446.0，微信查找聊天内容语音 tab 同构）：账本里全部语音消息倒序
@@ -281,6 +332,11 @@ Page({
   },
 
   onFileTap(e) {
+    this.jumpBack(e.currentTarget.dataset.index);
+  },
+
+  // 点当天列表行跳回那条消息
+  onDayMsgTap(e) {
     this.jumpBack(e.currentTarget.dataset.index);
   },
 

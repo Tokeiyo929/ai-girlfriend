@@ -189,6 +189,55 @@
   color: var(--wx-fg-weak);
 }
 
+/* 日期下钻（v1.448.0，微信当天消息列表同款）：返回头+时刻/署名/摘要三段行 */
+.day-head {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 20rpx 32rpx;
+  background: var(--wx-panel);
+  border-bottom: 1rpx solid var(--wx-line);
+}
+
+.day-back {
+  font-size: 40rpx;
+  line-height: 1;
+  color: var(--wx-fg);
+}
+
+.day-title {
+  font-size: 30rpx;
+  color: var(--wx-fg);
+}
+
+.day-msg-cell {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 24rpx 32rpx;
+  border-bottom: 1rpx solid var(--wx-line);
+  background: var(--wx-card);
+}
+
+.day-msg-when {
+  font-size: 24rpx;
+  color: var(--wx-fg-weak);
+}
+
+.day-msg-who {
+  font-size: 26rpx;
+  color: var(--wx-fg);
+  flex-shrink: 0;
+}
+
+.day-msg-preview {
+  font-size: 26rpx;
+  color: var(--wx-fg-sub);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* 语音分类（v1.446.0，微信语音 tab 同款）：白卡片行内语音胶囊，播放中高亮 */
 .voice-cell {
   padding: 24rpx 32rpx;

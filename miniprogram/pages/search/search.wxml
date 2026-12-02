@@ -80,9 +80,24 @@
     <view wx:if="{{!photos.length}}" class="empty">还没有照片</view>
   </block>
 
-  <!-- 日期 tab（v1.200.0，微信搜索日期分类同构）：有消息的日子倒序，点某天跳回那天第一条 -->
+  <!-- 日期 tab（v1.200.0 日子列表 + v1.448.0 下钻，微信点日子先看当天列表同款）：
+       默认出日子列表，点某天换当天全部消息一行摘要（顶部返回头），点行跳回那条 -->
   <block wx:elif="{{tab === 'date'}}">
-    <view class="date-list">
+    <view wx:if="{{dayMsgs.length}}" class="day-wrap">
+      <view class="day-head" bindtap="onDayBack"><text class="day-back">‹</text><text class="day-title">{{dayLabelOpen}}</text></view>
+      <view
+        wx:for="{{dayMsgs}}"
+        wx:key="index"
+        class="day-msg-cell"
+        data-index="{{item.index}}"
+        bindtap="onDayMsgTap"
+      >
+        <text class="day-msg-when">{{item.when}}</text>
+        <text class="day-msg-who">{{item.who}}</text>
+        <text class="day-msg-preview">{{item.preview || "[消息]"}}</text>
+      </view>
+    </view>
+    <view wx:else class="date-list">
       <view
         wx:for="{{dates}}"
         wx:key="key"
