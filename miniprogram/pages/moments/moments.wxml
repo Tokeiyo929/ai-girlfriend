@@ -73,7 +73,9 @@
       <view class="post-name {{item.kind === 'mine' ? 'post-name-me' : ''}}" data-kind="{{item.kind}}" bindtap="onPostAvatarTap">{{item.kind === 'mine' ? meName : name}}</view>
       <!-- 长文折叠（v1.478.0，微信朋友圈长文 同构）：超阈值正文 line-clamp 六行折起，
            「全文/收起」钮翻 open 位；短文不渲染钮 -->
-      <view class="post-text {{item.long && !item.open ? 'fold' : ''}}">{{item.text}}</view>
+      <!-- 长按正文复制（v1.502.0，微信长按朋友圈文字弹复制 同构）：catchlongpress 断容器
+           冒泡——文字区长按=复制（微信同款），置顶/编辑/删除菜单仍由容器空白区/图区长按承接 -->
+      <view class="post-text {{item.long && !item.open ? 'fold' : ''}}" catchlongpress="onTextCopy" data-key="{{item.key}}">{{item.text}}</view>
       <view wx:if="{{item.long}}" class="fold-btn" data-key="{{item.key}}" bindtap="onFoldTap">{{item.open ? '收起' : '全文'}}</view>
 
       <!-- 视频动态（v1.469.0，微信视频动态同构）：feed 里封面态（video 静帧无控件）+点开

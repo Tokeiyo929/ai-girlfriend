@@ -722,6 +722,15 @@ Page({
   // 守卫 return（微信长按别人动态同款零动作）。mine 长按弹菜单（v1.477.0，微信长按自己
   // 朋友圈同款）：置顶（已置顶显「取消置顶」）/ 编辑（v1.486.0 微信 8.0.37 长按自己
   // 朋友圈可编辑文字 同构）/ 删除，删除走原确认链零改
+  // 长按正文复制（v1.502.0，微信长按朋友圈文字弹复制 同构）：空文案无动作，setClipboardData
+  // 自带「内容已复制」原生 toast；catchlongpress 已断容器冒泡，置顶/编辑/删除菜单只在
+  // 容器空白/图/时间区长按出现
+  onTextCopy(e) {
+    const it = this.data.items.find((x) => x.key === e.currentTarget.dataset.key);
+    if (!it || !it.text) return;
+    wx.setClipboardData({ data: it.text });
+  },
+
   onPostLongPress(e) {
     const it = this.data.items.find((x) => x.key === e.currentTarget.dataset.key);
     if (!it || it.kind !== "mine") return;
