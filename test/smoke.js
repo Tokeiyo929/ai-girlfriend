@@ -3977,6 +3977,12 @@ asyncTests.push(async function testSearchHistory() {
   ok("dd.back", spage.indexOf('this.setData({ tab, dayMsgs: [], dayLabelOpen: "" })') >= 0 && spage.indexOf('this.setData({ dayMsgs: [], dayLabelOpen: "" })') >= 0 && spage.indexOf("onDayMsgTap(e)") >= 0, "返回头/切 tab 清下钻态，点行与全部分类同一 jumpBack");
   ok("dd.wxml", searchWxml.indexOf('bindtap="onDayBack"') >= 0 && searchWxml.indexOf('bindtap="onDayMsgTap"') >= 0 && searchWxml.indexOf("wx:if=\"{{dayMsgs.length}}\"") >= 0 && searchWxml.indexOf("wx:else class=\"date-list\"") >= 0, "日期块两态互斥：下钻列表/日子列表，返回头+摘要行");
   ok("dd.wxss", searchWxss.indexOf(".day-head") >= 0 && searchWxss.indexOf(".day-msg-cell") >= 0 && searchWxss.indexOf(".day-msg-preview") >= 0, "返回头+时刻/署名/摘要三段行样式");
+  // 照片墙大图预览（v1.449.0，微信图片分类点图全屏同款）：点图 wx.previewImage 全屏左右滑，
+  // 点图下署名行才跳回原消息——缩略图太小看不清字与细节
+  ok("pv.tap", spage.indexOf("onPhotoTap(e)") >= 0 && spage.indexOf("wx.previewImage({ urls: this.data.photos.map((p) => p.imgPath), current: this.data.photos[index].imgPath })") >= 0, "点图全屏预览：urls 收全部照片墙图连贯翻，current 指当前这张");
+  ok("pv.meta", spage.indexOf("onPhotoMetaTap(e)") >= 0 && spage.indexOf("this.jumpBack(e.currentTarget.dataset.index)") >= 0, "点署名行走 jumpBack 跳回原消息（结果/日子/语音同一通道）");
+  ok("pv.wxml", searchWxml.indexOf('class="photo-img" src="{{item.imgPath}}" mode="aspectFill" bindtap="onPhotoTap"') >= 0 && searchWxml.indexOf('catchtap="onPhotoMetaTap"') >= 0 && searchWxml.indexOf("class=\"photo-cell\"\n      >") >= 0, "图与署名行各挂事件：photo-cell 不再整格 bindtap（防双触发），meta catchtap 阻冒泡");
+  ok("pv.wxss", searchWxss.indexOf(".photo-img") >= 0 && searchWxss.indexOf(".photo-meta") >= 0 && searchWxss.indexOf("text-overflow: ellipsis") >= 0, "方图+署名行弱灰小字超长省略样式");
   // 搜一搜（v1.263.0，微信长按→搜一搜 同构）：纯文字消息长按菜单带「搜一搜」，带词跳搜索页
   // 自动查一发（q 参数进页即查+按确认同款入历史）；纯图/视频/[语音]占位不出词不演
   ok("ss.menu", src.split('pick === "搜一搜"').length - 1 === 2 && src.split("this.searchMsg(m)").length - 1 === 2 && src.split('items.push("搜一搜")').length - 1 === 2, "她/他的长按菜单各挂一个搜一搜，统一 items.push 挂菜单末尾（引用/重新生成/撤回位次不动）");

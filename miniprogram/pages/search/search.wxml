@@ -63,18 +63,16 @@
     </view>
   </block>
 
-  <!-- 图片 tab：三列照片墙，点图跳回那条消息 -->
+  <!-- 图片 tab：三列照片墙，点图全屏预览（v1.449.0），点署名行跳回那条消息 -->
   <block wx:elif="{{tab === 'img'}}">
     <view class="photo-grid">
       <view
         wx:for="{{photos}}"
         wx:key="index"
         class="photo-cell"
-        data-index="{{item.index}}"
-        bindtap="onPhotoTap"
       >
-        <image class="photo-img" src="{{item.imgPath}}" mode="aspectFill" />
-        <view class="photo-meta">{{item.who}} · {{item.when}}</view>
+        <image class="photo-img" src="{{item.imgPath}}" mode="aspectFill" bindtap="onPhotoTap" data-index="{{item.index}}" />
+        <view class="photo-meta" catchtap="onPhotoMetaTap" data-index="{{item.index}}">{{item.who}} · {{item.when}}</view>
       </view>
     </view>
     <view wx:if="{{!photos.length}}" class="empty">还没有照片</view>

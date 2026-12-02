@@ -9,6 +9,8 @@
 // 文件卡点开只有浮层，翻旧卡同样只能滚——列表出标题/名字，点行跳回原消息再点开看。
 // v1.448.0 日期分类下钻（微信点日子先看当天列表再跳同款）：此前点某天直接跳到那天第一条，
 // 当天几十条想看中间还得自己滚——下钻列出当天全部消息一行摘要，点行跳回那条。
+// v1.449.0 照片墙大图预览（微信图片分类点图全屏同款）：点图 wx.previewImage 左右滑全屏看
+//（聊天页/心动相册同链），缩略图太小看不清字与细节；点图下署名行跳回原消息保留。
 const store = require("../../utils/store");
 const config = require("../../utils/config");
 const hs = require("../../utils/historySearch");
@@ -182,8 +184,14 @@ Page({
     this.jumpBack(e.currentTarget.dataset.index);
   },
 
-  // 点照片墙的图跳回那条消息
+  // 点照片墙的图全屏预览（v1.449.0，微信图片分类同款）：urls 收全部照片墙图，
+  // current 指当前这张，左右滑连贯翻看；点图下署名行走 jumpBack 跳回原消息
   onPhotoTap(e) {
+    const index = e.currentTarget.dataset.index;
+    wx.previewImage({ urls: this.data.photos.map((p) => p.imgPath), current: this.data.photos[index].imgPath });
+  },
+
+  onPhotoMetaTap(e) {
     this.jumpBack(e.currentTarget.dataset.index);
   },
 
