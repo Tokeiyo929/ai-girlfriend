@@ -4,7 +4,11 @@
   <view class="weui-cells__title">运行状态</view>
   <view class="weui-cells">
     <view class="weui-cell"><view class="weui-cell__bd">聊天记录</view><view class="weui-cell__ft stat">{{stats.historyCount}} 条 · 只存在手机</view></view>
-    <view class="weui-cell"><view class="weui-cell__bd">长期记忆</view><view class="weui-cell__ft stat">{{stats.memoryCount}} 条 · 每轮自动提炼 · 上限 120</view></view>
+    <!-- 长期记忆管理入口（v1.437.0，ChatGPT 记忆管理同构）：点行进记忆页，看得见记得什么、删错的、补新的 -->
+    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="onMemories">
+      <view class="weui-cell__bd">长期记忆</view>
+      <view class="weui-cell__ft stat">{{stats.memoryCount}} 条 · 每轮自动提炼 · 上限 240</view>
+    </view>
     <view class="weui-cell"><view class="weui-cell__bd">心动相册</view><view class="weui-cell__ft stat">{{stats.galleryCount}} 张 · 只在手机本地</view></view>
     <view class="weui-cell"><view class="weui-cell__bd">刷到的热点</view><view class="weui-cell__ft stat">{{stats.trendingCount}} 条 · {{stats.trendingWhen}}刷到</view></view>
     <!-- 聊天数据行（v1.436.0，QQ/微信年度报告同构）：点行开半屏统计面板 -->

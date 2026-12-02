@@ -257,6 +257,11 @@ Page({
     this.setData({ myStatus: null });
   },
 
+  // 长期记忆管理（v1.437.0，ChatGPT 记忆管理同构）：点行进记忆页看全部/删错的/补新的
+  onMemories() {
+    wx.navigateTo({ url: "/pages/memories/memories" });
+  },
+
   // ---- 聊天数据统计（v1.436.0，QQ/微信年度报告同构）：运行状态区点行开半屏面板， ----
   // 与我的状态面板同款开合动画家族（230ms closing）。面板每次打开都重算（刚聊完回来数据是新的）
 

@@ -5902,6 +5902,18 @@ asyncTests.push(async function testBackup() {
   })(), "连聊天数口径：今天没聊从昨天起算不断档、断档归位、空账本 0、无 ts 脏行剔除");
   ok("st.ui", settingsWxml.indexOf('bindtap="onStatsOpen"') >= 0 && settingsWxml.indexOf("聊天数据") >= 0 && settingsWxml.indexOf("statsOpen") >= 0 && settingsSrc.indexOf('require("../../utils/stats")') >= 0 && settingsSrc.indexOf("stats.compute(store.loadHistory(), Date.now())") >= 0 && settingsWxml.indexOf("按手机里留存的最近 500 条统计") >= 0, "运行状态区点行开半屏面板（我的状态面板同款开合家族），打开即重算+口径底注写明");
   ok("st.style", settingsWxml.indexOf("stats-grid") >= 0 && stWxss.indexOf(".stats-grid") >= 0 && stWxss.indexOf(".stats-num") >= 0 && stWxss.indexOf(".stats-item") >= 0, "3 列数字网格样式落位（面板壳复用 status-panel，暗色补全同块）");
+  // 长期记忆管理页（v1.437.0，ChatGPT 记忆管理/LobeChat 记忆列表同构）：她每轮都看的账本
+  // 此前只有设置页一行条数，看不见内容更动不了。新页看全部（现行+过去账本）、手动补一条、
+  // 删记错的；语义分工沿用 memory.js：AI del=封存留痕，用户手动删=真删
+  const memJs = read("pages/memories/memories.js");
+  const memWxml = read("pages/memories/memories.wxml");
+  const memWxss = read("pages/memories/memories.wxss");
+  const appJsonM = read("app.json");
+  ok("mm.mod", appJsonM.indexOf('"pages/memories/memories"') >= 0 && memJs.indexOf('require("../../utils/memory")') >= 0 && memJs.indexOf("onShow() {\n    this.reload();") >= 0 && memJs.indexOf("starsOf") >= 0, "记忆页四件套+app.json 注册：onShow 即载账本，重要级星级展示（wOf 同档默认 3）");
+  ok("mm.save", memJs.indexOf('memory.saveMemory(memory.loadMemory().concat([{ text, w: 3, ts: Date.now() }]))') >= 0 && memJs.indexOf("先写点她想记住的事") >= 0 && memJs.indexOf("next.splice(idx, 1);\n    memory.saveMemory(next);") >= 0, "手动补一条默认 w=3 入账本（空文案不进）；删现行=真删走 saveMemory（记错的没留痕必要，与 AI 封存分工）");
+  ok("mm.past", memJs.indexOf("memory.loadPast()") >= 0 && memJs.indexOf("memory.savePast(next)") >= 0 && memWxml.indexOf("onTogglePast") >= 0 && memWxml.indexOf("为止") >= 0, "过去账本可视面：折叠收纳 AI 封存的旧事实（until 展示），可删同款真删");
+  ok("mm.ui", memWxml.indexOf('bindtap="onDelete"') >= 0 && memWxml.indexOf("教她记住") >= 0 && memWxml.indexOf('bindtap="onAdd"') >= 0 && memWxss.indexOf(".mem-del") >= 0 && memWxss.indexOf(".mem-add") >= 0, "记忆条目删除钮+输入区「记下」按钮样式落位（红字删除同 multiDelete 家族）");
+  ok("mm.wire", settingsWxml.indexOf('bindtap="onMemories"') >= 0 && settingsWxml.indexOf("上限 240") >= 0 && settingsWxml.indexOf("上限 120") < 0 && settingsSrc.indexOf('wx.navigateTo({ url: "/pages/memories/memories" })') >= 0, "设置页长期记忆行改导航入口（ChatGPT 记忆管理同构），顺路修陈旧口径 120→240（v1.178.0 起就是 240）");
 });
 
 (async () => {
