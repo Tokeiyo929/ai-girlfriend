@@ -22,6 +22,7 @@ const mood = require("../../utils/mood");
 const hermoments = require("../../utils/hermoments");
 const herreply = require("../../utils/herreply");
 const store = require("../../utils/store");
+const emoji = require("../../utils/emoji");
 const files = require("../../platform/files");
 
 const PUB_MAX = 9; // 一次最多 9 图（微信同款）
@@ -64,6 +65,14 @@ Page({
     detailReplyIdx: null, // 详情页楼中楼回复目标（账层下标，null=普通评论）
     detailFocus: false,
     detailKbH: 0,
+    // 评论框表情面板（v1.516.0，微信评论框笑脸同构）：cmtEmojiOpen=面板态，emojiFor
+    // 记录面板服务哪条评论栏（list/dt），分组数据与聊天页共用 utils/emoji.js，最近表情
+    // 同 store 键（聊天页存的最近表情在朋友圈也熟）
+    cmtEmojiOpen: false,
+    emojiFor: "",
+    emojiTab: 0,
+    emojiGroups: emoji.EMOJI_GROUPS,
+    recentEmojis: [],
     playKey: "", // 视频全屏播放页（v1.495.0，微信点视频封面进全屏 同构）：空=feed 封面态
     playSrc: "",
     // 头像图源：assets/avatar.png 存在即启用，加载失败回退灰人像 SVG（换头像只需丢一张图进 assets）
@@ -93,6 +102,7 @@ Page({
     if (options && (options.album === "her" || options.album === "mine")) {
       this.setData({ album: options.album });
     }
+    this.setData({ recentEmojis: store.loadRecentEmojis() });
     const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
     // 相机让位：右上角是系统胶囊（约 87px 宽），相机贴其左侧，按胶囊实测坐标算；
     // 铃铛（v1.471.0）再往左一格（相机 34px + 8px 间距）
@@ -518,7 +528,7 @@ Page({
       if (this.data.replyIdx != null) feed.addReply(id, this.data.replyIdx, t);
       else feed.comment(id, t);
     }
-    this.setData({ commentKey: "", draft: "", replyIdx: null, cmtPh: "评论", cmtFocus: false, kbH: 0 });
+    this.setData({ commentKey: "", draft: "", replyIdx: null, cmtPh: "评论", cmtFocus: false, kbH: 0, cmtEmojiOpen: false, emojiFor: "" });
     this.refresh();
   },
 
@@ -526,6 +536,45 @@ Page({
   // 上报高度，栏用 padding-bottom 顶起（adjust-position 关掉页面顶起，栏自己贴键盘）
   onKbH(e) {
     this.setData({ kbH: (e.detail && e.detail.height) || 0 });
+  },
+
+  // 评论框表情（v1.516.0，微信评论框笑脸同构）：点栏内笑脸弹表情面板，键盘收起让位
+  // （cmtFocus/detailFocus 落 false + kbH 归零，面板顶起评论栏同键盘位）；再点同一栏
+  // 笑脸收面板，跨栏点按切服务对象。面板收起时评论发送/回车链零改
+  onCmtEmoji(e) {
+    const forBar = (e.currentTarget.dataset.for === "detail") ? "detail" : "list";
+    const open = !this.data.cmtEmojiOpen || this.data.emojiFor !== forBar;
+    this.setData({
+      cmtEmojiOpen: open,
+      emojiFor: open ? forBar : "",
+      cmtFocus: false,
+      detailFocus: false,
+      kbH: 0,
+      detailKbH: 0
+    });
+  },
+
+  // 面板 mask 点击收（微信点空白处收键盘同款）
+  onCmtEmojiClose() {
+    this.setData({ cmtEmojiOpen: false, emojiFor: "" });
+  },
+
+  // 面板分类 tab（组首 emoji 作图标，聊天页 onEmojiTab 同款口径）
+  onEmojiTab(e) {
+    this.setData({ emojiTab: Number(e.currentTarget.dataset.tab) || 0 });
+  },
+
+  // 点选表情追加进当前草稿（emojiFor 决定落列表 draft 还是详情 detailDraft）并入最近
+  // 表情账（store 键与聊天页共用）；面板不收，连点连插（微信表情键盘同款）
+  onEmojiPick(e) {
+    const emo = e.currentTarget.dataset.emoji;
+    if (!emo || !this.data.cmtEmojiOpen) return;
+    const recentEmojis = store.saveRecentEmoji(emo);
+    if (this.data.emojiFor === "detail") {
+      this.setData({ detailDraft: this.data.detailDraft + emo, recentEmojis });
+    } else {
+      this.setData({ draft: this.data.draft + emo, recentEmojis });
+    }
   },
 
   // 长按她的动态评论区的评论行（v1.479.0 删除 + v1.480.0 回复，微信长按评论 同构菜单）：
@@ -1003,7 +1052,7 @@ Page({
       if (this.data.detailReplyIdx != null) feed.addReply(this.data.detailKey, this.data.detailReplyIdx, t);
       else feed.comment(this.data.detailKey, t);
     }
-    this.setData({ detailDraft: "", detailPh: "评论", detailReplyIdx: null, detailFocus: false, detailKbH: 0 });
+    this.setData({ detailDraft: "", detailPh: "评论", detailReplyIdx: null, detailFocus: false, detailKbH: 0, cmtEmojiOpen: false, emojiFor: "" });
     this.refresh();
   },
 
