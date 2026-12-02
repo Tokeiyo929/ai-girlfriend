@@ -34,3 +34,71 @@
   text-align: center;
   line-height: 128rpx;
 }
+
+/* 拍一拍行（v1.523.0，微信 我→头像→个人信息→拍一拍 同位）：右侧显当前后缀，未设置灰弱字 */
+.pat-ft {
+  max-width: 420rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pat-ft.pat-empty {
+  color: var(--wx-fg-weak, #b2b2b2);
+}
+
+/* 拍一拍后缀编辑浮层（v1.523.0）：同 v1.518.0 备注浮层族形态（黑罩+底部滑入面板+绿底保存） */
+.pat-mask {
+  position: fixed;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.4);
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.pat-panel {
+  background: var(--wx-panel, #fff);
+  border-radius: 24rpx 24rpx 0 0;
+  padding: 36rpx 32rpx calc(36rpx + env(safe-area-inset-bottom));
+  animation: patUp 0.22s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+@keyframes patUp {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+.pat-title {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: var(--wx-fg, rgba(0, 0, 0, 0.9));
+  text-align: center;
+  margin-bottom: 28rpx;
+}
+.pat-input {
+  background: var(--wx-bg, #f7f7f7);
+  border-radius: 12rpx;
+  padding: 20rpx 24rpx;
+  font-size: 30rpx;
+  color: var(--wx-fg, rgba(0, 0, 0, 0.9));
+}
+.pat-btns {
+  display: flex;
+  gap: 20rpx;
+  margin-top: 32rpx;
+}
+.pat-btn {
+  flex: 1;
+  text-align: center;
+  padding: 20rpx 0;
+  border-radius: 12rpx;
+  font-size: 30rpx;
+  background: var(--wx-bg, #f7f7f7);
+  color: var(--wx-fg, rgba(0, 0, 0, 0.9));
+}
+.pat-btn.primary {
+  background: var(--wx-bubble-me, #95ec69);
+  color: #fff;
+  font-weight: 600;
+}

@@ -570,8 +570,9 @@ async function run() {
   await settle();
   assert.equal(other.data.streaming, false);
   assert.equal(describeCalls, 0, "表情包不进照片描述管线（[表情] 占位即已描述语义）");
-  other.removeSticker({ currentTarget: { dataset: { path: stickers[0] } } });
-  assert.deepEqual(store.loadStickers(), [], "showModal 确认后从清单移除");
+  other.setData({ stickerPreview: stickers[0] }); // v1.522.0 删除入口搬进大图预览浮层，路径从预览态取
+  other.removeSticker();
+  assert.deepEqual(store.loadStickers(), [], "showModal 确认后从清单移除（v1.522.0 路径改从预览态取）");
   assert.ok(savedFiles.has(stickers[0]), "贴纸文件留给下次面板开时的孤儿清理");
 
   // v1.192.0 「↓ N条新消息」浮条（微信同构）：回看历史时她回复计条，贴底不显示，点浮条回底清零

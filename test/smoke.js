@@ -5431,9 +5431,13 @@ asyncTests.push(async function testPatSuffix() {
   eq("pt.empty", store.loadPatSuffix(), "");
   const storeSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/store.js", "utf-8");
   ok("pt.store", storeSrc.indexOf('"aigf_pat_suffix"') >= 0 && storeSrc.indexOf("String(text || \"\").trim()") >= 0 && storeSrc.indexOf("loadPatSuffix, savePatSuffix") >= 0, "storage 键+trim 落库+导出单点");
-  const setSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
+  const miSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/meinfo/meinfo.js", "utf-8");
+  const miWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/meinfo/meinfo.wxml", "utf-8");
+  ok("pt.set", miSrc.indexOf("patSuffix: store.loadPatSuffix()") >= 0 && miSrc.indexOf("onPatTap()") >= 0 && miSrc.indexOf("store.savePatSuffix(v);") >= 0 && miWxml.indexOf("拍一拍") >= 0 && miWxml.indexOf('bindtap="onPatTap"') >= 0 && miWxml.indexOf('maxlength="10"') >= 0, "meinfo 拍一拍行（v1.523.0，微信 我→头像→个人信息→拍一拍 同位迁移）：行显当前后缀点开编辑浮层，保存落同一 store 键（v1.204.0 曾在设置页输入框，微信设置页没有拍一拍——行退役）");
   const setWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxml", "utf-8");
-  ok("pt.set", setSrc.indexOf("patSuffix: store.loadPatSuffix()") >= 0 && setSrc.indexOf("onPatSuffix(e)") >= 0 && setSrc.indexOf("store.savePatSuffix(v);") >= 0 && setWxml.indexOf("拍一拍后缀") >= 0 && setWxml.indexOf('bindinput="onPatSuffix"') >= 0 && setWxml.indexOf('maxlength="10"') >= 0, "设置页输入框 onShow 初始化+输入即存（微信同款即时保存）");
+  const setSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
+  ok("pt.retire", setWxml.indexOf("拍一拍") < 0 && setSrc.indexOf("onPatSuffix") < 0 && setSrc.indexOf("patSuffix:") < 0, "设置页拍一拍行退役（v1.523.0 同 v1.520 笔形钮口径）：wxml 行+js data/onPatSuffix 全清，store 键原样不迁——meinfo 落同一键，旧后缀回页即显");
+  ok("pt.float", miWxml.indexOf('wx:if="{{patOpen}}"') >= 0 && miWxml.indexOf('class="pat-mask" bindtap="onPatClose"') >= 0 && miWxml.indexOf('catchtap="onPatPanelTap"') >= 0 && miSrc.indexOf('onPatSave()') >= 0 && miSrc.indexOf('String(this.data.patDraft || "").trim()') >= 0 && miSrc.indexOf("setData({ patSuffix: v, patOpen: false })") >= 0, "meinfo 拍一拍编辑浮层（v1.523.0 同 v1.518 备注浮层族）：底部滑入面板 mask 点关/面板拦冒泡/取消/保存，保存 trim 落库空串=不带尾巴（原口径），预填当前后缀+maxlength 10");
   const chatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   ok("pt.glue", chatSrc.indexOf('content: "你拍了拍『" + (this.settings.personaName || "TA") + "』" + (store.loadPatSuffix() || "")') >= 0, "拍一拍灰字尾巴直接跟在名字后，留空=不带；名字取 personaName（v1.431.0 去虚构）");
 });

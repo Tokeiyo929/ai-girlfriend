@@ -90,7 +90,6 @@ Page({
       bridgeStatus,
       effortIndex: effortIdx,
       effortLabel: EFFORT_LABELS[EFFORTS[effortIdx]],
-      patSuffix: store.loadPatSuffix(),
       authorNote: store.loadAuthorNote(), // 作者注释（v1.249.0，SillyTavern Author's Note 同构）
       loreText: store.loadLorebook(), // 世界书（v1.250.0，SillyTavern Lorebook 同构）
       digestText: store.loadDigestState().digest || "", // 对话脉络（v1.258.0，Summarize UI 同构）：回页即刷新
@@ -162,14 +161,6 @@ Page({
         }
       }
     });
-  },
-
-  // 拍一拍后缀（v1.204.0，微信 我→头像→拍一拍 同构）：输入即存（微信也是即时保存），
-  // 拍对方时灰字「你拍了拍『TA』+ 后缀」（TA=personaName）直接跟在名字后
-  onPatSuffix(e) {
-    const v = e.detail.value;
-    this.setData({ patSuffix: v });
-    store.savePatSuffix(v);
   },
 
   // 作者注释（v1.249.0，SillyTavern Author's Note 同构）：输入即存（同拍一拍后缀家族），
