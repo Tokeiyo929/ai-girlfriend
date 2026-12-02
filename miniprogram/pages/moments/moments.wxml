@@ -104,7 +104,9 @@
       <!-- 所在位置行（v1.474.0，微信动态正文下灰色地名 同构）：点行 wx.openLocation 开地图 -->
       <view wx:if="{{item.loc}}" class="post-loc" data-key="{{item.key}}" bindtap="onPostLocTap">{{item.loc.name}}</view>
 
-      <view class="post-time">{{item.time}}<text wx:if="{{item.edited}}" class="post-edit">已编辑</text><text wx:if="{{item.vis}}" class="post-lock">仅自己可见</text></view>
+      <!-- 置顶标（v1.490.0，微信置顶动态时间行灰字「置顶」同构）：置顶条时间位显「置顶」
+           替代时间（微信同款），编辑/私密标并列共存 -->
+      <view class="post-time">{{item.pinned ? '置顶' : item.time}}<text wx:if="{{item.edited}}" class="post-edit">已编辑</text><text wx:if="{{item.vis}}" class="post-lock">仅自己可见</text></view>
 
       <!-- 她的动态才有互动（心里话/我的动态只读）：微信同款「…」浮层 + 评论区灰块 -->
       <block wx:if="{{item.kind === 'post'}}">
