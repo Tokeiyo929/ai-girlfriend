@@ -7,6 +7,12 @@
     <view class="weui-cell"><view class="weui-cell__bd">长期记忆</view><view class="weui-cell__ft stat">{{stats.memoryCount}} 条 · 每轮自动提炼 · 上限 120</view></view>
     <view class="weui-cell"><view class="weui-cell__bd">心动相册</view><view class="weui-cell__ft stat">{{stats.galleryCount}} 张 · 只在手机本地</view></view>
     <view class="weui-cell"><view class="weui-cell__bd">刷到的热点</view><view class="weui-cell__ft stat">{{stats.trendingCount}} 条 · {{stats.trendingWhen}}刷到</view></view>
+    <!-- 聊天数据行（v1.436.0，QQ/微信年度报告同构）：点行开半屏统计面板 -->
+    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="onStatsOpen">
+      <view class="weui-cell__bd">聊天数据</view>
+      <view class="weui-cell__ft stat" wx:if="{{chatStats}}">{{chatStats.total}} 条 · 连聊 {{chatStats.streak}} 天 · 最活跃 {{chatStats.busiest ? chatStats.busiest.day : "-"}}</view>
+      <view class="weui-cell__ft stat" wx:else>0 条</view>
+    </view>
     <!-- 聊天备份行（v1.434.0，微信「备份与迁移」提醒同构）：上次备份时间常驻可见，超 14 天
          或从未备份转红；点行直接开备份菜单（与「更多」入口同一 handler） -->
     <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="onBackup">
@@ -151,5 +157,21 @@
     </view>
     <view class="status-clear" bindtap="onStatusClear">清除状态</view>
     <view class="status-hint">她下一轮就会知道 · 24 小时自动结束（微信同款）</view>
+  </view>
+
+  <!-- 聊天数据面板（v1.436.0，QQ/微信年度报告同构）：我的状态面板同款开合动画家族，
+       统计口径=手机里留存的最近 500 条（账本上限），更久远的要靠备份带走 -->
+  <view wx:if="{{statsOpen || statsClosing}}" class="status-mask {{statsClosing ? 'closing' : ''}}" bindtap="onStatsClose"></view>
+  <view wx:if="{{statsOpen || statsClosing}}" class="status-panel {{statsOpen ? 'open' : ''}} {{statsClosing ? 'closing' : ''}}">
+    <view class="status-title">📊 聊天数据</view>
+    <view wx:if="{{chatStats}}" class="stats-grid">
+      <view class="stats-item"><view class="stats-num">{{chatStats.total}}</view><view class="stats-cap">总消息（你 {{chatStats.mine}} · 她 {{chatStats.hers}}）</view></view>
+      <view class="stats-item"><view class="stats-num">{{chatStats.activeDays}}</view><view class="stats-cap">聊过的天数{{chatStats.firstDay ? " · 始于 " + chatStats.firstDay : ""}}</view></view>
+      <view class="stats-item"><view class="stats-num">{{chatStats.streak}}</view><view class="stats-cap">连续聊天（天）</view></view>
+      <view class="stats-item"><view class="stats-num">{{chatStats.busiest ? chatStats.busiest.count : 0}}</view><view class="stats-cap">最活跃一天{{chatStats.busiest ? " · " + chatStats.busiest.day : ""}}</view></view>
+      <view class="stats-item"><view class="stats-num">{{chatStats.media}}</view><view class="stats-cap">图片/视频/语音（条）</view></view>
+      <view class="stats-item"><view class="stats-num">{{chatStats.voiceSec}}</view><view class="stats-cap">语音时长（秒）</view></view>
+    </view>
+    <view class="status-hint">按手机里留存的最近 500 条统计 · 更久远的聊天要靠备份带走</view>
   </view>
 </view>

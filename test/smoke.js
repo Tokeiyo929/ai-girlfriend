@@ -5872,6 +5872,36 @@ asyncTests.push(async function testBackup() {
   ok("bk.meta", settingsSrc.indexOf('storage.get("aigf_backup_meta", null)') >= 0 && settingsSrc.indexOf("backup.staleDays(meta, Date.now())") >= 0 && settingsSrc.indexOf("从未备份 · 建议现在导出一份") >= 0 && settingsSrc.indexOf("天前备份 · ") >= 0, "运行状态区常驻备份行：上次备份时间/数据量，从未备份与超期文案区分");
   ok("bk.remind", settingsWxml.indexOf("backupStale ? 'stale' : ''") >= 0 && settingsWxml.indexOf('bindtap="onBackup"') >= 0 && settingsSrc.indexOf("backupStale: false") >= 0, "备份行超期转红（.stat.stale）+ 点行直开备份菜单 + 导出成功即时刷新提示态");
   ok("bk.recycle", settingsSrc.indexOf("fsm.readdir({") >= 0 && settingsSrc.indexOf('fsm.unlink({ filePath: dir + "/" + f, fail() {} })') >= 0 && settingsSrc.indexOf("complete: () => {\n            fsm.writeFile") >= 0, "导出前回收 aigf_backup 旧备份文件（cleanDir 家族）：转发份在微信侧，本地不堆积占配额");
+
+  // ---- 聊天数据统计（v1.436.0，QQ/微信年度报告同构）----
+  const stSrc = read("utils/stats.js");
+  const stWxss = read("pages/settings/settings.wxss");
+  const st = require("../miniprogram/utils/stats");
+  ok("st.mod", stSrc.indexOf("function dayKey(ts)") >= 0 && stSrc.indexOf("function compute(list, nowTs)") >= 0 && typeof st.compute === "function" && typeof st.dayKey === "function", "统计纯函数模块：dayKey 日键 + compute 主聚合，只吃消息数组与当前时间戳（Node 可测）");
+  ok("st.compute", (() => {
+    // 构造 12 条跨 3 天：d2 你 2 她 1，d1 她 5（最活跃），d0 今天 你 2 她 2（含语音 40 秒+图片+视频各 1）。
+    // 锚点取每天正午——Date.now()-n 天 的钟点跨午夜会串天（st.streak 案同时验证 streak 不受影响）
+    const noon = (n) => { const d = new Date(); d.setHours(12, 0, 0, 0); return d.getTime() - n * 86400000; };
+    const mk = (role, ts, extra) => Object.assign({ role, ts }, extra || {});
+    const list = [
+      mk("user", noon(2)), mk("assistant", noon(2) + 3600000), mk("user", noon(2) + 7200000),
+      mk("assistant", noon(1)), mk("assistant", noon(1) + 1), mk("assistant", noon(1) + 2), mk("assistant", noon(1) + 3), mk("assistant", noon(1) + 4),
+      mk("user", noon(0), { voicePath: "/v/1.mp3", voiceSec: 40 }), mk("assistant", noon(0), { imgPath: "/i/1.jpg" }), mk("user", noon(0), { videoPath: "/v/1.mp4" }), mk("assistant", noon(0))
+    ];
+    const r = st.compute(list, Date.now());
+    return r.total === 12 && r.mine === 4 && r.hers === 8 && r.activeDays === 3 && r.busiest.count === 5 && r.streak === 3 && r.media === 3 && r.voiceSec === 40 && st.dayKey(noon(0)).length === 10;
+  })(), "主聚合各归位：总量/双侧/活跃天数/最活跃一天（她那 5 条）/连聊 3 天/媒体 3 条·语音 40 秒");
+  ok("st.streak", (() => {
+    const t = Date.now();
+    const mk = (n) => ({ role: "user", ts: t - n * 86400000 });
+    const gap = st.compute([mk(0), mk(1), mk(3)], t).streak; // 今天+昨天有，前天断 → 2
+    const noToday = st.compute([mk(1), mk(2), mk(3)], t).streak; // 今天没聊从昨天起算 → 3
+    const empty = st.compute([], t).streak; // 空账本 → 0
+    const badTs = st.compute([{ role: "user" }, { role: "user", ts: 0 }], t).total; // 无 ts 脏行剔除
+    return gap === 2 && noToday === 3 && empty === 0 && badTs === 0;
+  })(), "连聊天数口径：今天没聊从昨天起算不断档、断档归位、空账本 0、无 ts 脏行剔除");
+  ok("st.ui", settingsWxml.indexOf('bindtap="onStatsOpen"') >= 0 && settingsWxml.indexOf("聊天数据") >= 0 && settingsWxml.indexOf("statsOpen") >= 0 && settingsSrc.indexOf('require("../../utils/stats")') >= 0 && settingsSrc.indexOf("stats.compute(store.loadHistory(), Date.now())") >= 0 && settingsWxml.indexOf("按手机里留存的最近 500 条统计") >= 0, "运行状态区点行开半屏面板（我的状态面板同款开合家族），打开即重算+口径底注写明");
+  ok("st.style", settingsWxml.indexOf("stats-grid") >= 0 && stWxss.indexOf(".stats-grid") >= 0 && stWxss.indexOf(".stats-num") >= 0 && stWxss.indexOf(".stats-item") >= 0, "3 列数字网格样式落位（面板壳复用 status-panel，暗色补全同块）");
 });
 
 (async () => {

@@ -5,6 +5,7 @@ const trending = require("../../utils/trending");
 const hisData = require("../../utils/hisData");
 const roles = require("../../utils/roles");
 const backup = require("../../utils/backup");
+const stats = require("../../utils/stats");
 const { cleanDir } = require("../../utils/cleanup");
 const files = require("../../platform/files");
 const storage = require("../../platform/storage");
@@ -45,6 +46,9 @@ Page({
     roleLabel: roles.PRESETS[0].label,
     statusOpen: false,
     statusClosing: false,
+    statsOpen: false,
+    statsClosing: false,
+    chatStats: null,
     myStatus: null,
     statusPresets: STATUS_PRESETS,
     stats: { historyCount: 0, memoryCount: 0, galleryCount: 0 }
@@ -52,6 +56,7 @@ Page({
 
   onUnload() {
     if (this._statusCloseTimer) clearTimeout(this._statusCloseTimer);
+    if (this._statsCloseTimer) clearTimeout(this._statsCloseTimer);
   },
 
   onShow() {
@@ -69,6 +74,8 @@ Page({
         ? "已连通"
         : "缺访问密码（X-Pin）";
     const entries = memory.loadMemory();
+    const hist = store.loadHistory(); // 聊天数据统计行（v1.436.0）与条数行共用一次读取
+    const chatStats = stats.compute(hist, Date.now());
     const effortIdx = Math.max(0, EFFORTS.indexOf(form.effort || "high"));
     const trend = trending.status();
     this.setData({
@@ -87,7 +94,7 @@ Page({
       roleLabel: roles.presetOf(roles.loadRole()).label,
       myStatus: store.loadMyStatus(),
       stats: {
-        historyCount: store.loadHistory().length,
+        historyCount: hist.length,
         memoryCount: entries.length,
         galleryCount: store.loadGallery().length,
         trendingCount: trend.count,
@@ -96,7 +103,8 @@ Page({
       backupLine: staleness.never
         ? "从未备份 · 建议现在导出一份"
         : staleness.days + " 天前备份 · " + (meta.count || 0) + " 类数据",
-      backupStale: staleness.stale
+      backupStale: staleness.stale,
+      chatStats
     });
   },
 
@@ -247,6 +255,26 @@ Page({
   onStatusClear() {
     store.saveMyStatus(null);
     this.setData({ myStatus: null });
+  },
+
+  // ---- 聊天数据统计（v1.436.0，QQ/微信年度报告同构）：运行状态区点行开半屏面板， ----
+  // 与我的状态面板同款开合动画家族（230ms closing）。面板每次打开都重算（刚聊完回来数据是新的）
+
+  onStatsOpen() {
+    if (this._statsCloseTimer) {
+      clearTimeout(this._statsCloseTimer);
+      this._statsCloseTimer = null;
+    }
+    this.setData({ statsOpen: true, statsClosing: false, chatStats: stats.compute(store.loadHistory(), Date.now()) });
+  },
+
+  onStatsClose() {
+    if (!this.data.statsOpen) return;
+    this.setData({ statsOpen: false, statsClosing: true });
+    this._statsCloseTimer = setTimeout(() => {
+      this._statsCloseTimer = null;
+      this.setData({ statsClosing: false });
+    }, 230);
   },
 
   // ---- 聊天备份（v1.433.0，微信「聊天记录备份与迁移」同构；ChatGPT-Web/LobeChat 导出导入同款）：
