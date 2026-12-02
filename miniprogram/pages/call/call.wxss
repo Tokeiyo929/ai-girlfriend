@@ -15,6 +15,25 @@
   text-align: center;
 }
 
+/* 收起钮（v1.512.0，微信通话页收起箭头同构）：左上小箭头，点一下切回聊天页，
+   通话在底下继续跑（时钟/录音/TTS/流式全在）；聊天页顶部绿条点击揭回 */
+.call-min {
+  position: absolute;
+  top: 150rpx;
+  left: 40rpx;
+  width: 64rpx;
+  height: 64rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 50%;
+}
+.call-min-ico {
+  width: 36rpx;
+  height: 36rpx;
+}
+
 .call-avatar-wrap {
   width: 200rpx;
   height: 200rpx;

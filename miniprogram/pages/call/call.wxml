@@ -10,6 +10,11 @@
     <view wx:else class="call-video-cam call-video-cam-off" bindtap="onCamToggle">开画面</view>
   </view>
   <view class="call-top">
+    <!-- 收起（v1.512.0，微信通话页收起箭头同构）：切回聊天页继续聊，通话在底下接着跑；
+         聊天页顶部绿条「通话中 xx:xx」点击揭回 -->
+    <view class="call-min" bindtap="onMinimize">
+      <image class="call-min-ico" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmZmZmIiBzdHJva2Utd2lkdGg9IjIuMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cG9seWxpbmUgcG9pbnRzPSI2IDE1IDEyIDkgMTggMTUiLz48L3N2Zz4=" />
+    </view>
     <view class="call-avatar-wrap" wx:if="{{!(video && !ringing)}}">
       <image wx:if="{{avatarSrc}}" class="call-avatar" src="{{avatarSrc}}" mode="aspectFill" binderror="avatarFail" />
       <image wx:else class="call-avatar call-avatar-fb" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSI4LjgiIHI9IjQuMSIgZmlsbD0iI0IyQjJCMiIvPjxwYXRoIGQ9Ik0xMiAxNS4yYy00LjQgMC03LjggMi43LTcuOCA2LjZ2LjZoMTUuNnYtLjZjMC0zLjktMy40LTYuNi03LjgtNi42eiIgZmlsbD0iI0IyQjJCMiIvPjwvc3ZnPg==" />

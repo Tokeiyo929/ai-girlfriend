@@ -6,6 +6,7 @@ const config = require("../../utils/config");
 const store = require("../../utils/store");
 const me = require("../../utils/me");
 const mood = require("../../utils/mood");
+const callBridge = require("../../utils/callBridge"); // 通话桥（v1.512.0）：通话收起中回那通电话
 
 Page({
   data: {
@@ -61,6 +62,7 @@ Page({
   },
 
   goCall() {
+    if (callBridge.backToCall()) return; // 通话收起中再点入口=回那通电话，不叠第二通（v1.512.0）
     wx.navigateTo({ url: "/pages/call/call", fail() {} });
   },
 

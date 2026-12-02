@@ -20,6 +20,7 @@ const contactBook = require("../../utils/contact"); // 我推荐名片（v1.458.
 const songBook = require("../../utils/song"); // 我分享歌曲（v1.459.0，微信 ⊕→音乐 同构）：可发的就是人物志歌单四首，同名片双向用卷宗口径
 const chatSession = require("../../application/chatSession");
 const handoffs = require("../../application/handoffs");
+const callBridge = require("../../utils/callBridge"); // 通话桥（v1.512.0）：栈内找通话页实例+回到通话
 const messageComposer = require("../../application/messageComposer");
 const chatLifecycle = require("../../application/chatLifecycle");
 const files = require("../../platform/files");
@@ -140,6 +141,7 @@ Page({
     inputText: "",
     hasInput: false,
     callin: { open: false, opener: "", note: "", mode: "voice" }, // 她主动来电浮条（v1.267.0 语音，v1.463.0 扩视频，接听/挂断）
+    callbar: { open: false, ringing: false, time: "00:00", video: false }, // 通话中悬浮条（v1.512.0，微信 通话收起后聊天页顶部绿条 同构）
     streaming: false,
     muteVideoId: "", // 长按视频→静音播放（v1.464.0，微信同构）：命中的消息 id，播完/暂停即收
     ghostTyping: false, // 输入中抖动（v1.406.0）：迟滞期标题亮熄变奏的页面态，与 streaming 共用标题三元
@@ -395,6 +397,7 @@ Page({
     this.consumeSearchJump();
     this.consumeFavResend();
     this.consumeCallTranscript();
+    this.startCallBar(); // 通话中悬浮条（v1.512.0）：通话页收起压顶时绿条亮起（秒轮询跟通话实例）
     // 输入草稿（v1.229.0）：输入框空才回填（不覆盖正在打的字），有草稿恢复微信同款
     if (!this.data.inputText) {
       const draft = store.loadDraft();
@@ -561,6 +564,7 @@ Page({
 
   onHide() {
     this.flushDraft(); // 防抖窗内的草稿在切走前落盘（v1.431.2）
+    this.stopCallBar(); // 绿条轮询随页隐收（回前台 onShow 再起）
   },
 
   onUnload() {
@@ -571,6 +575,7 @@ Page({
     if (this._remTimer) { clearInterval(this._remTimer); this._remTimer = 0; } // 提醒扫描随页面销毁一并收（v1.415.0）
     if (this._flashTimer) { clearTimeout(this._flashTimer); this._flashTimer = null; }
     this.clearTalkCountdown(); // 录音倒计时随页面销毁一并收（v1.223.0）
+    this.stopCallBar(); // 绿条轮询随页面销毁一并收（v1.512.0）
     if (this.data.recording && this.recorder) this.recorder.stop(); // 录到一半退出：停录，回调被 unloaded 守卫丢弃
     if (this.audio) {
       this.audio.destroy();
@@ -735,6 +740,7 @@ Page({
   // 挂断整段走 callTranscript 交接回这里统一入账（onShow consumeCallTranscript）
   onPlusCall() {
     this.dismissPlus({ stickerOpen: false, smileOpen: false, reactOpen: false, reactQuickOpen: false });
+    if (callBridge.backToCall()) return; // 通话收起中再点入口=回那通电话，不叠第二通（v1.512.0）
     wx.navigateTo({ url: "/pages/call/call", fail() {} });
   },
 
@@ -742,6 +748,7 @@ Page({
   // 开视频态；账本交接同款零直写（挂断整段 callTranscript 回这里统一入账）
   onPlusVideoCall() {
     this.dismissPlus({ stickerOpen: false, smileOpen: false, reactOpen: false, reactQuickOpen: false });
+    if (callBridge.backToCall()) return; // 同上守卫：收起中的通话别被第二通盖掉（v1.512.0）
     wx.navigateTo({ url: "/pages/call/call?mode=video", fail() {} });
   },
 
@@ -1620,11 +1627,45 @@ Page({
   onDiceTap() { this.sendGame("dice"); },
   onRpsTap() { this.sendGame("rps"); },
 
+  // 通话中悬浮条（v1.512.0，微信 通话中切回聊天页顶部绿条 同构）：通话页收起后本实例
+  // 压在通话页上，秒轮询读栈内通话页的计时亮绿条「通话中 xx:xx」；点击 navigateBack
+  // 揭回通话页。通话页不可见时不销毁——时钟/录音/TTS/流式全在底下继续跑，挂断链零改。
+  startCallBar() {
+    this.stopCallBar();
+    this.refreshCallBar(); // 先查一次再起轮：回页瞬间条就要在
+    this._callBarTimer = setInterval(() => this.refreshCallBar(), 1000);
+  },
+
+  stopCallBar() {
+    if (this._callBarTimer) {
+      clearInterval(this._callBarTimer);
+      this._callBarTimer = null;
+    }
+  },
+
+  refreshCallBar() {
+    const call = callBridge.findCall();
+    if (!call) {
+      if (this.data.callbar.open) this.setData({ "callbar.open": false });
+      return;
+    }
+    const label = call.data.ringing ? "等待接听" : "通话中 " + call.data.timeLabel;
+    if (this.data.callbar.open && label === this._callBarLabel) return; // 没变不刷（秒轮询防 setData 抖）
+    this._callBarLabel = label;
+    this.setData({ callbar: { open: true, ringing: !!call.data.ringing, time: call.data.timeLabel, video: !!call.data.video } });
+  },
+
+  // 点绿条回通话：把通话页之上的页面全弹掉（含本聊天实例），通话页回栈顶
+  onCallBarTap() {
+    callBridge.backToCall();
+  },
+
   // 她的来电浮条（v1.267.0 语音，v1.463.0 扩视频——微信来电浮条同构）：接听→通话页她先
   // 开口（opener/note/mode 单条交接键走 callTranscript 同配方，视频带 video=1 进页即开
   // 她画面态），拒接→落灰字「未接听」（pat 家族不进 LLM，通话记录行微信里也没人拿它
   // 聊天），横幅收起。挂断落账用账本唯一写入门（这里就是聊天页）。
   callinAnswer() {
+    if (callBridge.backToCall()) return; // 通话已在进行：回那通电话，不再叠一通（v1.512.0）
     const c = this.data.callin || {};
     this.setData({ callin: { open: false, opener: "", note: "", mode: "voice" } });
     handoffs.put("callIncoming", { opener: c.opener || "喂？", note: c.note || "", mode: c.mode || "voice" });

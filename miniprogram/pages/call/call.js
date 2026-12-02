@@ -7,6 +7,10 @@
 // （无照片回退大头像），我画面=<camera> 小窗（拒绝授权只关窗不阻塞），语音链路全复用；
 // v1.463.0 她主动打来的视频（mode=incoming&video=1）进页同态，灰字「视频通话时长」按
 // 交接 video 标志分岔（聊天页入账侧）。
+// 收起悬浮（v1.512.0，微信 通话中切回聊天页顶部绿条 同构）：左上收起箭头把通话「最小
+// 化」——本页不销毁（navigateTo 再开一个聊天实例压顶），时钟/录音/TTS/流式在底下继续跑；
+// 聊天页顶部绿条「通话中 xx:xx」点击 navigateBack 揭回。挂断链零改（挂断只发生在本页
+// 可见=栈顶时，交接消费靠压顶实例销毁后的 onShow）。
 const config = require("../../utils/config");
 const chatFlow = require("../../utils/chatFlow");
 const store = require("../../utils/store");
@@ -130,6 +134,13 @@ Page({
 
   avatarFail() {
     this.setData({ avatarSrc: "" }); // 加载失败回退灰人像 SVG（同聊天页降级）
+  },
+
+  // 收起（v1.512.0，微信通话页收起箭头同构）：navigateTo 再开一个聊天实例压顶，本页
+  // 原地全须存活（时钟/TTS/流式不停，微信通话后台化同款）；聊天页绿条点击回来。
+  // 不挂断不清账——交接仍只在 hangup 一处发生
+  onMinimize() {
+    wx.navigateTo({ url: "/pages/chat/chat", fail() {} });
   },
 
   // ===== 视频通话（v1.460.0，微信 ⊕→视频通话 同构）=====
