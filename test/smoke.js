@@ -3974,6 +3974,21 @@ asyncTests.push(async function testSearchHistory() {
   ok("ss.q", spage.indexOf("options && options.q") >= 0 && spage.indexOf("decodeURIComponent(options.q).trim()") >= 0 && spage.indexOf("this.pushHist(word)") >= 0, "搜索页收 q 进页即查，入历史与键盘确认同款");
 });
 
+// 搜索页视频 tab（v1.468.0，微信 查找聊天内容→视频 同构收尾）：微信搜索 tab 家族是
+// 图片/视频/链接/文件/语音/日期，项目里五 tab 全齐（v1.197/200/446/447）唯独缺视频——
+// 视频消息账本里在（v1.203.0 起，保存/静音播放链都已成），搜索页却没有去处
+asyncTests.push(async function testSearchVideo() {
+  const spage = require("fs").readFileSync(__dirname + "/../miniprogram/pages/search/search.js", "utf-8");
+  const swxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/search/search.wxml", "utf-8");
+  const swxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/search/search.wxss", "utf-8");
+  ok("vd.tab", spage.indexOf('if (tab === "video") this.collectVideos();') >= 0 && spage.indexOf("videos: []") >= 0, "视频 tab 切换即收集（search.js onTabTap），data 默认 videos 空数组同 photos/links/files 家族");
+  ok("vd.collect", spage.indexOf("collectVideos() {") >= 0 && spage.indexOf(".filter((v) => v.videoPath)") >= 0 && spage.indexOf("videoPath: m.videoPath || \"\"") >= 0 && spage.indexOf(".reverse();") >= 0, "视频墙收账本带 videoPath 消息（撤回 videoPath 已清空天然不出现），安全取字段倒序最新在前（collectPhotos 同款口径）");
+  ok("vd.preview", spage.indexOf("onVideoTap(e)") >= 0 && spage.indexOf('wx.previewMedia({') >= 0 && spage.indexOf('sources: this.data.videos.map((v) => ({ url: v.videoPath, type: "video" }))') >= 0 && spage.indexOf("onVideoMetaTap(e)") >= 0 && spage.indexOf("this.jumpBack(e.currentTarget.dataset.index);") >= 0, "点格 wx.previewMedia 全屏播（sources type:\"video\" 微信视频分类点开即播同款，收全部视频连贯左右滑 current 指当前条），点署名行 jumpBack 跳回原消息（照片墙 onPhotoMetaTap 同款互不串扰）");
+  ok("vd.wxml", swxml.indexOf('data-tab="video"') >= 0 && swxml.indexOf("wx:elif=\"{{tab === 'video'}}\"") >= 0 && swxml.indexOf('class="video-thumb" src="{{item.videoPath}}"') >= 0 && swxml.indexOf('bindtap="onVideoTap"') >= 0 && swxml.indexOf('catchtap="onVideoMetaTap"') >= 0 && swxml.indexOf("还没有视频") >= 0, "第二 tab（图片后）+视频块（photo-grid 同骨架三列墙）：video 组件首帧当封面+静音+无控件+关进度手势（气泡渲染同款封面心智），点格/点署名行各挂事件（photo-cell 防双触发同款）");
+  ok("vd.wxss", swxss.indexOf(".video-thumb {") >= 0 && swxss.indexOf("aspect-ratio: 1;") >= 0 && swxss.indexOf("background: #000;") >= 0, "方图铺满黑底圆角（封面心智），grid/cell/meta 全套复用 photo 墙零新增");
+});
+
+
 // 图片失效灰块占位（v1.201.0 原为存储空间配套；v1.429.12 存储空间页砍除后仍留——清空记录/
 // 相册清理都会让气泡图失效，onImgErr 内存态不落库，重进再报错再占位）
 asyncTests.push(async function testImgFail() {

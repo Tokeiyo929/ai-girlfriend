@@ -29,6 +29,7 @@ Page({
     voices: [],
     links: [],
     files: [],
+    videos: [],
     dayMsgs: [],
     dayLabelOpen: "",
     playingVoice: "",
@@ -91,7 +92,7 @@ Page({
     });
   },
 
-  // 微信搜索分类同构：tab 切换，点「图片」收照片墙、点「日期」收日子列表、
+  // 微信搜索分类同构：tab 切换，点「图片」收照片墙、点「视频」收视频墙、点「日期」收日子列表、
   // 点「语音」收语音列表、点「链接/文件」收卡片列表（均无需关键词）。离开语音 tab 停掉播放
   onTabTap(e) {
     const tab = e.currentTarget.dataset.tab;
@@ -99,6 +100,7 @@ Page({
     if (this.data.tab === "voice") this.stopVoice();
     this.setData({ tab, dayMsgs: [], dayLabelOpen: "" }); // 下钻态只属于日期 tab，切走即清
     if (tab === "img") this.collectPhotos();
+    if (tab === "video") this.collectVideos();
     if (tab === "date") this.collectDates();
     if (tab === "voice") this.collectVoices();
     if (tab === "link") this.collectLinks();
@@ -119,6 +121,37 @@ Page({
       .filter((p) => p.imgPath && !p.sticker)
       .reverse();
     this.setData({ photos });
+  },
+
+  // 视频墙（v1.468.0，微信搜索页视频 tab 同构）：账本里所有带视频消息倒序（她拍给我看的、
+  // 我发的视频都在，撤回 videoPath 已清空天然不出现）。点格 wx.previewMedia 全屏播
+  //（type:"video"，微信视频分类点开即播同款，比照片墙多带 type），点署名行跳回原消息
+  collectVideos() {
+    const history = store.loadHistory();
+    const videos = history
+      .map((m, index) => ({
+        index,
+        videoPath: m.videoPath || "",
+        who: m.role === "user" ? "我" : (config.loadSettings().personaName || "TA"),
+        when: exporter.fmtTime(m.ts)
+      }))
+      .filter((v) => v.videoPath)
+      .reverse();
+    this.setData({ videos });
+  },
+
+  // 点视频全屏预览：previewMedia 收全部视频连贯左右滑（sources type:"video"），current 指当前条
+  onVideoTap(e) {
+    const index = e.currentTarget.dataset.index;
+    wx.previewMedia({
+      sources: this.data.videos.map((v) => ({ url: v.videoPath, type: "video" })),
+      current: index
+    });
+  },
+
+  // 点署名行走 jumpBack 跳回原消息（照片墙 onPhotoMetaTap 同款互不串扰）
+  onVideoMetaTap(e) {
+    this.jumpBack(e.currentTarget.dataset.index);
   },
 
   // 点结果/点图/点日子共用的跳转通道：把目标消息的历史下标交给聊天页（onShow 消费），原路返回

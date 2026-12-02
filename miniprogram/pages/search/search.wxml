@@ -30,10 +30,11 @@
     </view>
   </view>
 
-  <!-- 分类 tab（v1.197.0 图片 + v1.200.0 日期 + v1.446.0 语音 + v1.447.0 链接/文件，微信搜索页 tab 家族同构）：选中项加粗+绿短线 -->
+  <!-- 分类 tab（v1.197.0 图片 + v1.468.0 视频 + v1.200.0 日期 + v1.446.0 语音 + v1.447.0 链接/文件，微信搜索页 tab 家族同构）：选中项加粗+绿短线 -->
   <view class="tabs">
     <view class="tab {{tab === 'all' ? 'on' : ''}}" data-tab="all" bindtap="onTabTap">全部</view>
     <view class="tab {{tab === 'img' ? 'on' : ''}}" data-tab="img" bindtap="onTabTap">图片</view>
+    <view class="tab {{tab === 'video' ? 'on' : ''}}" data-tab="video" bindtap="onTabTap">视频</view>
     <view class="tab {{tab === 'date' ? 'on' : ''}}" data-tab="date" bindtap="onTabTap">日期</view>
     <view class="tab {{tab === 'voice' ? 'on' : ''}}" data-tab="voice" bindtap="onTabTap">语音</view>
     <view class="tab {{tab === 'link' ? 'on' : ''}}" data-tab="link" bindtap="onTabTap">链接</view>
@@ -76,6 +77,23 @@
       </view>
     </view>
     <view wx:if="{{!photos.length}}" class="empty">还没有照片</view>
+  </block>
+
+  <!-- 视频 tab（v1.468.0，微信搜索页视频 tab 同构）：三列视频墙（photo-grid 同骨架），
+       video 组件首帧当封面+静音+无控件（气泡渲染同款封面心智），点格 wx.previewMedia
+       全屏播（type:"video"，微信视频分类点开即播同款），点署名行跳回那条消息 -->
+  <block wx:elif="{{tab === 'video'}}">
+    <view class="photo-grid">
+      <view
+        wx:for="{{videos}}"
+        wx:key="index"
+        class="photo-cell"
+      >
+        <video class="video-thumb" src="{{item.videoPath}}" object-fit="cover" controls="{{false}}" show-center-play-btn="{{false}}" muted enable-progress-gesture="{{false}}" bindtap="onVideoTap" data-index="{{item.index}}" />
+        <view class="photo-meta" catchtap="onVideoMetaTap" data-index="{{item.index}}">{{item.who}} · {{item.when}}</view>
+      </view>
+    </view>
+    <view wx:if="{{!videos.length}}" class="empty">还没有视频</view>
   </block>
 
   <!-- 日期 tab（v1.200.0 日子列表 + v1.448.0 下钻，微信点日子先看当天列表同款）：
