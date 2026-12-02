@@ -4088,6 +4088,9 @@ asyncTests.push(async function testEmoji() {
   ok("em.wxml", wxml.indexOf('class="smile-btn" bindtap="toggleSmile"') >= 0 && wxml.indexOf('wx:if="{{smileOpen || (sheetClosing && sheetKind === \'smile\')}}" class="plus-mask') >= 0 && wxml.indexOf("emoji-grid recent") >= 0 && wxml.indexOf('data-emoji="{{item}}" bindtap="onEmojiTap"') >= 0 && wxml.indexOf("最近使用") >= 0, "输入栏笑脸按钮+最近使用/全量双区网格");
   const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
   ok("em.wxss", wxss.indexOf(".smile-btn::before") >= 0 && wxss.indexOf("box-shadow") >= 0 && wxss.indexOf(".smile-btn::after") >= 0 && wxss.indexOf("repeat(8, 1fr)") >= 0 && wxss.indexOf(".emoji-cell") >= 0, "线稿笑脸 CSS 画（眼睛 box-shadow+嘴弧）+8 列网格");
+  ok("em.peek-wire", src.indexOf('emojiPeek: "", // 按住表情放大预览') >= 0 && src.indexOf("onEmojiTouchStart(e) {") >= 0 && src.indexOf('this.setData({ emojiPeek: e.currentTarget.dataset.emoji || "" });') >= 0 && src.indexOf('if (this.data.emojiPeek) this.setData({ emojiPeek: "" });') >= 0, "按住表情放大预览接线（v1.525.0，微信按住表情→面板上方放大 同构）：touchstart 显/touchend 收，插入仍走 tap（touchend 先清 tap 后到不双插），预览只是视觉陪伴不落账");
+  ok("em.peek-ui", wxml.indexOf('bindtouchstart="onEmojiTouchStart" bindtouchend="onEmojiTouchEnd"') >= 0 && wxml.indexOf('wx:if="{{emojiPeek}}" class="emoji-peek"') >= 0, "双区网格 cell 挂 touchstart/touchend + 面板内 peek 浮层");
+  ok("em.peek-css", wxss.indexOf("page .smile-panel {\n  position: relative;") >= 0 && wxss.indexOf(".emoji-peek") >= 0 && wxss.indexOf("pointer-events: none;") >= 0 && wxss.indexOf("font-size: 150rpx;") >= 0 && wxss.indexOf("@keyframes emojiPop") >= 0, "peek 浮层（v1.525.0）：面板定位锚+上半部居中大字 150rpx+不拦触摸+emojiPop 弹入");
 });
 
 asyncTests.push(async function testVoice() {

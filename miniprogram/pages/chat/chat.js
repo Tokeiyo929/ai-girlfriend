@@ -199,6 +199,7 @@ Page({
     // 表情面板分类（v1.233.0，微信表情面板同构）：emojiTab 指向当前分组索引
     emojiGroups: EMOJI_GROUPS,
     emojiTab: 0,
+    emojiPeek: "", // 按住表情放大预览（v1.525.0，微信按住表情→面板上方放大 同构）：touchstart 显/touchend 收，tap 照常插入
     // 语音消息（v1.206.0，微信按住说话同构）：voiceMode 按住说话/文字两态，recording 按住中，playingVoice 回放中的消息 id
     voiceMode: false,
     recording: false,
@@ -1182,6 +1183,16 @@ Page({
       reactQuickOpen: false,
       recentEmojis: store.loadRecentEmojis()
     });
+  },
+
+  // 按住表情放大预览（v1.525.0，微信按住表情→面板上方放大 同构）：按下即显大字浮层、
+  // 松手收浮层——插入仍走 tap（touchend 先清、tap 后到，不会双插），预览只是视觉陪伴不落账
+  onEmojiTouchStart(e) {
+    this.setData({ emojiPeek: e.currentTarget.dataset.emoji || "" });
+  },
+
+  onEmojiTouchEnd() {
+    if (this.data.emojiPeek) this.setData({ emojiPeek: "" });
   },
 
   // 点选插入输入栏（面板不收，微信同款继续连点），并记进最近使用

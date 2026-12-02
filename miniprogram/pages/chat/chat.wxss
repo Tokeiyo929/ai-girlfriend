@@ -2281,3 +2281,25 @@ page .plus-panel.edit-panel {
 .avatar.pat-shake {
   animation: patShake 0.7s ease-in-out;
 }
+
+/* 表情按住放大预览（v1.525.0，微信按住表情→面板上方放大 同构）：面板上半部居中大字浮层，
+   pointer-events none 不拦触摸；插入仍走 tap，预览只是视觉陪伴不落账 */
+page .smile-panel {
+  position: relative;
+}
+.emoji-peek {
+  position: absolute;
+  top: 24rpx;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 150rpx;
+  line-height: 1.2;
+  pointer-events: none;
+  z-index: 5;
+  animation: emojiPop 0.16s ease-out both;
+}
+@keyframes emojiPop {
+  from { transform: scale(0.6); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
