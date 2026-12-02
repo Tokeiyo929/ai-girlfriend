@@ -3,6 +3,8 @@
 // 短句直出 + TTS 直接念出来。挂断回聊天页整段原样入账 + 一条灰字「通话时长 xx:xx」
 // （pat 家族，微信通话后只落一条通话记录同构）。账本写入只发生在聊天页（唯一写入门），
 // 通话整段走 callTranscript 单条交接（同 searchJump 配方），通话页零直写。
+// 视频通话（v1.460.0，微信 ⊕→视频通话 同构）同页视频态：她画面=心动相册照片轮播
+// （无照片回退大头像），我画面=<camera> 小窗（拒绝授权只关窗不阻塞），语音链路全复用。
 const config = require("../../utils/config");
 const chatFlow = require("../../utils/chatFlow");
 const store = require("../../utils/store");
@@ -16,6 +18,11 @@ const fsm = files.manager();
 // 通语境叮嘱（sysExtra 每轮带）：电话里不长篇大论，一句一句说
 const CALL_EXTRA =
   "\n\n【你们正在语音通话中】这不是打字聊天：回复要像打电话时说的话——口语、短句，" +
+  "一次只说一两句；听不清就让他再说一遍，可以问「你说啥」；挂断前的最后一两句自然收尾。";
+// 视频版叮嘱（v1.460.0）：同语音版口径只换场景词。她画面是这侧的视觉呈现（照片轮播），
+// 不进提示词——模型不该知道自己对着照片墙
+const VIDEO_EXTRA =
+  "\n\n【你们正在视频通话中】这不是打字聊天：回复要像面对面视频时说的话——口语、短句，" +
   "一次只说一两句；听不清就让他再说一遍，可以问「你说啥」；挂断前的最后一两句自然收尾。";
 
 function fmt(sec) {
@@ -40,7 +47,11 @@ Page({
     voiceMode: true, // 语音输入态（v1.432.0 默认按住说话；切键盘兜底不方便出声时打字）
     recording: false, // 按住说话中
     transcribing: false, // 松手转写中（「她正在听…」）
-    voiceReady: true // siliconKey 已配置（false 时字幕区顶挂灰字提示，见 call-mute）
+    voiceReady: true, // siliconKey 已配置（false 时字幕区顶挂灰字提示，见 call-mute）
+    video: false, // 视频通话态（v1.460.0，mode=video 进来即开；切语音可收、切视频可重开）
+    camOpen: false, // 我画面开（scope.camera 授权后才真开，拒绝授权自动关窗降级）
+    photoIdx: 0, // 她画面照片轮播下标
+    photoSrc: "" // 当前她画面图源（心动相册照片，空=回退大头像）
   },
 
   onLoad(options) {
@@ -69,6 +80,15 @@ Page({
         });
       }
     });
+    // 视频通话（v1.460.0）：mode=video 进来即视频态。她的画面=心动相册照片轮播（8s 一换，
+    // 微信视频里她在动的感觉；无照片回退大头像），我画面=<camera> 小窗（授权拒绝只关窗
+    // 不阻塞通话——还能看她+说话）。照片池进页快照：通话中加照片不换这轮的画面。
+    if (options && options.mode === "video") {
+      this.photos = store.loadGallery();
+      this.setData({ video: true, camOpen: true, photoSrc: this.photos[0] || "" });
+      this.startPhotoWheel();
+      this.warmCamera();
+    }
     // 她主动打来的电话（v1.267.0）：聊天页来电浮条接听后带 mode=incoming 进来，
     // 接通即聊（不振铃——她拨的，接听这个动作在聊天页浮条上已发生）；她的开场白
     // （opener）直出上屏+TTS，语境轻锚（note）并进这轮通语境叮嘱，消费即删交接键。
@@ -107,6 +127,94 @@ Page({
 
   avatarFail() {
     this.setData({ avatarSrc: "" }); // 加载失败回退灰人像 SVG（同聊天页降级）
+  },
+
+  // ===== 视频通话（v1.460.0，微信 ⊕→视频通话 同构）=====
+
+  // 她的画面轮播：心动相册照片 8s 一换（微信视频里她在动的感觉）；单张/无照不转。
+  // 切语音收轮，切视频重开
+  startPhotoWheel() {
+    this.stopPhotoWheel();
+    if (!this.photos || this.photos.length < 2) return;
+    this.photoTimer = setInterval(() => {
+      const idx = (this.data.photoIdx + 1) % this.photos.length;
+      this.setData({ photoIdx: idx, photoSrc: this.photos[idx] });
+    }, 8000);
+  },
+
+  stopPhotoWheel() {
+    if (this.photoTimer) {
+      clearInterval(this.photoTimer);
+      this.photoTimer = null;
+    }
+  },
+
+  // 照片加载失败：清图源回退大头像（同 avatarFail 降级口径），轮也收（坏了别闪）
+  onPhotoFail() {
+    this.stopPhotoWheel();
+    this.setData({ photoSrc: "" });
+  },
+
+  // 摄像头授权预热（同录音权限口径）：未授权先弹一次 authorize；拒绝记档关窗，
+  // 点「开画面」时引导去设置页开
+  warmCamera() {
+    wx.getSetting({
+      success: (res) => {
+        const granted = res.authSetting["scope.camera"];
+        if (granted) return;
+        if (granted === false) {
+          this.camDenied = true;
+          this.setData({ camOpen: false });
+          return;
+        }
+        wx.authorize({
+          scope: "scope.camera",
+          fail: () => {
+            this.camDenied = true;
+            this.setData({ camOpen: false });
+          }
+        });
+      }
+    });
+  },
+
+  // 我画面开关：拒绝过权限引导去设置页；开着点窗收画面、关着点窗开画面（微信视频通话
+  // 点自己小窗有动作——这里轻化成开关，点一下就知道在哪控制）
+  onCamToggle() {
+    if (this.camDenied) {
+      wx.showModal({
+        title: "需要摄像头权限",
+        content: "开权限她才能看到你",
+        confirmText: "去设置",
+        success: (r) => {
+          if (!r.confirm) return;
+          wx.openSetting({
+            success: (s) => {
+              if (s.authSetting && s.authSetting["scope.camera"]) {
+                this.camDenied = false;
+                this.setData({ camOpen: true });
+              }
+            },
+            fail() {}
+          });
+        }
+      });
+      return;
+    }
+    this.setData({ camOpen: !this.data.camOpen });
+  },
+
+  // 切语音/视频（微信视频通话同款）：切语音收画面省电（轮播也停），切视频重开画面轮；
+  // 照片下标跨切换保留（回到视频还是刚才那张，不闪跳）
+  onModeToggle() {
+    if (this.data.video) {
+      this.stopPhotoWheel();
+      this.setData({ video: false });
+    } else {
+      this.setData({ video: true, photoSrc: (this.photos && this.photos[this.data.photoIdx]) || "" });
+      this.startPhotoWheel();
+      if (this.data.camOpen && !this.camDenied) this.warmCamera();
+    }
   },
 
   // 免提翻档（v1.429.6，微信语音通话免提键同构）：与设置页「听筒播放语音」同一
@@ -225,7 +333,7 @@ Page({
     this.setData({ thinking: true, curText: "" });
     let payload;
     try {
-      payload = await chatFlow.buildPayload(this.settings, this.hist.concat(this.transcript), null, CALL_EXTRA + (this.callinExtra || ""));
+      payload = await chatFlow.buildPayload(this.settings, this.hist.concat(this.transcript), null, (this.data.video ? VIDEO_EXTRA : CALL_EXTRA) + (this.callinExtra || ""));
     } catch (e) {
       this.setData({ thinking: false, broken: true });
       return;
@@ -279,6 +387,7 @@ Page({
     this.destroyed = true;
     if (this.ringTimer) clearTimeout(this.ringTimer);
     if (this.clock) clearInterval(this.clock);
+    this.stopPhotoWheel(); // 视频轮播同收（onUnload 兜底走这里）
     if (this.streamHandle && this.data.thinking) {
       try { this.streamHandle.abort(); } catch (e) { /* 已结束 */ }
     }

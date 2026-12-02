@@ -246,3 +246,71 @@
   width: 60rpx;
   height: 60rpx;
 }
+
+/* ===== 视频通话（v1.460.0，微信 ⊕→视频通话 同构）===== */
+/* 视频画面层：接通后全屏她的照片（心动相册轮播，无照回退大头像），字幕/输入/按钮
+   全叠在画面上（内容块 position:relative 抬层，画面层 z-index:0 垫底） */
+.call-video {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 0;
+  background: #000;
+}
+
+.call-video-feed {
+  width: 100%;
+  height: 100%;
+}
+
+/* 我画面小窗：右下、字幕区上方（微信视频通话我画面位）；关窗态虚线框点一下重开 */
+.call-video-cam {
+  position: absolute;
+  right: 40rpx;
+  bottom: 380rpx;
+  width: 220rpx;
+  height: 300rpx;
+  border-radius: 16rpx;
+  overflow: hidden;
+  background: #1a1a1a;
+}
+
+.call-video-cam-off {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 24rpx;
+  border: 2rpx dashed rgba(255, 255, 255, 0.32);
+  box-sizing: border-box;
+}
+
+/* 画面层在上时字幕/输入/按钮要浮出来：统一抬层（语音态无画面层，抬层无感） */
+.call-top,
+.call-lines,
+.call-mute,
+.call-bottom,
+.call-btns {
+  position: relative;
+  z-index: 1;
+}
+
+/* 视频态四钮排布：4×132+3×40=648rpx 收窄间距仍居中不出屏 */
+.call-btns.four {
+  gap: 40rpx;
+}
+
+.call-cam,
+.call-swap {
+  background: #ffffff;
+}
+
+.call-cam.off {
+  background: rgba(255, 255, 255, 0.32);
+}
+
+.call-cam.off .call-btn-ico {
+  opacity: 0.4;
+}

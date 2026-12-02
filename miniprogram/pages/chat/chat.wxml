@@ -311,6 +311,10 @@
               <view class="plus-cell" bindtap="onPlusCall">
                   <image class="plus-icon-svg" src="/assets/wechat-chat/voice.png" /><view class="plus-label">语音通话</view>
                 </view>
+              <!-- 视频通话（v1.460.0，微信 ⊕→视频通话 同构）：语音通话旁进视频态通话页，链路见 onPlusVideoCall -->
+              <view class="plus-cell" bindtap="onPlusVideoCall">
+                  <image class="plus-icon-svg" src="/assets/wechat-chat/video-outline.svg" /><view class="plus-label">视频通话</view>
+                </view>
               <view class="plus-cell" bindtap="goGallery">
                   <image class="plus-icon-image" src="/assets/wechat-chat/wx-image.png" /><view class="plus-label">心动相册</view>
                 </view>

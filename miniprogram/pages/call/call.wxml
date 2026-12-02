@@ -1,8 +1,16 @@
 <!-- 语音通话（v1.262.0，微信通话页同构）：深底全屏，头像+名字居中，状态字轮换
      （等待对方接听…/对方正在说话…/计时），通话对话轻字幕+底部按住说话/打字两态+红键挂断 -->
 <view class="call-page">
+  <!-- 视频画面层（v1.460.0，微信视频通话同构）：接通后全屏她的画面（心动相册照片轮播，
+       无照片回退大头像，再回退灰人像）；右下我画面 <camera> 小窗，关窗态点一下重开 -->
+  <view wx:if="{{video && !ringing}}" class="call-video">
+    <image wx:if="{{photoSrc || avatarSrc}}" class="call-video-feed" src="{{photoSrc || avatarSrc}}" mode="aspectFill" binderror="onPhotoFail" />
+    <image wx:else class="call-video-feed call-avatar-fb" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSI4LjgiIHI9IjQuMSIgZmlsbD0iI0IyQjJCMiIvPjxwYXRoIGQ9Ik0xMiAxNS4yYy00LjQgMC03LjggMi43LTcuOCA2LjZ2LjZoMTUuNnYtLjZjMC0zLjktMy40LTYuNi03LjgtNi42eiIgZmlsbD0iI0IyQjJCMiIvPjwvc3ZnPg==" mode="aspectFill" />
+    <camera wx:if="{{camOpen}}" class="call-video-cam" device-position="front" flash="off" resolution="medium" />
+    <view wx:else class="call-video-cam call-video-cam-off" bindtap="onCamToggle">开画面</view>
+  </view>
   <view class="call-top">
-    <view class="call-avatar-wrap">
+    <view class="call-avatar-wrap" wx:if="{{!(video && !ringing)}}">
       <image wx:if="{{avatarSrc}}" class="call-avatar" src="{{avatarSrc}}" mode="aspectFill" binderror="avatarFail" />
       <image wx:else class="call-avatar call-avatar-fb" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSI4LjgiIHI9IjQuMSIgZmlsbD0iI0IyQjJCMiIvPjxwYXRoIGQ9Ik0xMiAxNS4yYy00LjQgMC03LjggMi43LTcuOCA2LjZ2LjZoMTUuNnYtLjZjMC0zLjktMy40LTYuNi03LjgtNi42eiIgZmlsbD0iI0IyQjJCMiIvPjwvc3ZnPg==" />
     </view>
@@ -35,10 +43,23 @@
     </block>
     <view class="call-mode {{voiceMode ? '' : 'kb'}}" bindtap="toggleInputMode"></view>
   </view>
-  <!-- 底部双圆钮（v1.429.6，微信语音通话同款）：挂断红钮在左、免提白钮在右，图标内联 SVG -->
-  <view class="call-btns">
+  <!-- 底部圆钮（v1.429.6 双钮起家，v1.460.0 随视频通话扩到三/四钮，微信通话页同款）：
+       挂断红钮恒左、免提白钮恒右；语音态中间「切视频」（摄像机图标），视频态中间
+       「摄像头开关」（关态半透白）+「切语音」（循环箭头），图标内联 SVG -->
+  <view class="call-btns {{video ? 'four' : ''}}">
     <view class="call-hangup call-btn" bindtap="hangup">
       <image class="call-btn-ico" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZmZmZiI+PHBhdGggZD0iTTEyIDljLTEuNiAwLTMuMTUuMjUtNC42LjcydjMuMWMwIC4zOS0uMjMuNzQtLjU2LjktLjk4LjQ5LTEuODcgMS4xMi0yLjY2IDEuODUtLjE4LjE4LS40My4yOC0uNy4yOC0uMjggMC0uNTMtLjExLS43MS0uMjlMLjI5IDEzLjA4Yy0uMTgtLjE3LS4yOS0uNDItLjI5LS43IDAtLjI4LjExLS41My4yOS0uNzFDMy4zNCA4Ljc4IDcuNDYgNyAxMiA3czguNjYgMS43OCAxMS43MSA0LjY3Yy4xOC4xOC4yOS40My4yOS43MSAwIC4yOC0uMTEuNTMtLjI5LjdsLTIuNDggMi40OGMtLjE4LjE4LS40My4yOS0uNzEuMjktLjI3IDAtLjUyLS4xLS43LS4yOC0uNzktLjczLTEuNjgtMS4zNi0yLjY2LTEuODUtLjMzLS4xNi0uNTYtLjUxLS41Ni0uOXYtMy4xQzE1LjE1IDkuMjUgMTMuNiA5IDEyIDl6Ii8+PC9zdmc+" />
+    </view>
+    <block wx:if="{{video}}">
+      <view class="call-cam call-btn {{camOpen ? '' : 'off'}}" bindtap="onCamToggle">
+        <image class="call-btn-ico" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iIzE5MTkxOSIgZD0iTTUgNWg4YTIgMiAwIDAgMSAyIDJ2MTBhMiAyIDAgMCAxLTIgMkg1YTIgMiAwIDAgMS0yLTJWN2EyIDIgMCAwIDEgMi0yem0xMCA0LjVsNC4zLTIuNmExIDEgMCAwIDEgMS43Ljl2OC40YTEgMSAwIDAgMS0xLjcuOUwxNSAxNC41di01eiIvPjwvc3ZnPg==" />
+      </view>
+      <view class="call-swap call-btn" bindtap="onModeToggle">
+        <image class="call-btn-ico" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iIzE5MTkxOSIgZD0iTTEyIDRWMUw4IDVsNCA0VjZjMy4zMSAwIDYgMi42OSA2IDYgMCAxLjAxLS4yNSAxLjk3LS43IDIuOGwxLjQ2IDEuNDZBNy45MyA3LjkzIDAgMCAwIDIwIDEyYzAtNC40Mi0zLjU4LTgtOC04em0wIDE0Yy0zLjMxIDAtNi0yLjY5LTYtNiAwLTEuMDEuMjUtMS45Ny43LTIuOEw1LjI0IDcuNzRBNy45MyA3LjkzIDAgMCAwIDQgMTJjMCA0LjQyIDMuNTggOCA4IDh2M2w0LTQtNC00djN6Ii8+PC9zdmc+" />
+      </view>
+    </block>
+    <view wx:else class="call-swap call-btn" bindtap="onModeToggle">
+      <image class="call-btn-ico" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iIzE5MTkxOSIgZD0iTTUgNWg4YTIgMiAwIDAgMSAyIDJ2MTBhMiAyIDAgMCAxLTIgMkg1YTIgMiAwIDAgMS0yLTJWN2EyIDIgMCAwIDEgMi0yem0xMCA0LjVsNC4zLTIuNmExIDEgMCAwIDEgMS43Ljl2OC40YTEgMSAwIDAgMS0xLjcuOUwxNSAxNC41di01eiIvPjwvc3ZnPg==" />
     </view>
     <view class="call-spk call-btn {{speakerOn ? '' : 'off'}}" bindtap="onSpeaker">
       <image class="call-btn-ico" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iIzE5MTkxOSI+PHBhdGggZD0iTTMgOXY2aDRsNSA1VjRMNyA5SDN6bTEzLjUgM2MwLTEuNzctMS4wMi0zLjI5LTIuNS00LjAzdjguMDVjMS40OC0uNzMgMi41LTIuMjUgMi41LTQuMDJ6TTE0IDMuMjN2Mi4wNmMyLjg5Ljg2IDUgMy41NCA1IDYuNzFzLTIuMTEgNS44NS01IDYuNzF2Mi4wNmM0LjAxLS45MSA3LTQuNDkgNy04Ljc3cy0yLjk5LTcuODYtNy04Ljc3eiIvPjwvc3ZnPg==" />

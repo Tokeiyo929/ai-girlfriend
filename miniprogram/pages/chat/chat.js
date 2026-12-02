@@ -701,6 +701,13 @@ Page({
     wx.navigateTo({ url: "/pages/call/call", fail() {} });
   },
 
+  // 视频通话（v1.460.0，微信 ⊕→视频通话 同构）：同 onPlusCall 链进通话页带 mode=video
+  // 开视频态；账本交接同款零直写（挂断整段 callTranscript 回这里统一入账）
+  onPlusVideoCall() {
+    this.dismissPlus({ stickerOpen: false, smileOpen: false, reactOpen: false, reactQuickOpen: false });
+    wx.navigateTo({ url: "/pages/call/call?mode=video", fail() {} });
+  },
+
   // 我发文件卡（v1.450.0，微信 ⊕→文件 同构）：小程序进不了系统文件管理器，微信「文件」
   // 入口同款从聊天会话选文件（wx.chooseMessageFromFile，转发给文件传输助手的文件就能选）。
   // 拷进 /aigf_file 落账 role:"user" 带 file（进 LLM 历史——他真实发过的文件要被记住），
