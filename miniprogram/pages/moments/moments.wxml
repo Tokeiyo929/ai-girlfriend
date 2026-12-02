@@ -203,6 +203,9 @@
       maxlength="600"
       auto-height
     />
+    <!-- 字数提示（v1.492.0，微信发表框接近上限显剩余字数 同构）：maxlength 静默截断
+         用户不知情，剩 60 字内显灰字计数、到 0 转红（微信同款计数行） -->
+    <view wx:if="{{pubText.length >= 540}}" class="pub-count {{pubText.length >= 600 ? 'full' : ''}}">还可以输入 {{600 - pubText.length}} 个字</view>
     <view class="pub-grid">
       <view wx:for="{{pubImages}}" wx:key="index" class="pub-cell">
         <image class="pub-img" src="{{item}}" mode="aspectFill" data-index="{{index}}" bindtap="onPubRemove" />

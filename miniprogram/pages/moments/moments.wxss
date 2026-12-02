@@ -705,3 +705,13 @@
   font-size: 32rpx;
   color: var(--wx-link);
 }
+
+/* 发表框字数提示（v1.492.0，微信发表框剩余字数 同构）：接近上限显灰字、到 0 转红 */
+.pub-count {
+  text-align: right;
+  font-size: 22rpx;
+  color: var(--wx-fg-weak);
+}
+.pub-count.full {
+  color: #e64340;
+}
