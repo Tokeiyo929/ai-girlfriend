@@ -4469,6 +4469,11 @@ asyncTests.push(async function testLocationMsg() {
   ok("lc.guard", src.indexOf('const name = (loc && loc.name) || (loc && loc.address) || "";') >= 0 && src.indexOf("fail() {}") >= 0, "空点名兜底地址，取消选点/拒授权静默关面板");
   ok("lc.wxml", wxml.indexOf("item.msg.location && !item.msg.recalled") >= 0 && wxml.indexOf("loc-name") >= 0 && wxml.indexOf("!item.msg.location && !item.msg.type}}\">{{item.msg.content}}") >= 0, "位置卡渲染（撤回灰字不渲染），文字分支排除 location/骰拳 type/转账 防 [位置][骰子] 占位重复出（红包退役 v1.431.11 后排除链已无 red）");
   ok("lc.wxss", wxss.indexOf(".loc-name") >= 0 && wxss.indexOf(".loc-name {\n  color: var(--wx-link);") >= 0 && wxss.indexOf(".loc-addr") >= 0, "蓝字地名卡微信同款配色（名称蓝走链接 token 亮暗自适+地址弱灰）");
+  // v1.473.0 位置卡补全（微信点位置卡→地图详情 同构）：我侧真坐标落账+点卡开地图；她侧裸文字补成蓝字卡
+  ok("lc.geo", composer.indexOf("const lat = o.lat == null || o.lat === \"\" ? NaN : Number(o.lat);") >= 0 && composer.indexOf("hasGeo ? { name, address, lat, lon } : { name, address }") >= 0, "chooseLocation 真经纬度随卡落账（非法值/空串丢弃不带坐标，她侧虚构地点照旧纯展示）");
+  ok("lc.open", src.indexOf("onLocTap(e) {") >= 0 && src.indexOf("Number.isFinite(Number(m.location.lat))") >= 0 && src.indexOf("wx.openLocation({") >= 0, "点位置卡开地图：带坐标才开 wx.openLocation（微信同款大图+POI+周边导航），无坐标/旧卡/她侧卡自守卫不动");
+  ok("lc.tap-wire", wxml.indexOf("class=\"loc-card\" data-id=\"{{item.msg.id}}\" bindtap=\"onLocTap\"") >= 0 && wxml.split("class=\"loc-card\"").length - 1 === 2, "user 侧卡挂 onLocTap（唯一带 data-id 的一处），她侧卡同 class 无 tap");
+  ok("lc.her", wxml.indexOf("!item.msg.file && !item.msg.location && !item.msg.link}}") >= 0 && wxml.split("item.msg.location && !item.msg.recalled").length - 1 === 2, "她发位置补蓝字地名卡（v1.322.0 落账一直裸文字 [位置] 名，收藏页 v1.456.0 有卡形态聊天页没有）：AI 正文排除链加 location 防双份");
 });
 
 asyncTests.push(async function testReaction() {

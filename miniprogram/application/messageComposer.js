@@ -11,10 +11,15 @@ function location(options) {
   const name = String(o.name || "").trim();
   if (!name) return null;
   const address = String(o.address || "");
+  // 坐标（v1.473.0，微信点位置卡→地图详情 同构）：chooseLocation 返回的真实经纬度随卡落账，
+  // 点卡 wx.openLocation 真开地图用；非法值丢弃（她侧位置卡是虚构地点没坐标，照旧纯展示）
+  const lat = o.lat == null || o.lat === "" ? NaN : Number(o.lat);
+  const lon = o.lon == null || o.lon === "" ? NaN : Number(o.lon);
+  const hasGeo = Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
   return {
     id: o.id,
     role: "user",
-    location: { name, address },
+    location: hasGeo ? { name, address, lat, lon } : { name, address },
     content: "[位置] " + name + (address && address !== name ? "（" + address + "）" : ""),
     ts: timestamp(o.ts)
   };

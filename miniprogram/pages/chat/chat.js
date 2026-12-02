@@ -694,6 +694,8 @@ Page({
           id: "m" + this.msgSeq++,
           name,
           address: (loc && loc.address) || "",
+          lat: loc && loc.latitude, // v1.473.0（微信点位置卡→地图详情 同构）：真经纬度随卡落账，点卡 openLocation 用
+          lon: loc && loc.longitude,
           ts: Date.now()
         });
         if (!location) return;
@@ -701,6 +703,22 @@ Page({
         store.saveHistory(messages);
         this.requestAi(messages);
       },
+      fail() {}
+    });
+  },
+
+  // 点位置卡开地图（v1.473.0，微信点位置消息→地图详情 同构）：带坐标的卡 wx.openLocation
+  // 真开内置地图（微信同款：大图+POI 详情+周边导航），取消/返回即回聊天页零落账；她侧位置卡
+  // 是虚构地点没坐标、旧卡也没存坐标，照旧纯展示不可点（v1.456.0 口径不变）
+  onLocTap(e) {
+    const id = e && e.currentTarget && e.currentTarget.dataset.id;
+    const m = id ? this.messages.find((x) => x.id === id) : null;
+    if (!m || !m.location || !Number.isFinite(Number(m.location.lat))) return;
+    wx.openLocation({
+      latitude: Number(m.location.lat),
+      longitude: Number(m.location.lon),
+      name: m.location.name || "",
+      address: m.location.address || "",
       fail() {}
     });
   },
