@@ -12,7 +12,7 @@
     <!-- 头像尾巴（v1.514.0，微信头像右下状态小尾巴 同构）：心情 emoji 小圆徽常驻头像右下，
          点尾巴/心情行都开状态卡；avatar 原 overflow:hidden 收进 wrapper，尾巴悬边不受裁切 -->
     <view class="avatar-wrap">
-      <view class="avatar">
+      <view class="avatar" bindtap="onAvatarPreview">
         <image wx:if="{{meAvatar}}" class="avatar-img" src="{{meAvatar}}" binderror="onAvatarErr" />
         <image wx:elif="{{avatarSrc}}" class="avatar-img" src="{{avatarSrc}}" binderror="onAvatarErr" />
         <image wx:else class="avatar-fb" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSI4LjgiIHI9IjQuMSIgZmlsbD0iI0IyQjJCMiIvPjxwYXRoIGQ9Ik0xMiAxNS4yYy00LjQgMC03LjggMi43LTcuOCA2LjZ2LjZoMTUuNnYtLjZjMC0zLjktMy40LTYuNi03LjgtNi42eiIgZmlsbD0iI0IyQjJCMiIvPjwvc3ZnPg==" />

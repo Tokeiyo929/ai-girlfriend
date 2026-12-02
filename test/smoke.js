@@ -6570,6 +6570,11 @@ asyncTests.push(async function testBackup() {
   // 第一版只做备注，入口文案保留微信全称
   ok("rk.wire", profileJsM.indexOf("onEditRemark() {") >= 0 && profileJsM.indexOf('remarkDraft: config.loadSettings().personaName || ""') >= 0 && profileJsM.indexOf("config.saveSettings(Object.assign({}, config.loadSettings(), { personaName: draft }))") >= 0 && profileJsM.indexOf('"profile.name": draft || "TA"') >= 0 && profileJsM.indexOf("onRemarkDraft(e) {") >= 0 && profileJsM.indexOf("onRemarkPanelTap() {}") >= 0, "备注编辑接线：onEditRemark 开浮层预填 personaName、onRemarkSave trim 落 config.saveSettings 且资料页名字行即时跟上（聊天/朋友圈 onShow 重读同步）、面板 catchtap 拦冒泡只有点遮罩关");
   ok("rk.ui", profileWxmlM.indexOf('class="cell link remark-row"') >= 0 && profileWxmlM.indexOf('bindtap="onEditRemark"') >= 0 && profileWxmlM.indexOf("设置备注和标签") >= 0 && profileWxmlM.indexOf('wx:if="{{remarkOpen}}"') >= 0 && profileWxmlM.indexOf('bindinput="onRemarkDraft"') >= 0 && profileWxmlM.indexOf('bindtap="onRemarkSave"') >= 0 && profileWxmlM.indexOf('focus="{{remarkOpen}}"') >= 0 && profileWxssM.indexOf(".remark-mask") >= 0 && profileWxssM.indexOf(".remark-btn.primary") >= 0 && profileWxssM.indexOf("@keyframes remarkUp") >= 0, "备注形态落位：头像区下「设置备注和标签」独立白条 + 底部滑入编辑浮层（textarea 预填 maxlength=30、提示行说明改完全局跟名、取消/保存双钮绿底保存）");
+  // 点头像开大图预览（v1.519.0，微信点好友头像进头像大图 同构）：资料页头像此前无 tap
+  // 点了没反应——微信同场景点头像开大图全屏预览（系统 previewImage 同形态可保存）。
+  // meAvatar（我的资料）优先，avatarSrc（真账图）兜底，灰人像 SVG 无 URL 静默不动
+  ok("av.wire", profileJsM.indexOf("onAvatarPreview() {") >= 0 && profileJsM.indexOf("const src = this.data.meAvatar || this.data.avatarSrc;") >= 0 && profileJsM.indexOf("if (!src) return;") >= 0 && profileJsM.indexOf("wx.previewImage({ urls: [src], current: src });") >= 0, "头像大图接线：onAvatarPreview 取 meAvatar/avatarSrc 真 URL 开 wx.previewImage（current=src 单图全屏），无图静默不动");
+  ok("av.wxml", profileWxmlM.indexOf('<view class="avatar" bindtap="onAvatarPreview">') >= 0, "头像本体挂 tap（status-tail 尾巴兄弟节点自带 onMoodTap 不冲突，点尾巴开状态卡/点头像开大图各走各链）");
 });
 
 (async () => {

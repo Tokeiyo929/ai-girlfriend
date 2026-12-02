@@ -125,6 +125,15 @@ Page({
     this.setData({ avatarSrc: "" });
   },
 
+  // 点头像开大图预览（v1.519.0，微信点好友头像进头像大图 同构）：资料页头像此前无 tap
+  // 点了没反应，微信同场景点开头像大图全屏预览（系统 previewImage 同形态可保存）；
+  // 加载失败回退灰人像 SVG 时无 URL 可预览，静默不动（微信头像总有大图，这里按真账）
+  onAvatarPreview() {
+    const src = this.data.meAvatar || this.data.avatarSrc;
+    if (!src) return;
+    wx.previewImage({ urls: [src], current: src });
+  },
+
   goChat() {
     wx.navigateBack({ fail: () => wx.redirectTo({ url: "/pages/chat/chat" }) });
   },
