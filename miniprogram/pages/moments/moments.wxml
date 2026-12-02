@@ -42,8 +42,18 @@
       <view class="post-name {{item.kind === 'mine' ? 'post-name-me' : ''}}">{{item.kind === 'mine' ? meName : name}}</view>
       <view class="post-text">{{item.text}}</view>
 
+      <!-- 视频动态（v1.469.0，微信视频动态同构）：video 组件带控件播放，图文/视频互斥渲染视频优先 -->
+      <video
+        wx:if="{{item.video}}"
+        class="post-video"
+        src="{{item.video}}"
+        object-fit="contain"
+        controls="{{true}}"
+        enable-progress-gesture="{{false}}"
+      />
+
       <!-- 我的动态九宫格（v1.303.0，微信同款：1 图大图、4 图两列、其余三列） -->
-      <view wx:if="{{item.images && item.images.length}}" class="imgs {{item.images.length === 1 ? 'one' : ''}} {{item.images.length === 4 ? 'four' : ''}}">
+      <view wx:elif="{{item.images && item.images.length}}" class="imgs {{item.images.length === 1 ? 'one' : ''}} {{item.images.length === 4 ? 'four' : ''}}">
         <image
           wx:for="{{item.images}}"
           wx:for-item="img"
@@ -130,7 +140,7 @@
     <view class="pub-head">
       <view class="pub-cancel" bindtap="onPubCancel">取消</view>
       <view class="pub-title">发表文字</view>
-      <view class="pub-send {{pubText || pubImages.length ? '' : 'dim'}}" bindtap="onPubSend">发表</view>
+      <view class="pub-send {{pubText || pubImages.length || pubVideo ? '' : 'dim'}}" bindtap="onPubSend">发表</view>
     </view>
     <textarea
       class="pub-text"
@@ -145,7 +155,12 @@
         <image class="pub-img" src="{{item}}" mode="aspectFill" data-index="{{index}}" bindtap="onPubRemove" />
         <view class="pub-x" data-index="{{index}}" bindtap="onPubRemove">×</view>
       </view>
-      <view wx:if="{{pubImages.length < 9}}" class="pub-add" bindtap="onPickImages">＋</view>
+      <!-- 待发视频预览（v1.469.0，微信相册选视频同款）：一格视频，点 × 重选 -->
+      <view wx:if="{{pubVideo}}" class="pub-cell">
+        <video class="pub-video" src="{{pubVideo}}" object-fit="cover" controls="{{false}}" />
+        <view class="pub-x" bindtap="onPubRemoveVideo">×</view>
+      </view>
+      <view wx:if="{{pubVideo || pubImages.length < 9}}" class="pub-add" bindtap="onPickImages">＋</view>
     </view>
     <view class="pub-hint">点图可移除 · 只存在这台手机</view>
   </view>

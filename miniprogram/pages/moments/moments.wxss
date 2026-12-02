@@ -346,6 +346,16 @@
   grid-template-columns: repeat(2, 192rpx);
 }
 
+/* 视频动态（v1.469.0，微信视频动态同构）：正文 video 宽度铺满黑底圆角，
+   图集三列 192rpx 的宽度对齐 */
+.post-video {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 4rpx;
+  background: #000;
+  margin-top: 12rpx;
+}
+
 /* 我的动态：时间下小灰提示 + 整行长按热区 */
 .del-zone {
   position: absolute;
@@ -437,6 +447,14 @@
   width: 100%;
   height: 100%;
   border-radius: 8rpx;
+}
+
+/* 发表面板待发视频预览（v1.469.0，微信相册选视频同款）：铺满 pub-cell 同尺寸格 */
+.pub-video {
+  width: 100%;
+  height: 100%;
+  border-radius: 8rpx;
+  background: #000;
 }
 
 .pub-x {

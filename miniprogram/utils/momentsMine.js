@@ -2,6 +2,8 @@ const storage = require("../platform/storage");
 // 我的动态（v1.303.0，朋友圈原生化）：他自己在朋友圈发的图文（文字 + 最多 9 图），
 // 与她的动态（utils/feed）按时间混排展示。纯本地：图落盘 USER_DATA_PATH/aigf_moment/
 // （chooseMedia 的 temp 路径会失效，必须拷贝；同 me.js 头像落盘先例）。
+// v1.469.0 视频动态：微信右上角相机选视频的纯视频形态（视频+文字，图文/视频互斥），
+// 视频同目录落盘（id-v.ext），remove 连视频一起清。
 // 她的互动注入块只接她动态上的点赞/评论（feed.block）。
 // v1.411.0 双向互动：我的动态带 hr 账（她给我点赞/评论，utils/hermoments 决策，
 // sanitize 白名单收 hr 字段），朋友圈从单向变双向。
@@ -43,7 +45,8 @@ function sanitizeHr(v) {
   return { ts: ts, like: like, comments: comments };
 }
 
-// 入库结构白名单化：id/at/text/images（+v1.411.0 hr 她的互动账），防手改 storage 带进脏字段
+// 入库结构白名单化：id/at/text/images（+v1.411.0 hr 她的互动账；+v1.469.0 video 视频动态），
+// 防手改 storage 带进脏字段
 function sanitize(v) {
   if (!v || typeof v !== "object") return null;
   if (typeof v.id !== "string" || !v.id) return null;
@@ -51,8 +54,10 @@ function sanitize(v) {
   const text = typeof v.text === "string" ? v.text.slice(0, 600) : "";
   let images = Array.isArray(v.images) ? v.images : [];
   images = images.filter((x) => typeof x === "string" && x).slice(0, 9);
-  if (!text && !images.length) return null;
+  const video = typeof v.video === "string" && v.video ? v.video : "";
+  if (!text && !images.length && !video) return null;
   const post = { id: v.id, at: at, text: text, images: images };
+  if (video) post.video = video; // 图文/视频互斥由 add() 保证，渲染视频优先
   const hr = sanitizeHr(v.hr);
   if (hr) post.hr = hr;
   return post;
@@ -107,9 +112,38 @@ function copyImages(id, tempPaths) {
   });
 }
 
-// 发一条我的动态（文字与图至少其一）。返回 Promise<post|null>。
-function add(text, tempPaths, now) {
+// 视频动态拷盘（v1.469.0，微信视频动态同款）：temp 视频路径会失效必须拷；目标名用
+// post id + -v 后缀天然不撞。拷失败 resolve 空串，由 add() 不入库（发表失败可重试）。
+function copyVideo(id, tempPath) {
+  return new Promise((resolve) => {
+    const m = String(tempPath || "").match(/\.([A-Za-z0-9]{1,4})$/);
+    const dest = DIR + "/" + id + "-v." + (m ? m[1].toLowerCase() : "mp4");
+    fsm().copyFile({
+      srcPath: tempPath,
+      destPath: dest,
+      success: () => resolve(dest),
+      fail: () => resolve("")
+    });
+  });
+}
+
+// 发一条我的动态（v1.303.0 图文；v1.469.0 收视频——微信相册混选的纯视频形态，
+// 图文/视频互斥：带视频就不带图）。返回 Promise<post|null>。
+function add(text, tempPaths, now, videoPath) {
   const t = String(text || "").trim().slice(0, 600);
+  const vid = typeof videoPath === "string" && videoPath ? videoPath : "";
+  if (vid) {
+    const id = "me" + (now || Date.now());
+    return copyVideo(id, vid).then((video) => {
+      if (!video) return null; // 视频拷失败不发，页面 toast 后可重试
+      const post = sanitize({ id: id, at: now || Date.now(), text: t, images: [], video: video });
+      const list = load();
+      list.push(post);
+      while (list.length > CAP) list.shift();
+      save(list);
+      return post;
+    });
+  }
   const imgs = (tempPaths || []).filter((x) => typeof x === "string" && x).slice(0, 9);
   if (!t && !imgs.length) return Promise.resolve(null);
   const id = "me" + (now || Date.now());
@@ -124,7 +158,7 @@ function add(text, tempPaths, now) {
   });
 }
 
-// 删除自己的动态：图片文件一并清掉（unlink complete 兜底，文件不在也不炸）
+// 删除自己的动态：图片/视频文件一并清掉（unlink complete 兜底，文件不在也不炸）
 function remove(id) {
   const list = load();
   const post = list.find((x) => x.id === id);
@@ -132,6 +166,7 @@ function remove(id) {
   (post.images || []).forEach((p) => {
     fsm().unlink({ filePath: p, complete: () => {} });
   });
+  if (post.video) fsm().unlink({ filePath: post.video, complete: () => {} });
   save(list.filter((x) => x.id !== id));
   return true;
 }

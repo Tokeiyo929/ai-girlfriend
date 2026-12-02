@@ -46,6 +46,7 @@ Page({
     pubClosing: false,
     pubText: "",
     pubImages: [],
+    pubVideo: "",
     pubBusy: false
   },
 
@@ -148,6 +149,7 @@ Page({
         at: p.at,
         text: p.text,
         images: p.images || [],
+        video: p.video || "",
         herLike: (p.hr && p.hr.like) || 0,
         // 楼中楼 label（v1.412.0）：我的回复行「我 回复 她：」、她的回回行「她 回复 我：」、
         // 她的评论行「她：」；hers=她的行才可长按回复
@@ -264,12 +266,12 @@ Page({
       clearTimeout(this._pubCloseTimer);
       this._pubCloseTimer = null;
     }
-    this.setData({ pubOpen: true, pubClosing: false, pubText: "", pubImages: [] });
+    this.setData({ pubOpen: true, pubClosing: false, pubText: "", pubImages: [], pubVideo: "" });
   },
 
   onPubCancel() {
     if (!this.data.pubOpen) return;
-    this.setData({ pubOpen: false, pubClosing: true, pubText: "", pubImages: [] });
+    this.setData({ pubOpen: false, pubClosing: true, pubText: "", pubImages: [], pubVideo: "" });
     this._pubCloseTimer = setTimeout(() => {
       this._pubCloseTimer = null;
       this.setData({ pubClosing: false });
@@ -280,17 +282,25 @@ Page({
     this.setData({ pubText: e.detail.value });
   },
 
-  // 选图（微信同款最多 9 张，压缩档；已有几张补几张）
+  // 选媒体（v1.469.0 微信相册混选同构：图片/视频都可选，选中视频即纯视频动态——
+  // 图文/视频互斥，重选视频换视频、选图换图文）
   onPickImages() {
     if (this.data.pubBusy) return;
     wx.chooseMedia({
-      count: PUB_MAX - this.data.pubImages.length,
-      mediaType: ["image"],
+      count: this.data.pubVideo ? 1 : PUB_MAX - this.data.pubImages.length,
+      mediaType: ["image", "video"],
       sizeType: ["compressed"],
       sourceType: ["album", "camera"],
+      maxDuration: 30,
       success: (res) => {
-        const paths = (res.tempFiles || []).map((f) => f.tempFilePath).filter(Boolean);
-        this.setData({ pubImages: this.data.pubImages.concat(paths).slice(0, PUB_MAX) });
+        const files = res.tempFiles || [];
+        const vid = files.find((f) => f.fileType === "video" && f.tempFilePath);
+        if (vid) {
+          this.setData({ pubVideo: vid.tempFilePath, pubImages: [] }); // 微信同款：视频动态不带图
+          return;
+        }
+        const paths = files.map((f) => f.tempFilePath).filter(Boolean);
+        this.setData({ pubImages: this.data.pubImages.concat(paths).slice(0, PUB_MAX), pubVideo: "" });
       }
     });
   },
@@ -302,18 +312,23 @@ Page({
     this.setData({ pubImages: imgs });
   },
 
-  // 发表：temp 图落盘到 USER_DATA_PATH/aigf_moment/ 再入库混排（空文字+空图不发）
+  // 移除待发视频（v1.469.0，发表面板视频格 × 同款）
+  onPubRemoveVideo() {
+    this.setData({ pubVideo: "" });
+  },
+
+  // 发表：temp 图/视频落盘到 USER_DATA_PATH/aigf_moment/ 再入库混排（空文字+空图+空视频不发）
   onPubSend() {
     if (this.data.pubBusy) return;
-    if (!this.data.pubText.trim() && !this.data.pubImages.length) {
+    if (!this.data.pubText.trim() && !this.data.pubImages.length && !this.data.pubVideo) {
       wx.showToast({ title: "说点什么或配张图", icon: "none" });
       return;
     }
     this.setData({ pubBusy: true });
     momentsMine
-      .add(this.data.pubText, this.data.pubImages)
+      .add(this.data.pubText, this.data.pubImages, undefined, this.data.pubVideo)
       .then(() => {
-        this.setData({ pubOpen: false, pubClosing: true, pubText: "", pubImages: [], pubBusy: false });
+        this.setData({ pubOpen: false, pubClosing: true, pubText: "", pubImages: [], pubVideo: "", pubBusy: false });
         this._pubCloseTimer = setTimeout(() => {
           this._pubCloseTimer = null;
           this.setData({ pubClosing: false });

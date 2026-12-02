@@ -5740,6 +5740,15 @@ asyncTests.push(async function testV1303() {
   ok("mm.remove", momentsMine.remove("me1700000001000") === true && momentsMine.load().length === 1);
   ok("mm.remove-unlink", fsmCalls.unlinked.indexOf("D:/u/aigf_moment/me1700000001000-0.jpeg") >= 0); // 图文件一并清
   ok("mm.remove-miss", momentsMine.remove("me999") === false);
+  // 视频动态（v1.469.0，微信相册混选同构）：纯视频+文字，图文/视频互斥，temp 落盘 id-v.ext
+  fsmCalls.unlinked.length = 0;
+  const pv1 = await momentsMine.add("看我拍的", [], 1700000002000, "D:/tmp/v.MOV");
+  ok("mm.add-video", pv1 && pv1.video === "D:/u/aigf_moment/me1700000002000-v.mov" && pv1.images.length === 0); // 拷盘+小写扩展名+不带图
+  const pv2 = await momentsMine.add("", [], 1700000003000, "D:/tmp/v2.mp4");
+  ok("mm.add-video-only", pv2 && pv2.text === "" && pv2.video === "D:/u/aigf_moment/me1700000003000-v.mp4"); // 纯视频无文字可发
+  const pv3 = await momentsMine.add("纯文字兜底", [], 1700000004000, "");
+  ok("mm.add-video-empty", pv3 && pv3.text === "纯文字兜底" && !pv3.video); // videoPath 空走旧图文口径不变
+  ok("mm.remove-video-unlink", momentsMine.remove("me1700000002000") === true && fsmCalls.unlinked.indexOf("D:/u/aigf_moment/me1700000002000-v.mov") >= 0); // 视频文件一并清
   // 脏数据白名单化：无 id 丢弃、空条目丢弃、图数组截 9
   storage.aigf_moments_mine = [
     { at: 1 },
@@ -5767,6 +5776,12 @@ asyncTests.push(async function testV1303() {
   ok("pm.me-attrib", mWxml.indexOf("{{meName}}觉得赞") >= 0 && mWxml.indexOf("{{c.label}}") >= 0 && mJs.indexOf('label: c.reply ? this.data.name + " 回复 " + this.data.meName + "：" : this.data.meName + "："') >= 0 && mWxml.indexOf("{{meName}}</view>") >= 0);
   const mmSrc = fsV.readFileSync(__dirname + "/../miniprogram/utils/momentsMine.js", "utf8");
   ok("pm.key-audit", mmSrc.indexOf("aigf_moments_mine") >= 0 && mJs.indexOf("momentsMine.load()") >= 0); // key 常量在 util 里，页面经 util 读写
+  // v1.469.0 视频动态：页面选媒体/预览/发表/渲染全链钉
+  ok("pm.pub-video-wire", mJs.indexOf("pubVideo: \"\"") >= 0 && mJs.indexOf("mediaType: [\"image\", \"video\"]") >= 0 && mJs.indexOf("f.fileType === \"video\"") >= 0 && mJs.indexOf(".add(this.data.pubText, this.data.pubImages, undefined, this.data.pubVideo)") >= 0 && mJs.indexOf("onPubRemoveVideo()") >= 0 && mJs.indexOf("video: p.video || \"\"") >= 0);
+  ok("pm.post-video-wxml", mWxml.indexOf('wx:if="{{item.video}}"') >= 0 && mWxml.indexOf("class=\"post-video\"") >= 0 && mWxml.indexOf('wx:elif="{{item.images && item.images.length}}"') >= 0);
+  ok("pm.pub-video-wxml", mWxml.indexOf('wx:if="{{pubVideo}}"') >= 0 && mWxml.indexOf("bindtap=\"onPubRemoveVideo\"") >= 0 && mWxml.indexOf("pubText || pubImages.length || pubVideo") >= 0);
+  const mWxss = fsV.readFileSync(__dirname + "/../miniprogram/pages/moments/moments.wxss", "utf8");
+  ok("pm.wxss-video", mWxss.indexOf(".post-video") >= 0 && mWxss.indexOf(".pub-video") >= 0);
 });
 
 
