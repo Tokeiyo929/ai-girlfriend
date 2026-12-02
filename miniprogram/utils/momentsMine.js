@@ -79,6 +79,7 @@ function sanitize(v) {
   if (hr) post.hr = hr;
   if (v.pinned === 1) post.pinned = 1; // 置顶（v1.477.0）只认 1，其余视作未置顶
   if (v.vis === 1) post.vis = 1; // 私密（v1.485.0）只认 1，其余视作公开（无字段=账形归一）
+  if (v.edited === 1) post.edited = 1; // 已编辑标（v1.486.0）只认 1，其余视作未编辑（账形归一）
   return post;
 }
 
@@ -224,6 +225,22 @@ function setPinned(id, pinned) {
   return 1;
 }
 
+// 编辑动态文字（v1.486.0，微信长按自己朋友圈→编辑 同构）：只改 text，图/视频/位置/
+// 置顶/私密/她的互动账（hr）全保留（微信同款：编辑后赞评不动）。编辑成功落 edited:1
+//（微信重新发表后时间旁「已编辑」小字同构）。编辑成空文字：纯文字动态拒收（没内容
+// 不发），带图/视频的允许（纯图/纯视频动态本来就没字）。返回 1 成功 / 0 没改成。
+function edit(id, text) {
+  const list = load();
+  const p = list.find((x) => x.id === id);
+  if (!p) return 0;
+  const t = String(text == null ? "" : text).trim().slice(0, 600);
+  if (!t && !p.images.length && !p.video) return 0; // 没图没视频不能编成空条
+  p.text = t;
+  p.edited = 1;
+  save(list);
+  return 1;
+}
+
 // 删除自己的楼中楼回复（v1.479.0，微信长按自己的评论→删除 同构）：只删 reply:1 的
 // 我的回复行——她的评论（无 reply）/她的回回（reply:2）不是我的楼，删不得。返回 1 成功 / 0 没删。
 function delReply(id, idx) {
@@ -248,5 +265,6 @@ module.exports = {
   remove: remove,
   addReply: addReply,
   setPinned: setPinned,
+  edit: edit,
   delReply: delReply
 };

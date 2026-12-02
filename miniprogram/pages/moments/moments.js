@@ -324,6 +324,7 @@ Page({
         loc: p.loc || null,
         pinned: p.pinned ? 1 : 0,
         vis: p.vis ? 1 : 0, // 私密标（v1.485.0）：时间旁挂「仅自己可见」小锁标
+        edited: p.edited ? 1 : 0, // 已编辑标（v1.486.0）：时间旁挂「已编辑」小字
         herLike: (p.hr && p.hr.like) || 0,
         // 楼中楼 label（v1.412.0）：我的回复行「我 回复 她：」、她的回回行「她 回复 我：」、
         // 她的评论行「她：」；hers=她的行才可长按回复
@@ -641,20 +642,44 @@ Page({
   // 点图预览（v1.472.0）/点位置地图（v1.474.0）/点头像全挡成死区——tap 命中最上层兄弟节点，
   // 子节点 handler 根本不触发。长按挂 .post 容器后 tap 天然落子节点；她侧长按无菜单 kind
   // 守卫 return（微信长按别人动态同款零动作）。mine 长按弹菜单（v1.477.0，微信长按自己
-  // 朋友圈同款）：置顶（已置顶显「取消置顶」）/ 删除，删除走原确认链零改
+  // 朋友圈同款）：置顶（已置顶显「取消置顶」）/ 编辑（v1.486.0 微信 8.0.37 长按自己
+  // 朋友圈可编辑文字 同构）/ 删除，删除走原确认链零改
   onPostLongPress(e) {
     const it = this.data.items.find((x) => x.key === e.currentTarget.dataset.key);
     if (!it || it.kind !== "mine") return;
     const pinned = !!it.pinned;
     wx.showActionSheet({
-      itemList: [pinned ? "取消置顶" : "置顶", "删除"],
+      itemList: [pinned ? "取消置顶" : "置顶", "编辑", "删除"],
       success: (res) => {
         if (res.tapIndex === 0) {
           momentsMine.setPinned(it.key, !pinned);
           this.refresh();
         } else if (res.tapIndex === 1) {
+          this.onEditMine(it);
+        } else if (res.tapIndex === 2) {
           this.onDelMine({ currentTarget: { dataset: { id: it.key } } });
         }
+      },
+      fail() {}
+    });
+  },
+
+  // 编辑动态文字（v1.486.0，微信长按自己朋友圈→编辑 同构）：弹输入框带原文预填
+  //（wx.showModal editable，基础库 2.17.1+），确认后 momentsMine.edit 落账 refresh——
+  // 图/视频/位置/置顶/私密/她的互动账全保留（微信同款编辑只改文字），空文案且没图没
+  // 视频账层拒收 toast；取消/失败零改动
+  onEditMine(it) {
+    wx.showModal({
+      title: "编辑",
+      editable: true,
+      placeholderText: it.text || "说点什么…",
+      success: (r) => {
+        if (!r.confirm) return; // 取消不改
+        if (!momentsMine.edit(it.key, r.content)) {
+          wx.showToast({ title: "没图没视频，得写点什么", icon: "none" });
+          return;
+        }
+        this.refresh();
       },
       fail() {}
     });

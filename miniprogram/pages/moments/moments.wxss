@@ -689,3 +689,10 @@
   font-size: 30rpx;
   color: var(--wx-link);
 }
+
+/* 已编辑小字（v1.486.0，微信编辑朋友圈时间旁「已编辑」同构）：同 post-lock 灰阶家族参数 */
+.post-edit {
+  margin-left: 10rpx;
+  font-size: 22rpx;
+  color: var(--wx-fg-weak);
+}

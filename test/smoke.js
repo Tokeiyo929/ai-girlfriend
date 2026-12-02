@@ -5819,6 +5819,20 @@ asyncTests.push(async function testV1303() {
   ok("mm.vis-add", mv1 && mv1.vis === 1 && momentsMine.load().find((x) => x.id === "me1700000008000").vis === 1, "私密动态落账（momentsMine.add 第六参 vis，v1.485.0）：vis===1 随动态入库（微信发朋友圈选「私密」同构），公开动态不落字段；图文/视频两分支都带 vis");
   storage.aigf_moments_mine[storage.aigf_moments_mine.length - 1].vis = 2;
   ok("mm.vis-san", momentsMine.load().find((x) => x.id === "me1700000008000").vis === undefined, "私密标白名单（momentsMine.sanitize，v1.485.0）：vis 只认 1，其余值（手改 2/负数）视作公开无字段——账形归一，公开态永不残留脏标记");
+  // 编辑动态文字（v1.486.0，微信长按自己朋友圈→编辑 同构）：edit 只改 text，其余账全保留
+  momentsMine.setPinned("me1700000008000", true);
+  storage.aigf_moments_mine[storage.aigf_moments_mine.length - 1].hr = { ts: 5, like: 1, comments: [{ text: "夸", ts: 5 }] };
+  ok("mm.edit", momentsMine.edit("me1700000008000", "改过的话") === 1
+    && momentsMine.load().find((x) => x.id === "me1700000008000").text === "改过的话"
+    && momentsMine.load().find((x) => x.id === "me1700000008000").edited === 1
+    && momentsMine.load().find((x) => x.id === "me1700000008000").pinned === 1
+    && momentsMine.load().find((x) => x.id === "me1700000008000").hr.like === 1
+    && momentsMine.edit("me1700000008000", "  ") === 0
+    && momentsMine.edit("me-no", "x") === 0, "编辑动态文字（momentsMine.edit，v1.486.0）：改文字落 edited:1（微信编辑朋友圈时间旁「已编辑」同构），位置/置顶/她的互动账（hr）全保留（微信同款编辑只改文字赞评不动）；纯文字动态编成空白拒收返回 0（没图没视频不能编成空条），找不到 id 返回 0");
+  storage.aigf_moments_mine.push({ id: "me486", at: 6, text: "配图", images: ["a.jpg"] });
+  ok("mm.edit-empty", momentsMine.edit("me486", "") === 1 && momentsMine.load().find((x) => x.id === "me486").text === "" && momentsMine.load().find((x) => x.id === "me486").edited === 1, "带图动态编成空文字放行（momentsMine.edit，v1.486.0）：纯图动态本来就没字（微信同款），空文字拒收只限没图没视频的纯文字条");
+  storage.aigf_moments_mine[storage.aigf_moments_mine.length - 1].edited = 2;
+  ok("mm.edit-san", momentsMine.load().find((x) => x.id === "me486").edited === undefined, "已编辑标白名单（momentsMine.sanitize，v1.486.0）：edited 只认 1，其余值（手改 2/负数）视作未编辑无字段——账形归一，未编辑态永不残留脏标记");
   // 删动态连带清通知（v1.484.0，微信 动态删了消息页对应通知条跟着消失 同构）
   const storeHere = require("../miniprogram/utils/store");
   storage.aigf_moments_mine = [{ id: "me484", at: 5, text: "要删的", images: [] }];
@@ -5894,7 +5908,7 @@ asyncTests.push(async function testV1303() {
   ok("pm.long-wire", mJs.indexOf("onPostLongPress(e)") >= 0 && mJs.indexOf('if (!it || it.kind !== "mine") return;') >= 0 && mJs.indexOf("this.onDelMine({ currentTarget: { dataset: { id: it.key } } });") >= 0 && mWxml.indexOf('bindlongpress="onPostLongPress"') >= 0, "长按热区上移 .post 容器（moments.js onPostLongPress + wxml）：del-zone 绝对定位铺整行把我侧点图预览/点位置地图全挡成死区（tap 命中最上层兄弟节点子 handler 不触发）——长按挂容器 tap 天然落子节点，她侧长按 kind 守卫 return 零动作（微信长按别人动态同款），删除确认仍走 onDelMine 原链");
   ok("pm.long-clean", mWxml.indexOf("del-zone") < 0 && mWxss.indexOf(".del-zone") < 0 && mWxml.indexOf('catchlongpress="onCmtLongStop"') >= 0, "del-zone 退役（v1.476.0）：wxml/wxss 零残留，我的回复框 catchlongpress=onCmtLongStop 断容器冒泡——输入框长按是文本编辑不弹删除确认（微信同款）");
   // 置顶（v1.477.0，微信长按自己朋友圈→置顶 同构）：长按弹菜单 + 置顶分桶排最上
-  ok("pm.pin-wire", mJs.indexOf('itemList: [pinned ? "取消置顶" : "置顶", "删除"]') >= 0 && mJs.indexOf("momentsMine.setPinned(it.key, !pinned)") >= 0 && mJs.indexOf("this.refresh();") >= 0, "长按菜单（moments.js onPostLongPress）：mine 长按 wx.showActionSheet 两项——置顶（已置顶显「取消置顶」，setPinned 翻转后 refresh）/ 删除（tapIndex 1 走原 onDelMine 确认链零改），她侧 kind 守卫 return 依旧零动作");
+  ok("pm.pin-wire", mJs.indexOf('pinned ? "取消置顶" : "置顶"') >= 0 && mJs.indexOf("momentsMine.setPinned(it.key, !pinned)") >= 0 && mJs.indexOf("this.refresh();") >= 0, "长按菜单（moments.js onPostLongPress）：mine 长按 wx.showActionSheet 三项——置顶（已置顶显「取消置顶」，setPinned 翻转后 refresh，v1.486.0 起居 tapIndex 0）/ 编辑（tapIndex 1，v1.486.0）/ 删除（tapIndex 2 走原 onDelMine 确认链零改），她侧 kind 守卫 return 依旧零动作");
   ok("pm.pin-sort", mJs.indexOf("pinned: p.pinned ? 1 : 0") >= 0 && mJs.indexOf("const pinnedTop = items.filter((x) => x.pinned)") >= 0 && mJs.indexOf("pinnedTop.concat(items.filter((x) => !x.pinned))") >= 0, "置顶排最上（moments.js refresh）：mine 映射带 pinned 字段，时间倒序排完后稳定分桶——置顶的我的动态提到列表头、桶内保持时间倒序，微信同款置顶无任何标记只挪序（空桶走原序零破坏）");
   // 长按删除自己的评论/回复（v1.479.0，微信长按自己的评论→删除 同构）：两侧楼中楼行长按分岔
   ok("pm.cmt-del-wire", mJs.indexOf("onCmtPress(e)") >= 0 && mJs.indexOf("if (e.currentTarget.dataset.her)") >= 0 && mJs.indexOf('"删除这条评论？"') >= 0 && mJs.indexOf("feed.removeComment(id, idx)") >= 0 && mJs.indexOf("her: c.reply === 1 ? 1 : 0") >= 0 && mWxml.indexOf('bindlongpress="onCmtPress"') >= 0 && mWxml.indexOf('data-her="{{c.her}}"') >= 0, "她的动态评论行长按（moments.js onCmtPress + wxml）：cmt-line 挂 bindlongpress 带 data-her（her=她的楼中楼回复行），我的评论行弹「删除」确认后 feed.removeComment 真删（楼没了回复没处挂），她的回复行长按只复制——别人的评论删不得");
@@ -5916,6 +5930,10 @@ asyncTests.push(async function testV1303() {
   ok("pm.vis-wire", mJs.indexOf("onPubVis()") >= 0 && mJs.indexOf("onVisPick(e)") >= 0 && mJs.indexOf("onVisClose()") >= 0 && mJs.indexOf("this.data.pubVis)") >= 0 && mJs.indexOf("vis: p.vis ? 1 : 0") >= 0 && mJs.indexOf("pubVis: 0, visOpen: false") >= 0, "谁可以看接线（moments.js，v1.485.0）：onPubVis 开浮层、onVisPick 按 data-vis 落 pubVis 即收（微信同款点完即回发表时才生效）、onPubSend 传第六参 vis 给 momentsMine.add、items 映射带 vis 渲染锁标；打开/取消/发表全链复位 pubVis+visOpen（浮层状态卫生同家族）");
   ok("pm.vis-wxml", mWxml.indexOf('bindtap="onPubVis"') >= 0 && mWxml.indexOf("{{pubVis ? '私密' : '公开'}}") >= 0 && mWxml.indexOf('data-vis="0"') >= 0 && mWxml.indexOf('data-vis="1"') >= 0 && mWxml.indexOf('wx:if="{{item.vis}}" class="post-lock"') >= 0, "谁可以看 UI（moments.wxml，v1.485.0）：发布面板「谁可以看」行右值显当前选择（公开/私密），可见范围浮层公开/私密两行单选（data-vis 落点）、私密行注明「仅自己可见，她看不到」；动态时间旁挂私密标「仅自己可见」（微信私密动态小锁同位）");
   ok("pm.vis-wxss", mWxss.indexOf(".pub-vis {") >= 0 && mWxss.indexOf(".post-lock") >= 0 && mWxss.indexOf(".vis-item {") >= 0 && mWxss.indexOf(".vis-check {") >= 0, "谁可以看样式（moments.wxss）：行壳复用 pub-loc 家族（justify-content 拉开左右），浮层选项行 head 复用 nt 家族，✓ 走 --wx-link 链接蓝同 post-name 灰阶家族");
+  // 编辑动态（v1.486.0，微信长按自己朋友圈→编辑 同构）
+  ok("pm.edit-wire", mJs.indexOf('"编辑", "删除"') >= 0 && mJs.indexOf("onEditMine(it)") >= 0 && mJs.indexOf("onEditMine(it) {") >= 0 && mJs.indexOf("editable: true") >= 0 && mJs.indexOf("momentsMine.edit(it.key, r.content)") >= 0 && mJs.indexOf("edited: p.edited ? 1 : 0") >= 0, "编辑接线（moments.js，v1.486.0）：长按菜单从两态收三态（置顶/编辑/删除，微信 8.0.37 长按自己朋友圈可编辑同构），onEditMine 弹 wx.showModal editable 输入框带原文预填，确认后 momentsMine.edit 落账 refresh、拒收 toast（取消零改动），items 映射带 edited 渲染已编辑标");
+  ok("pm.edit-wxml", mWxml.indexOf('wx:if="{{item.edited}}" class="post-edit"') >= 0 && mWxml.indexOf("已编辑") >= 0, "编辑 UI（moments.wxml，v1.486.0）：动态时间旁挂「已编辑」灰字（微信编辑朋友圈时间旁小字同位，同 post-lock 私密标排布）");
+  ok("pm.edit-wxss", mWxss.indexOf(".post-edit {") >= 0, "编辑样式（moments.wxss，v1.486.0）：.post-edit 灰字小号同 post-lock/--wx-fg-weak 灰阶家族，margin 分隔时间轴标");
   // 长文折叠（v1.478.0，微信朋友圈「全文/收起」同构）：超阈值折起 + 钮翻 open 位
   ok("pm.fold-js", mJs.indexOf("long: (p.text || \"\").length > 120") >= 0 && mJs.indexOf("long: (d.text || \"\").length > 120") >= 0 && mJs.indexOf("onFoldTap(e)") >= 0 && mJs.indexOf("items[idx].open = items[idx].open ? 0 : 1;") >= 0, "长文折叠映射+翻位（moments.js）：她侧/我侧/心里话三路 items 映射都带 long（>120 字约六行折起）与 open 位，onFoldTap 按 key 翻 open 整表 setData——赞/评等 refresh 重建回折叠态（操作即回列表态，不跨动作记忆）");
   ok("pm.fold-wxml", mWxml.indexOf("class=\"post-text {{item.long && !item.open ? 'fold' : ''}}\"") >= 0 && mWxml.indexOf("{{item.open ? '收起' : '全文'}}") >= 0 && mWxml.indexOf('bindtap="onFoldTap"') >= 0, "长文折叠挂点（moments.wxml）：post-text 折叠态条件 class（long 且未展开挂 fold），fold-btn 钮文案「全文/收起」按 open 翻转、data-key 回查条目，短文不渲染钮");
