@@ -76,6 +76,9 @@
         />
       </view>
 
+      <!-- 所在位置行（v1.474.0，微信动态正文下灰色地名 同构）：点行 wx.openLocation 开地图 -->
+      <view wx:if="{{item.loc}}" class="post-loc" data-key="{{item.key}}" bindtap="onPostLocTap">{{item.loc.name}}</view>
+
       <view class="post-time">{{item.time}}</view>
 
       <!-- 她的动态才有互动（心里话/我的动态只读）：微信同款「…」浮层 + 评论区灰块 -->
@@ -173,6 +176,11 @@
         <view class="pub-x" bindtap="onPubRemoveVideo">×</view>
       </view>
       <view wx:if="{{pubVideo || pubImages.length < 9}}" class="pub-add" bindtap="onPickImages">＋</view>
+    </view>
+    <!-- 所在位置行（v1.474.0，微信发朋友圈「所在位置」同构）：点行选真实 POI，选中显地名可 × 清 -->
+    <view class="pub-loc" bindtap="onPubLoc">
+      <text class="pub-loc-txt {{pubLoc ? 'on' : ''}}">{{pubLoc ? pubLoc.name : '所在位置'}}</text>
+      <view wx:if="{{pubLoc}}" class="pub-loc-x" catchtap="onPubClearLoc">×</view>
     </view>
     <view class="pub-hint">点图可移除 · 只存在这台手机</view>
   </view>

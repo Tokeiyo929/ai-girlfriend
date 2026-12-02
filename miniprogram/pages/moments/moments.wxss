@@ -523,6 +523,41 @@
   text-align: center;
 }
 
+/* 所在位置行（v1.474.0，微信发朋友圈「所在位置」同构）：未选灰字占位，选中显 POI
+   地名转深色 + 右侧小 ×（catchtap 清位不冒泡重开选点器） */
+.pub-loc {
+  display: flex;
+  align-items: center;
+  margin-top: 16rpx;
+  padding: 14rpx 20rpx;
+  border-top: 1rpx solid var(--wx-line, rgba(0, 0, 0, 0.05));
+  font-size: 28rpx;
+  color: var(--wx-fg-weak);
+}
+
+.pub-loc-txt.on {
+  color: var(--wx-fg);
+}
+
+.pub-loc-x {
+  margin-left: 12rpx;
+  width: 36rpx;
+  height: 36rpx;
+  line-height: 32rpx;
+  text-align: center;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 24rpx;
+}
+
+/* 动态正文位置行（v1.474.0，微信动态下灰色地名 同构）：点行开地图，样式同 post-time 灰阶 */
+.post-loc {
+  margin-top: 14rpx;
+  font-size: 24rpx;
+  color: var(--wx-chev);
+}
+
 /* ---- v1.471.0 互动通知浮层（微信朋友圈消息页 同构收窄成半屏面板）：head/取消/标题
    复用 pub 家族字号口径，z-index 抬一层防与发动态面板叠加互抢 ---- */
 .nt-mask {

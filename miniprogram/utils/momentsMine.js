@@ -45,8 +45,22 @@ function sanitizeHr(v) {
   return { ts: ts, like: like, comments: comments };
 }
 
-// 入库结构白名单化：id/at/text/images（+v1.411.0 hr 她的互动账；+v1.469.0 video 视频动态），
-// 防手改 storage 带进脏字段
+// 位置字段白名单（v1.474.0，微信发朋友圈带「所在位置」同构）：坐标守卫同
+// messageComposer.location（v1.473.0）——null/空串先排除防 Number("")===0 伪造 (0,0)，
+// Number.isFinite + ±90/±180，不合法整块丢坐标留纯文字；name 必填（chooseLocation 必有 POI 名）
+function sanitizeLoc(v) {
+  if (!v || typeof v !== "object") return null;
+  const name = typeof v.name === "string" ? v.name.trim().slice(0, 120) : "";
+  if (!name) return null;
+  const address = typeof v.address === "string" ? String(v.address).slice(0, 200) : "";
+  const lat = v.lat == null || v.lat === "" ? NaN : Number(v.lat);
+  const lon = v.lon == null || v.lon === "" ? NaN : Number(v.lon);
+  const hasGeo = Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+  return hasGeo ? { name, address, lat, lon } : { name, address };
+}
+
+// 入库结构白名单化：id/at/text/images（+v1.411.0 hr 她的互动账；+v1.469.0 video 视频动态；
+// +v1.474.0 loc 所在位置），防手改 storage 带进脏字段
 function sanitize(v) {
   if (!v || typeof v !== "object") return null;
   if (typeof v.id !== "string" || !v.id) return null;
@@ -58,6 +72,8 @@ function sanitize(v) {
   if (!text && !images.length && !video) return null;
   const post = { id: v.id, at: at, text: text, images: images };
   if (video) post.video = video; // 图文/视频互斥由 add() 保证，渲染视频优先
+  const loc = sanitizeLoc(v.loc);
+  if (loc) post.loc = loc;
   const hr = sanitizeHr(v.hr);
   if (hr) post.hr = hr;
   return post;
@@ -128,15 +144,16 @@ function copyVideo(id, tempPath) {
 }
 
 // 发一条我的动态（v1.303.0 图文；v1.469.0 收视频——微信相册混选的纯视频形态，
-// 图文/视频互斥：带视频就不带图）。返回 Promise<post|null>。
-function add(text, tempPaths, now, videoPath) {
+// 图文/视频互斥：带视频就不带图；v1.474.0 收第五参 loc 所在位置，非法值 sanitize 丢弃）。
+// 返回 Promise<post|null>。
+function add(text, tempPaths, now, videoPath, loc) {
   const t = String(text || "").trim().slice(0, 600);
   const vid = typeof videoPath === "string" && videoPath ? videoPath : "";
   if (vid) {
     const id = "me" + (now || Date.now());
     return copyVideo(id, vid).then((video) => {
       if (!video) return null; // 视频拷失败不发，页面 toast 后可重试
-      const post = sanitize({ id: id, at: now || Date.now(), text: t, images: [], video: video });
+      const post = sanitize({ id: id, at: now || Date.now(), text: t, images: [], video: video, loc: loc });
       const list = load();
       list.push(post);
       while (list.length > CAP) list.shift();
@@ -149,7 +166,7 @@ function add(text, tempPaths, now, videoPath) {
   const id = "me" + (now || Date.now());
   return copyImages(id, imgs).then((images) => {
     if (!t && !images.length) return null; // 图全拷失败且无文字 → 不入库
-    const post = sanitize({ id: id, at: now || Date.now(), text: t, images: images });
+    const post = sanitize({ id: id, at: now || Date.now(), text: t, images: images, loc: loc });
     const list = load();
     list.push(post);
     while (list.length > CAP) list.shift();

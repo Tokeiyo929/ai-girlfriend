@@ -53,6 +53,7 @@ Page({
     pubText: "",
     pubImages: [],
     pubVideo: "",
+    pubLoc: null,
     pubBusy: false
   },
 
@@ -193,6 +194,20 @@ Page({
     wx.previewImage({ urls: imgs, current: imgs[ii] });
   },
 
+  // 点动态位置行开地图（v1.474.0，微信朋友圈点「所在位置」同构）：wx.openLocation
+  // 真开内置地图大图+POI 详情+周边导航。坐标守卫同聊天页 onLocTap（v1.473.0）——
+  // 手改 storage 可造出无坐标 loc（sanitize 只在带非法坐标时降级为纯文字），不可点不动
+  onPostLocTap(e) {
+    const key = e.currentTarget.dataset.key;
+    const it = (this.data.items || []).find((x) => x.key === key);
+    const loc = it && it.loc;
+    if (!loc) return;
+    const lat = Number(loc.lat);
+    const lon = Number(loc.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+    wx.openLocation({ latitude: lat, longitude: lon, name: loc.name || "", address: loc.address || "" });
+  },
+
   refresh() {
     const now = Date.now();
     const tier = mood.moodTier(mood.loadMood()).key;
@@ -255,6 +270,7 @@ Page({
         text: p.text,
         images: p.images || [],
         video: p.video || "",
+        loc: p.loc || null,
         herLike: (p.hr && p.hr.like) || 0,
         // 楼中楼 label（v1.412.0）：我的回复行「我 回复 她：」、她的回回行「她 回复 我：」、
         // 她的评论行「她：」；hers=她的行才可长按回复
@@ -371,12 +387,12 @@ Page({
       clearTimeout(this._pubCloseTimer);
       this._pubCloseTimer = null;
     }
-    this.setData({ pubOpen: true, pubClosing: false, pubText: "", pubImages: [], pubVideo: "" });
+    this.setData({ pubOpen: true, pubClosing: false, pubText: "", pubImages: [], pubVideo: "", pubLoc: null });
   },
 
   onPubCancel() {
     if (!this.data.pubOpen) return;
-    this.setData({ pubOpen: false, pubClosing: true, pubText: "", pubImages: [], pubVideo: "" });
+    this.setData({ pubOpen: false, pubClosing: true, pubText: "", pubImages: [], pubVideo: "", pubLoc: null });
     this._pubCloseTimer = setTimeout(() => {
       this._pubCloseTimer = null;
       this.setData({ pubClosing: false });
@@ -422,6 +438,24 @@ Page({
     this.setData({ pubVideo: "" });
   },
 
+  // 所在位置（v1.474.0，微信发朋友圈「所在位置」行同构）：wx.chooseLocation 选真实 POI
+  // 随动态落账，取消/关闭选点零改动；name/address 都空不收（防存空名脏位）
+  onPubLoc() {
+    wx.chooseLocation({
+      success: (r) => {
+        const name = String(r.name || "").trim() || String(r.address || "").trim();
+        if (!name) return;
+        this.setData({ pubLoc: { name: name, address: String(r.address || ""), lat: r.latitude, lon: r.longitude } });
+      },
+      fail: () => {} // 取消选点 = 保持原样（选过的不动，没选过依旧空）
+    });
+  },
+
+  // 清掉已选位置（选中行 × 同 pub-cell 视频格 × 口径）
+  onPubClearLoc() {
+    this.setData({ pubLoc: null });
+  },
+
   // 发表：temp 图/视频落盘到 USER_DATA_PATH/aigf_moment/ 再入库混排（空文字+空图+空视频不发）
   onPubSend() {
     if (this.data.pubBusy) return;
@@ -431,9 +465,9 @@ Page({
     }
     this.setData({ pubBusy: true });
     momentsMine
-      .add(this.data.pubText, this.data.pubImages, undefined, this.data.pubVideo)
+      .add(this.data.pubText, this.data.pubImages, undefined, this.data.pubVideo, this.data.pubLoc)
       .then(() => {
-        this.setData({ pubOpen: false, pubClosing: true, pubText: "", pubImages: [], pubVideo: "", pubBusy: false });
+        this.setData({ pubOpen: false, pubClosing: true, pubText: "", pubImages: [], pubVideo: "", pubLoc: null, pubBusy: false });
         this._pubCloseTimer = setTimeout(() => {
           this._pubCloseTimer = null;
           this.setData({ pubClosing: false });

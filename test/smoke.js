@@ -5754,6 +5754,14 @@ asyncTests.push(async function testV1303() {
   const pv3 = await momentsMine.add("纯文字兜底", [], 1700000004000, "");
   ok("mm.add-video-empty", pv3 && pv3.text === "纯文字兜底" && !pv3.video); // videoPath 空走旧图文口径不变
   ok("mm.remove-video-unlink", momentsMine.remove("me1700000002000") === true && fsmCalls.unlinked.indexOf("D:/u/aigf_moment/me1700000002000-v.mov") >= 0); // 视频文件一并清
+  // 所在位置（v1.474.0，微信发朋友圈带「所在位置」同构）：第五参 loc 随动态落账，
+  // 坐标守卫同 messageComposer v1.473.0——非法值丢坐标降级纯文字，name 必填
+  const pl1 = await momentsMine.add("带位置", [], 1700000005000, "", { name: "西湖", address: "杭州", lat: 30.24, lon: 120.15 });
+  ok("mm.add-loc", pl1 && pl1.loc && pl1.loc.lat === 30.24 && pl1.loc.lon === 120.15); // 真实 POI 坐标随卡落账
+  const pl2 = await momentsMine.add("坏位置", [], 1700000006000, "", { name: "极点", address: "", lat: 999, lon: "abc" });
+  ok("mm.add-loc-dirty", pl2 && pl2.loc && pl2.loc.name === "极点" && pl2.loc.lat === undefined && pl2.loc.lon === undefined); // 越界/非数坐标丢整块
+  const pl3 = await momentsMine.add("无名", [], 1700000007000, "", { address: "只有地址", lat: "", lon: 0 });
+  ok("mm.add-loc-noname", pl3 && !pl3.loc); // 缺名/空串坐标（防 Number("")===0 伪造 (0,0)）整块丢弃
   // 脏数据白名单化：无 id 丢弃、空条目丢弃、图数组截 9
   storage.aigf_moments_mine = [
     { at: 1 },
@@ -5782,11 +5790,17 @@ asyncTests.push(async function testV1303() {
   const mmSrc = fsV.readFileSync(__dirname + "/../miniprogram/utils/momentsMine.js", "utf8");
   ok("pm.key-audit", mmSrc.indexOf("aigf_moments_mine") >= 0 && mJs.indexOf("momentsMine.load()") >= 0); // key 常量在 util 里，页面经 util 读写
   // v1.469.0 视频动态：页面选媒体/预览/发表/渲染全链钉
-  ok("pm.pub-video-wire", mJs.indexOf("pubVideo: \"\"") >= 0 && mJs.indexOf("mediaType: [\"image\", \"video\"]") >= 0 && mJs.indexOf("f.fileType === \"video\"") >= 0 && mJs.indexOf(".add(this.data.pubText, this.data.pubImages, undefined, this.data.pubVideo)") >= 0 && mJs.indexOf("onPubRemoveVideo()") >= 0 && mJs.indexOf("video: p.video || \"\"") >= 0);
+  ok("pm.pub-video-wire", mJs.indexOf("pubVideo: \"\"") >= 0 && mJs.indexOf("mediaType: [\"image\", \"video\"]") >= 0 && mJs.indexOf("f.fileType === \"video\"") >= 0 && mJs.indexOf(".add(this.data.pubText, this.data.pubImages, undefined, this.data.pubVideo, this.data.pubLoc)") >= 0 && mJs.indexOf("onPubRemoveVideo()") >= 0 && mJs.indexOf("video: p.video || \"\"") >= 0);
   ok("pm.post-video-wxml", mWxml.indexOf('wx:if="{{item.video}}"') >= 0 && mWxml.indexOf("class=\"post-video\"") >= 0 && mWxml.indexOf('wx:elif="{{item.images && item.images.length}}"') >= 0);
   ok("pm.pub-video-wxml", mWxml.indexOf('wx:if="{{pubVideo}}"') >= 0 && mWxml.indexOf("bindtap=\"onPubRemoveVideo\"") >= 0 && mWxml.indexOf("pubText || pubImages.length || pubVideo") >= 0);
   const mWxss = fsV.readFileSync(__dirname + "/../miniprogram/pages/moments/moments.wxss", "utf8");
   ok("pm.wxss-video", mWxss.indexOf(".post-video") >= 0 && mWxss.indexOf(".pub-video") >= 0);
+  // 所在位置（v1.474.0，微信发朋友圈带「所在位置」同构）：面板选位链 + 动态位置行点开地图
+  ok("pm.pub-loc-wire", mJs.indexOf("pubLoc: null") >= 0 && mJs.indexOf("onPubLoc()") >= 0 && mJs.indexOf("wx.chooseLocation") >= 0 && mJs.indexOf(".add(this.data.pubText, this.data.pubImages, undefined, this.data.pubVideo, this.data.pubLoc)") >= 0 && mJs.indexOf("onPubClearLoc()") >= 0 && mJs.indexOf("loc: p.loc || null") >= 0); // 选位/发表带位/三路重置/渲染映射
+  ok("pm.pub-loc-wxml", mWxml.indexOf("bindtap=\"onPubLoc\"") >= 0 && mWxml.indexOf("所在位置") >= 0 && mWxml.indexOf("catchtap=\"onPubClearLoc\"") >= 0);
+  ok("pm.post-loc-wxml", mWxml.indexOf('wx:if="{{item.loc}}"') >= 0 && mWxml.indexOf("class=\"post-loc\"") >= 0 && mWxml.indexOf("bindtap=\"onPostLocTap\"") >= 0);
+  ok("pm.loc-open", mJs.indexOf("onPostLocTap(e)") >= 0 && mJs.indexOf("wx.openLocation") >= 0 && mJs.indexOf("!Number.isFinite(lat) || !Number.isFinite(lon)") >= 0); // 无坐标自守卫不可点
+  ok("pm.wxss-loc", mWxss.indexOf(".pub-loc") >= 0 && mWxss.indexOf(".post-loc") >= 0);
   // 朋友圈封面（v1.470.0，微信点封面可换同构）：store 账 + 页面选图链 + 只清封面目录旧图
   const storeV = require("../miniprogram/utils/store");
   delete storage.aigf_moment_cover;
