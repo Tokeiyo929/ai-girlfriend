@@ -215,7 +215,6 @@ Page({
     if (m.imgPath) return m.sticker ? "[表情包]" : "[图片]";
     if (m.voicePath) return "[语音] " + Math.max(1, m.voiceSec || 1) + "″";
     if (m.videoPath) return "[视频]";
-    if (m.red) return "[红包]";
     if (m.pay) return "[转账]";
     if (m.file) return "[文件] " + (m.file.name || "");
     if (m.contact) return "[名片] " + (m.contact.name || "");

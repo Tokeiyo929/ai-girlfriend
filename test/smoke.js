@@ -4468,7 +4468,7 @@ asyncTests.push(async function testLocationMsg() {
   ok("lc.cell", wxml.indexOf('bindtap="onPlusLocation"') >= 0 && wxml.indexOf('class="plus-icon-svg"') >= 0 && wxml.indexOf("位置") >= 0, "⊕ 面板第四格位置入口（v1.429.4 图标换内联 SVG 线性灰图，emoji 弃用）");
   ok("lc.handler", src.indexOf("onPlusLocation() {") >= 0 && src.indexOf("wx.chooseLocation(") >= 0 && (src.indexOf('content: "[位置] " + name') >= 0 || (src.indexOf("messageComposer.location") >= 0 && composer.indexOf('content: "[位置] " + name') >= 0)), "选点落库：location 对象 + [位置] 文字 content 双承载（载荷/搜索零改）");
   ok("lc.guard", src.indexOf('const name = (loc && loc.name) || (loc && loc.address) || "";') >= 0 && src.indexOf("fail() {}") >= 0, "空点名兜底地址，取消选点/拒授权静默关面板");
-  ok("lc.wxml", wxml.indexOf("item.msg.location && !item.msg.recalled") >= 0 && wxml.indexOf("loc-name") >= 0 && wxml.indexOf("!item.msg.location && !item.msg.type}}\">{{item.msg.content}}") >= 0, "位置卡渲染（撤回灰字不渲染），文字分支排除 location/red/骰拳 type/转账 防 [位置][红包][骰子] 占位重复出");
+  ok("lc.wxml", wxml.indexOf("item.msg.location && !item.msg.recalled") >= 0 && wxml.indexOf("loc-name") >= 0 && wxml.indexOf("!item.msg.location && !item.msg.type}}\">{{item.msg.content}}") >= 0, "位置卡渲染（撤回灰字不渲染），文字分支排除 location/骰拳 type/转账 防 [位置][骰子] 占位重复出（红包退役 v1.431.11 后排除链已无 red）");
   ok("lc.wxss", wxss.indexOf(".loc-name") >= 0 && wxss.indexOf(".loc-name {\n  color: var(--wx-link);") >= 0 && wxss.indexOf(".loc-addr") >= 0, "蓝字地名卡微信同款配色（名称蓝走链接 token 亮暗自适+地址弱灰）");
 });
 
@@ -4495,7 +4495,7 @@ asyncTests.push(async function testReaction() {
   ok("rq.const", src.indexOf('const REACT_QUICK = ["👍", "❤️", "😂", "😮", "😢", "🎉"];') >= 0, "回应六格与微信同组（👍❤️😂😮😢🎉）");
   ok("rq.double", src.indexOf("onBubbleTap(e) {") >= 0 && src.indexOf("_bubbleTapAt") >= 0 && src.indexOf("< 350") >= 0 && src.indexOf("openQuickReact(id)") >= 0, "双击气泡 350ms 窗弹浮条（拍一拍同款判定），多选/流式短路，AI 失败单击保重试");
   ok("rq.bar", wxml.indexOf('class="quick-bar {{reactQuickOpen ? \'open\' : \'\'}}"') >= 0 && wxml.split("quick-cell").length - 1 >= 1 && wxml.indexOf("reactCur === item ? 'on' : ''") >= 0, "六格浮条挂聊天区上方，当前回应高亮");
-  ok("rq.exclusive", src.split("reactQuickOpen: false").length - 1 >= 8, "全部面板开关互收浮条（⊕/红包/表情包/笑脸/贴表情/编辑/多选/语音切换）");
+  ok("rq.exclusive", src.split("reactQuickOpen: false").length - 1 >= 8, "全部面板开关互收浮条（⊕/转账/表情包/笑脸/贴表情/编辑/多选/语音切换，红包面板退役后退出互斥族）");
   ok("rq.wire", wxml.split('bindtap="onBubbleTap"').length - 1 >= 2 && src.indexOf("onAiBubbleTap") < 0, "两侧气泡统一双击入口，旧 onAiBubbleTap 无残留");
   ok("rt.wxml", wxml.indexOf('class="plus-panel react-panel') >= 0 && wxml.split("react-tag").length - 1 >= 2 && wxml.indexOf('catchtap="onReactRemove"') >= 0, "面板复用 plus-panel+emoji 网格，两侧气泡角挂贴纸点撤");
   ok("rt.wxss", wxss.indexOf(".react-tag") >= 0 && wxss.indexOf("rgba(0, 0, 0, 0.12)") >= 0, "白底圆角贴纸叠气泡外沿（微信同款阴影）");
@@ -5116,7 +5116,7 @@ asyncTests.push(async function testMultiMerge() {
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
 
-  ok("mu.text", src.indexOf("function recordTextOf(m) {") >= 0 && src.indexOf('if (m.videoPath) return "[视频]";') >= 0 && src.indexOf('if (m.red) return "[红包]";') >= 0 && src.indexOf('if (m.file) return "[文件]";') >= 0 && src.indexOf('if (m.contact) return "[名片]";') >= 0 && /recordTextOf[\s\S]{0,600}return \(m\.content \|\| ""\)\.trim\(\);/.test(src), "recordTextOf 逐条文本：方括号占位同 previewOf 口径但不截 18 字（置顶条只求一行短摘要，记录卡点开要能读全文），图片行不占字有图走图");
+  ok("mu.text", src.indexOf("function recordTextOf(m) {") >= 0 && src.indexOf('if (m.videoPath) return "[视频]";') >= 0 && src.indexOf('if (m.file) return "[文件]";') >= 0 && src.indexOf('if (m.contact) return "[名片]";') >= 0 && /recordTextOf[\s\S]{0,600}return \(m\.content \|\| ""\)\.trim\(\);/.test(src), "recordTextOf 逐条文本：方括号占位同 previewOf 口径但不截 18 字（置顶条只求一行短摘要，记录卡点开要能读全文），图片行不占字有图走图，红包退役（v1.431.11）残骸已清不再出 [红包] 占位");
   ok("mu.order", src.indexOf("multiMerge() {") >= 0 && src.indexOf('.filter((m) => m.selected && !m.recalled && m.role !== "pat")') >= 0 && src.indexOf(".sort((a, b) => a.ts - b.ts)") >= 0, "multiMerge 勾选条目按时间序进卡：撤回灰字不进（同单项收藏口径，灰字没有收藏价值）、拍一拍不进（无收藏价值）、ts 升序还原对话原貌");
   ok("mu.copy", src.indexOf('files.root() + "/aigf_fav"') >= 0 && src.indexOf("fsm.copyFile({") >= 0 && src.indexOf("success: () => { job.it.imgPath = dest; if (!--left) finish(); }") >= 0 && src.indexOf("fail: () => { if (!--left) finish(); }") >= 0, "图片逐张拷进 /aigf_fav（聊天图挂在 /aigf_chat 下清账本 cleanDir 会删，收藏图得独立存活），全部回调齐了才落库（finish 计数收口），拷不下来的那张留占位不让整卡空手而归");
   ok("mu.save", src.indexOf('content: "[聊天记录] 共" + items.length + "条消息"') >= 0 && src.indexOf("merged: items") >= 0 && src.indexOf("this.exitMulti();") >= 0 && src.indexOf('wx.showToast({ title: "已收藏", icon: "success" })') >= 0, "合成一条 fav 落收藏夹：content [聊天记录] 共N条消息、merged 数组收逐条 {role,text,imgPath,ts}、收藏成 exitMulti 收选择态（微信收藏完工具栏收起同款）");

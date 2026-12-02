@@ -36,7 +36,6 @@ function previewOf(m) {
   if (m.imgPath) return "[图片]";
   if (m.voicePath) return m.content && m.content !== "[语音]" ? m.content : "[语音]";
   if (m.videoPath) return "[视频]";
-  if (m.red) return "[红包]";
   if (m.pay) return "[转账]";
   if (m.file) return "[文件]";
   if (m.contact) return "[名片]";
@@ -52,7 +51,6 @@ function recordTextOf(m) {
   if (m.imgPath) return "";
   if (m.voicePath) return m.content && m.content !== "[语音]" ? m.content : "[语音]";
   if (m.videoPath) return "[视频]";
-  if (m.red) return "[红包]";
   if (m.pay) return "[转账]";
   if (m.file) return "[文件]";
   if (m.contact) return "[名片]";
@@ -154,7 +152,6 @@ Page({
     sheetKind: "",
     plusPage: 0,
     plusPages: [0, 1, 2],
-    // 心意红包面板（v1.232.0，微信 ⊕→红包 同构）：金额+留言，与 ⊕/表情/笑脸/贴表情互斥
     // 文件和链接预览
     openFileCard: null,
     openLinkCard: null, // 她转的链接卡浮层（v1.416.0）：标题+来源+时间，点遮罩收起
