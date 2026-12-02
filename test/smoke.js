@@ -5820,6 +5820,10 @@ asyncTests.push(async function testV1303() {
   // 置顶（v1.477.0，微信长按自己朋友圈→置顶 同构）：长按弹菜单 + 置顶分桶排最上
   ok("pm.pin-wire", mJs.indexOf('itemList: [pinned ? "取消置顶" : "置顶", "删除"]') >= 0 && mJs.indexOf("momentsMine.setPinned(it.key, !pinned)") >= 0 && mJs.indexOf("this.refresh();") >= 0, "长按菜单（moments.js onPostLongPress）：mine 长按 wx.showActionSheet 两项——置顶（已置顶显「取消置顶」，setPinned 翻转后 refresh）/ 删除（tapIndex 1 走原 onDelMine 确认链零改），她侧 kind 守卫 return 依旧零动作");
   ok("pm.pin-sort", mJs.indexOf("pinned: p.pinned ? 1 : 0") >= 0 && mJs.indexOf("const pinnedTop = items.filter((x) => x.pinned)") >= 0 && mJs.indexOf("pinnedTop.concat(items.filter((x) => !x.pinned))") >= 0, "置顶排最上（moments.js refresh）：mine 映射带 pinned 字段，时间倒序排完后稳定分桶——置顶的我的动态提到列表头、桶内保持时间倒序，微信同款置顶无任何标记只挪序（空桶走原序零破坏）");
+  // 长文折叠（v1.478.0，微信朋友圈「全文/收起」同构）：超阈值折起 + 钮翻 open 位
+  ok("pm.fold-js", mJs.indexOf("long: (p.text || \"\").length > 120") >= 0 && mJs.indexOf("long: (d.text || \"\").length > 120") >= 0 && mJs.indexOf("onFoldTap(e)") >= 0 && mJs.indexOf("items[idx].open = items[idx].open ? 0 : 1;") >= 0, "长文折叠映射+翻位（moments.js）：她侧/我侧/心里话三路 items 映射都带 long（>120 字约六行折起）与 open 位，onFoldTap 按 key 翻 open 整表 setData——赞/评等 refresh 重建回折叠态（操作即回列表态，不跨动作记忆）");
+  ok("pm.fold-wxml", mWxml.indexOf("class=\"post-text {{item.long && !item.open ? 'fold' : ''}}\"") >= 0 && mWxml.indexOf("{{item.open ? '收起' : '全文'}}") >= 0 && mWxml.indexOf('bindtap="onFoldTap"') >= 0, "长文折叠挂点（moments.wxml）：post-text 折叠态条件 class（long 且未展开挂 fold），fold-btn 钮文案「全文/收起」按 open 翻转、data-key 回查条目，短文不渲染钮");
+  ok("pm.fold-wxss", mWxss.indexOf(".post-text.fold") >= 0 && mWxss.indexOf("-webkit-line-clamp: 6;") >= 0 && mWxss.indexOf(".fold-btn") >= 0, "折叠样式（moments.wxss）：.post-text.fold 用 -webkit-line-clamp 六行截断（微信同款行数），.fold-btn 走 var(--wx-link) 链接蓝同 post-name 灰阶家族");
   // 朋友圈封面（v1.470.0，微信点封面可换同构）：store 账 + 页面选图链 + 只清封面目录旧图
   const storeV = require("../miniprogram/utils/store");
   delete storage.aigf_moment_cover;

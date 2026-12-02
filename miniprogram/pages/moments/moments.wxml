@@ -52,7 +52,10 @@
     </view>
     <view class="post-main">
       <view class="post-name {{item.kind === 'mine' ? 'post-name-me' : ''}}" data-kind="{{item.kind}}" bindtap="onPostAvatarTap">{{item.kind === 'mine' ? meName : name}}</view>
-      <view class="post-text">{{item.text}}</view>
+      <!-- 长文折叠（v1.478.0，微信朋友圈长文 同构）：超阈值正文 line-clamp 六行折起，
+           「全文/收起」钮翻 open 位；短文不渲染钮 -->
+      <view class="post-text {{item.long && !item.open ? 'fold' : ''}}">{{item.text}}</view>
+      <view wx:if="{{item.long}}" class="fold-btn" data-key="{{item.key}}" bindtap="onFoldTap">{{item.open ? '收起' : '全文'}}</view>
 
       <!-- 视频动态（v1.469.0，微信视频动态同构）：video 组件带控件播放，图文/视频互斥渲染视频优先 -->
       <video

@@ -153,6 +153,20 @@
   white-space: pre-wrap;
 }
 
+/* 长文折叠态（v1.478.0，微信朋友圈长文 同构）：line-clamp 六行截断，全文钮微信同款链接蓝 */
+.post-text.fold {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
+}
+
+.fold-btn {
+  margin-top: 4rpx;
+  font-size: 27rpx;
+  color: var(--wx-link);
+}
+
 .post-time {
   margin-top: 14rpx;
   font-size: 24rpx;

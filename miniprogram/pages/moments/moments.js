@@ -254,6 +254,10 @@ Page({
         key: p.id,
         at: p.at,
         text: p.text,
+        // 长文折叠（v1.478.0，微信朋友圈「全文/收起」同构）：超阈值（约六行）先折起，
+        // open=1 展开；短文不挂折叠钮
+        long: (p.text || "").length > 120,
+        open: 0,
         liked: p.liked ? 1 : 0,
         // 楼中楼 label（v1.412.0）：她的回复行是「她 回复 我：」，普通评论行「我：」
         comments: (p.comments || []).map((c) => ({
@@ -268,6 +272,8 @@ Page({
         key: p.id,
         at: p.at,
         text: p.text,
+        long: (p.text || "").length > 120, // 长文折叠（v1.478.0）同她侧口径
+        open: 0,
         images: p.images || [],
         video: p.video || "",
         loc: p.loc || null,
@@ -288,7 +294,14 @@ Page({
       });
     });
     arc.forEach((d) => {
-      items.push({ kind: "diary", key: "d" + d.date, at: this.tsOfDay(d.date), text: d.text });
+      items.push({
+        kind: "diary",
+        key: "d" + d.date,
+        at: this.tsOfDay(d.date),
+        text: d.text,
+        long: (d.text || "").length > 120, // 长文折叠（v1.478.0）同款口径
+        open: 0
+      });
     });
     items.sort((a, b) => b.at - a.at);
     // 置顶动态排最上（v1.477.0，微信长按自己朋友圈→置顶 同构）：时间序排完后稳定分桶，
@@ -520,6 +533,16 @@ Page({
 
   // 回复框输入长按是文本编辑不弹删除（微信同款）：catchlongpress 断容器冒泡，空 handler
   onCmtLongStop() {},
+
+  // 长文「全文/收起」（v1.478.0，微信朋友圈长文 同构）：翻 open 位后整表 setData——
+  // 赞/评等其他动作走 refresh 重建 items 会回到折叠态（操作即回列表态，不跨动作记忆）
+  onFoldTap(e) {
+    const items = this.data.items;
+    const idx = items.findIndex((x) => x.key === e.currentTarget.dataset.key);
+    if (idx < 0 || !items[idx].long) return;
+    items[idx].open = items[idx].open ? 0 : 1;
+    this.setData({ items: items });
+  },
 
   // 长按我的动态 → 删除（本地，图一并清）
   onDelMine(e) {
