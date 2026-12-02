@@ -4,6 +4,7 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+- v1.504.0 评论栏发送钮灰态：接用户目标「参考成熟的开源项目，不断迭代」——微信 评论栏「发送」空文案灰显 同构（v1.500.0 评论底栏的形态尾巴），断形：发送钮常蓝，空文案也像可发——微信同场景空文案「发送」灰显、输入即转蓝（点了没反应的假可点态消失）。moments.wxml cmt-bar-send class 挂 `{{draft ? '' : 'dim'}}`，wxss `.cmt-bar-send.dim` 灰（rgba(0,0,0,0.2) 同 --wx-line 家族），draft 驱动零新状态；onCommentSend 空文案不入账守卫原口径，逻辑零改。测试钉：smoke 2234→2235（+1 钉 pm.send-dim），README/changelog 同步 v1.504.0。
 - v1.503.0 滚动收「··」弹层：接用户目标「参考成熟的开源项目，不断迭代」——微信 滚动列表时弹层收起 同构，断形：「··」浮层开着滚动页面仍悬停挡内容——微信同场景列表一滚弹层即收不留残影（浮层是瞬态菜单不是常态面板，人已经去看别的动态了菜单还钉在原地）。moments.js onPageScroll 加一行：menuKey 非空即清（滚动即收，零新状态零新链路），透明导航 navSolid 切换原口径同行共存；弹层开关/删除/置顶/编辑/评论链零改。测试钉：smoke 2233→2234（+1 钉 pm.menu-scroll），README/changelog 同步 v1.503.0。
 - v1.502.0 长按正文复制：接用户目标「参考成熟的开源项目，不断迭代」——微信 长按朋友圈文字弹复制 同构，断形：动态正文长按无任何动作——微信同场景长按朋友圈文字弹「复制」（原生 toast「内容已复制」），转不了文字只能整段手抄。moments.wxml post-text 挂 catchlongpress="onTextCopy"（断容器冒泡：文字区长按=复制，v1.499.0 的置顶/编辑/删除菜单只在容器空白/图/时间区长按出现，与微信「长按文字复制、点··删除」的分工同款语义）；moments.js onTextCopy 找条目空文案 return、wx.setClipboardData 带原生 toast，删除/编辑/置顶链零改。测试钉：smoke 2232→2233（+1 钉 pm.text-copy），README/changelog 同步 v1.502.0。
 - v1.501.0 发布页点已选图看大图：接用户目标「参考成熟的开源项目，不断迭代」——微信 发布页轻点图看大图 同构，断形：发布面板已选图轻点 = 直接删图（pub-img bindtap=onPubRemove，× 与图同 tap 链）——想点开看看已选那张图的结果图直接没了（误触即丢且不可恢复，微信同场景轻点已选图是**大图预览**，删除只走右上角 ×）。moments.js 新增 onPubPreview：wx.previewMedia 吃整套已选图（pubImages.map {url}）可左右滑看、current 落所点下标（与九宫格点图 v1.497.0 同组件同口径）；moments.wxml pub-img bindtap 换 onPubPreview，pub-x × 保留 onPubRemove，删除链零改。测试钉：smoke 2231→2232（+1 钉 pm.pub-preview），README/changelog 同步 v1.501.0。

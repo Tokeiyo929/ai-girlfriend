@@ -315,6 +315,6 @@
       bindconfirm="onCommentSend"
       bindkeyboardheightchange="onKbH"
     />
-    <view class="cmt-bar-send" bindtap="onCommentSend">发送</view>
+    <view class="cmt-bar-send {{draft ? '' : 'dim'}}" bindtap="onCommentSend">发送</view>
   </view>
 </view>

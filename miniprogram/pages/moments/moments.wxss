@@ -278,6 +278,10 @@
   padding: 8rpx 4rpx;
 }
 
+.cmt-bar-send.dim {
+  color: var(--wx-line, rgba(0, 0, 0, 0.2)); /* 空文案灰态，微信评论栏同款：输入后转蓝 */
+}
+
 /* 点赞/评论灰块：微信同款 rgba(0,0,0,0.05)，点赞行与评论行同块分层 */
 .interact {
   margin-top: 12rpx;
