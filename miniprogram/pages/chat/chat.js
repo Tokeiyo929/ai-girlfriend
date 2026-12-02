@@ -2072,8 +2072,11 @@ Page({
     const m = this.messages.find((x) => x.id === id);
     if (!m || m.role !== "ai" || m.failed || !m.content) return;
     // 图片消息（v1.445.0，微信长按图片→保存图片/提取文字 同构）：她的图描述可复制，出微信同款保存+提取；
-    // 添加到表情（v1.461.0，微信长按图片→添加到表情 同构）：她的表情包图也能收进表情面板
-    const items = m.imgPath && !m.recalled ? ["复制", "收藏", "保存图片", "提取文字", "添加到表情"] : ["复制", "收藏"];
+    // 添加到表情（v1.461.0，微信长按图片→添加到表情 同构）：她的表情包图也能收进表情面板；
+    // 保存视频（v1.462.0，微信长按视频→保存视频 同构）：她的视频收窄成收藏+保存（[视频] 占位复制无意义，同纯图收窄口径）
+    const items = m.imgPath && !m.recalled
+      ? ["复制", "收藏", "保存图片", "提取文字", "添加到表情"]
+      : m.videoPath && !m.recalled ? ["收藏", "保存视频"] : ["复制", "收藏"];
     const last = this.messages[this.messages.length - 1];
     if (!this.data.streaming) {
       items.push("引用");
@@ -2123,6 +2126,7 @@ Page({
         else if (pick === "搜一搜") this.searchMsg(m);
         else if (pick === "收藏") this.favoriteMsg(m);
         else if (pick === "保存图片") this.saveChatPhoto(m);
+        else if (pick === "保存视频") this.saveChatVideo(m);
         else if (pick === "提取文字") this.extractText(m);
         else if (pick === "添加到表情") this.stickerFromMsg(m);
         else wx.setClipboardData({ data: m.content });
@@ -2142,8 +2146,9 @@ Page({
     let items = [];
     if (m.videoPath) {
       // [视频] 占位没有复制价值，只留引用与撤回；可收藏（v1.453.0，微信长按视频→收藏
-      // 同构：视频拷进 /aigf_fav 收藏夹里能看——此前我的视频连收藏入口都没有）
-      items = ["收藏"];
+      // 同构：视频拷进 /aigf_fav 收藏夹里能看——此前我的视频连收藏入口都没有）；
+      // 保存视频（v1.462.0，微信长按视频→保存视频 同构）：图有保存链视频没有，相册重存补齐
+      items = ["收藏", "保存视频"];
     } else if (m.voicePath) {
       items = m.content && m.content !== "[语音]" ? ["复制", "收藏"] : ["收藏"];
     } else if (m.imgPath) {
@@ -2175,6 +2180,7 @@ Page({
         else if (pick === "搜一搜") this.searchMsg(m);
         else if (pick === "收藏") this.favoriteMsg(m);
         else if (pick === "保存图片") this.saveChatPhoto(m);
+        else if (pick === "保存视频") this.saveChatVideo(m);
         else if (pick === "提取文字") this.extractText(m);
         else if (pick === "添加到表情") this.stickerFromMsg(m);
         else wx.setClipboardData({ data: m.content || "" });
@@ -2345,6 +2351,26 @@ Page({
         if (!err || !err.errMsg || err.errMsg.indexOf("auth deny") < 0) return;
         wx.showModal({
           title: "保存图片",
+          content: "需要相册权限才能保存，去设置里打开「添加到相册」权限",
+          confirmText: "去设置",
+          success: (r) => {
+            if (r.confirm) wx.openSetting();
+          }
+        });
+      }
+    });
+  },
+
+  // 保存视频（v1.462.0，微信长按视频→保存视频 同构）：图有保存链视频没有——收进相册
+  // 才能在微信里随手转发出去。授权口径同 saveChatPhoto（deny 弹窗引导 openSetting）
+  saveChatVideo(m) {
+    wx.saveVideoToPhotosAlbum({
+      filePath: m.videoPath,
+      success: () => wx.showToast({ title: "已保存", icon: "success" }),
+      fail: (err) => {
+        if (!err || !err.errMsg || err.errMsg.indexOf("auth deny") < 0) return;
+        wx.showModal({
+          title: "保存视频",
           content: "需要相册权限才能保存，去设置里打开「添加到相册」权限",
           confirmText: "去设置",
           success: (r) => {
