@@ -38,6 +38,7 @@ Page({
     // （她的动态+我的动态+心里话混排），"her"=TA 的相册（只看她的动态），
     // "mine"=我的相册（只看我的动态含置顶，微信点自己封面头像→自己的相册同构）
     album: "",
+    renderN: feed.RENDER_N, // 滚动加载窗口（v1.489.0，初始一页，onReachBottom 每次追加一页）
     statusBarH: 44,
     cameraRight: 100, // 相机右缘距屏幕右缘（onLoad 按胶囊实测，兜底 100px 让开胶囊）
     noticeRight: 142, // 铃铛右缘（相机左侧同款绝对定位，onLoad = cameraRight + 42）
@@ -108,6 +109,15 @@ Page({
   onPullDownRefresh() {
     this.refresh();
     wx.stopPullDownRefresh();
+  },
+
+  // 滚到底加载更多（v1.489.0，微信朋友圈无限滚动 同构）：renderN 每次追加一页
+  //（feed.RENDER_N=60），refresh 的两本账截断都吃它——动态攒过一页后时间流下段
+  // 就被截掉且无入口提示（只能在相册里翻老动态），微信同场景滚到底静默追加无 loading 行；
+  // 截到头 slice 全量、再滚 items 不再变化自然收敛，无更多不加提示（微信同款）
+  onReachBottom() {
+    this.setData({ renderN: this.data.renderN + feed.RENDER_N });
+    this.refresh();
   },
 
   // 铃铛入口（v1.471.0，微信 朋友圈右上角消息 同构）：打开浮层读通知账渲染，
@@ -247,7 +257,7 @@ Page({
     // v1.412.0 楼中楼①：她回复我在她动态下的评论（决策终身一次，中了落 reply:1 贴我评论后）
     const replied = herreply.herReply(feed.load(), { now: now, tier: tier });
     if (replied.changed) feed.save(replied.list);
-    const posts = replied.list.slice(-feed.RENDER_N).reverse();
+    const posts = replied.list.slice(-this.data.renderN).reverse(); // 截断吃 renderN（v1.489.0 滚动加载）
     const arc = diary.loadArchive();
     // v1.411.0 她给我动态点赞评论：先过决策账（时间窗+情绪档位，终身一次），有新互动
     // 落账持久化并 toast（微信「朋友赞了你的动态」通知同构）
@@ -280,7 +290,7 @@ Page({
       answered.notices || []
     ));
     this.setData({ noticeUnread: noticeSaved.filter((n) => !n.read).length });
-    const mine = answered.list.slice(-feed.RENDER_N).reverse();
+    const mine = answered.list.slice(-this.data.renderN).reverse(); // 截断吃 renderN（v1.489.0 滚动加载）
     const items = [];
     posts.forEach((p) => {
       items.push({
