@@ -44,6 +44,8 @@ Page({
     menuKey: "", // 当前展开「…」浮层的动态 id
     commentKey: "", // 当前显示评论输入框的动态 id
     draft: "",
+    replyIdx: null, // 楼中楼回复目标（v1.480.0）：她的动态下长按她的回复行→回复，落 feed.addReply
+    cmtPh: "评论", // 评论框占位（v1.480.0，微信回复时显「回复 xxx」同构）
     // 头像图源：assets/avatar.png 存在即启用，加载失败回退灰人像 SVG（换头像只需丢一张图进 assets）
     avatarSrc: "",
     coverImage: "",
@@ -260,11 +262,16 @@ Page({
         open: 0,
         liked: p.liked ? 1 : 0,
         // 楼中楼 label（v1.412.0）：她的回复行是「她 回复 我：」，普通评论行「我：」；
-        // her=她的行（v1.479.0 长按删除分岔——我的行可删、她的行只可复制）
+        // 我的回复行「我 回复 她：」（v1.480.0）；her=她的行（v1.479.0 长按删除分岔——
+        // 我的行可删、她的行长按回复/复制）
         comments: (p.comments || []).map((c) => ({
           text: c.text,
-          her: c.reply ? 1 : 0,
-          label: c.reply ? this.data.name + " 回复 " + this.data.meName + "：" : this.data.meName + "："
+          her: c.reply === 1 ? 1 : 0,
+          label: c.reply === 1
+            ? this.data.name + " 回复 " + this.data.meName + "："
+            : c.reply === 2
+              ? this.data.meName + " 回复 " + this.data.name + "："
+              : this.data.meName + "："
         }))
       });
     });
@@ -338,10 +345,10 @@ Page({
     return d.getFullYear() === now.getFullYear() ? md : d.getFullYear() + "年" + md;
   },
 
-  // 「…」浮层：再点收起；展开浮层时收起评论框
+  // 「…」浮层：再点收起；展开浮层时收起评论框（含楼中楼回复目标复位）
   onMenu(e) {
     const id = e.currentTarget.dataset.id;
-    this.setData({ menuKey: this.data.menuKey === id ? "" : id, commentKey: "", draft: "" });
+    this.setData({ menuKey: this.data.menuKey === id ? "" : id, commentKey: "", draft: "", replyIdx: null, cmtPh: "评论" });
   },
 
   // 点赞/取消（feed.like 内已处理 likeNote 撤回），收起浮层刷新视图
@@ -351,27 +358,32 @@ Page({
     this.refresh();
   },
 
-  // 浮层里点「评论」→ 收起浮层展开输入框
+  // 浮层里点「评论」→ 收起浮层展开输入框（占位「评论」，回复目标复位）
   onComment(e) {
-    this.setData({ commentKey: e.currentTarget.dataset.id, menuKey: "", draft: "" });
+    this.setData({ commentKey: e.currentTarget.dataset.id, menuKey: "", draft: "", replyIdx: null, cmtPh: "评论" });
   },
 
   onDraft(e) {
     this.setData({ draft: e.detail.value });
   },
 
-  // 发送评论（回车或点发送都走这里）；空串不入账
+  // 发送评论（回车或点发送都走这里）；空串不入账。replyIdx 有值=楼中楼回复她的回复
+  //（v1.480.0，feed.addReply），否则普通评论
   onCommentSend(e) {
     const id = (e && e.currentTarget && e.currentTarget.dataset.id) || this.data.commentKey;
     const t = (this.data.draft || "").trim();
-    if (id && t) feed.comment(id, t);
-    this.setData({ commentKey: "", draft: "" });
+    if (id && t) {
+      if (this.data.replyIdx != null) feed.addReply(id, this.data.replyIdx, t);
+      else feed.comment(id, t);
+    }
+    this.setData({ commentKey: "", draft: "", replyIdx: null, cmtPh: "评论" });
     this.refresh();
   },
 
-  // 长按她的动态评论区的评论行（v1.479.0，微信长按自己的评论→删除 同构）：我的评论行
-  // 弹「删除」（名下她的楼中楼回复连删——楼没了回复没处挂），她的回复行只可复制——
-  // 别人的评论删不得
+  // 长按她的动态评论区的评论行（v1.479.0 删除 + v1.480.0 回复，微信长按评论 同构菜单）：
+  // 我的评论行弹「删除」（名下她的楼中楼回复连删——楼没了回复没处挂），我的回复行（reply:2）
+  // 同走删除单删；她的回复行长按弹「回复/复制」——回复目标落 replyIdx，评论框占位
+  // 「回复 她」（微信同款）
   onCmtPress(e) {
     const id = e.currentTarget.dataset.id;
     const idx = e.currentTarget.dataset.cidx;
@@ -379,7 +391,16 @@ Page({
     const c = post && post.comments ? post.comments[idx] : null;
     if (!c) return;
     if (e.currentTarget.dataset.her) {
-      if (c.text) wx.setClipboardData({ data: c.text });
+      wx.showActionSheet({
+        itemList: ["回复", "复制"],
+        success: (res) => {
+          if (res.tapIndex === 0) {
+            this.setData({ commentKey: id, replyIdx: idx, cmtPh: "回复 " + this.data.name, draft: "", menuKey: "" });
+          } else if (res.tapIndex === 1 && c.text) {
+            wx.setClipboardData({ data: c.text });
+          }
+        }
+      });
       return;
     }
     wx.showActionSheet({

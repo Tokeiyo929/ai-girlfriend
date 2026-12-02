@@ -101,7 +101,7 @@
           <input
             class="comment-input"
             value="{{draft}}"
-            placeholder="评论"
+            placeholder="{{cmtPh}}"
             confirm-type="send"
             bindinput="onDraft"
             bindconfirm="onCommentSend"

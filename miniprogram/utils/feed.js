@@ -186,19 +186,44 @@ function comment(id, text, now) {
   return 1;
 }
 
-// 删除自己的评论（v1.479.0，微信长按自己的评论→删除 同构）：她的楼中楼回复（reply:1）
-// 紧跟被回复那条排——我的评论连它名下的回复一并删，楼没了回复没处挂。她的行不可删。
-// 返回 1 成功 / 0 没删。
+// 删除自己的评论（v1.479.0，微信长按自己的评论→删除 同构；v1.480.0 放行我自己的楼中楼
+// 回复）：她的楼中楼回复（reply:1）删不得；我的评论（无 reply）连名下紧跟的楼中楼一并删
+//（楼没了回复没处挂）；我的回复（reply:2）单删。返回 1 成功 / 0 没删。
 function removeComment(id, idx) {
   const list = load();
   const p = list.find((x) => x.id === id);
   if (!p || !Array.isArray(p.comments)) return 0;
   const i = Number(idx);
   const c = p.comments[i];
-  if (!c || c.reply) return 0;
+  if (!c || c.reply === 1) return 0;
+  if (c.reply === 2) {
+    p.comments.splice(i, 1);
+    save(list);
+    return 1;
+  }
   let end = i + 1;
   while (end < p.comments.length && p.comments[end] && p.comments[end].reply) end += 1;
   p.comments.splice(i, end - i);
+  save(list);
+  return 1;
+}
+
+// 我回复她的楼中楼回复（v1.480.0，微信长按她的评论→回复 同构）：只回她的行（reply:1），
+// 落 {text, at, reply: 2} 插到该楼紧跟条目连排的尾部（楼中楼贴着楼，同 herReply 落位纪律）。
+// 她对我这条回复不再决策（herReply 跳过一切 reply 条目——楼到我这一层为止，她下次聊天
+// 想接话走聊天，v1.431.0 去虚构口径）。返回 1 成功 / 0 没发出去。
+function addReply(id, idx, text, now) {
+  const t = String(text || "").trim().slice(0, 100);
+  if (!t) return 0;
+  const list = load();
+  const p = list.find((x) => x.id === id);
+  if (!p || !Array.isArray(p.comments)) return 0;
+  const i = Number(idx);
+  const c = p.comments[i];
+  if (!c || c.reply !== 1) return 0; // 只回她的楼中楼回复，自己的楼不回自己
+  let end = i + 1;
+  while (end < p.comments.length && p.comments[end] && p.comments[end].reply) end += 1;
+  p.comments.splice(end, 0, { text: t, at: now || Date.now(), reply: 2 });
   save(list);
   return 1;
 }
@@ -221,5 +246,6 @@ module.exports = {
   like: like,
   comment: comment,
   removeComment: removeComment,
+  addReply: addReply,
 
 };
