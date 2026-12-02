@@ -119,6 +119,10 @@ const VOICE_DIR = files.root() + "/aigf_voice";
 // 独立于 /aigf_chat 同视频理由（清账本 keepSet 只收照片路径）
 const MYFILE_DIR = files.root() + "/aigf_file";
 
+// 聊天背景持久化目录（v1.466.0，微信 右上角→聊天信息→设置当前聊天背景 同构）：
+// 选图 temp 路径会失效必须拷；独立目录不进任何 cleanDir——背景不是账本里的聊天图
+const CHAT_BG_DIR = files.root() + "/aigf_bg";
+
 // 分页渲染窗口（v1.210.0，微信翻聊天记录同构）：首屏与每次上滑装载的消息条数
 const PAGE_SIZE = 60;
 
@@ -162,6 +166,8 @@ Page({
     musicPickOpen: false,
     songList: [],
     voiceInputOpen: false, // ⊕→语音输入浮层（v1.465.0，微信 ⊕→语音输入 同构）：按住说话转文字进输入框
+    chatBgSrc: "", // 聊天背景（v1.466.0，微信 右上角→聊天信息→设置当前聊天背景 同构）：空串即默认
+    chatInfoOpen: false, // 聊天信息浮层（v1.466.0，微信 右上角→聊天信息 同构收窄）：设背景/恢复默认
     // 表情包面板（v1.191.0）：贴纸路径清单，面板打开时从 storage 刷新；与加号面板互斥
     stickers: [],
     stickerOpen: false,
@@ -265,6 +271,9 @@ Page({
     // 录音管理器：全局单例，onStop 挂一次（松开 stop 后回调 onVoiceRecorded）
     this.recorder = wx.getRecorderManager();
     this.recorder.onStop((res) => this.onVoiceRecorded(res));
+    // 聊天背景（v1.466.0，微信 右上角→聊天信息→设置当前聊天背景 同构）：路径挂 /aigf_bg
+    // 独立目录不进任何 cleanDir keepSet——背景不是账本里的聊天图，清账本不碰它
+    this.setData({ chatBgSrc: store.loadChatBg() });
   },
 
   // 结构变化后重建渲染列表（含时间条）与 msg→render 下标映射。
@@ -819,6 +828,54 @@ Page({
     if (this.data.recording) this.onTalkCancel(); // 录到一半点遮罩：先按取消收录再关浮层（录音丢弃同上滑取消口径）
     this._voiceInputMode = false;
     this.setData({ voiceInputOpen: false });
+  },
+
+  // 聊天信息浮层（v1.466.0，微信 右上角→聊天信息 同构收窄）：整页收窄成浮层（⊕ 二页心智），
+  // 只收当前会话两个动作——设置当前聊天背景（选图铺底）与恢复默认背景；查找聊天内容/
+  // 我的收藏在 ⊕ 第二页已有入口，不重复摆
+  onChatInfo() {
+    this.setData({ chatInfoOpen: true });
+  },
+
+  closeChatInfo() {
+    this.setData({ chatInfoOpen: false });
+  },
+
+  // 设置当前聊天背景（微信同款）：选图 → 拷 /aigf_bg 落盘 → store 落账 → setData 即时铺开，
+  // 换图后旧图孤儿 unlink（换背景不留文件堆，同 cleanDir 卫生家族）
+  pickChatBg() {
+    wx.chooseMedia({
+      count: 1,
+      mediaType: ["image"],
+      sourceType: ["album"],
+      success: (res) => {
+        const tmp = res.tempFiles && res.tempFiles[0] && res.tempFiles[0].tempFilePath;
+        if (!tmp) return;
+        const old = this.data.chatBgSrc;
+        const dest = CHAT_BG_DIR + "/bg" + Date.now() + ".jpg";
+        fsm.mkdir({
+          dirPath: CHAT_BG_DIR,
+          recursive: true,
+          complete: () => fsm.copyFile({
+            srcPath: tmp,
+            destPath: dest,
+            success: () => {
+              store.saveChatBg(dest);
+              this.setData({ chatBgSrc: dest, chatInfoOpen: false });
+              if (old && old !== dest) fsm.unlink({ filePath: old, fail() {} });
+            },
+            fail: () => wx.showToast({ title: "背景没存下来", icon: "none" })
+          })
+        });
+      }
+    });
+  },
+
+  resetChatBg() {
+    const old = this.data.chatBgSrc;
+    store.saveChatBg("");
+    this.setData({ chatBgSrc: "", chatInfoOpen: false });
+    if (old) fsm.unlink({ filePath: old, fail() {} });
   },
 
   // 特有功能收编进 ⊕ 面板（v1.429.2）：正版微信没有的功能不再散在设置页/资料页做

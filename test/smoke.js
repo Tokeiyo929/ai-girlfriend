@@ -5246,6 +5246,19 @@ asyncTests.push(async function testVoiceInput() {
   ok("vi.wxss", chatWxss.indexOf(".plus-icon-mic {") >= 0 && chatWxss.indexOf(".plus-icon-mic::before") >= 0 && chatWxss.indexOf(".plus-icon-mic::after") >= 0 && chatWxss.indexOf(".vi-talk {") >= 0, "浮层样式（chat.wxss）：plus-icon-mic 同纯 css 块家族（麦克风，圆头胶囊+托架弧，微信语音输入同款形态）；vi-talk 按住说话条容器，条样式复用 hold-talk 零新增");
 });
 
+asyncTests.push(async function testChatBg() {
+  // v1.466.0 聊天背景（微信 右上角→聊天信息→设置当前聊天背景 同构复活）：v1.190.0 曾以设置页
+  // 两钮形态引入、v1.431.10 整链退役，这版按微信聊天信息收窄成浮层两行重回，入口走胶囊左侧 •••
+  ok("cb.store", store.saveChatBg("/u/aigf_bg/bg1.jpg") === "/u/aigf_bg/bg1.jpg" && store.loadChatBg() === "/u/aigf_bg/bg1.jpg" && store.saveChatBg("") === "" && store.loadChatBg() === "" && store.saveChatBg(null) === "" && store.loadChatBg() === "", "store 背景键往返（store.js CHAT_BG_KEY=aigf_chatbg）：saveChatBg 返回落账值，空串/null 都归默认空串（loadChatBg 非字符串防御同口径），saveChatBg(\"\") 即恢复默认");
+  const chatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("cb.wire", chatSrc.indexOf('const CHAT_BG_DIR = files.root() + "/aigf_bg";') >= 0 && chatSrc.indexOf('chatBgSrc: "", // 聊天背景（v1.466.0，微信 右上角→聊天信息→设置当前聊天背景 同构）：空串即默认') >= 0 && chatSrc.indexOf("this.setData({ chatBgSrc: store.loadChatBg() });") >= 0 && chatSrc.indexOf("onChatInfo() {") >= 0 && chatSrc.indexOf("closeChatInfo() {") >= 0, "chat 页接线（chat.js）：CHAT_BG_DIR 独立目录（聊天图清账本 cleanDir 不碰它，v1.190.0 背景独立目录口径同款），onLoad 读库即时铺开；聊天信息浮层开/关两 handler（⊕ 二页心智同构收窄）");
+  ok("cb.pick", chatSrc.indexOf("pickChatBg() {") >= 0 && chatSrc.indexOf('sourceType: ["album"],') >= 0 && chatSrc.indexOf("store.saveChatBg(dest);") >= 0 && chatSrc.indexOf("this.setData({ chatBgSrc: dest, chatInfoOpen: false });") >= 0 && chatSrc.indexOf("if (old && old !== dest) fsm.unlink({ filePath: old, fail() {} });") >= 0 && chatSrc.indexOf("resetChatBg() {") >= 0 && chatSrc.indexOf('this.setData({ chatBgSrc: "", chatInfoOpen: false });') >= 0, "设背景/恢复默认（chat.js pickChatBg/resetChatBg）：chooseMedia 相册选图 → fsm.mkdir recursive + copyFile 落 /aigf_bg → store 落账 → setData 即时铺开（不用重进页面，微信同款换背景立即生效），换图/恢复后旧图孤儿 unlink 不留文件堆（cleanDir 卫生家族同口径）");
+  const chatWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  ok("cb.wxml", chatWxml.indexOf('wx:if="{{chatBgSrc}}" class="chat-bg"') >= 0 && chatWxml.indexOf("class=\"nav {{chatBgSrc ? 'bg-on' : ''}}\"") >= 0 && chatWxml.indexOf('class="nav-info" bindtap="onChatInfo"') >= 0 && chatWxml.indexOf('wx:if="{{chatInfoOpen}}"') >= 0 && chatWxml.indexOf('bindtap="pickChatBg"') >= 0 && chatWxml.indexOf('bindtap="resetChatBg"') >= 0 && chatWxml.indexOf("设置当前聊天背景") >= 0 && chatWxml.indexOf("恢复默认背景") >= 0, "背景层 + ⋯ 入口 + 浮层（chat.wxml）：image.chat-bg 铺满页面底、nav 挂 bg-on 条件类；nav-info ••• 落胶囊左侧（v1.431.1 死按钮教训右移让位，profile-edit 同款定位）挂 onChatInfo；聊天信息浮层复用 plus-mask/contact-panel/ctpick-* 骨架两行（设置当前聊天背景/恢复默认背景）");
+  const chatWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  ok("cb.wxss", chatWxss.indexOf(".chat-bg {") >= 0 && chatWxss.indexOf(".nav.bg-on {") >= 0 && chatWxss.indexOf(".nav-info {") >= 0 && chatWxss.indexOf("right: 108px;") >= 0 && chatWxss.indexOf("page .bg-ava {") >= 0, "背景层样式（chat.wxss）：chat-bg absolute 铺满 z-index:0、nav/chat-scroll relative z-index:1 内容浮底图上、nav.bg-on 透明（微信里背景也透到导航区）；nav-info right:108px 让位胶囊；bg-ava 灰蓝动作块同 ctpick-ava 家族");
+});
+
 asyncTests.push(async function testFavorite() {
   // v1.189.0 收藏（微信长按→收藏同构）：消息副本独立留存，清空聊天记录不动它
   const store = require("../miniprogram/utils/store");

@@ -1,9 +1,12 @@
 <view class="page {{composerLifted ? 'plus-active' : ''}}">
-  <!-- 微信式自绘导航：标题居中=她，右上留空给平台胶囊（v1.431.1：原先的 … 按钮与小程序
-       胶囊同位重叠、被原生层盖死点不到，微信人聊右上角本就无按钮，资料页入口走头像点击） -->
-  <view class="nav" style="padding-top: {{statusBarH}}px;">
+  <!-- 聊天背景（v1.466.0，微信 右上角→聊天信息→设置当前聊天背景 同构）：铺满页面底，内容层浮其上 -->
+  <image wx:if="{{chatBgSrc}}" class="chat-bg" src="{{chatBgSrc}}" mode="aspectFill" />
+  <!-- 微信式自绘导航：标题居中=她，右上⋯=聊天信息（v1.466.0：落胶囊左侧 right:108px 让位——
+       v1.431.1 死按钮教训是顶着胶囊放被原生层盖死，这次右移避开；资料页入口仍走头像点击） -->
+  <view class="nav {{chatBgSrc ? 'bg-on' : ''}}" style="padding-top: {{statusBarH}}px;">
     <view class="nav-bar">
       <view class="nav-title">{{(streaming || ghostTyping) ? "对方正在输入…" : personaName}}</view>
+      <view class="nav-info" bindtap="onChatInfo">•••</view>
     </view>
   </view>
 
@@ -470,6 +473,28 @@
       <view class="hold-talk {{recording ? (talkCancel ? 'rec cancel' : 'rec') : ''}} {{talkLeft > 0 ? 'counting' : ''}}" bindtouchstart="onTalkStart" bindtouchmove="onTalkMove" bindtouchend="onTalkEnd" bindtouchcancel="onTalkCancel">{{recording ? (talkCancel ? "松开 取消" : (talkLeft > 0 ? "还能说 " + talkLeft + "″" : "松开 转文字")) : "按住 说话"}}</view>
     </view>
     <view class="ctpick-hint">松手转成文字进输入框 · 点空白处取消</view>
+  </view>
+
+  <!-- 聊天信息浮层（v1.466.0，微信 右上角→聊天信息 同构收窄）：整页收窄成浮层（⊕ 二页心智），
+       只收当前会话两动作——设置当前聊天背景（选图铺底）与恢复默认背景；查找聊天内容/
+       我的收藏在 ⊕ 第二页已有入口不重复摆 -->
+  <view wx:if="{{chatInfoOpen}}" class="plus-mask" bindtap="closeChatInfo"></view>
+  <view wx:if="{{chatInfoOpen}}" class="plus-panel contact-panel open" catchtap="">
+    <view class="ctpick-title">聊天信息</view>
+    <view class="ctpick-cell" bindtap="pickChatBg">
+      <view class="ctpick-ava bg-ava">🖼</view>
+      <view class="ctpick-main">
+        <view class="ctpick-name">设置当前聊天背景</view>
+        <view class="ctpick-role">{{chatBgSrc ? "已设置" : "从相册选一张铺底"}}</view>
+      </view>
+    </view>
+    <view class="ctpick-cell" bindtap="resetChatBg">
+      <view class="ctpick-ava bg-ava">↺</view>
+      <view class="ctpick-main">
+        <view class="ctpick-name">恢复默认背景</view>
+      </view>
+    </view>
+    <view class="ctpick-hint">换背景立即生效 · 点空白处收起</view>
   </view>
 
   <!-- 文件预览浮层（v1.409.0，微信文件预览页 同构收窄）：彩色后缀角标+文件名+大小行+发送时间，

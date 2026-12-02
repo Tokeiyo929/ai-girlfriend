@@ -14,12 +14,27 @@
   flex-shrink: 0;
 }
 
+/* 聊天背景（v1.466.0，微信 右上角→聊天信息→设置当前聊天背景 同构复活）：底图铺满，
+   导航与消息层抬到其上，背景开启时导航让出透明（微信里背景也透到导航区），恢复默认即原样 */
+.chat-bg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+}
+
 /* 导航与消息层锚定（v1.190.0 聊天背景退役后保留：无竞争者时是 no-op，
    但 nav 内浮层/滚动锚定的层叠语义不因功能退役而漂移） */
 .nav,
 .chat-scroll {
   position: relative;
   z-index: 1;
+}
+
+.nav.bg-on {
+  background: transparent;
 }
 
 .nav-bar {
@@ -37,8 +52,20 @@
   color: var(--wx-fg);
 }
 
-/* v1.431.1：导航右上 … 按钮退役——与小程序平台胶囊（••• ◉，原生层常驻右上）同位重叠
-   点不到，微信人聊右上角本就无按钮；资料页入口走 AI 头像点击（chat.js onAvatarTap→goProfile） */
+/* 聊天信息入口（v1.466.0，微信 右上角→聊天信息 同构）：••• 落胶囊左侧让位（profile-edit
+   同款 right:108px 定位——v1.431.1 死按钮是顶着胶囊放被原生层盖死，这次右移避开）；
+   资料页入口仍走 AI 头像点击（chat.js onAvatarTap→goProfile） */
+.nav-info {
+  position: absolute;
+  top: 50%;
+  right: 108px;
+  transform: translateY(-50%);
+  font-size: 30rpx;
+  font-weight: 700;
+  letter-spacing: 4rpx;
+  color: var(--wx-fg);
+  padding: 0 6rpx;
+}
 
 .chat-scroll {
   flex: 1;
@@ -2066,6 +2093,11 @@ page .ctpick-ava {
   text-align: center;
   line-height: 84rpx;
   margin-right: 24rpx;
+}
+
+/* 聊天信息浮层动作块（v1.466.0）：背景两行用灰蓝，同联系人块家族不同色 */
+page .bg-ava {
+  background: #7f8ea3;
 }
 page .ctpick-main {
   flex: 1;

@@ -374,6 +374,25 @@ function saveEarpiece(on) {
   return on === true;
 }
 
+// ---- 聊天背景（v1.466.0，微信 右上角→聊天信息→设置当前聊天背景 同构）：图路径存字符串，
+// 空串即默认背景；路径挂 /aigf_bg 独立目录（聊天图清账本 cleanDir 不碰它） ----
+const CHAT_BG_KEY = "aigf_chatbg";
+
+function loadChatBg() {
+  const bg = storage.get(CHAT_BG_KEY);
+  return typeof bg === "string" ? bg : "";
+}
+
+function saveChatBg(path) {
+  const bg = typeof path === "string" ? path : "";
+  try {
+    storage.set(CHAT_BG_KEY, bg);
+  } catch (e) {
+    // storage 异常静默
+  }
+  return bg;
+}
+
 // ---- 我的状态（v1.234.0，微信 我→状态 同构）：emoji+文案+时间戳存对象，读时
 // 超 24h 惰性过期返回 null（微信同款自动结束）；saveMyStatus(null) 即清除 ----
 const MY_STATUS_KEY = "aigf_mystatus";
@@ -529,6 +548,7 @@ module.exports = {
   loadDigestState, saveDigestState,
   loadAiVoice, saveAiVoice,
   loadEarpiece, saveEarpiece,
+  loadChatBg, saveChatBg,
   loadMyStatus, saveMyStatus,
   loadVoiceFast, saveVoiceFast,
   loadDraft, saveDraft, clearDraft,
