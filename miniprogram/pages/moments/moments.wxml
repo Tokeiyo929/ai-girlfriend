@@ -131,7 +131,8 @@
         </view>
 
         <view class="interact" wx:if="{{item.liked || item.comments.length}}">
-          <view class="like-line" wx:if="{{item.liked}}">{{meName}}觉得赞</view>
+          <!-- 点赞头像（v1.493.0，微信点赞区显点赞人头像 同构）：头像缺省退化纯文字 -->
+          <view class="like-line" wx:if="{{item.liked}}"><image wx:if="{{meAvatar}}" class="like-ava" src="{{meAvatar}}" mode="aspectFill" />{{meName}}觉得赞</view>
           <!-- 评论行长按（v1.479.0，微信长按评论 同构菜单）：我的评论行弹「删除」，
                她的楼中楼回复行（her 标记）长按复制——别人的评论删不得 -->
           <view
@@ -152,7 +153,7 @@
       <!-- 我的动态她侧互动（v1.411.0，微信朋友圈双向同构）：她赞/她评的灰块，
            与她的动态互动块同款 like-line/cmt-line 样式，名字用她的昵称 -->
       <view class="interact" wx:if="{{item.kind === 'mine' && (item.herLike || item.herComments.length)}}">
-        <view class="like-line" wx:if="{{item.herLike}}">{{name}}觉得赞</view>
+        <view class="like-line" wx:if="{{item.herLike}}"><image wx:if="{{avatarSrc}}" class="like-ava" src="{{avatarSrc}}" mode="aspectFill" />{{name}}觉得赞</view>
         <!-- 楼中楼（v1.412.0）：她的评论行/她的回回行长按可回复（hers 标记），我的回复行不可回自己 -->
         <view
           class="cmt-line"

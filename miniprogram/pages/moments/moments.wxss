@@ -715,3 +715,12 @@
 .pub-count.full {
   color: #e64340;
 }
+
+/* 点赞头像（v1.493.0，微信点赞区点赞人头像 同构）：行内小图，缺省时 like-line 退化纯文字 */
+.like-ava {
+  width: 28rpx;
+  height: 28rpx;
+  border-radius: 6rpx;
+  margin-right: 8rpx;
+  vertical-align: -4rpx;
+}
