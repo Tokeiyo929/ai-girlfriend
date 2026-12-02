@@ -480,6 +480,29 @@ Page({
       });
   },
 
+  // 长按热区上移整行（v1.476.0 修 v1.429.x 起的断形）：del-zone 绝对定位铺满整行，把我侧
+  // 点图预览（v1.472.0）/点位置地图（v1.474.0）/点头像全挡成死区——tap 命中最上层兄弟节点，
+  // 子节点 handler 根本不触发。长按挂 .post 容器后 tap 天然落子节点；她侧长按无菜单 kind
+  // 守卫 return（微信长按别人动态同款零动作）
+  onPostLongPress(e) {
+    const it = this.data.items.find((x) => x.key === e.currentTarget.dataset.key);
+    if (!it || it.kind !== "mine") return;
+    this.onDelMine({ currentTarget: { dataset: { id: it.key } } });
+  },
+
+  // 动态头像/署名进资料页（v1.476.0，微信朋友圈点头像进 TA 资料页 同构）：她的动态进她
+  // 资料页（聊天页 goProfile 同款 profile 路由），我的动态进我的资料页（goMyProfile 同款
+  // meinfo 路由），动态上点头像和点名字同页——微信同款两处都能点
+  onPostAvatarTap(e) {
+    wx.navigateTo({
+      url: e.currentTarget.dataset.kind === "mine" ? "/pages/meinfo/meinfo" : "/pages/profile/profile",
+      fail() {}
+    });
+  },
+
+  // 回复框输入长按是文本编辑不弹删除（微信同款）：catchlongpress 断容器冒泡，空 handler
+  onCmtLongStop() {},
+
   // 长按我的动态 → 删除（本地，图一并清）
   onDelMine(e) {
     const id = e.currentTarget.dataset.id;

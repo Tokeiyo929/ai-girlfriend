@@ -352,11 +352,8 @@
   font-size: 40rpx;
 }
 
-/* 我的动态九宫格：三列 200rpx 方图；1 图放大 320rpx，4 图两列（微信同款微调） */
-.post {
-  position: relative; /* 长按删除热区铺满整行 */
-}
-
+/* 我的动态九宫格：三列 200rpx 方图；1 图放大 320rpx，4 图两列（微信同款微调）
+   （v1.476.0 长按热区上移 .post 容器，旧铺整行删除热区挡 tap 的 relative/热区退役） */
 .imgs {
   display: grid;
   grid-template-columns: repeat(3, 192rpx);
@@ -387,15 +384,6 @@
   border-radius: 4rpx;
   background: #000;
   margin-top: 12rpx;
-}
-
-/* 我的动态：时间下小灰提示 + 整行长按热区 */
-.del-zone {
-  position: absolute;
-  left: 0;
-  top: 0;
-  right: 0;
-  bottom: 0;
 }
 
 /* 发动态面板：底部半屏（设置页状态面板同构），发表后 temp 图已落盘 */

@@ -33,10 +33,14 @@
     <view class="empty-text">还没有动态</view>
   </view>
 
-  <!-- post 容器锚 id（v1.471.0 通知跳转）：p+动态id，通知条 pageScrollTo 定位用 -->
-  <view wx:for="{{items}}" wx:key="key" id="p{{item.key}}" class="post">
-    <!-- 头像/署名：我的动态用本人（灰底「我」兜底），她的用她 -->
-    <view class="post-avatar {{item.kind === 'mine' ? 'post-avatar-me' : ''}}">
+  <!-- post 容器锚 id（v1.471.0 通知跳转）：p+动态id，通知条 pageScrollTo 定位用；
+       长按热区挂容器（v1.476.0）：旧绝对定位铺满整行的删除热区把我侧点图预览/点位置地图全挡成
+       死区（tap 命中最上层兄弟节点不吃事件）——长按上移 .post，tap 天然落子节点；她侧长按
+       handler kind 守卫 return（微信长按别人动态无菜单同款） -->
+  <view wx:for="{{items}}" wx:key="key" id="p{{item.key}}" class="post" data-key="{{item.key}}" bindlongpress="onPostLongPress">
+    <!-- 头像/署名：我的动态用本人（灰底「我」兜底），她的用她；点头像/名字进 TA 资料页
+         （v1.476.0，微信朋友圈点头像进 TA 资料页 同构：她侧→她资料页，我侧→meinfo） -->
+    <view class="post-avatar {{item.kind === 'mine' ? 'post-avatar-me' : ''}}" data-kind="{{item.kind}}" bindtap="onPostAvatarTap">
       <block wx:if="{{item.kind === 'mine'}}">
         <image wx:if="{{meAvatar}}" class="avatar-img" src="{{meAvatar}}" mode="aspectFill" />
         <block wx:else>我</block>
@@ -47,7 +51,7 @@
       </block>
     </view>
     <view class="post-main">
-      <view class="post-name {{item.kind === 'mine' ? 'post-name-me' : ''}}">{{item.kind === 'mine' ? meName : name}}</view>
+      <view class="post-name {{item.kind === 'mine' ? 'post-name-me' : ''}}" data-kind="{{item.kind}}" bindtap="onPostAvatarTap">{{item.kind === 'mine' ? meName : name}}</view>
       <view class="post-text">{{item.text}}</view>
 
       <!-- 视频动态（v1.469.0，微信视频动态同构）：video 组件带控件播放，图文/视频互斥渲染视频优先 -->
@@ -130,8 +134,9 @@
         </view>
       </view>
 
-      <!-- 我的动态楼中楼回复框（v1.412.0，长按评论→回复 展开同款，输入框与她的动态评论框同款样式） -->
-      <view class="comment-box" wx:if="{{item.kind === 'mine' && commentKey === item.key}}">
+      <!-- 我的动态楼中楼回复框（v1.412.0，长按评论→回复 展开同款，输入框与她的动态评论框同款样式）；
+           catchlongpress 断冒泡（v1.476.0）：容器长按=删除动态，输入框长按是文本编辑（微信同款）不弹删除 -->
+      <view class="comment-box" wx:if="{{item.kind === 'mine' && commentKey === item.key}}" catchlongpress="onCmtLongStop">
         <input
           class="comment-input"
           value="{{draft}}"
@@ -145,8 +150,6 @@
       </view>
 
     </view>
-    <!-- 长按热区挂在整行（wx:for 内直接 bindlongpress） -->
-    <view wx:if="{{item.kind === 'mine'}}" class="del-zone" data-id="{{item.key}}" bindlongpress="onDelMine"></view>
   </view>
 
   <!-- 发动态面板（v1.303.0，微信「发表文字/图片」同构）：取消/发表 + 想法框 + 九宫格选图 -->

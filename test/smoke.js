@@ -5785,7 +5785,7 @@ asyncTests.push(async function testV1303() {
   const mWxml = fsV.readFileSync(__dirname + "/../miniprogram/pages/moments/moments.wxml", "utf8");
   ok("pm.camera-node", mWxml.indexOf("bindtap=\"onCamera\"") >= 0);
   ok("pm.grid-node", mWxml.indexOf("class=\"imgs") >= 0 && mWxml.indexOf("wx:for=\"{{item.images}}\"") >= 0);
-  ok("pm.longpress-del", mWxml.indexOf("bindlongpress=\"onDelMine\"") >= 0);
+  ok("pm.longpress-del", mWxml.indexOf("bindlongpress=\"onPostLongPress\"") >= 0); // v1.476.0 长按热区上移容器，同域改锚
   // v1.412.0 评论名换预拼 label（refresh 里用 meName/name 拼「我：/她：/xx 回复 xx：」），
   // wxml 只渲染 {{c.label}}——昵称正确性的钉改到 moments.js 的 label 拼接上
   ok("pm.me-attrib", mWxml.indexOf("{{meName}}觉得赞") >= 0 && mWxml.indexOf("{{c.label}}") >= 0 && mJs.indexOf('label: c.reply ? this.data.name + " 回复 " + this.data.meName + "：" : this.data.meName + "："') >= 0 && mWxml.indexOf("{{meName}}</view>") >= 0);
@@ -5803,6 +5803,11 @@ asyncTests.push(async function testV1303() {
   ok("pm.post-loc-wxml", mWxml.indexOf('wx:if="{{item.loc}}"') >= 0 && mWxml.indexOf("class=\"post-loc\"") >= 0 && mWxml.indexOf("bindtap=\"onPostLocTap\"") >= 0);
   ok("pm.loc-open", mJs.indexOf("onPostLocTap(e)") >= 0 && mJs.indexOf("wx.openLocation") >= 0 && mJs.indexOf("!Number.isFinite(lat) || !Number.isFinite(lon)") >= 0); // 无坐标自守卫不可点
   ok("pm.wxss-loc", mWxss.indexOf(".pub-loc") >= 0 && mWxss.indexOf(".post-loc") >= 0);
+  // 点头像进资料页 + 长按热区上移（v1.476.0，微信朋友圈点头像进 TA 资料页 同构 + del-zone 死区修复）
+  ok("pm.avatar-wire", mJs.indexOf("onPostAvatarTap(e)") >= 0 && mJs.indexOf('/pages/meinfo/meinfo" : "/pages/profile/profile"') >= 0, "动态头像/署名进资料页（moments.js onPostAvatarTap）：data-kind 分岔路由——她的动态进她资料页（聊天页 goProfile 同款 profile 路由），我的动态进我的资料页（goMyProfile 同款 meinfo 路由），头像和名字同 handler 两处都能点（微信朋友圈同款）");
+  ok("pm.avatar-wxml", mWxml.indexOf('class="post-avatar {{item.kind === \'mine\' ? \'post-avatar-me\' : \'\'}}" data-kind="{{item.kind}}" bindtap="onPostAvatarTap"') >= 0 && mWxml.indexOf('data-kind="{{item.kind}}" bindtap="onPostAvatarTap">{{item.kind === \'mine\' ? meName : name}}') >= 0, "头像/名字两处挂点（moments.wxml）：post-avatar 与 post-name 都带 data-kind + bindtap=onPostAvatarTap，点开即进 TA 资料页不落 toast 占位");
+  ok("pm.long-wire", mJs.indexOf("onPostLongPress(e)") >= 0 && mJs.indexOf('if (!it || it.kind !== "mine") return;') >= 0 && mJs.indexOf("this.onDelMine({ currentTarget: { dataset: { id: it.key } } });") >= 0 && mWxml.indexOf('bindlongpress="onPostLongPress"') >= 0, "长按热区上移 .post 容器（moments.js onPostLongPress + wxml）：del-zone 绝对定位铺整行把我侧点图预览/点位置地图全挡成死区（tap 命中最上层兄弟节点子 handler 不触发）——长按挂容器 tap 天然落子节点，她侧长按 kind 守卫 return 零动作（微信长按别人动态同款），删除确认仍走 onDelMine 原链");
+  ok("pm.long-clean", mWxml.indexOf("del-zone") < 0 && mWxss.indexOf(".del-zone") < 0 && mWxml.indexOf('catchlongpress="onCmtLongStop"') >= 0, "del-zone 退役（v1.476.0）：wxml/wxss 零残留，我的回复框 catchlongpress=onCmtLongStop 断容器冒泡——输入框长按是文本编辑不弹删除确认（微信同款）");
   // 朋友圈封面（v1.470.0，微信点封面可换同构）：store 账 + 页面选图链 + 只清封面目录旧图
   const storeV = require("../miniprogram/utils/store");
   delete storage.aigf_moment_cover;
