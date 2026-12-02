@@ -54,6 +54,8 @@ Page({
     draft: "",
     replyIdx: null, // 楼中楼回复目标（v1.480.0）：她的动态下长按她的回复行→回复，落 feed.addReply
     cmtPh: "评论", // 评论框占位（v1.480.0，微信回复时显「回复 xxx」同构）
+    playKey: "", // 视频全屏播放页（v1.495.0，微信点视频封面进全屏 同构）：空=feed 封面态
+    playSrc: "",
     // 头像图源：assets/avatar.png 存在即启用，加载失败回退灰人像 SVG（换头像只需丢一张图进 assets）
     avatarSrc: "",
     coverImage: "",
@@ -748,6 +750,20 @@ Page({
     if (idx < 0 || !items[idx].long) return;
     items[idx].open = items[idx].open ? 0 : 1;
     this.setData({ items: items });
+  },
+
+  // 视频动态点开（v1.495.0，微信点视频封面进全屏播放 同构）：feed 里 video 只当封面
+  // （静帧无控件+播放钮 overlay），点封面才开全屏播放页（playKey 定位动态、playSrc 带
+  // 源 autoplay）——feed 内联直播改成微信同款两段式，账层零改
+  onVideoTap(e) {
+    const id = e.currentTarget.dataset.id;
+    const it = this.data.items.find((x) => x.key === id);
+    if (!it || !it.video) return;
+    this.setData({ playKey: id, playSrc: it.video });
+  },
+
+  onVideoClose() {
+    this.setData({ playKey: "", playSrc: "" });
   },
 
   // 长按我的动态 → 删除（本地，图一并清）

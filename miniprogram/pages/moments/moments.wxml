@@ -75,15 +75,19 @@
       <view class="post-text {{item.long && !item.open ? 'fold' : ''}}">{{item.text}}</view>
       <view wx:if="{{item.long}}" class="fold-btn" data-key="{{item.key}}" bindtap="onFoldTap">{{item.open ? '收起' : '全文'}}</view>
 
-      <!-- 视频动态（v1.469.0，微信视频动态同构）：video 组件带控件播放，图文/视频互斥渲染视频优先 -->
-      <video
-        wx:if="{{item.video}}"
-        class="post-video"
-        src="{{item.video}}"
-        object-fit="contain"
-        controls="{{true}}"
-        enable-progress-gesture="{{false}}"
-      />
+      <!-- 视频动态（v1.469.0，微信视频动态同构）：feed 里封面态（video 静帧无控件）+点开
+           全屏播放页（v1.495.0，微信点视频封面进全屏播放 同构），图文/视频互斥渲染视频优先 -->
+      <view wx:if="{{item.video}}" class="post-video-wrap">
+        <video
+          class="post-video"
+          src="{{item.video}}"
+          object-fit="contain"
+          controls="{{false}}"
+          show-center-play-btn="{{false}}"
+          enable-progress-gesture="{{false}}"
+        />
+        <view class="video-cover" wx:if="{{playKey !== item.key}}" data-id="{{item.key}}" bindtap="onVideoTap"><view class="video-play">▶</view></view>
+      </view>
 
       <!-- 我的动态九宫格（v1.303.0，微信同款：1 图大图、4 图两列、其余三列）；
            点图全屏预览（v1.472.0，微信朋友圈点图同构），data-key 定位整组 images -->
@@ -287,5 +291,18 @@
       auto-height
       focus
     />
+  </view>
+
+  <!-- 视频全屏播放页（v1.495.0，微信点视频封面进全屏 同构）：黑底铺满+controls，右上 × 收 -->
+  <view class="video-fs" wx:if="{{playKey}}">
+    <video
+      class="video-fs-v"
+      src="{{playSrc}}"
+      autoplay
+      object-fit="contain"
+      controls="{{true}}"
+      enable-progress-gesture="{{false}}"
+    />
+    <view class="video-fs-x" bindtap="onVideoClose">×</view>
   </view>
 </view>

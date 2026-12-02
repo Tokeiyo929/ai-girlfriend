@@ -399,13 +399,62 @@
 }
 
 /* 视频动态（v1.469.0，微信视频动态同构）：正文 video 宽度铺满黑底圆角，
-   图集三列 192rpx 的宽度对齐 */
+   图集三列 192rpx 的宽度对齐；v1.495.0 外包 wrap 供封面态 overlay 定位 */
 .post-video {
   width: 100%;
   aspect-ratio: 4 / 3;
   border-radius: 4rpx;
   background: #000;
   margin-top: 12rpx;
+}
+.post-video-wrap {
+  position: relative;
+}
+/* 封面态播放钮（v1.495.0，微信点视频封面 同构）：遮罩挡住 video 自身点击，
+   白 ▶ 半透明黑圈居中，点开走 onVideoTap 进全屏层 */
+.video-cover {
+  position: absolute;
+  left: 0;
+  top: 12rpx;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.video-play {
+  width: 88rpx;
+  height: 88rpx;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.4);
+  color: #fff;
+  font-size: 40rpx;
+  line-height: 88rpx;
+  text-align: center;
+}
+/* 视频全屏播放页（v1.495.0）：黑底 fixed 铺满，video 占满带 controls，右上 × 白字收 */
+.video-fs {
+  position: fixed;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: #000;
+  z-index: 60;
+}
+.video-fs-v {
+  width: 100%;
+  height: 100%;
+}
+.video-fs-x {
+  position: absolute;
+  right: 30rpx;
+  top: 30rpx;
+  color: #fff;
+  font-size: 56rpx;
+  line-height: 1;
+  width: 64rpx;
+  text-align: center;
 }
 
 /* 发动态面板：底部半屏（设置页状态面板同构），发表后 temp 图已落盘 */
