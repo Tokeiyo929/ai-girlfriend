@@ -170,12 +170,16 @@ Page({
   onNoticeItemTap(e) {
     const id = e.currentTarget.dataset.postid;
     if (!id) return;
-    if (!(this.data.items || []).some((x) => x.key === id)) {
+    const it = (this.data.items || []).find((x) => x.key === id);
+    if (!it) {
       wx.showToast({ title: "这条动态不在列表里", icon: "none" });
       return;
     }
     this.setData({ noticeOpen: false });
-    wx.pageScrollTo({ selector: "#p" + id, duration: 300 });
+    // 她侧动态一跳进详情页（v1.511.0，微信通知点开进对应动态详情 同构）——
+    // 我侧动态无详情载体保持滚动定位（v1.484.0 守卫口径不变）
+    if (it.kind === "post") this.openDetail(id);
+    else wx.pageScrollTo({ selector: "#p" + id, duration: 300 });
   },
 
   // 轻点封面看大图（v1.496.0，微信朋友圈轻点封面→大图预览 同构）：wx.previewImage
