@@ -22,8 +22,10 @@ const mood = require("../../utils/mood");
 const hermoments = require("../../utils/hermoments");
 const herreply = require("../../utils/herreply");
 const store = require("../../utils/store");
+const files = require("../../platform/files");
 
 const PUB_MAX = 9; // 一次最多 9 图（微信同款）
+const COVER_DIR = files.root() + "/aigf_cover"; // 封面独立目录（temp 会失效必须拷；清账不碰，v1.466.0 背景口径同款）
 
 Page({
   data: {
@@ -67,9 +69,11 @@ Page({
   onShow() {
     const meInfo = me.displayMe();
     const mine = momentsMine.load();
-    const coverImage = mine.length && mine[mine.length - 1].images && mine[mine.length - 1].images[0]
+    // 封面（v1.470.0，微信点封面可换同构）：自选封面优先，空串回落自动取我最新
+    // 动态首图、再回落相册首图（v1.303.0 默认口径不变）
+    const coverImage = store.loadMomentsCover() || (mine.length && mine[mine.length - 1].images && mine[mine.length - 1].images[0]
       ? mine[mine.length - 1].images[0]
-      : ((store.loadGallery() || [])[0] || "");
+      : ((store.loadGallery() || [])[0] || ""));
     // 名字（v1.431.0）：设置页「我的身份」同源 personaName（无性别默认 TA），不再吃
     // persona.PROFILE 虚构卡面——数字人的名字是可配置的显示名，不是代码里编的人。
     this.setData({ name: config.loadSettings().personaName || "TA", meName: meInfo.nickname, meAvatar: meInfo.avatar, coverImage });
@@ -80,6 +84,44 @@ Page({
   onPullDownRefresh() {
     this.refresh();
     wx.stopPullDownRefresh();
+  },
+
+  // 点封面换封面（v1.470.0，微信朋友圈点封面→换封面 同构）：相册选一张拷进
+  // /aigf_cover 独立目录（temp 路径会失效必须拷，pickChatBg 同款家族），旧封面
+  // 孤儿 unlink 不留文件堆——但只清封面目录下的（old 可能是自动借来的动态首图/
+  // 相册图，绝不能动原文件），setData 即时生效不用重进页面
+  onCoverTap() {
+    wx.chooseMedia({
+      count: 1,
+      mediaType: ["image"],
+      sourceType: ["album"],
+      success: (res) => {
+        const tmp = res.tempFiles && res.tempFiles[0] && res.tempFiles[0].tempFilePath;
+        if (!tmp) return;
+        const old = this.data.coverImage;
+        const fsm = files.manager();
+        fsm.mkdir({
+          dirPath: COVER_DIR,
+          recursive: true,
+          complete: () => {
+            const m = String(tmp).match(/\.([A-Za-z0-9]{1,4})$/);
+            const dest = COVER_DIR + "/cover" + Date.now() + "." + (m ? m[1].toLowerCase() : "jpg");
+            fsm.copyFile({
+              srcPath: tmp,
+              destPath: dest,
+              success: () => {
+                store.saveMomentsCover(dest);
+                this.setData({ coverImage: dest });
+                if (old && old !== dest && old.indexOf(COVER_DIR) === 0) {
+                  fsm.unlink({ filePath: old, fail() {} });
+                }
+              },
+              fail: () => wx.showToast({ title: "封面没存下来", icon: "none" })
+            });
+          }
+        });
+      }
+    });
   },
 
   // 透明导航压封面：封面快滚没时标题+灰底浮现（微信原生交互）

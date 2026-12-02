@@ -5782,6 +5782,14 @@ asyncTests.push(async function testV1303() {
   ok("pm.pub-video-wxml", mWxml.indexOf('wx:if="{{pubVideo}}"') >= 0 && mWxml.indexOf("bindtap=\"onPubRemoveVideo\"") >= 0 && mWxml.indexOf("pubText || pubImages.length || pubVideo") >= 0);
   const mWxss = fsV.readFileSync(__dirname + "/../miniprogram/pages/moments/moments.wxss", "utf8");
   ok("pm.wxss-video", mWxss.indexOf(".post-video") >= 0 && mWxss.indexOf(".pub-video") >= 0);
+  // 朋友圈封面（v1.470.0，微信点封面可换同构）：store 账 + 页面选图链 + 只清封面目录旧图
+  const storeV = require("../miniprogram/utils/store");
+  delete storage.aigf_moment_cover;
+  storeV.saveMomentsCover("D:/u/aigf_cover/cover1.jpg");
+  ok("pm.cover-roundtrip", storeV.loadMomentsCover() === "D:/u/aigf_cover/cover1.jpg"); // 字符串路径存取
+  ok("pm.cover-empty", storeV.saveMomentsCover("") === "" && storeV.loadMomentsCover() === "" && storeV.saveMomentsCover(null) === "" && storeV.loadMomentsCover() === ""); // 空串/非字符串归默认
+  ok("pm.cover-wire", mJs.indexOf("aigf_cover") >= 0 && mJs.indexOf("onCoverTap()") >= 0 && mJs.indexOf("store.loadMomentsCover() ||") >= 0 && mJs.indexOf("store.saveMomentsCover(dest)") >= 0 && mJs.indexOf("old.indexOf(COVER_DIR) === 0") >= 0); // 自选优先+旧图只清封面目录（自动借来的动态/相册图不动）
+  ok("pm.cover-wxml", mWxml.indexOf('bindtap="onCoverTap"') >= 0 && mWxml.indexOf("class=\"cover ") >= 0);
 });
 
 

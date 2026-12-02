@@ -12,7 +12,8 @@
   </view>
 
   <!-- 封面：右下本人头像+白字昵称（真微信封面署名是查看者），头像溢出封面下缘 -->
-  <view class="cover {{coverImage ? 'cover-image' : ''}}" style="{{coverImage ? 'background-image:url(' + coverImage + ');' : ''}}">
+  <!-- 封面（v1.470.0，微信点封面可换同构）：点封面相册选一张即时生效，空账本自动取最新动态首图 -->
+  <view class="cover {{coverImage ? 'cover-image' : ''}}" style="{{coverImage ? 'background-image:url(' + coverImage + ');' : ''}}" bindtap="onCoverTap">
     <view class="cover-base">
       <view class="cover-name">{{meName}}</view>
       <view class="cover-avatar">

@@ -393,6 +393,25 @@ function saveChatBg(path) {
   return bg;
 }
 
+// ---- 朋友圈封面（v1.470.0，微信 点封面→换封面 同构）：路径存字符串，空串=自动取
+// 我最新动态首图/相册首图的默认口径；路径挂 /aigf_cover 独立目录（清账不碰，同背景口径） ----
+const MOMENTS_COVER_KEY = "aigf_moment_cover";
+
+function loadMomentsCover() {
+  const c = storage.get(MOMENTS_COVER_KEY);
+  return typeof c === "string" ? c : "";
+}
+
+function saveMomentsCover(path) {
+  const c = typeof path === "string" ? path : "";
+  try {
+    storage.set(MOMENTS_COVER_KEY, c);
+  } catch (e) {
+    // storage 异常静默
+  }
+  return c;
+}
+
 // ---- 我的状态（v1.234.0，微信 我→状态 同构）：emoji+文案+时间戳存对象，读时
 // 超 24h 惰性过期返回 null（微信同款自动结束）；saveMyStatus(null) 即清除 ----
 const MY_STATUS_KEY = "aigf_mystatus";
@@ -549,6 +568,7 @@ module.exports = {
   loadAiVoice, saveAiVoice,
   loadEarpiece, saveEarpiece,
   loadChatBg, saveChatBg,
+  loadMomentsCover, saveMomentsCover,
   loadMyStatus, saveMyStatus,
   loadVoiceFast, saveVoiceFast,
   loadDraft, saveDraft, clearDraft,
