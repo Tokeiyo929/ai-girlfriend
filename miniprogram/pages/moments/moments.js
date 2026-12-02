@@ -66,6 +66,7 @@ Page({
     pubOpen: false,
     pubClosing: false,
     pubText: "",
+    pubFocus: false, // 长按相机纯文字快发（v1.506.0）才置 true 自动聚焦，轻点路径不抢焦点
     pubImages: [],
     pubVideo: "",
     pubLoc: null,
@@ -605,12 +606,19 @@ Page({
       clearTimeout(this._pubCloseTimer);
       this._pubCloseTimer = null;
     }
-    this.setData({ pubOpen: true, pubClosing: false, pubText: "", pubImages: [], pubVideo: "", pubLoc: null, visOpen: false }); // pubVis 不重置（v1.498.0，微信记住上次「谁可以看」选择 同构）
+    this.setData({ pubOpen: true, pubClosing: false, pubText: "", pubImages: [], pubVideo: "", pubLoc: null, visOpen: false, pubFocus: false }); // pubVis 不重置（v1.498.0，微信记住上次「谁可以看」选择 同构）
+  },
+
+  // 相机长按纯文字快发（v1.506.0，微信长按相机直接进纯文字输入 同构）：开面板并自动
+  // 聚焦文字框（跳过先想配图的九宫格路径），focus 属性受控、关面板即归 false
+  onCameraLong() {
+    this.onCamera();
+    this.setData({ pubFocus: true });
   },
 
   onPubCancel() {
     if (!this.data.pubOpen) return;
-    this.setData({ pubOpen: false, pubClosing: true, pubText: "", pubImages: [], pubVideo: "", pubLoc: null, visOpen: false });
+    this.setData({ pubOpen: false, pubClosing: true, pubText: "", pubImages: [], pubVideo: "", pubLoc: null, visOpen: false, pubFocus: false });
     this._pubCloseTimer = setTimeout(() => {
       this._pubCloseTimer = null;
       this.setData({ pubClosing: false });
@@ -711,7 +719,7 @@ Page({
     momentsMine
       .add(this.data.pubText, this.data.pubImages, undefined, this.data.pubVideo, this.data.pubLoc, this.data.pubVis)
       .then(() => {
-        this.setData({ pubOpen: false, pubClosing: true, pubText: "", pubImages: [], pubVideo: "", pubLoc: null, visOpen: false, pubBusy: false }); // pubVis 保持（v1.498.0，微信记住上次「谁可以看」同构）
+        this.setData({ pubOpen: false, pubClosing: true, pubText: "", pubImages: [], pubVideo: "", pubLoc: null, visOpen: false, pubFocus: false, pubBusy: false }); // pubVis 保持（v1.498.0，微信记住上次「谁可以看」同构）
         this._pubCloseTimer = setTimeout(() => {
           this._pubCloseTimer = null;
           this.setData({ pubClosing: false });

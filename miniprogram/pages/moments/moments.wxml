@@ -6,7 +6,7 @@
       <view wx:if="{{navSolid}}" class="nav-title">朋友圈</view>
       <!-- v1.429.5：emoji 弃用换内联 SVG 线稿相机（与聊天 ⊕ 拍摄同款），白/深两态仍走 .camera filter 调色；
            TA 相册模式（v1.481.0）隐藏——微信 TA 的朋友圈没有发动态口 -->
-      <view wx:if="{{!album}}" class="camera {{navSolid ? 'dark' : ''}}" style="right: {{cameraRight}}px;" bindtap="onCamera">
+      <view wx:if="{{!album}}" class="camera {{navSolid ? 'dark' : ''}}" style="right: {{cameraRight}}px;" bindtap="onCamera" catchlongpress="onCameraLong">
         <text class="weui-icon-camera camera-ico"></text>
       </view>
       <!-- 互动通知铃铛（v1.471.0，微信朋友圈右上角消息 同构）：内联 SVG 线稿（无 weui 铃铛，
@@ -196,6 +196,7 @@
     <textarea
       class="pub-text"
       value="{{pubText}}"
+      focus="{{pubFocus}}"
       bindinput="onPubText"
       placeholder="这一刻的想法…"
       maxlength="600"
