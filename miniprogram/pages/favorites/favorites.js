@@ -16,6 +16,7 @@ const DIR = files.root() + "/aigf_fav";
 Page({
   data: {
     items: [],
+    keyword: "",
     mergeOpen: false,
     mergeWho: "",
     mergeCount: 0,
@@ -47,7 +48,7 @@ Page({
   refresh() {
     const favs = store.loadFavorites();
     const items = favs.map((f, i) => ({
-      index: i,
+      orig: i, // 收藏数组真实下标：搜索过滤后 wx:for 的 index 不再等于它，删除/再发按 orig 定位不错位
       who: f.role === "user" ? "我" : (config.loadSettings().personaName || "TA"),
       when: exporter.fmtTime(f.savedAt || f.ts),
       content: f.content === "[语音]" || f.file || f.link || f.contact || f.location || f.song ? "" : f.content, // 占位不冒充文字（v1.446 语音分类页同口径），文件名走文件条、链接/名片/位置/歌曲标题走卡条、语音有转写才显字
@@ -64,7 +65,36 @@ Page({
       merged: f.merged || null,
       mergeCount: f.merged ? f.merged.length : 0
     }));
+    this._full = items;
+    this.applyFilter();
+  },
+
+  // 搜索过滤（v1.457.0，微信收藏页搜索框同构）：输入即时过滤，命中任一可搜字段即留——
+  // 文字/署名/链接标题与来源/文件名/名片名与角色与导语/位置名与地址/歌名与歌手/聊天记录卡逐条文本。
+  // 过滤只动展示数组，收藏账本不动
+  applyFilter() {
+    const kw = (this.data.keyword || "").trim().toLowerCase();
+    if (!kw) {
+      this.setData({ items: this._full || [] });
+      return;
+    }
+    const items = (this._full || []).filter((x) => {
+      const hay = [
+        x.content, x.who,
+        x.link && x.link.title, x.link && x.link.from,
+        x.file && x.file.name,
+        x.contact && x.contact.name, x.contact && x.contact.role, x.contact && x.contact.line,
+        x.location && x.location.name, x.location && x.location.address,
+        x.song && x.song.title, x.song && x.song.artist
+      ].concat((x.merged || []).map((m) => m.text || ""));
+      return hay.some((s) => s && String(s).toLowerCase().indexOf(kw) >= 0);
+    });
     this.setData({ items });
+  },
+
+  onSearchInput(e) {
+    this.setData({ keyword: e.detail.value });
+    this.applyFilter();
   },
 
   // 点收藏语音条即播（微信收藏语音条同款）：再点同一条即停；InnerAudioContext 惰性单例，
@@ -181,7 +211,7 @@ Page({
       itemList: onlyDelete ? ["删除"] : ["再发一次", "删除"],
       success: (res) => {
         if (!onlyDelete && res.tapIndex === 0) this.resend(target);
-        if (res.tapIndex === (onlyDelete ? 0 : 1)) this.removeItem(index);
+        if (res.tapIndex === (onlyDelete ? 0 : 1)) this.removeItem(target.orig);
       }
     });
   },

@@ -4,6 +4,24 @@
   background: var(--wx-bg);
 }
 
+/* 搜索框（v1.457.0，微信收藏页顶部搜索框同构）：灰底圆角胶囊窄条 */
+.fav-search {
+  padding: 16rpx 24rpx;
+}
+
+.fs-input {
+  height: 64rpx;
+  border-radius: 32rpx;
+  background: var(--wx-card, #f7f7f7);
+  padding: 0 28rpx;
+  font-size: 28rpx;
+  color: var(--wx-fg);
+}
+
+.fs-ph {
+  color: var(--wx-fg-weak);
+}
+
 .list {
   padding: 16rpx 0;
 }
