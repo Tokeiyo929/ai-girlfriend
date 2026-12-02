@@ -5108,6 +5108,30 @@ asyncTests.push(async function testMultiSelect() {
   ok("ms.wxss", wxss.indexOf(".sel-circle.on") >= 0 && wxss.indexOf(".multi-del") >= 0 && wxss.indexOf("var(--wx-brand)") >= 0, "选中品牌绿底白勾，删除红字零选灰");
 });
 
+asyncTests.push(async function testMultiMerge() {
+  // v1.451.0 多选→合并收藏（微信多选「合并转发」同构收窄）：微信多选后可把勾选条目合并转成
+  // 一张「[聊天记录]」卡发往别处；项目内没有第二个会话可转，落点收窄成收藏夹——勾选条目按
+  // 时间序合成一条卡，收藏夹点开浮层逐条回看。
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+
+  ok("mu.text", src.indexOf("function recordTextOf(m) {") >= 0 && src.indexOf('if (m.videoPath) return "[视频]";') >= 0 && src.indexOf('if (m.red) return "[红包]";') >= 0 && src.indexOf('if (m.file) return "[文件]";') >= 0 && src.indexOf('if (m.contact) return "[名片]";') >= 0 && /recordTextOf[\s\S]{0,600}return \(m\.content \|\| ""\)\.trim\(\);/.test(src), "recordTextOf 逐条文本：方括号占位同 previewOf 口径但不截 18 字（置顶条只求一行短摘要，记录卡点开要能读全文），图片行不占字有图走图");
+  ok("mu.order", src.indexOf("multiMerge() {") >= 0 && src.indexOf('.filter((m) => m.selected && !m.recalled && m.role !== "pat")') >= 0 && src.indexOf(".sort((a, b) => a.ts - b.ts)") >= 0, "multiMerge 勾选条目按时间序进卡：撤回灰字不进（同单项收藏口径，灰字没有收藏价值）、拍一拍不进（无收藏价值）、ts 升序还原对话原貌");
+  ok("mu.copy", src.indexOf('files.root() + "/aigf_fav"') >= 0 && src.indexOf("fsm.copyFile({") >= 0 && src.indexOf("success: () => { job.it.imgPath = dest; if (!--left) finish(); }") >= 0 && src.indexOf("fail: () => { if (!--left) finish(); }") >= 0, "图片逐张拷进 /aigf_fav（聊天图挂在 /aigf_chat 下清账本 cleanDir 会删，收藏图得独立存活），全部回调齐了才落库（finish 计数收口），拷不下来的那张留占位不让整卡空手而归");
+  ok("mu.save", src.indexOf('content: "[聊天记录] 共" + items.length + "条消息"') >= 0 && src.indexOf("merged: items") >= 0 && src.indexOf("this.exitMulti();") >= 0 && src.indexOf('wx.showToast({ title: "已收藏", icon: "success" })') >= 0, "合成一条 fav 落收藏夹：content [聊天记录] 共N条消息、merged 数组收逐条 {role,text,imgPath,ts}、收藏成 exitMulti 收选择态（微信收藏完工具栏收起同款）");
+  ok("mu.bar", wxml.indexOf('class="multi-fav {{selCount ? \'\' : \'off\'}}" bindtap="multiMerge"') >= 0 && wxml.indexOf(">收藏</view>") >= 0, "多选底栏加「收藏」（微信多选底部 合并转发/收藏/删除 三键同构收窄成 收藏/删除），零选灰 off 同删除键口径");
+  ok("mu.wxss", wxss.indexOf(".multi-fav {") >= 0 && wxss.indexOf(".multi-fav.off {") >= 0 && wxss.indexOf("color: var(--wx-fg);") >= 0, "multi-fav 黑字同 multi-cancel（微信转发/收藏键黑字，删除才红字），零选同灰");
+
+  const favjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.js", "utf-8");
+  const favwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.wxml", "utf-8");
+  const favwxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.wxss", "utf-8");
+  ok("mu.keep", favjs.indexOf("(f.merged || []).forEach((x) => { if (x.imgPath) keep.add(x.imgPath); });") >= 0 && favjs.indexOf("cleanDir(DIR, keep);") >= 0, "cleanDir keepSet 收聊天记录卡内图（图挂在 merged[].imgPath 不在 f.imgPath，不收进来会被当孤儿误删——存储卫生的隐形坑）");
+  ok("mu.page", favjs.indexOf("openMerge(e) {") >= 0 && favjs.indexOf("if (!target || !target.merged) return;") >= 0 && favjs.indexOf('itemList: merged ? ["删除"] : ["再发一次", "删除"]') >= 0 && favjs.indexOf("previewMergeImg") >= 0 && favjs.indexOf("wx.previewImage({ urls, current:") >= 0, "收藏页接线：点 merged 卡 openMerge 进浮层（非卡点开无效），长按菜单整卡只出删除（整卡重发会原样灌回一遍对话没有价值），卡内图 previewMergeImg 全屏预览（urls 收本卡全部图 current 指当前，同聊天页照片墙）");
+  ok("mu.fwxml", favwxml.indexOf("class=\"cell {{item.merged ? 'merge' : ''}}\"") >= 0 && favwxml.indexOf('class="merge-mask" bindtap="closeMerge"') >= 0 && favwxml.indexOf("merge-bubble {{item.role === 'user' ? 'me' : ''}}") >= 0 && favwxml.indexOf('wx:if="{{item.text}}"') >= 0 && favwxml.indexOf('catchtap="previewMergeImg"') >= 0, "收藏页 wxml：merged 卡可点+「点开查看 ›」链色提示，浮层 role 左右分侧同聊天页（她左他右），纯图行空气泡不渲染（text 有值才出泡），卡内图 catchtap 阻冒泡防点图收浮层");
+  ok("mu.fwxss", favwxss.indexOf(".merge-panel") >= 0 && favwxss.indexOf(".merge-bubble.me {") >= 0 && favwxss.indexOf("background: var(--wx-brand);") >= 0 && favwxss.indexOf(".merge-img {") >= 0, "收藏页 wxss：merge-* 全套落位（白卡浮层/他侧品牌绿泡同聊天页 token/图块 aspectFit），卡描边区分普通收藏");
+});
+
 asyncTests.push(async function testFavorite() {
   // v1.189.0 收藏（微信长按→收藏同构）：消息副本独立留存，清空聊天记录不动它
   const store = require("../miniprogram/utils/store");
@@ -5145,7 +5169,7 @@ asyncTests.push(async function testFavorite() {
 asyncTests.push(async function testFavResend() {
   // v1.194.0 收藏转发回聊天（微信收藏→转发到聊天同构）：长按菜单升级为 [再发一次, 删除]
   const favSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.js", "utf-8");
-  ok("fr.sheet", favSrc.indexOf('itemList: ["再发一次", "删除"]') >= 0 && favSrc.indexOf("res.tapIndex === 0") >= 0 && favSrc.indexOf("res.tapIndex === 1") >= 0, "长按菜单 [再发一次, 删除]");
+  ok("fr.sheet", favSrc.indexOf('itemList: merged ? ["删除"] : ["再发一次", "删除"]') >= 0 && favSrc.indexOf("if (!merged && res.tapIndex === 0) this.resend(target);") >= 0 && favSrc.indexOf("res.tapIndex === (merged ? 0 : 1)") >= 0, "长按菜单 [再发一次, 删除]；聊天记录卡（v1.451.0 多选合并收藏）只出删除——整卡重发会原样灌回一遍对话，没有再发一次的价值");
   ok("fr.handoff", (favSrc.indexOf('setStorageSync("favResend"') >= 0 || favSrc.indexOf('handoffs.put("favResend"') >= 0) && favSrc.indexOf("wx.navigateBack()") >= 0 && favSrc.indexOf("content: target.content") >= 0 && favSrc.indexOf("imgPath: target.imgPath") >= 0, "只交接不落库，回聊天页消费");
   ok("fr.del", favSrc.indexOf("this.removeItem(index)") >= 0 && favSrc.indexOf("favs.splice(index, 1)") >= 0, "删除仍只删收藏副本");
   const chat = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");

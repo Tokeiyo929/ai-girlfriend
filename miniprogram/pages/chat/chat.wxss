@@ -1261,6 +1261,17 @@
   padding: 8rpx 24rpx;
 }
 
+.multi-fav {
+  color: var(--wx-fg);
+  font-size: 30rpx;
+  font-weight: 500;
+  padding: 8rpx 24rpx;
+}
+
+.multi-fav.off {
+  color: var(--wx-chev);
+}
+
 .multi-del {
   color: #fa5151;
   font-size: 30rpx;

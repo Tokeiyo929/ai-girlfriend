@@ -45,6 +45,20 @@ function previewOf(m) {
   return t.length > PREVIEW_LEN ? t.slice(0, PREVIEW_LEN) + "…" : t;
 }
 
+// 聊天记录卡逐条文本（v1.451.0 多选合并收藏用）：方括号占位同 previewOf 口径但不截 18 字——
+// 置顶条只求一行短摘要，记录卡点开要能读全文；图片行不占字（有图走图，拷贝失败才显占位）
+function recordTextOf(m) {
+  if (!m || m.recalled) return "";
+  if (m.imgPath) return "";
+  if (m.voicePath) return m.content && m.content !== "[语音]" ? m.content : "[语音]";
+  if (m.videoPath) return "[视频]";
+  if (m.red) return "[红包]";
+  if (m.pay) return "[转账]";
+  if (m.file) return "[文件]";
+  if (m.contact) return "[名片]";
+  return (m.content || "").trim();
+}
+
 function photoExtension(path) {
   const m = String(path || "").toLowerCase().match(/\.([a-z0-9]+)(?:\?|$)/);
   const ext = m && m[1];
@@ -2330,6 +2344,61 @@ Page({
         this.setMessages(this.messages); // 分页渲染下重装窗口（v1.210.0），时间条重算
         this.refreshPin(); // 置顶的那条被批量删：置顶条静默消失（v1.414.0 校验）
         wx.showToast({ title: "已删除 " + n + " 条", icon: "none" });
+      }
+    });
+  },
+
+  // 多选→合并收藏（v1.451.0，微信多选「合并转发」同构收窄）：微信多选后可把勾选条目
+  // 合并转成一张「[聊天记录]」卡发往别处；项目内没有第二个会话可转，落点收窄成收藏夹——
+  // 勾选条目按时间序合成一条聊天记录卡，收藏夹里点开浮层逐条回看。撤回灰字不进卡
+  // （同单项收藏口径，灰字没有收藏价值）；图片逐张拷进 /aigf_fav（聊天图挂在 /aigf_chat 下，
+  // 清账本 cleanDir 会删，收藏图得独立存活），拷不下来的那张留占位不让整卡空手而归。
+  multiMerge() {
+    if (!this.data.multiOpen || !this.data.selCount) return;
+    const picked = this.messages
+      .filter((m) => m.selected && !m.recalled && m.role !== "pat")
+      .sort((a, b) => a.ts - b.ts);
+    if (!picked.length) { wx.showToast({ title: "所选消息暂无可收藏内容", icon: "none" }); return; }
+    const items = [];
+    const imgJobs = [];
+    picked.forEach((m) => {
+      const it = { role: m.role, text: recordTextOf(m), imgPath: "", ts: m.ts };
+      if (m.imgPath) imgJobs.push({ src: m.imgPath, it });
+      items.push(it);
+    });
+    const DIR = files.root() + "/aigf_fav";
+    const fsm = files.manager();
+    fsm.mkdir({
+      dirPath: DIR,
+      recursive: true,
+      complete: () => {
+        let left = imgJobs.length;
+        const finish = () => {
+          const favs = store.loadFavorites();
+          favs.push({
+            content: "[聊天记录] 共" + items.length + "条消息",
+            imgPath: "",
+            imageMime: "",
+            role: "user",
+            ts: items[0].ts,
+            savedAt: Date.now(),
+            merged: items
+          });
+          store.saveFavorites(favs);
+          this.exitMulti();
+          wx.showToast({ title: "已收藏", icon: "success" });
+        };
+        if (!left) { finish(); return; }
+        imgJobs.forEach((job, i) => {
+          const ext = job.src.toLowerCase().match(/\.([a-z0-9]+)(?:\?|$)/);
+          const dest = DIR + "/f" + Date.now() + "-" + i + "." + (ext && ext[1] === "jpeg" ? "jpg" : (ext ? ext[1] : "jpg"));
+          fsm.copyFile({
+            srcPath: job.src,
+            destPath: dest,
+            success: () => { job.it.imgPath = dest; if (!--left) finish(); },
+            fail: () => { if (!--left) finish(); }
+          });
+        });
       }
     });
   },

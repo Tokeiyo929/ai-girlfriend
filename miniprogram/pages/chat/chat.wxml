@@ -281,10 +281,11 @@
     <view wx:else class="plus-btn" bindtap="togglePlus"><image class="wechat-chat-icon-image" src="/assets/wechat-chat/wx-add.png" /></view>
   </view>
 
-  <!-- 多选底部工具栏（v1.226.0，微信多选同构）：已选计数+取消+红字删除，替换输入栏 -->
+  <!-- 多选底部工具栏（v1.226.0，微信多选同构）：已选计数+取消+收藏（v1.451.0 合并收藏成聊天记录卡）+红字删除，替换输入栏 -->
   <view wx:if="{{multiOpen}}" class="multi-bar">
     <view class="multi-info">已选 {{selCount}} 条</view>
     <view class="multi-cancel" bindtap="exitMulti">取消</view>
+    <view class="multi-fav {{selCount ? '' : 'off'}}" bindtap="multiMerge">收藏</view>
     <view class="multi-del {{selCount ? '' : 'off'}}" bindtap="multiDelete">删除</view>
   </view>
 

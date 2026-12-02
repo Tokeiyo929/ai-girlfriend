@@ -55,3 +55,92 @@
   font-size: 26rpx;
   color: var(--wx-fg-weak);
 }
+
+/* 聊天记录卡（v1.451.0 多选合并收藏）：可点卡加箭头提示，浮层同构微信合并转发卡点开 */
+.cell.merge {
+  border: 1rpx solid var(--wx-line);
+}
+
+.merge-hint {
+  margin-top: 12rpx;
+  font-size: 24rpx;
+  color: var(--wx-link);
+}
+
+.merge-mask {
+  position: fixed;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 60;
+}
+
+.merge-panel {
+  position: fixed;
+  left: 50%;
+  top: 8vh;
+  transform: translateX(-50%);
+  width: 660rpx;
+  height: 78vh;
+  border-radius: 16rpx;
+  background: var(--wx-bg);
+  padding: 32rpx;
+  box-sizing: border-box;
+  z-index: 61;
+  display: flex;
+  flex-direction: column;
+}
+
+.merge-title {
+  font-size: 32rpx;
+  font-weight: 500;
+  color: var(--wx-fg);
+}
+
+.merge-sub {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: var(--wx-fg-weak);
+}
+
+.merge-list {
+  margin-top: 24rpx;
+  flex: 1;
+  min-height: 0;
+}
+
+.merge-row {
+  display: flex;
+  justify-content: flex-start;
+  margin-bottom: 16rpx;
+}
+
+.merge-row.me {
+  justify-content: flex-end;
+}
+
+.merge-bubble {
+  max-width: 480rpx;
+  padding: 14rpx 20rpx;
+  border-radius: 10rpx;
+  background: var(--wx-card);
+  font-size: 28rpx;
+  line-height: 1.5;
+  color: var(--wx-fg);
+  word-break: break-all;
+  white-space: pre-wrap;
+}
+
+.merge-bubble.me {
+  background: var(--wx-brand);
+  color: #ffffff;
+}
+
+.merge-img {
+  width: 240rpx;
+  max-height: 320rpx;
+  border-radius: 10rpx;
+  display: block;
+}

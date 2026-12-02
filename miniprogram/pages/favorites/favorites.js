@@ -1,5 +1,7 @@
 // 我的收藏（v1.189.0，微信收藏同构）：长按消息存下来的独立副本清单。
 // 清空聊天记录不清收藏；长按条目弹菜单（v1.194.0）：再发一次转发回聊天 / 删除（只删收藏副本，账本不动）。
+// v1.451.0 多选合并收藏：聊天页多选「收藏」合成一张「[聊天记录]」卡收进来，点卡浮层逐条回看
+// （微信多选「合并转发」同构收窄：项目内没有第二个会话可转，收藏夹当落点）。
 const store = require("../../utils/store");
 const config = require("../../utils/config");
 const exporter = require("../../utils/exporter");
@@ -12,14 +14,24 @@ const DIR = files.root() + "/aigf_fav";
 
 Page({
   data: {
-    items: []
+    items: [],
+    mergeOpen: false,
+    mergeWho: "",
+    mergeCount: 0,
+    mergeItems: []
   },
 
   onShow() {
     this.refresh();
-    // 存储卫生：清单里已不存在的收藏图清掉（长按删除只删记录会留下孤儿文件）
+    // 存储卫生：清单里已不存在的收藏图清掉（长按删除只删记录会留下孤儿文件）。
+    // 聊天记录卡（v1.451.0）的图挂在 merged[].imgPath，不收进 keepSet 会被当孤儿误删
     const favs = store.loadFavorites();
-    cleanDir(DIR, new Set(favs.map((f) => f.imgPath).filter(Boolean)));
+    const keep = new Set();
+    favs.forEach((f) => {
+      if (f.imgPath) keep.add(f.imgPath);
+      (f.merged || []).forEach((x) => { if (x.imgPath) keep.add(x.imgPath); });
+    });
+    cleanDir(DIR, keep);
   },
 
   refresh() {
@@ -30,21 +42,51 @@ Page({
       when: exporter.fmtTime(f.savedAt || f.ts),
       content: f.content,
       imgPath: f.imgPath,
-      imageMime: f.imageMime || ""
+      imageMime: f.imageMime || "",
+      merged: f.merged || null,
+      mergeCount: f.merged ? f.merged.length : 0
     }));
     this.setData({ items });
   },
 
-  // 长按菜单（v1.194.0，微信长按菜单形态）：再发一次（转发回聊天）/ 删除
+  // 点开聊天记录卡（v1.451.0，微信合并转发卡点开同构）：浮层逐条回看，role 左右分侧同聊天页；
+  // 顶部署名用她的名字（卡是「我」收藏的，但对话是两个人的）
+  openMerge(e) {
+    const index = e.currentTarget.dataset.index;
+    const target = this.data.items[index];
+    if (!target || !target.merged) return;
+    this.setData({
+      mergeOpen: true,
+      mergeWho: config.loadSettings().personaName || "TA",
+      mergeCount: target.mergeCount,
+      mergeItems: target.merged.map((x) => ({ role: x.role, text: x.text, imgPath: x.imgPath, ts: x.ts }))
+    });
+  },
+
+  // 点浮层里的图全屏预览（聊天页 onPreviewImg 同链）：urls 收本卡全部图，current 指当前这张
+  previewMergeImg(e) {
+    const index = e.currentTarget.dataset.index;
+    const urls = this.data.mergeItems.map((x) => x.imgPath).filter(Boolean);
+    if (!urls.length || !this.data.mergeItems[index].imgPath) return;
+    wx.previewImage({ urls, current: this.data.mergeItems[index].imgPath });
+  },
+
+  closeMerge() {
+    this.setData({ mergeOpen: false, mergeItems: [] });
+  },
+
+  // 长按菜单（v1.194.0，微信长按菜单形态）：再发一次（转发回聊天）/ 删除。
+  // 聊天记录卡（v1.451.0）只出删除——整卡重发会原样灌回一遍对话，没有再发一次的价值
   onItemLongPress(e) {
     const index = e.currentTarget.dataset.index;
     const target = this.data.items[index];
     if (!target) return;
+    const merged = !!target.merged;
     wx.showActionSheet({
-      itemList: ["再发一次", "删除"],
+      itemList: merged ? ["删除"] : ["再发一次", "删除"],
       success: (res) => {
-        if (res.tapIndex === 0) this.resend(target);
-        if (res.tapIndex === 1) this.removeItem(index);
+        if (!merged && res.tapIndex === 0) this.resend(target);
+        if (res.tapIndex === (merged ? 0 : 1)) this.removeItem(index);
       }
     });
   },

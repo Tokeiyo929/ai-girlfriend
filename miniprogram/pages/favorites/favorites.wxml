@@ -3,9 +3,10 @@
     <view
       wx:for="{{items}}"
       wx:key="savedAt"
-      class="cell"
+      class="cell {{item.merged ? 'merge' : ''}}"
       data-index="{{index}}"
       bindlongpress="onItemLongPress"
+      bindtap="openMerge"
     >
       <view class="head-row">
         <text class="who">{{item.who}}</text>
@@ -13,7 +14,21 @@
       </view>
       <image wx:if="{{item.imgPath}}" class="fav-img" src="{{item.imgPath}}" mode="aspectFill" />
       <view wx:if="{{item.content}}" class="content">{{item.content}}</view>
+      <view wx:if="{{item.merged}}" class="merge-hint">点开查看 ›</view>
     </view>
     <view wx:if="{{!items.length}}" class="empty">还没有收藏，长按聊天消息可以收藏</view>
+  </view>
+
+  <!-- 聊天记录卡浮层（v1.451.0，微信合并转发卡点开同构）：逐条回看，role 左右分侧同聊天页 -->
+  <view wx:if="{{mergeOpen}}" class="merge-mask" bindtap="closeMerge"></view>
+  <view wx:if="{{mergeOpen}}" class="merge-panel">
+    <view class="merge-title">[聊天记录]</view>
+    <view class="merge-sub">与 {{mergeWho}} 的对话 · {{mergeCount}}条</view>
+    <scroll-view scroll-y class="merge-list">
+      <view wx:for="{{mergeItems}}" wx:key="ts" class="merge-row {{item.role === 'user' ? 'me' : ''}}">
+        <view wx:if="{{item.text}}" class="merge-bubble {{item.role === 'user' ? 'me' : ''}}">{{item.text}}</view>
+        <image wx:if="{{item.imgPath}}" class="merge-img" src="{{item.imgPath}}" mode="aspectFit" data-index="{{index}}" catchtap="previewMergeImg" />
+      </view>
+    </scroll-view>
   </view>
 </view>
