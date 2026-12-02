@@ -135,10 +135,17 @@ Page({
   },
 
   // 点通知条定位回那条动态（微信同款跳转）：pageScrollTo 滚到 post 容器锚
-  // id="p"+动态id（wxml 两本账共用一个锚名），浮层先收起再滚
+  // id="p"+动态id（wxml 两本账共用一个锚名），浮层先收起再滚；落空守卫（v1.484.0）：
+  // 列表只渲染最近 RENDER_N 条，通知指向更早的动态时锚不存在 pageScrollTo 静默失败
+  // =点了没反应——先在 items 找到才滚，找不到 toast 提示、浮层保持打开可点别的
+  // （已删动态的通知账层已连带清，走不到这里）
   onNoticeItemTap(e) {
     const id = e.currentTarget.dataset.postid;
     if (!id) return;
+    if (!(this.data.items || []).some((x) => x.key === id)) {
+      wx.showToast({ title: "这条动态不在列表里", icon: "none" });
+      return;
+    }
     this.setData({ noticeOpen: false });
     wx.pageScrollTo({ selector: "#p" + id, duration: 300 });
   },

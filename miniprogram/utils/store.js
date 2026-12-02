@@ -451,6 +451,13 @@ function markMomentNoticeRead(list) {
   return saveMomentNotice(arr);
 }
 
+// dropMomentNoticeByPost(postId)：动态删了消息页对应通知条跟着消失（v1.484.0，
+// 微信朋友圈消息 同构），momentsMine.remove 删除成功时调用；返回保存后的账
+function dropMomentNoticeByPost(postId) {
+  const arr = loadMomentNotice().filter((n) => n.postId !== postId);
+  return saveMomentNotice(arr);
+}
+
 function loadMomentsCover() {
   const c = storage.get(MOMENTS_COVER_KEY);
   return typeof c === "string" ? c : "";
@@ -623,7 +630,7 @@ module.exports = {
   loadEarpiece, saveEarpiece,
   loadChatBg, saveChatBg,
   loadMomentsCover, saveMomentsCover,
-  loadMomentNotice, saveMomentNotice, appendMomentNotice, markMomentNoticeRead,
+  loadMomentNotice, saveMomentNotice, appendMomentNotice, markMomentNoticeRead, dropMomentNoticeByPost,
   loadMyStatus, saveMyStatus,
   loadVoiceFast, saveVoiceFast,
   loadDraft, saveDraft, clearDraft,

@@ -5813,6 +5813,15 @@ asyncTests.push(async function testV1303() {
   // 置顶（v1.477.0，微信长按自己朋友圈→置顶 同构）：setPinned 落/删 pinned 字段（取消即删，
   // 账形归一），load 白名单只收 1
   ok("mm.pin", momentsMine.setPinned("me1700000005000", true) === 1 && momentsMine.load().find((x) => x.id === "me1700000005000").pinned === 1 && momentsMine.setPinned("me1700000005000", false) === 1 && momentsMine.load().find((x) => x.id === "me1700000005000").pinned === undefined, "置顶/取消置顶（momentsMine.setPinned）：置顶落 pinned:1、取消 delete 字段（sanitize 只收 1，未置顶无 pinned 账形归一），找不到 id 返回 0");
+  // 删动态连带清通知（v1.484.0，微信 动态删了消息页对应通知条跟着消失 同构）
+  const storeHere = require("../miniprogram/utils/store");
+  storage.aigf_moments_mine = [{ id: "me484", at: 5, text: "要删的", images: [] }];
+  storage.aigf_moment_notice = [
+    { postId: "me484", kind: "like", text: "", ts: 30, read: 0 },
+    { postId: "me484", kind: "comment", text: "夸夸", ts: 20, read: 0 },
+    { postId: "me900", kind: "like", text: "", ts: 10, read: 0 }
+  ];
+  ok("mm.rm-notice", momentsMine.remove("me484") === true && storeHere.loadMomentNotice().every((n) => n.postId !== "me484") && storeHere.loadMomentNotice().length === 1 && momentsMine.remove("me484") === false, "删动态连带清通知（momentsMine.remove + store.dropMomentNoticeByPost）：删除成功时该动态的全部通知一并清掉（微信动态删了消息页对应条目跟着消失——账里留着只会点开落空），别的动态通知不动，重复删返回 false 不再清");
   // 删除自己的楼中楼回复（v1.479.0，微信长按自己的评论→删除 同构）：只删 reply:1 的我的
   // 回复行——她的评论（无 reply）/她的回回（reply:2）不是我的楼，删不得
   storage.aigf_moments_mine = [{ id: "me479", at: 1, text: "我的动态", images: [], hr: { ts: 1, like: 1, comments: [
@@ -5931,8 +5940,11 @@ asyncTests.push(async function testV1303() {
   ok("nt.store-cap", saved2.length === 4 && saved2[0].postId === "p3" && saved2.filter((n) => n.postId === "p1").length === 2 && storeV.appendMomentNotice(saved2, new Array(60).fill({ postId: "x", kind: "like", ts: 1 })).length === 50); // 脏条丢弃+按 ts 倒序+裁尾 50
   const readBack = storeV.markMomentNoticeRead(storeV.loadMomentNotice());
   ok("nt.read", readBack.every((n) => n.read === 1) && storeV.loadMomentNotice().every((n) => n.read === 1)); // 打开浮层即全量置 read 清红点
+  const dropped = storeV.dropMomentNoticeByPost("p1");
+  ok("nt.drop", dropped.length === 48 && dropped.every((n) => n.postId !== "p1") && storeV.loadMomentNotice().length === 48 && storeV.dropMomentNoticeByPost("x").length === 2 && storeV.loadMomentNotice().length === 2, "删动态连带清通知（store.dropMomentNoticeByPost）：按 postId 过滤后落账（起点是 nt.store-cap 留下的 4 p+46 x 共 50 条），p1 的 2 条清掉其余 48 条不动，再清 x 剩 p3/p2——微信 动态删了消息页对应通知条跟着消失 同构，动态侧删除链（momentsMine.remove）调用");
   ok("nt.wire", mJs.indexOf("store.appendMomentNotice(store.loadMomentNotice()") >= 0 && mJs.indexOf("reacted.notices || []") >= 0 && mJs.indexOf("onNoticeTap()") >= 0 && mJs.indexOf("store.markMomentNoticeRead(list)") >= 0 && mJs.indexOf('selector: "#p" + id') >= 0 && mJs.indexOf("noticeRight: cameraRight + 42") >= 0); // 刷新落账+铃铛读账清红点+点条 pageScrollTo 定位
   ok("nt.wxml", mWxml.indexOf('bindtap="onNoticeTap"') >= 0 && mWxml.indexOf('wx:if="{{noticeUnread}}"') >= 0 && mWxml.indexOf('data-postid="{{item.postId}}"') >= 0 && mWxml.indexOf('id="p{{item.key}}"') >= 0 && mWxml.indexOf("bindtap=\"onNoticeItemTap\"") >= 0 && mWxml.indexOf('wx:if="{{!noticeList.length}}"') >= 0); // 铃铛+红点+浮层条+post 锚+空态
+  ok("pm.notice-guard", mJs.indexOf('if (!(this.data.items || []).some((x) => x.key === id)) {') >= 0 && mJs.indexOf("这条动态不在列表里") >= 0, "通知点条落空守卫（moments.js onNoticeItemTap，v1.484.0）：列表只渲染最近 RENDER_N 条，通知指向更早的动态时锚不存在 pageScrollTo 静默失败=点了没反应——先在 items 找到才收浮层滚动，找不到 toast 提示、浮层保持打开可点别的（已删动态的通知账层已连带清，走不到这里）");
   ok("nt.wxss", mWxss.indexOf(".notice") >= 0 && mWxss.indexOf(".notice-dot") >= 0 && mWxss.indexOf(".nt-panel") >= 0 && mWxss.indexOf(".nt-item") >= 0); // 铃铛/红点/浮层样式
   // 朋友圈图片点开预览（v1.472.0，微信朋友圈点图同构）：九宫格图挂点开 wx.previewImage
   ok("pm.img-wire", mJs.indexOf("onPostImgTap(e)") >= 0 && mJs.indexOf("wx.previewImage({ urls: imgs, current: imgs[ii] })") >= 0); // previewImage 左右滑看全套

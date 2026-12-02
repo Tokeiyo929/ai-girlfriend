@@ -8,6 +8,7 @@ const storage = require("../platform/storage");
 // v1.411.0 双向互动：我的动态带 hr 账（她给我点赞/评论，utils/hermoments 决策，
 // sanitize 白名单收 hr 字段），朋友圈从单向变双向。
 const files = require("../platform/files");
+const store = require("./store");
 const KEY = "aigf_moments_mine";
 const DIR = files.root() + "/aigf_moment";
 const CAP = 200; // storage 保险丝（自己发动态频率远低于她，够用）
@@ -176,7 +177,9 @@ function add(text, tempPaths, now, videoPath, loc) {
   });
 }
 
-// 删除自己的动态：图片/视频文件一并清掉（unlink complete 兜底，文件不在也不炸）
+// 删除自己的动态：图片/视频文件一并清掉（unlink complete 兜底，文件不在也不炸）；
+// 通知账连带清（v1.484.0，微信 动态删了消息页对应通知条跟着消失 同构——账里留着
+// 只会点开落空）
 function remove(id) {
   const list = load();
   const post = list.find((x) => x.id === id);
@@ -186,6 +189,7 @@ function remove(id) {
   });
   if (post.video) fsm().unlink({ filePath: post.video, complete: () => {} });
   save(list.filter((x) => x.id !== id));
+  store.dropMomentNoticeByPost(id);
   return true;
 }
 
