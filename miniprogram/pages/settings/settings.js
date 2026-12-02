@@ -56,6 +56,10 @@ Page({
 
   onShow() {
     // 每次进来都刷新状态与记忆（含从聊天/相册返回）
+    // 备份陈旧度（v1.434.0，微信「备份与迁移」提醒同构）：上次备份时间常驻可见，超 14 天
+    // 或从没备份过转红提醒——数据只存在手机，这份提示是数据安全的最后一道网
+    const meta = storage.get("aigf_backup_meta", null);
+    const staleness = backup.staleDays(meta, Date.now());
     const form = config.loadSettings();
     // v1.422.0 聊天上云：包里不再带模型 key（DeepSeek key 住 bridge Worker secret），这里只
     // 展示聊天桥的连通状态——本地 server 免鉴权，公网 Worker 走内置默认密码（v1.425.0 起开箱即聊）。
@@ -88,7 +92,11 @@ Page({
         galleryCount: store.loadGallery().length,
         trendingCount: trend.count,
         trendingWhen: trend.when
-      }
+      },
+      backupLine: staleness.never
+        ? "从未备份 · 建议现在导出一份"
+        : staleness.days + " 天前备份 · " + (meta.count || 0) + " 类数据",
+      backupStale: staleness.stale
     });
   },
 
@@ -267,21 +275,42 @@ Page({
       d.getFullYear() + two(d.getMonth() + 1) + two(d.getDate()) + "_" + two(d.getHours()) + two(d.getMinutes());
     const dir = files.root() + "/aigf_backup";
     const name = "aigf_backup_" + stamp + ".json";
+    const json = JSON.stringify(backup.packPayload(data, d.toISOString()));
     fsm.mkdir({
       dirPath: dir,
       recursive: true,
       complete: () => {
-        fsm.writeFile({
-          filePath: dir + "/" + name,
-          data: JSON.stringify(backup.packPayload(data, d.toISOString())),
-          success: () => {
-            wx.shareFileMessage({
-              filePath: dir + "/" + name,
-              fileName: name,
-              fail: () => wx.showToast({ title: "没发出去（文件已留在手机）", icon: "none" })
+        // 旧备份文件回收（cleanDir 家族）：目录里只有备份文件，每次导出清旧只留刚写的，
+        // 转发出去的那份在微信服务器/对方聊天记录里，本地不堆积占配额
+        fsm.readdir({
+          dirPath: dir,
+          success: (lr) => {
+            ((lr && lr.files) || []).forEach((f) => {
+              fsm.unlink({ filePath: dir + "/" + f, fail() {} });
             });
           },
-          fail: () => wx.showToast({ title: "备份写盘失败", icon: "none" })
+          fail() {},
+          complete: () => {
+            fsm.writeFile({
+              filePath: dir + "/" + name,
+              data: json,
+              success: () => {
+                // 备份记账：运行状态区显示上次备份时间/数据量，超 14 天转红提醒（staleDays 同源）
+                const rec = { at: d.getTime(), count: Object.keys(data).length, sizeBytes: json.length };
+                storage.set("aigf_backup_meta", rec);
+                this.setData({
+                  backupLine: "0 天前备份 · " + rec.count + " 类数据",
+                  backupStale: false
+                });
+                wx.shareFileMessage({
+                  filePath: dir + "/" + name,
+                  fileName: name,
+                  fail: () => wx.showToast({ title: "没发出去（文件已留在手机）", icon: "none" })
+                });
+              },
+              fail: () => wx.showToast({ title: "备份写盘失败", icon: "none" })
+            });
+          }
         });
       }
     });

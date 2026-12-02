@@ -5837,6 +5837,10 @@ asyncTests.push(async function testBackup() {
   ok("bk.ui", settingsWxml.indexOf('bindtap="onBackup"') >= 0 && settingsWxml.indexOf("聊天备份") >= 0 && settingsSrc.indexOf('require("../../utils/backup")') >= 0 && settingsSrc.indexOf("wx.getStorageInfoSync()") >= 0 && settingsSrc.indexOf("backup.pickDataKeys(info.keys)") >= 0, "设置页「更多」备份入口：全量收集 storage 键（键随版本增减不维护手写清单），actionSheet 二选一");
   ok("bk.export", settingsSrc.indexOf("aigf_backup") >= 0 && settingsSrc.indexOf("wx.shareFileMessage") >= 0 && settingsSrc.indexOf("backup.packPayload(data") >= 0 && settingsSrc.indexOf("没发出去（文件已留在手机）") >= 0, "导出：JSON 落盘用户目录 aigf_backup → shareFileMessage 转发（发文件传输助手=上电脑留存），发送取消不误导");
   ok("bk.import", settingsSrc.indexOf("wx.chooseMessageFromFile") >= 0 && settingsSrc.indexOf("backup.parsePayload(r.data)") >= 0 && settingsSrc.indexOf("backup.planRestore(parsed.data") >= 0 && settingsSrc.indexOf("覆盖导入") >= 0 && settingsSrc.indexOf("wx.reLaunch") >= 0, "导入：从聊天记录选文件 → 解析校验 → 红字确认覆盖 → 写回+删残键 → reLaunch 全页重载各页重读新账");
+  ok("bk.stale", bkSrc.indexOf("STALE_DAYS = 14") >= 0 && bkSrc.indexOf("function staleDays(meta, now, thresholdDays)") >= 0 && bkSrc.indexOf("never: true, stale: true") >= 0 && bkSrc.indexOf("stale: days >= limit") >= 0, "备份陈旧度纯函数：从未备份=never+stale，超 14 天 stale，今天备份 0 天（微信「备份与迁移」提醒同构，Node 可测）");
+  ok("bk.meta", settingsSrc.indexOf('storage.get("aigf_backup_meta", null)') >= 0 && settingsSrc.indexOf("backup.staleDays(meta, Date.now())") >= 0 && settingsSrc.indexOf("从未备份 · 建议现在导出一份") >= 0 && settingsSrc.indexOf("天前备份 · ") >= 0, "运行状态区常驻备份行：上次备份时间/数据量，从未备份与超期文案区分");
+  ok("bk.remind", settingsWxml.indexOf("backupStale ? 'stale' : ''") >= 0 && settingsWxml.indexOf('bindtap="onBackup"') >= 0 && settingsSrc.indexOf("backupStale: false") >= 0, "备份行超期转红（.stat.stale）+ 点行直开备份菜单 + 导出成功即时刷新提示态");
+  ok("bk.recycle", settingsSrc.indexOf("fsm.readdir({") >= 0 && settingsSrc.indexOf('fsm.unlink({ filePath: dir + "/" + f, fail() {} })') >= 0 && settingsSrc.indexOf("complete: () => {\n            fsm.writeFile") >= 0, "导出前回收 aigf_backup 旧备份文件（cleanDir 家族）：转发份在微信侧，本地不堆积占配额");
 });
 
 (async () => {

@@ -7,6 +7,12 @@
     <view class="weui-cell"><view class="weui-cell__bd">长期记忆</view><view class="weui-cell__ft stat">{{stats.memoryCount}} 条 · 每轮自动提炼 · 上限 120</view></view>
     <view class="weui-cell"><view class="weui-cell__bd">心动相册</view><view class="weui-cell__ft stat">{{stats.galleryCount}} 张 · 只在手机本地</view></view>
     <view class="weui-cell"><view class="weui-cell__bd">刷到的热点</view><view class="weui-cell__ft stat">{{stats.trendingCount}} 条 · {{stats.trendingWhen}}刷到</view></view>
+    <!-- 聊天备份行（v1.434.0，微信「备份与迁移」提醒同构）：上次备份时间常驻可见，超 14 天
+         或从未备份转红；点行直接开备份菜单（与「更多」入口同一 handler） -->
+    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="onBackup">
+      <view class="weui-cell__bd">聊天备份</view>
+      <view class="weui-cell__ft stat {{backupStale ? 'stale' : ''}}">{{backupLine}}</view>
+    </view>
   </view>
   <view class="weui-cells__tips">她每轮能看到的：人设 + 全部记忆 + 最近 {{form.contextLimit}} 条聊天；照片只带最近 3 张进上下文；热榜话题刚刷到的也认得。</view>
 

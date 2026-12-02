@@ -8,6 +8,19 @@
 
 const APP = "aigf";
 const SCHEMA = 1;
+// 备份陈旧阈值（天）：微信「备份与迁移」同款提醒思路——数据只存在手机，太久不备份
+// 一次误删/换机就丢一截。运行状态区超阈值转红提示。
+const STALE_DAYS = 14;
+
+// 备份陈旧度：meta 是 {at, count, sizeBytes}（settings 导出成功后记账），never=从没备份过。
+// 纯函数 Node 可测；days 取整天数（今天备份=0 天）。
+function staleDays(meta, now, thresholdDays) {
+  const limit = typeof thresholdDays === "number" ? thresholdDays : STALE_DAYS;
+  const at = meta && meta.at;
+  if (!at) return { never: true, stale: true, days: -1, limit };
+  const days = Math.floor((now - at) / 86400000);
+  return { never: false, days: days < 0 ? 0 : days, stale: days >= limit, limit };
+}
 
 // 收集范围：全部 aigf_ 前缀键 + 历史遗留 girlfriend 键。缓存类键（天气/热点）跟着走无害——
 // 换机后第一次刷新就覆盖回来，不值得为此维护一个排除清单（排除清单本身也会过时）。
@@ -67,4 +80,4 @@ function planRestore(data, currentKeys) {
   return { write, remove };
 }
 
-module.exports = { APP, SCHEMA, pickDataKeys, packPayload, parsePayload, planRestore };
+module.exports = { APP, SCHEMA, STALE_DAYS, pickDataKeys, packPayload, parsePayload, planRestore, staleDays };

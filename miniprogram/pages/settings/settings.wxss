@@ -31,6 +31,11 @@
   line-height: 1.5;
 }
 
+/* 备份陈旧提醒（v1.434.0）：超 14 天/从未备份转红（微信红字警示同款色） */
+.weui-cell__ft.stat.stale {
+  color: #fa5151;
+}
+
 .weui-input.ro {
   color: var(--weui-FG-2);
   word-break: break-all;
