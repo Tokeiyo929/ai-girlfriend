@@ -25,8 +25,9 @@
        头像+TA 的昵称（微信 TA 相册封面署名是 TA），封面无图走灰底（她的封面账不存在不虚构），
        我的相册署名照旧我名我头像（微信自己的相册封面=自己的封面）；
        点头像 onCoverAvatarTap 进我的相册（微信点自己头像→自己的相册同构，catchtap 断冒泡
-       不触发换封面），点封面其余处 onCoverTap 换封面（TA 相册守卫不可换） -->
-  <view class="cover {{coverImage ? 'cover-image' : ''}}" style="{{coverImage ? 'background-image:url(' + coverImage + ');' : ''}}" bindtap="onCoverTap">
+       不触发看大图/换封面），轻点封面其余处 onCoverTap 看大图（v1.496.0 微信轻点封面
+       同构）、长按 onCoverEdit 换封面（TA 相册守卫不可换） -->
+  <view class="cover {{coverImage ? 'cover-image' : ''}}" style="{{coverImage ? 'background-image:url(' + coverImage + ');' : ''}}" bindtap="onCoverTap" bindlongpress="onCoverEdit">
     <view class="cover-base">
       <view class="cover-name">{{album === 'her' ? name : meName}}</view>
       <view class="cover-avatar" catchtap="onCoverAvatarTap">

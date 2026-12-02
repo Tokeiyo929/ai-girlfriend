@@ -167,11 +167,18 @@ Page({
     wx.pageScrollTo({ selector: "#p" + id, duration: 300 });
   },
 
-  // 点封面换封面（v1.470.0，微信朋友圈点封面→换封面 同构）：相册选一张拷进
-  // /aigf_cover 独立目录（temp 路径会失效必须拷，pickChatBg 同款家族），旧封面
-  // 孤儿 unlink 不留文件堆——但只清封面目录下的（old 可能是自动借来的动态首图/
-  // 相册图，绝不能动原文件），setData 即时生效不用重进页面
+  // 轻点封面看大图（v1.496.0，微信朋友圈轻点封面→大图预览 同构）：wx.previewImage
+  // 原生全屏可保存；TA 相册封面同样能看（微信 TA 的封面轻点也开大图，只是换不得）；
+  // 没设封面（灰底默认）无事可看直接返回
   onCoverTap() {
+    if (this.data.coverImage) wx.previewImage({ urls: [this.data.coverImage] });
+  },
+
+  // 长按封面换封面（v1.470.0 点封面换改 v1.496.0 长按换，微信朋友圈长按封面→换封面
+  // 同构）：相册选一张拷进 /aigf_cover 独立目录（temp 路径会失效必须拷，pickChatBg
+  // 同款家族），旧封面孤儿 unlink 不留文件堆——但只清封面目录下的（old 可能是自动借
+  // 来的动态首图/相册图，绝不能动原文件），setData 即时生效不用重进页面
+  onCoverEdit() {
     if (this.data.album === "her") return; // TA 的相册封面点不动（微信同款：TA 的封面不可换）；我的相册封面=我的封面可换
     wx.chooseMedia({
       count: 1,

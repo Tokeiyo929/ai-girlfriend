@@ -5970,8 +5970,9 @@ asyncTests.push(async function testV1303() {
   storeV.saveMomentsCover("D:/u/aigf_cover/cover1.jpg");
   ok("pm.cover-roundtrip", storeV.loadMomentsCover() === "D:/u/aigf_cover/cover1.jpg"); // 字符串路径存取
   ok("pm.cover-empty", storeV.saveMomentsCover("") === "" && storeV.loadMomentsCover() === "" && storeV.saveMomentsCover(null) === "" && storeV.loadMomentsCover() === ""); // 空串/非字符串归默认
-  ok("pm.cover-wire", mJs.indexOf("aigf_cover") >= 0 && mJs.indexOf("onCoverTap()") >= 0 && mJs.indexOf("store.loadMomentsCover() ||") >= 0 && mJs.indexOf("store.saveMomentsCover(dest)") >= 0 && mJs.indexOf("old.indexOf(COVER_DIR) === 0") >= 0); // 自选优先+旧图只清封面目录（自动借来的动态/相册图不动）
+  ok("pm.cover-wire", mJs.indexOf("aigf_cover") >= 0 && mJs.indexOf("onCoverEdit()") >= 0 && mJs.indexOf("store.loadMomentsCover() ||") >= 0 && mJs.indexOf("store.saveMomentsCover(dest)") >= 0 && mJs.indexOf("old.indexOf(COVER_DIR) === 0") >= 0); // 自选优先+旧图只清封面目录（自动借来的动态/相册图不动）；换封面链 v1.496.0 改长按触发，onCoverEdit 承接 chooser 主体
   ok("pm.cover-wxml", mWxml.indexOf('bindtap="onCoverTap"') >= 0 && mWxml.indexOf("class=\"cover ") >= 0);
+  ok("pm.cover-preview", mJs.indexOf("onCoverTap() {\n    if (this.data.coverImage) wx.previewImage({ urls: [this.data.coverImage] });") >= 0 && mWxml.indexOf('bindlongpress="onCoverEdit"') >= 0 && mJs.indexOf("onCoverEdit() {") >= 0, "封面轻点看大图/长按换（moments.js onCoverTap/onCoverEdit + wxml，v1.496.0）：微信朋友圈轻点封面→大图预览 同构——轻点 wx.previewImage 原生全屏可保存（TA 相册封面同样能看大图，没设封面灰底无事可看直接返回），长按才换封面（v1.470.0 chooser 链零改只换触发方式，TA 守卫照旧）；bindlongpress 与 bindtap 并挂，长按触发后轻点不再误发（小程序长按吞 tap 语义）");
   // 互动通知铃铛（v1.471.0，微信朋友圈右上角消息 同构）：决策器带出 notices 明细 + 通知账 + 页面链
   const hmV = require("../miniprogram/utils/hermoments");
   const hrV = require("../miniprogram/utils/herreply");
