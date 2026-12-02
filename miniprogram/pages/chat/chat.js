@@ -2492,7 +2492,7 @@ Page({
   // 展示（v1.409.0 同构收窄，无本体），收藏只落名字角标，path 空收藏夹不出再发。
   favoriteMsg(m) {
     if (m.recalled) return;
-    const fav = { content: m.content || "", imgPath: "", imageMime: m.imageMime || "", videoPath: "", voicePath: "", voiceSec: 0, file: null, role: m.role, ts: m.ts, savedAt: Date.now() };
+    const fav = { content: m.content || "", imgPath: "", imageMime: m.imageMime || "", videoPath: "", voicePath: "", voiceSec: 0, file: null, link: null, role: m.role, ts: m.ts, savedAt: Date.now() };
     const done = () => {
       const favs = store.loadFavorites();
       favs.push(fav);
@@ -2554,6 +2554,14 @@ Page({
           fail: done
         })
       });
+      return;
+    }
+    if (m.link) {
+      // 链接分支（v1.455.0，微信长按链接→收藏同构）：link {title,from} 纯结构落收藏记录，
+      // 无本体可拷（v1.416.0 链接卡本就无 url，个人小程序不能跳外链），content 保留
+      // 「[链接] 标题」给搜索/置顶，收藏夹渲染走链接条
+      fav.link = { title: m.link.title, from: m.link.from };
+      done();
       return;
     }
     if (!m.imgPath) {

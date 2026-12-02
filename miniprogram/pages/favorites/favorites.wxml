@@ -18,6 +18,14 @@
         <text class="fv-sec">{{item.voiceSec}}″</text>
       </view>
       <video wx:if="{{item.videoPath}}" class="fav-video" src="{{item.videoPath}}" controls object-fit="contain"></video>
+      <!-- 链接收藏条（v1.455.0，聊天页链接卡同款形态）：标题+底部来源灰字+✎角标，点开浮层 -->
+      <view wx:if="{{item.link}}" class="fav-link" data-index="{{index}}" catchtap="openFavLink">
+        <view class="fl-title">{{item.link.title}}</view>
+        <view class="fl-foot">
+          <view class="fl-from">{{item.link.from}}</view>
+          <view class="fl-thumb">✎</view>
+        </view>
+      </view>
       <view wx:if="{{item.file}}" class="fav-file">
         <view class="ff-badge {{item.file.kind}}">{{item.file.kind === "other" ? "文" : item.file.kind.toUpperCase()}}</view>
         <view class="ff-meta">
@@ -42,5 +50,14 @@
         <image wx:if="{{item.imgPath}}" class="merge-img" src="{{item.imgPath}}" mode="aspectFit" data-index="{{index}}" catchtap="previewMergeImg" />
       </view>
     </scroll-view>
+  </view>
+
+  <!-- 链接浮层（v1.455.0，聊天页链接卡浮层同构）：标题+来源+时间+豁免灰字，个人小程序不能跳外链 -->
+  <view wx:if="{{linkOpen}}" class="merge-mask" bindtap="closeFavLink"></view>
+  <view wx:if="{{linkOpen}}" class="lk-panel">
+    <view class="lk-title">{{linkCur.title}}</view>
+    <view class="lk-from">{{linkCur.from}}</view>
+    <view class="lk-time">{{linkCur.time}}</view>
+    <view class="lk-note">收藏副本 · 小程序暂不支持打开外部链接</view>
   </view>
 </view>

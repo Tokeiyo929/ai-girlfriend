@@ -20,6 +20,8 @@ Page({
     mergeWho: "",
     mergeCount: 0,
     mergeItems: [],
+    linkOpen: false,
+    linkCur: null,
     playingFav: -1
   },
 
@@ -46,12 +48,13 @@ Page({
       index: i,
       who: f.role === "user" ? "我" : (config.loadSettings().personaName || "TA"),
       when: exporter.fmtTime(f.savedAt || f.ts),
-      content: f.content === "[语音]" || f.file ? "" : f.content, // 占位不冒充文字（v1.446 语音分类页同口径），文件名走文件条、语音有转写才显字
+      content: f.content === "[语音]" || f.file || f.link ? "" : f.content, // 占位不冒充文字（v1.446 语音分类页同口径），文件名走文件条、链接标题走链接条、语音有转写才显字
       imgPath: f.imgPath,
       imageMime: f.imageMime || "",
       voicePath: f.voicePath || "",
       videoPath: f.videoPath || "",
       file: f.file || null,
+      link: f.link || null,
       voiceSec: f.voiceSec || 0,
       merged: f.merged || null,
       mergeCount: f.merged ? f.merged.length : 0
@@ -126,16 +129,33 @@ Page({
     this.setData({ mergeOpen: false, mergeItems: [] });
   },
 
+  // 点开链接条（v1.455.0，聊天页链接卡浮层同构）：标题+来源+时间+豁免灰字——
+  // 个人小程序不能跳外链（web-view 要企业主体，聊天页 v1.416.0 同款豁免），浮层替代跳转
+  openFavLink(e) {
+    const index = e.currentTarget.dataset.index;
+    const target = this.data.items[index];
+    if (!target || !target.link) return;
+    this.setData({
+      linkOpen: true,
+      linkCur: { title: target.link.title, from: target.link.from, time: target.when }
+    });
+  },
+
+  closeFavLink() {
+    this.setData({ linkOpen: false, linkCur: null });
+  },
+
   // 长按菜单（v1.194.0，微信长按菜单形态）：再发一次（转发回聊天）/ 删除。
   // 聊天记录卡（v1.451.0）只出删除——整卡重发会原样灌回一遍对话，没有再发一次的价值；
-  // 她发的文件卡（v1.454.0）无本体（v1.409.0 同构收窄），再发只会发出一张空卡，同收窄
+  // 她发的文件卡（v1.454.0）无本体（v1.409.0 同构收窄），再发只会发出一张空卡，同收窄；
+  // 链接条（v1.455.0）只出删除——项目内我侧没有链接消息形态，再发无处可发
   onItemLongPress(e) {
     const index = e.currentTarget.dataset.index;
     const target = this.data.items[index];
     if (!target) return;
     const merged = !!target.merged;
     const deadFile = !!(target.file && !target.file.path);
-    const onlyDelete = merged || deadFile;
+    const onlyDelete = merged || deadFile || !!target.link;
     wx.showActionSheet({
       itemList: onlyDelete ? ["删除"] : ["再发一次", "删除"],
       success: (res) => {

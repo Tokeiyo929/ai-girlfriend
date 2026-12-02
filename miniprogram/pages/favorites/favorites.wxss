@@ -52,6 +52,95 @@
   background: #000;
 }
 
+/* 链接收藏条（v1.455.0）：聊天页链接卡同款形态——标题两行截断+底部来源灰字+绿底 ✎ 角标
+   （角标同位同色，无图链卡的占位小方块），点条开浮层 */
+.fav-link {
+  padding: 20rpx 24rpx;
+  background: var(--wx-card);
+  border: 1rpx solid var(--wx-line);
+  border-radius: 8rpx;
+  margin-bottom: 12rpx;
+}
+
+.fl-title {
+  font-size: 28rpx;
+  color: var(--wx-fg);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.fl-foot {
+  margin-top: 14rpx;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.fl-from {
+  flex: 1;
+  min-width: 0;
+  font-size: 22rpx;
+  color: var(--wx-fg-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fl-thumb {
+  flex: none;
+  margin-left: 14rpx;
+  width: 52rpx;
+  height: 52rpx;
+  border-radius: 8rpx;
+  background: rgba(7, 193, 96, 0.12);
+  color: var(--wx-brand, #07c160);
+  font-size: 26rpx;
+  text-align: center;
+  line-height: 52rpx;
+}
+
+/* 链接浮层（v1.455.0，聊天页链接卡浮层同构）：遮罩复用 merge-mask，面板窄卡居中 */
+.lk-panel {
+  position: fixed;
+  left: 50%;
+  top: 34vh;
+  transform: translateX(-50%);
+  width: 560rpx;
+  padding: 32rpx;
+  border-radius: 16rpx;
+  background: var(--wx-bg);
+  box-sizing: border-box;
+  z-index: 61;
+}
+
+.lk-title {
+  font-size: 30rpx;
+  font-weight: 500;
+  color: var(--wx-fg);
+  line-height: 1.45;
+}
+
+.lk-from {
+  margin-top: 14rpx;
+  font-size: 24rpx;
+  color: var(--wx-link);
+}
+
+.lk-time {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: var(--wx-fg-weak);
+}
+
+.lk-note {
+  margin-top: 20rpx;
+  font-size: 22rpx;
+  color: var(--wx-fg-weak);
+}
+
 /* 文件收藏条（v1.454.0）：聊天页文件卡同款形态——色块字标（kind 大写，other 降级「文」）
    +名字+大小灰字，白卡描边同聊天页文件卡 */
 .fav-file {
