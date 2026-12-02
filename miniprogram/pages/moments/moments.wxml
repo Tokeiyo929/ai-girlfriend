@@ -83,6 +83,8 @@
            轻点正文进她的动态详情页（v1.510.0，微信点动态文字开详情 同构），只她侧动态，
            fold-btn/图集/视频封面/定位是兄弟节点各有 tap 不冒泡 -->
       <view class="post-text {{item.long && !item.open ? 'fold' : ''}}" catchlongpress="onTextCopy" catchtap="onPostText" data-kind="{{item.kind}}" data-id="{{item.key}}" data-key="{{item.key}}">{{item.text}}</view>
+      <!-- 正文翻译（v1.517.0，微信长按动态文字→翻译 同构）：译文灰字行挂原文下（内存不落库） -->
+      <view class="post-trans" wx:if="{{transMap[item.key]}}">{{transMap[item.key]}}</view>
       <view wx:if="{{item.long}}" class="fold-btn" data-key="{{item.key}}" bindtap="onFoldTap">{{item.open ? '收起' : '全文'}}</view>
 
       <!-- 视频动态（v1.469.0，微信视频动态同构）：feed 里封面态（video 静帧无控件）+点开
@@ -213,7 +215,8 @@
           </view>
           <view class="dt-name">{{name}}</view>
         </view>
-        <view class="dt-text">{{detail.text}}</view>
+        <view class="dt-text" catchlongpress="onTextCopy" data-key="{{detailKey}}">{{detail.text}}</view>
+        <view class="post-trans dt-trans" wx:if="{{transMap[detailKey]}}">{{transMap[detailKey]}}</view>
         <view class="dt-time">{{detail.time}}</view>
         <view class="interact dt-interact">
           <view class="like-line" bindtap="onDetailLike">

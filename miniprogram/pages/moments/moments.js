@@ -23,6 +23,7 @@ const hermoments = require("../../utils/hermoments");
 const herreply = require("../../utils/herreply");
 const store = require("../../utils/store");
 const emoji = require("../../utils/emoji");
+const ai = require("../../utils/ai");
 const files = require("../../platform/files");
 
 const PUB_MAX = 9; // 一次最多 9 图（微信同款）
@@ -73,6 +74,9 @@ Page({
     emojiTab: 0,
     emojiGroups: emoji.EMOJI_GROUPS,
     recentEmojis: [],
+    // 正文翻译（v1.517.0，微信长按动态文字→翻译 同构）：key→译文挂内存不落库（微信
+    // 译文不持久，重进页面即消）；详情页与列表同 key 共用
+    transMap: {},
     playKey: "", // 视频全屏播放页（v1.495.0，微信点视频封面进全屏 同构）：空=feed 封面态
     playSrc: "",
     // 头像图源：assets/avatar.png 存在即启用，加载失败回退灰人像 SVG（换头像只需丢一张图进 assets）
@@ -845,10 +849,38 @@ Page({
   // 长按正文复制（v1.502.0，微信长按朋友圈文字弹复制 同构）：空文案无动作，setClipboardData
   // 自带「内容已复制」原生 toast；catchlongpress 已断容器冒泡，置顶/编辑/删除菜单只在
   // 容器空白/图/时间区长按出现
+  // 长按正文菜单（v1.517.0，微信长按朋友圈文字弹「翻译/复制」同构）：翻译走
+  // ai.translateText（聊天长按翻译 v1.199.0 同链），译文挂 transMap 灰字行显原文下，
+  // 已显译文再点翻译=收起；复制保持 v1.502.0 直贴口径；译文内存不落库（微信同款）
   onTextCopy(e) {
     const it = this.data.items.find((x) => x.key === e.currentTarget.dataset.key);
     if (!it || !it.text) return;
-    wx.setClipboardData({ data: it.text });
+    wx.showActionSheet({
+      itemList: ["翻译", "复制"],
+      success: (res) => {
+        if (res.tapIndex === 0) {
+          const transMap = Object.assign({}, this.data.transMap);
+          if (transMap[it.key]) {
+            delete transMap[it.key];
+            this.setData({ transMap });
+            return;
+          }
+          wx.showLoading({ title: "翻译中", mask: true });
+          ai.translateText(config.loadSettings(), it.text).then((text) => {
+            wx.hideLoading();
+            if (!text) {
+              wx.showToast({ title: "翻译失败", icon: "none" });
+              return;
+            }
+            transMap[it.key] = text;
+            this.setData({ transMap });
+          });
+        } else {
+          wx.setClipboardData({ data: it.text });
+        }
+      },
+      fail() {}
+    });
   },
 
   onPostLongPress(e) {

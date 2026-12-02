@@ -1005,3 +1005,17 @@
 .emoji-tab.on {
   background: rgba(7, 193, 96, 0.12);
 }
+
+/* 正文翻译（v1.517.0，微信长按动态文字→翻译 同构）：译文灰字行挂原文下，列表/详情
+   同族（dt-trans 复用 post-trans，详情正文宽版不加缩进） */
+.post-trans {
+  margin-top: 8rpx;
+  font-size: 27rpx;
+  line-height: 1.6;
+  color: var(--wx-fg-sub);
+  word-break: break-all;
+  white-space: pre-wrap;
+}
+.dt-trans {
+  margin-bottom: 6rpx;
+}
