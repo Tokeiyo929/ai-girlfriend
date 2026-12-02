@@ -36,6 +36,10 @@ Page({
     empty: false,
     statusBarH: 44,
     cameraRight: 100, // 相机右缘距屏幕右缘（onLoad 按胶囊实测，兜底 100px 让开胶囊）
+    noticeRight: 142, // 铃铛右缘（相机左侧同款绝对定位，onLoad = cameraRight + 42）
+    noticeOpen: false, // 互动通知浮层（v1.471.0，微信 朋友圈右上角消息 同构）
+    noticeList: [],
+    noticeUnread: 0,
     navSolid: false,
     menuKey: "", // 当前展开「…」浮层的动态 id
     commentKey: "", // 当前显示评论输入框的动态 id
@@ -58,11 +62,14 @@ Page({
 
   onLoad() {
     const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
-    // 相机让位：右上角是系统胶囊（约 87px 宽），相机贴其左侧，按胶囊实测坐标算
+    // 相机让位：右上角是系统胶囊（约 87px 宽），相机贴其左侧，按胶囊实测坐标算；
+    // 铃铛（v1.471.0）再往左一格（相机 34px + 8px 间距）
     const mb = wx.getMenuButtonBoundingClientRect ? wx.getMenuButtonBoundingClientRect() : null;
+    const cameraRight = mb && mb.left && win.windowWidth ? Math.max(8, win.windowWidth - mb.left + 8) : 100;
     this.setData({
       statusBarH: Number(win.statusBarHeight) || 44,
-      cameraRight: mb && mb.left && win.windowWidth ? Math.max(8, win.windowWidth - mb.left + 8) : 100
+      cameraRight: cameraRight,
+      noticeRight: cameraRight + 42
     });
   },
 
@@ -84,6 +91,41 @@ Page({
   onPullDownRefresh() {
     this.refresh();
     wx.stopPullDownRefresh();
+  },
+
+  // 铃铛入口（v1.471.0，微信 朋友圈右上角消息 同构）：打开浮层读通知账渲染，
+  // 打开即全量置 read 清红点；文案微信同款句式（赞了你的动态/评论了你的动态：…/
+  // 回复了你：…），署名用她的显示名（personaName 同源）
+  onNoticeTap() {
+    const list = store.loadMomentNotice();
+    const her = this.data.name;
+    const views = list.map((n) => ({
+      postId: n.postId,
+      kind: n.kind,
+      text:
+        n.kind === "like"
+          ? her + "赞了你的动态"
+          : n.kind === "comment"
+            ? her + "评论了你的动态：" + n.text
+            : her + "回复了你：" + n.text,
+      time: this.fmtTime(n.ts)
+    }));
+    store.markMomentNoticeRead(list);
+    this.setData({ noticeOpen: true, noticeList: views, noticeUnread: 0 });
+  },
+
+  // 收起通知浮层（微信返回键同款收窄为点遮罩）
+  onNoticeClose() {
+    this.setData({ noticeOpen: false });
+  },
+
+  // 点通知条定位回那条动态（微信同款跳转）：pageScrollTo 滚到 post 容器锚
+  // id="p"+动态id（wxml 两本账共用一个锚名），浮层先收起再滚
+  onNoticeItemTap(e) {
+    const id = e.currentTarget.dataset.postid;
+    if (!id) return;
+    this.setData({ noticeOpen: false });
+    wx.pageScrollTo({ selector: "#p" + id, duration: 300 });
   },
 
   // 点封面换封面（v1.470.0，微信朋友圈点封面→换封面 同构）：相册选一张拷进
@@ -168,6 +210,15 @@ Page({
       else if (reacted.likeCount && !reacted.cmtCount && !repCount) msg = "她赞了你的动态";
       wx.showToast({ title: msg, icon: "none" });
     }
+    // 铃铛通知账（v1.471.0，微信 朋友圈右上角消息 同构）：三个决策器本轮新增互动
+    // 插到账头（倒序渲染、裁 50 条），红点数 = 账里 read:0 条数；账单时间用她互动
+    // 发生时刻（决策器 clamp 过的 ts），不是打开页面的时刻
+    const noticeSaved = store.appendMomentNotice(store.loadMomentNotice(), [].concat(
+      reacted.notices || [],
+      replied.notices || [],
+      answered.notices || []
+    ));
+    this.setData({ noticeUnread: noticeSaved.filter((n) => !n.read).length });
     const mine = answered.list.slice(-feed.RENDER_N).reverse();
     const items = [];
     posts.forEach((p) => {

@@ -5790,6 +5790,31 @@ asyncTests.push(async function testV1303() {
   ok("pm.cover-empty", storeV.saveMomentsCover("") === "" && storeV.loadMomentsCover() === "" && storeV.saveMomentsCover(null) === "" && storeV.loadMomentsCover() === ""); // 空串/非字符串归默认
   ok("pm.cover-wire", mJs.indexOf("aigf_cover") >= 0 && mJs.indexOf("onCoverTap()") >= 0 && mJs.indexOf("store.loadMomentsCover() ||") >= 0 && mJs.indexOf("store.saveMomentsCover(dest)") >= 0 && mJs.indexOf("old.indexOf(COVER_DIR) === 0") >= 0); // 自选优先+旧图只清封面目录（自动借来的动态/相册图不动）
   ok("pm.cover-wxml", mWxml.indexOf('bindtap="onCoverTap"') >= 0 && mWxml.indexOf("class=\"cover ") >= 0);
+  // 互动通知铃铛（v1.471.0，微信朋友圈右上角消息 同构）：决策器带出 notices 明细 + 通知账 + 页面链
+  const hmV = require("../miniprogram/utils/hermoments");
+  const hrV = require("../miniprogram/utils/herreply");
+  const NOW2 = 1800000000000;
+  const seq2 = (arr) => { let i = 0; return () => arr[Math.min(i++, arr.length - 1)]; };
+  const lkN = hmV.react([{ id: "n1", at: NOW2 - hmV.MIN_AGE_MS, text: "hi", images: [] }], { now: NOW2, tier: "flat", rng: seq2([0.1, 0.9]) });
+  ok("nt.react-notice", lkN.notices.length === 1 && lkN.notices[0].postId === "n1" && lkN.notices[0].kind === "like" && lkN.notices[0].ts === NOW2); // 赞带出通知明细（ts=反应时刻）
+  const cmN = hmV.react([{ id: "n2", at: NOW2 - 3600000, text: "昨晚去吃火锅", images: [] }], { now: NOW2, tier: "flat", rng: seq2([0.6, 0.1, 0.5, 0]) });
+  ok("nt.cmt-notice", cmN.notices.length === 1 && cmN.notices[0].kind === "comment" && cmN.notices[0].text === "看饿了，下次带我去" && cmN.notices[0].ts === cmN.list[0].hr.comments[0].ts); // 评带出明细（ts=评论时刻）
+  const rpN = hrV.herReply([{ id: "n3", at: NOW2, text: "p", liked: 0, comments: [{ text: "好想去", at: NOW2 - 3600000 }] }], { now: NOW2, tier: "flat", rng: seq2([0, 0.5]) });
+  const rpEntry = rpN.list[0].comments.find((c) => c.reply === 1);
+  ok("nt.reply-notice", rpN.notices.length === 1 && rpN.notices[0].postId === "n3" && rpN.notices[0].kind === "reply" && rpN.notices[0].text === rpEntry.text && rpN.notices[0].ts === rpEntry.at); // 楼中楼回复带出明细
+  const anN = hrV.herAnswer([{ id: "n4", at: NOW2, text: "p", images: [], hr: { ts: NOW2, like: 1, comments: [{ text: "我也想去", ts: NOW2 - 3600000, reply: 1 }] } }], { now: NOW2, tier: "flat", rng: seq2([0, 0.5]) });
+  const anEntry = anN.list[0].hr.comments.find((c) => c.reply === 2);
+  ok("nt.answer-notice", anN.notices.length === 1 && anN.notices[0].kind === "reply" && anN.notices[0].text === anEntry.text && anN.notices[0].ts === anEntry.ts); // 回回带出明细
+  delete storage.aigf_moment_notice;
+  const saved1 = storeV.appendMomentNotice(storeV.loadMomentNotice(), [{ postId: "p1", kind: "like", text: "", ts: 100 }, { postId: "p2", kind: "comment", text: "想吃火锅", ts: 200 }]);
+  ok("nt.store", saved1.length === 2 && saved1[0].postId === "p2" && saved1[0].read === 0 && saved1.every((n) => typeof n.ts === "number" && n.read === 0) && storeV.loadMomentNotice().length === 2); // 新头插前倒序，全带 ts/read
+  const saved2 = storeV.appendMomentNotice(saved1, [{ postId: "p3", kind: "reply", text: "哈哈", ts: 300 }, null, { postId: "p1", kind: "like", ts: 50 }]);
+  ok("nt.store-cap", saved2.length === 4 && saved2[0].postId === "p3" && saved2.filter((n) => n.postId === "p1").length === 2 && storeV.appendMomentNotice(saved2, new Array(60).fill({ postId: "x", kind: "like", ts: 1 })).length === 50); // 脏条丢弃+按 ts 倒序+裁尾 50
+  const readBack = storeV.markMomentNoticeRead(storeV.loadMomentNotice());
+  ok("nt.read", readBack.every((n) => n.read === 1) && storeV.loadMomentNotice().every((n) => n.read === 1)); // 打开浮层即全量置 read 清红点
+  ok("nt.wire", mJs.indexOf("store.appendMomentNotice(store.loadMomentNotice()") >= 0 && mJs.indexOf("reacted.notices || []") >= 0 && mJs.indexOf("onNoticeTap()") >= 0 && mJs.indexOf("store.markMomentNoticeRead(list)") >= 0 && mJs.indexOf('selector: "#p" + id') >= 0 && mJs.indexOf("noticeRight: cameraRight + 42") >= 0); // 刷新落账+铃铛读账清红点+点条 pageScrollTo 定位
+  ok("nt.wxml", mWxml.indexOf('bindtap="onNoticeTap"') >= 0 && mWxml.indexOf('wx:if="{{noticeUnread}}"') >= 0 && mWxml.indexOf('data-postid="{{item.postId}}"') >= 0 && mWxml.indexOf('id="p{{item.key}}"') >= 0 && mWxml.indexOf("bindtap=\"onNoticeItemTap\"") >= 0 && mWxml.indexOf('wx:if="{{!noticeList.length}}"') >= 0); // 铃铛+红点+浮层条+post 锚+空态
+  ok("nt.wxss", mWxss.indexOf(".notice") >= 0 && mWxss.indexOf(".notice-dot") >= 0 && mWxss.indexOf(".nt-panel") >= 0 && mWxss.indexOf(".nt-item") >= 0); // 铃铛/红点/浮层样式
 });
 
 

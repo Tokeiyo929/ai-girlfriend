@@ -67,6 +67,8 @@ function react(list, opts) {
   const tier = o.tier || "flat";
   let likeCount = 0;
   let cmtCount = 0;
+  // notices（v1.471.0）：本轮新增互动明细 [{postId, kind, text}]，给朋友圈铃铛通知账落账用
+  const notices = [];
   const out = (Array.isArray(list) ? list : []).map((p) => {
     // 已决策过（有 hr 账）或脏数据：原样返回，终身不重掷
     if (!p || typeof p !== "object" || !p.id || p.hr) return p;
@@ -92,9 +94,11 @@ function react(list, opts) {
     const comments = doCmt ? [{ text: pickComment(p, rng), ts: ts }] : [];
     if (like) likeCount += 1;
     if (comments.length) cmtCount += 1;
+    if (like) notices.push({ postId: p.id, kind: "like", text: "", ts: ts });
+    if (comments.length) notices.push({ postId: p.id, kind: "comment", text: comments[0].text, ts: comments[0].ts });
     return { id: p.id, at: at, text: p.text, images: p.images, hr: { ts: ts, like: like, comments: comments } };
   });
-  return { changed: likeCount + cmtCount > 0, likeCount: likeCount, cmtCount: cmtCount, list: out };
+  return { changed: likeCount + cmtCount > 0, likeCount: likeCount, cmtCount: cmtCount, notices: notices, list: out };
 }
 
 module.exports = {

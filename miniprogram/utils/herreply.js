@@ -60,6 +60,8 @@ function herReply(list, opts) {
   const rng = typeof o.rng === "function" ? o.rng : Math.random;
   const tier = o.tier || "flat";
   let count = 0;
+  // notices（v1.471.0）：本轮新增楼中楼回复明细 [{postId, kind, text}]，给朋友圈铃铛通知账落账用
+  const notices = [];
   const out = (Array.isArray(list) ? list : []).map((p) => {
     if (!p || typeof p !== "object" || !p.id || !Array.isArray(p.comments)) return p;
     let dirty = false;
@@ -90,6 +92,7 @@ function herReply(list, opts) {
           const delay = hm.MIN_AGE_MS + (span > 0 ? rng() * span : 0);
           entry = { text: pickReply(c.text, rng), at: Math.min(now, at + delay), reply: 1 };
           count += 1;
+          notices.push({ postId: p.id, kind: "reply", text: entry.text, ts: entry.at });
         }
       }
       cs.push({ text: c.text, at: at, served: c.served, replied: 1 });
@@ -98,7 +101,7 @@ function herReply(list, opts) {
     if (!dirty) return p;
     return { id: p.id, at: p.at, text: p.text, liked: p.liked, likeNote: p.likeNote, comments: cs };
   });
-  return { changed: count > 0, replyCount: count, list: out };
+  return { changed: count > 0, replyCount: count, notices: notices, list: out };
 }
 
 // ②她回回我的楼中楼回复（纯函数）：
@@ -111,6 +114,8 @@ function herAnswer(list, opts) {
   const rng = typeof o.rng === "function" ? o.rng : Math.random;
   const tier = o.tier || "flat";
   let count = 0;
+  // notices（v1.471.0）：本轮新增回回明细 [{postId, kind, text}]，给朋友圈铃铛通知账落账用
+  const notices = [];
   const out = (Array.isArray(list) ? list : []).map((p) => {
     if (!p || typeof p !== "object" || !p.id || !p.hr || !Array.isArray(p.hr.comments)) return p;
     let dirty = false;
@@ -142,6 +147,7 @@ function herAnswer(list, opts) {
             reply: 2
           };
           count += 1;
+          notices.push({ postId: p.id, kind: "reply", text: entry.text, ts: entry.ts });
         }
       }
       cs.push({ text: c.text, ts: ts, reply: 1, ans: 1 });
@@ -150,7 +156,7 @@ function herAnswer(list, opts) {
     if (!dirty) return p;
     return { id: p.id, at: p.at, text: p.text, images: p.images, hr: { ts: p.hr.ts, like: p.hr.like, comments: cs } };
   });
-  return { changed: count > 0, answerCount: count, list: out };
+  return { changed: count > 0, answerCount: count, notices: notices, list: out };
 }
 
 module.exports = {

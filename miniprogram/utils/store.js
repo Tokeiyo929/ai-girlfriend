@@ -397,6 +397,60 @@ function saveChatBg(path) {
 // 我最新动态首图/相册首图的默认口径；路径挂 /aigf_cover 独立目录（清账不碰，同背景口径） ----
 const MOMENTS_COVER_KEY = "aigf_moment_cover";
 
+// ---- 朋友圈互动通知账（v1.471.0，微信 朋友圈右上角消息 同构）：她的赞/评/回复决策器
+// 每轮把新增明细 append 进来（新头插前，倒序渲染），最多留 50 条裁尾；read 置位即已读，
+// 页面用有没有 read:0 判断红点。异常静默同封面账家族 ----
+const MOMENT_NOTICE_KEY = "aigf_moment_notice";
+const MOMENT_NOTICE_MAX = 50;
+
+function loadMomentNotice() {
+  try {
+    const arr = storage.get(MOMENT_NOTICE_KEY);
+    if (!Array.isArray(arr)) return [];
+    return arr.filter(
+      (n) => n && typeof n === "object" && typeof n.postId === "string" && typeof n.kind === "string"
+    );
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveMomentNotice(list) {
+  const out = Array.isArray(list) ? list.slice(0, MOMENT_NOTICE_MAX) : [];
+  try {
+    storage.set(MOMENT_NOTICE_KEY, out);
+  } catch (e) {
+    // storage 异常静默
+  }
+  return out;
+}
+
+// appendNotice(list, notices)：notices（{postId,kind,text}）转通知条插到账头并裁尾，
+// 单独导出方便页面一函数落账
+function appendMomentNotice(list, notices) {
+  const arr = (Array.isArray(list) ? list : []).slice();
+  (Array.isArray(notices) ? notices : []).forEach((n) => {
+    if (!n || typeof n.postId !== "string" || typeof n.kind !== "string") return;
+    arr.push({
+      postId: n.postId,
+      kind: n.kind,
+      text: typeof n.text === "string" ? n.text : "",
+      ts: typeof n.ts === "number" && n.ts > 0 ? n.ts : Date.now(),
+      read: 0
+    });
+  });
+  // 账序恒为 ts 倒序（最新在头）：调用方数组顺序无关，页面直接按账序渲染
+  arr.sort((a, b) => ((b && b.ts) || 0) - ((a && a.ts) || 0));
+  return saveMomentNotice(arr);
+}
+
+function markMomentNoticeRead(list) {
+  const arr = (Array.isArray(list) ? list : []).map((n) =>
+    n && typeof n === "object" ? { postId: n.postId, kind: n.kind, text: n.text, ts: n.ts, read: 1 } : n
+  );
+  return saveMomentNotice(arr);
+}
+
 function loadMomentsCover() {
   const c = storage.get(MOMENTS_COVER_KEY);
   return typeof c === "string" ? c : "";
@@ -569,6 +623,7 @@ module.exports = {
   loadEarpiece, saveEarpiece,
   loadChatBg, saveChatBg,
   loadMomentsCover, saveMomentsCover,
+  loadMomentNotice, saveMomentNotice, appendMomentNotice, markMomentNoticeRead,
   loadMyStatus, saveMyStatus,
   loadVoiceFast, saveVoiceFast,
   loadDraft, saveDraft, clearDraft,

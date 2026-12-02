@@ -312,6 +312,39 @@
   background-color: currentColor;
 }
 
+/* 互动通知铃铛（v1.471.0，微信朋友圈右上角消息 同构）：相机左侧同款绝对定位，
+   白/深两态同 filter 家族调色；红点盖在图标右下角（未读数 >0 才渲染） */
+.notice {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: grayscale(1) brightness(1.8);
+}
+
+.notice.dark {
+  filter: grayscale(1) brightness(0.3);
+}
+
+.notice-ico {
+  width: 36rpx;
+  height: 36rpx;
+}
+
+.notice-dot {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+  background: #fa5151;
+}
+
 /* 我的动态头像/署名：本人视角，未设头像回退绿底「我」（与聊天右气泡同款） */
 .post-avatar-me {
   background: var(--wx-bubble-me, #95ec69);
@@ -488,4 +521,78 @@
   font-size: 22rpx;
   color: var(--wx-fg-weak);
   text-align: center;
+}
+
+/* ---- v1.471.0 互动通知浮层（微信朋友圈消息页 同构收窄成半屏面板）：head/取消/标题
+   复用 pub 家族字号口径，z-index 抬一层防与发动态面板叠加互抢 ---- */
+.nt-mask {
+  position: fixed;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 32;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.nt-panel {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 33;
+  background: var(--wx-bg);
+  border-radius: 20rpx 20rpx 0 0;
+  padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
+}
+
+.nt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 72rpx;
+}
+
+.nt-cancel {
+  font-size: 28rpx;
+  color: var(--wx-fg-sub);
+}
+
+.nt-title {
+  font-size: 30rpx;
+  font-weight: 500;
+  color: var(--wx-fg);
+}
+
+.nt-pad {
+  width: 56rpx;
+}
+
+.nt-list {
+  max-height: 60vh;
+}
+
+.nt-item {
+  padding: 20rpx 0;
+  border-bottom: 1rpx solid var(--wx-line, #f0f0f0);
+}
+
+.nt-text {
+  font-size: 28rpx;
+  line-height: 1.55;
+  color: var(--wx-fg);
+}
+
+.nt-time {
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: var(--wx-fg-weak);
+  text-align: right;
+}
+
+.nt-empty {
+  padding: 60rpx 0;
+  text-align: center;
+  font-size: 26rpx;
+  color: var(--wx-fg-weak);
 }
