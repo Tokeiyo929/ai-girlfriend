@@ -5898,6 +5898,7 @@ asyncTests.push(async function testV1303() {
   ok("pm.wxss-video", mWxss.indexOf(".post-video") >= 0 && mWxss.indexOf(".pub-video") >= 0);
   // 所在位置（v1.474.0，微信发朋友圈带「所在位置」同构）：面板选位链 + 动态位置行点开地图
   ok("pm.pub-loc-wire", mJs.indexOf("pubLoc: null") >= 0 && mJs.indexOf("onPubLoc()") >= 0 && mJs.indexOf("wx.chooseLocation") >= 0 && mJs.indexOf(".add(this.data.pubText, this.data.pubImages, undefined, this.data.pubVideo, this.data.pubLoc, this.data.pubVis)") >= 0 && mJs.indexOf("onPubClearLoc()") >= 0 && mJs.indexOf("loc: p.loc || null") >= 0); // 选位/发表带位/三路重置/渲染映射（v1.485.0 同域改锚 add 六参）
+  ok("pm.pub-top-js", mJs.indexOf("this.refresh();") < mJs.indexOf("wx.pageScrollTo({ scrollTop: 0, duration: 0 });") && mJs.indexOf("wx.pageScrollTo({ scrollTop: 0, duration: 0 });") >= 0, "发完回顶（moments.js onPubSend，v1.487.0）：发表成功落账 refresh 后 pageScrollTo scrollTop:0 duration:0——新动态渲染在时间流顶部（置顶分桶照旧最前），翻到中下部发表后停在原处=刚发的看不见还以为自己没发出去（微信发完朋友圈回列表最上同款，无滚动动画立即到位）");
   ok("pm.pub-loc-wxml", mWxml.indexOf("bindtap=\"onPubLoc\"") >= 0 && mWxml.indexOf("所在位置") >= 0 && mWxml.indexOf("catchtap=\"onPubClearLoc\"") >= 0);
   ok("pm.post-loc-wxml", mWxml.indexOf('wx:if="{{item.loc}}"') >= 0 && mWxml.indexOf("class=\"post-loc\"") >= 0 && mWxml.indexOf("bindtap=\"onPostLocTap\"") >= 0);
   ok("pm.loc-open", mJs.indexOf("onPostLocTap(e)") >= 0 && mJs.indexOf("wx.openLocation") >= 0 && mJs.indexOf("!Number.isFinite(lat) || !Number.isFinite(lon)") >= 0); // 无坐标自守卫不可点

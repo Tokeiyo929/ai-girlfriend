@@ -631,6 +631,10 @@ Page({
           this.setData({ pubClosing: false });
         }, 260);
         this.refresh();
+        // 发完回顶（v1.487.0，微信发完朋友圈回列表最上 同构）：新动态渲染在时间流顶部
+        //（置顶分桶照旧最前），翻到中下部发表后停在原处=刚发的看不见，还以为自己没发出去；
+        // duration:0 立即到位，微信同款无滚动动画
+        wx.pageScrollTo({ scrollTop: 0, duration: 0 });
       })
       .catch(() => {
         this.setData({ pubBusy: false });
