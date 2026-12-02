@@ -58,16 +58,21 @@
   <view wx:if="{{item.showYear}}" class="year-line">{{item.showYear}}</view>
   <view id="p{{item.key}}" class="post" data-key="{{item.key}}" bindlongpress="onPostLongPress">
     <!-- 头像/署名：我的动态用本人（灰底「我」兜底），她的用她；点头像/名字进 TA 资料页
-         （v1.476.0，微信朋友圈点头像进 TA 资料页 同构：她侧→她资料页，我侧→meinfo） -->
-    <view class="post-avatar {{item.kind === 'mine' ? 'post-avatar-me' : ''}}" data-kind="{{item.kind}}" bindtap="onPostAvatarTap">
-      <block wx:if="{{item.kind === 'mine'}}">
-        <image wx:if="{{meAvatar}}" class="avatar-img" src="{{meAvatar}}" mode="aspectFill" />
-        <block wx:else>我</block>
-      </block>
-      <block wx:else>
-        <image wx:if="{{avatarSrc}}" class="avatar-img" src="{{avatarSrc}}" binderror="onAvatarErr" />
-        <image wx:else class="avatar-fb" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSI4LjgiIHI9IjQuMSIgZmlsbD0iI0IyQjJCMiIvPjxwYXRoIGQ9Ik0xMiAxNS4yYy00LjQgMC03LjggMi43LTcuOCA2LjZ2LjZoMTUuNnYtLjZjMC0zLjktMy40LTYuNi03LjgtNi42eiIgZmlsbD0iI0IyQjJCMiIvPjwvc3ZnPg==" />
-      </block>
+         （v1.476.0，微信朋友圈点头像进 TA 资料页 同构：她侧→她资料页，我侧→meinfo）。
+         壳层 v1.515.0：post-avatar overflow:hidden 会裁尾巴，收进 post-ava-wrap，
+         她侧头像右下挂状态小圆徽（v1.514.0 profile 尾巴同族小号），我侧不挂 -->
+    <view class="post-ava-wrap">
+      <view class="post-avatar {{item.kind === 'mine' ? 'post-avatar-me' : ''}}" data-kind="{{item.kind}}" bindtap="onPostAvatarTap">
+        <block wx:if="{{item.kind === 'mine'}}">
+          <image wx:if="{{meAvatar}}" class="avatar-img" src="{{meAvatar}}" mode="aspectFill" />
+          <block wx:else>我</block>
+        </block>
+        <block wx:else>
+          <image wx:if="{{avatarSrc}}" class="avatar-img" src="{{avatarSrc}}" binderror="onAvatarErr" />
+          <image wx:else class="avatar-fb" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSI4LjgiIHI9IjQuMSIgZmlsbD0iI0IyQjJCMiIvPjxwYXRoIGQ9Ik0xMiAxNS4yYy00LjQgMC03LjggMi43LTcuOCA2LjZ2LjZoMTUuNnYtLjZjMC0zLjktMy40LTYuNi03LjgtNi42eiIgZmlsbD0iI0IyQjJCMiIvPjwvc3ZnPg==" />
+        </block>
+      </view>
+      <view wx:if="{{item.kind !== 'mine'}}" class="ava-tail">{{statusFace}}</view>
     </view>
     <view class="post-main">
       <view class="post-name {{item.kind === 'mine' ? 'post-name-me' : ''}}" data-kind="{{item.kind}}" bindtap="onPostAvatarTap">{{item.kind === 'mine' ? meName : name}}</view>
@@ -202,7 +207,10 @@
     <scroll-view class="dt-body" scroll-y>
       <view class="dt-card">
         <view class="dt-head">
-          <image wx:if="{{avatarSrc}}" class="dt-ava" src="{{avatarSrc}}" mode="aspectFill" />
+          <view class="dt-ava-wrap">
+            <image wx:if="{{avatarSrc}}" class="dt-ava" src="{{avatarSrc}}" mode="aspectFill" />
+            <view class="ava-tail">{{statusFace}}</view>
+          </view>
           <view class="dt-name">{{name}}</view>
         </view>
         <view class="dt-text">{{detail.text}}</view>
