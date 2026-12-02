@@ -223,10 +223,11 @@ Page({
     wx.navigateTo({ url: "/pages/moments/moments?album=mine", fail() {} });
   },
 
-  // 透明导航压封面：封面快滚没时标题+灰底浮现（微信原生交互）
+  // 透明导航压封面：封面快滚没时标题+灰底浮现（微信原生交互）；滚动即收「··」浮层
   onPageScroll(e) {
     const solid = e.scrollTop > 240; // 封面 560rpx ≈ 280px(375 画布)，留些余量提前切
     if (solid !== this.data.navSolid) this.setData({ navSolid: solid });
+    if (this.data.menuKey) this.setData({ menuKey: "" }); // 微信滚动列表时弹层收起同款
   },
 
   goBack() {
