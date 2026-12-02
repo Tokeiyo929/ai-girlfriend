@@ -113,9 +113,20 @@
            替代时间（微信同款），编辑/私密标并列共存 -->
       <view class="post-time">{{item.pinned ? '置顶' : item.time}}<text wx:if="{{item.edited}}" class="post-edit">已编辑</text><text wx:if="{{item.vis}}" class="post-lock">仅自己可见</text></view>
 
+      <!-- 我的动态「··」入口（v1.499.0，微信自己朋友圈右上角两点弹「删除」 同构）：
+           点弹单层「删除」（带确认），置顶/编辑仍藏长按菜单（微信原生无此二功能，
+           长按入口不占微信形态位） -->
+      <block wx:if="{{item.kind === 'mine'}}">
+        <view class="menu-dot" data-id="{{item.key}}" bindtap="onMenu">··</view>
+        <view class="menu-pop" wx:if="{{menuKey === item.key}}">
+          <view class="menu-item" data-id="{{item.key}}" bindtap="onDelMine">删除</view>
+        </view>
+      </block>
+
       <!-- 她的动态才有互动（心里话/我的动态只读）：微信同款「…」浮层 + 评论区灰块 -->
       <block wx:if="{{item.kind === 'post'}}">
-        <view class="menu-dot" data-id="{{item.key}}" bindtap="onMenu">⋯</view>
+        <!-- 「··」两点形态（v1.499.0，微信朋友圈右上角两点 同构）：⋯三点改横排两点 -->
+        <view class="menu-dot" data-id="{{item.key}}" bindtap="onMenu">··</view>
         <view class="menu-pop" wx:if="{{menuKey === item.key}}">
           <view class="menu-item" data-id="{{item.key}}" bindtap="onLike">{{item.liked ? '取消' : '赞'}}</view>
           <view class="menu-sep"></view>
