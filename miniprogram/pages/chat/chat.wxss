@@ -2099,6 +2099,24 @@ page .ctpick-ava {
 page .bg-ava {
   background: #7f8ea3;
 }
+/* 清空聊天记录行（v1.467.0）：危险动作用微信红（showModal confirmColor 同色家族） */
+page .ci-danger {
+  background: #fa5151;
+}
+/* 头像行（v1.467.0，微信 聊天信息顶部头像+名字 同构）：真头像或灰人像兜底（气泡 avatar-fb 同款） */
+page .ci-head {
+  display: flex;
+  align-items: center;
+  padding: 20rpx 40rpx 24rpx;
+}
+page .ci-ava {
+  flex: none;
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 50%;
+  margin-right: 24rpx;
+  background: #f0f0f0;
+}
 page .ctpick-main {
   flex: 1;
   min-width: 0;

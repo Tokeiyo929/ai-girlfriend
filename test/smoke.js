@@ -5259,6 +5259,18 @@ asyncTests.push(async function testChatBg() {
   ok("cb.wxss", chatWxss.indexOf(".chat-bg {") >= 0 && chatWxss.indexOf(".nav.bg-on {") >= 0 && chatWxss.indexOf(".nav-info {") >= 0 && chatWxss.indexOf("right: 108px;") >= 0 && chatWxss.indexOf("page .bg-ava {") >= 0, "背景层样式（chat.wxss）：chat-bg absolute 铺满 z-index:0、nav/chat-scroll relative z-index:1 内容浮底图上、nav.bg-on 透明（微信里背景也透到导航区）；nav-info right:108px 让位胶囊；bg-ava 灰蓝动作块同 ctpick-ava 家族");
 });
 
+asyncTests.push(async function testChatInfo() {
+  // v1.467.0 聊天信息浮层补齐（微信 聊天信息→查找聊天内容/清空聊天记录 同构）：v1.466.0 浮层
+  // 只有背景两行，这版补头像行（进资料页）+查找+清空成微信同款四行；清空账链搬 settings.clearChat
+  const chatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("cbi.search", chatSrc.indexOf("openSearchInInfo() {") >= 0 && chatSrc.indexOf('this.setData({ chatInfoOpen: false });\n    wx.navigateTo({ url: "/pages/search/search", fail() {} });') >= 0, "查找聊天内容（chat.js openSearchInInfo）：跳转已有搜索页（v1.446.0 同构链），入口从 ⊕ 搬到微信聊天信息同位置；先收浮层再跳（浮层不跨页残留）");
+  ok("cbi.clear", chatSrc.indexOf("clearChatFromInfo() {") >= 0 && chatSrc.indexOf('title: "清空聊天记录"') >= 0 && chatSrc.indexOf('confirmColor: "#fa5151"') >= 0 && chatSrc.indexOf("store.clearHistory();") >= 0 && chatSrc.indexOf("store.clearDraft();") >= 0 && chatSrc.indexOf("store.saveDigestState({}); // 清空=忘掉过去，摘要不能还记得已删对话（v1.259.0 口径）") >= 0 && chatSrc.indexOf('this.setData({ inputText: "" });') >= 0 && chatSrc.indexOf("cleanDir(CHAT_PHOTO_DIR, new Set());") >= 0 && chatSrc.indexOf("cleanDir(VIDEO_DIR, new Set());") >= 0 && chatSrc.indexOf("cleanDir(VOICE_DIR, new Set());") >= 0 && chatSrc.indexOf('wx.showToast({ title: "已清空", icon: "success" });') >= 0, "清空聊天记录（chat.js clearChatFromInfo）：settings.clearChat（v1.229.0 起）同一条账链搬进聊天页——确认弹窗微信红、clearHistory 触发本页 onHistoryCleared 监听（取消流式/清置顶/清列表页内即时反馈）、草稿连着清、三媒体目录 cleanDir 全删（keepSet 空）；背景在 /aigf_bg 独立目录清账本不碰（v1.466.0 口径）");
+  const chatWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  ok("cbi.head", chatWxml.indexOf('class="ci-head" bindtap="goProfileFromInfo"') >= 0 && chatWxml.indexOf('wx:if="{{avatarSrc}}" class="ci-ava"') >= 0 && chatWxml.indexOf('wx:else class="ci-ava"') >= 0 && chatWxml.indexOf("点头像进资料页") >= 0 && chatWxml.indexOf('bindtap="goProfile"') < 0, "头像行（chat.wxml）：微信 聊天信息顶部头像+名字 同构，点进资料页（点聊天头像进资料页同构收窄）；真头像 wx:if + 灰人像兜底 wx:else（气泡 avatar-fb 同款 SVG）；入口走 goProfileFromInfo 裹层不再用 goProfile 直挂 wxml（me.nav-more-retired 钉守退役形态不复现）；先收浮层再跳（浮层不跨页残留）");
+  const chatWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  ok("cbi.rows", chatWxml.indexOf('bindtap="clearChatFromInfo"') >= 0 && chatWxml.indexOf("清空后不可恢复") >= 0 && chatWxml.indexOf('class="ctpick-ava ci-danger"') >= 0 && chatWxss.indexOf("page .ci-danger {") >= 0 && chatWxss.indexOf("background: #fa5151;") >= 0 && chatWxss.indexOf("page .ci-head {") >= 0 && chatWxss.indexOf("page .ci-ava {") >= 0, "清空行+样式（chat.wxml/wxss）：危险动作用微信红 ci-danger（showModal confirmColor 同色家族）；ci-head/ci-ava 头像行样式同 ctpick-cell 骨架");
+});
+
 asyncTests.push(async function testFavorite() {
   // v1.189.0 收藏（微信长按→收藏同构）：消息副本独立留存，清空聊天记录不动它
   const store = require("../miniprogram/utils/store");

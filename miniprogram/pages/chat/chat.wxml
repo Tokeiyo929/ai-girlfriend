@@ -475,12 +475,26 @@
     <view class="ctpick-hint">松手转成文字进输入框 · 点空白处取消</view>
   </view>
 
-  <!-- 聊天信息浮层（v1.466.0，微信 右上角→聊天信息 同构收窄）：整页收窄成浮层（⊕ 二页心智），
-       只收当前会话两动作——设置当前聊天背景（选图铺底）与恢复默认背景；查找聊天内容/
-       我的收藏在 ⊕ 第二页已有入口不重复摆 -->
+  <!-- 聊天信息浮层（v1.466.0，微信 右上角→聊天信息 同构收窄；v1.467.0 补齐成微信同款）：
+       头像行点头像进资料页（点聊天头像进资料页同构），查找聊天内容/清空聊天记录从微信同位置
+       收入口；我的收藏仍在 ⊕ 第二页不重复摆 -->
   <view wx:if="{{chatInfoOpen}}" class="plus-mask" bindtap="closeChatInfo"></view>
   <view wx:if="{{chatInfoOpen}}" class="plus-panel contact-panel open" catchtap="">
     <view class="ctpick-title">聊天信息</view>
+    <view class="ci-head" bindtap="goProfileFromInfo">
+      <image wx:if="{{avatarSrc}}" class="ci-ava" src="{{avatarSrc}}" mode="aspectFill" binderror="onAvatarErr" />
+      <image wx:else class="ci-ava" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSI4LjgiIHI9IjQuMSIgZmlsbD0iI0IyQjJCMiIvPjxwYXRoIGQ9Ik0xMiAxNS4yYy00LjQgMC03LjggMi43LTcuOCA2LjZ2LjZoMTUuNnYtLjZjMC0zLjktMy40LTYuNi03LjgtNi42eiIgZmlsbD0iI0IyQjJCMiIvPjwvc3ZnPg==" />
+      <view class="ctpick-main">
+        <view class="ctpick-name">{{personaName}}</view>
+        <view class="ctpick-role">点头像进资料页</view>
+      </view>
+    </view>
+    <view class="ctpick-cell" bindtap="openSearchInInfo">
+      <view class="ctpick-ava bg-ava">🔍</view>
+      <view class="ctpick-main">
+        <view class="ctpick-name">查找聊天内容</view>
+      </view>
+    </view>
     <view class="ctpick-cell" bindtap="pickChatBg">
       <view class="ctpick-ava bg-ava">🖼</view>
       <view class="ctpick-main">
@@ -494,7 +508,14 @@
         <view class="ctpick-name">恢复默认背景</view>
       </view>
     </view>
-    <view class="ctpick-hint">换背景立即生效 · 点空白处收起</view>
+    <view class="ctpick-cell" bindtap="clearChatFromInfo">
+      <view class="ctpick-ava ci-danger">🗑</view>
+      <view class="ctpick-main">
+        <view class="ctpick-name">清空聊天记录</view>
+        <view class="ctpick-role">清空后不可恢复</view>
+      </view>
+    </view>
+    <view class="ctpick-hint">点空白处收起</view>
   </view>
 
   <!-- 文件预览浮层（v1.409.0，微信文件预览页 同构收窄）：彩色后缀角标+文件名+大小行+发送时间，

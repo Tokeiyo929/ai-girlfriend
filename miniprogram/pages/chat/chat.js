@@ -830,9 +830,8 @@ Page({
     this.setData({ voiceInputOpen: false });
   },
 
-  // 聊天信息浮层（v1.466.0，微信 右上角→聊天信息 同构收窄）：整页收窄成浮层（⊕ 二页心智），
-  // 只收当前会话两个动作——设置当前聊天背景（选图铺底）与恢复默认背景；查找聊天内容/
-  // 我的收藏在 ⊕ 第二页已有入口，不重复摆
+  // 聊天信息浮层（v1.466.0，微信 右上角→聊天信息 同构收窄；v1.467.0 补齐成微信同款四行+头像行）：
+  // 头像行进资料页，查找聊天内容/清空聊天记录从微信同位置收入口；我的收藏仍在 ⊕ 第二页不重复摆
   onChatInfo() {
     this.setData({ chatInfoOpen: true });
   },
@@ -876,6 +875,38 @@ Page({
     store.saveChatBg("");
     this.setData({ chatBgSrc: "", chatInfoOpen: false });
     if (old) fsm.unlink({ filePath: old, fail() {} });
+  },
+
+  // 查找聊天内容（v1.467.0，微信 聊天信息→查找聊天内容 同构收入口）：跳转已有搜索页
+  //（v1.446.0 同构链），入口从 ⊕ 搬到微信同位置；先收浮层再跳（浮层不跨页残留）
+  openSearchInInfo() {
+    this.setData({ chatInfoOpen: false });
+    wx.navigateTo({ url: "/pages/search/search", fail() {} });
+  },
+
+  // 清空聊天记录（v1.467.0，微信 聊天信息→清空聊天记录 同构收入口）：settings.clearChat
+  //（v1.229.0 起）同一条账链搬进聊天页，页内即时反馈——store.clearHistory 触发本页
+  // onHistoryCleared 监听（取消流式/清置顶/清列表），这里只管确认弹窗+账本+媒体文件；
+  // 输入框草稿连着清（微信同款），背景在 /aigf_bg 独立目录清账本不碰（v1.466.0 口径）
+  clearChatFromInfo() {
+    wx.showModal({
+      title: "清空聊天记录",
+      content: "确定要清空全部聊天吗？清空后不可恢复。",
+      confirmColor: "#fa5151",
+      success: (res) => {
+        if (res.confirm) {
+          store.clearHistory();
+          store.clearDraft();
+          store.saveDigestState({}); // 清空=忘掉过去，摘要不能还记得已删对话（v1.259.0 口径）
+          this.setData({ inputText: "" });
+          cleanDir(CHAT_PHOTO_DIR, new Set());
+          cleanDir(VIDEO_DIR, new Set());
+          cleanDir(VOICE_DIR, new Set());
+          this.setData({ chatInfoOpen: false });
+          wx.showToast({ title: "已清空", icon: "success" });
+        }
+      }
+    });
   },
 
   // 特有功能收编进 ⊕ 面板（v1.429.2）：正版微信没有的功能不再散在设置页/资料页做
@@ -944,6 +975,13 @@ Page({
 
   goProfile() {
     wx.navigateTo({ url: "/pages/profile/profile" });
+  },
+
+  // 聊天信息头像行进资料页（v1.467.0）：裹一层不再用 goProfile 直挂 wxml——
+  // me.nav-more-retired 钉守退役的导航 goProfile 形态不在 wxml 复现（v1.431.1 死按钮教训）
+  goProfileFromInfo() {
+    this.setData({ chatInfoOpen: false });
+    wx.navigateTo({ url: "/pages/profile/profile", fail() {} });
   },
 
   // 我的头像单击=个人信息卡（微信同款：点自己头像进自己的资料页，v1.429.12 迁 pages/meinfo 卡页）
