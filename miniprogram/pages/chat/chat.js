@@ -1052,6 +1052,12 @@ Page({
   // 点语音 chip 回放（微信点语音条同款）：再点停止；文件被清时 onError 提示同视频灰块语义
   playVoice(e) {
     const m = this.messages.find((x) => x.id === e.currentTarget.dataset.id);
+    this.playVoiceOf(m);
+  },
+
+  // 播放核心（v1.444.0 从 playVoice 抽出）：气泡 chip 点击与长按「朗读」合成完自动播
+  // 走同一条链（InnerAudioContext 单例/进度态/听筒/倍速全共用，零分叉）
+  playVoiceOf(m) {
     if (!m || !m.voicePath || m.recalled) return;
     if (!this.audio) {
       this.audio = wx.createInnerAudioContext();
@@ -1137,19 +1143,41 @@ Page({
   // 落 /aigf_voice（与他共目录，onLoad 孤儿回收/存储页清语音一并覆盖）挂气泡 chip，
   // 回放与他的语音共用同一个 InnerAudioContext 单例和 playingVoice 态。
   // 失败/没开/退出/清空全程静默——纯文字照常在，不碰主聊天链路。
-  async maybeSpeak(m, text) {
-    if (!text || !store.loadAiVoice() || this.unloaded) return;
+  // v1.444.0 起 force=true 绕过全局开关（长按「朗读」按需合成，开关只管自动转），返回落盘路径
+  //（成功/失败都回传，调用方决定要不要反馈——自动转链静默，朗读链要 toast）。
+  async maybeSpeak(m, text, force) {
+    if (!text || (!force && !store.loadAiVoice()) || this.unloaded) return null;
     const buf = await tts.synthesize(text, this.settings.siliconKey || "");
-    if (!buf || this.unloaded || this._renderIndex[m.id] === undefined) return;
+    if (!buf || this.unloaded || this._renderIndex[m.id] === undefined) return null;
     const path = VOICE_DIR + "/v" + Date.now() + ".mp3";
     await new Promise((resolve) => {
       fsm.writeFile({ filePath: path, data: buf, success: resolve, fail: resolve });
     });
-    if (this.unloaded || this._renderIndex[m.id] === undefined) return;
+    if (this.unloaded || this._renderIndex[m.id] === undefined) return null;
     m.voicePath = path;
     m.voiceSec = Math.max(1, Math.round(text.length / 4)); // TTS 无时长元数据，按字数粗估
     this.setMessages(this.messages); // 整条重装（v1.405.0）：带 voicePath 的消息不切片，语音气泡必是完整一条
     store.saveHistory(this.messages);
+    return path;
+  },
+
+  // 长按朗读（v1.444.0，SillyTavern 消息级 TTS 同构）：用户主动点的动作要有反馈——
+  // loading「正在读…」、失败 toast 明示（key 未配置/网络不通），不像自动转链全程静默。
+  // 截 200 字合成（CosyVoice2 长文本易超时失败，微信语音 60s 上限同道理）；合成完自动播
+  //（朗读=她开口，不该再点一次气泡），chip 留着可重播/2 倍速/转文字全家族复用。
+  async speakOnDemand(m) {
+    if (!m || m.voicePath) {
+      if (m) this.playVoiceOf(m);
+      return;
+    }
+    wx.showLoading({ title: "正在读…", mask: true });
+    const path = await this.maybeSpeak(m, String(m.content || "").slice(0, 200), true);
+    wx.hideLoading();
+    if (!path) {
+      wx.showToast({ title: "没合成出来（语音 key 未配置或网络不通）", icon: "none" });
+      return;
+    }
+    this.playVoiceOf(m);
   },
 
   addSticker() {
@@ -1841,6 +1869,9 @@ Page({
     }
     // 置顶聊天（v1.414.0，微信 v8.0.24 长按消息→置顶聊天 同构）：置顶条点击跳原文，再点取消
     items.push(store.loadPin() === m.ts ? "取消置顶" : "置顶聊天"); // v1.414.0（微信长按消息→置顶聊天 同构）：置顶按 ts 定位（消息 id 跨会话重排会漂移）
+    // 朗读（v1.444.0，SillyTavern 消息级 TTS 同构）：语音开关全开=每条都读太吵、不开=永远
+    // 无声——按需填中间态。已是语音条不出（点气泡即播），流式中也可出（播放不进流式约束）
+    if (!m.voicePath) items.push("朗读");
     // 提醒（v1.415.0，微信长按消息→提醒 同构）：选时间到点出提醒行（挂置顶后搜一搜前，不挪既有位次）
     items.push("提醒");
     // 搜一搜（v1.263.0，微信长按→搜一搜 同构）：带这句话去聊天记录搜索页；挂菜单末尾
@@ -1852,6 +1883,7 @@ Page({
         const pick = items[res.tapIndex];
         if (pick === "重新生成") this.regenerateReply(m);
         else if (pick === "继续") this.continueReply(m);
+        else if (pick === "朗读") this.speakOnDemand(m);
         else if (pick === "引用") this.setQuote(m);
         else if (pick === "翻译") this.translateMsg(m);
         else if (pick === "不翻译") this.untranslateMsg(m);
