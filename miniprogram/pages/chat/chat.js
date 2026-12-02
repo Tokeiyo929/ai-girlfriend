@@ -37,7 +37,6 @@ function previewOf(m) {
   if (m.imgPath) return "[图片]";
   if (m.voicePath) return m.content && m.content !== "[语音]" ? m.content : "[语音]";
   if (m.videoPath) return "[视频]";
-  if (m.pay) return "[转账]";
   if (m.file) return "[文件]";
   if (m.contact) return "[名片]";
   const t = (m.content || "").trim();
@@ -52,7 +51,6 @@ function recordTextOf(m) {
   if (m.imgPath) return "";
   if (m.voicePath) return m.content && m.content !== "[语音]" ? m.content : "[语音]";
   if (m.videoPath) return "[视频]";
-  if (m.pay) return "[转账]";
   if (m.file) return "[文件]";
   if (m.contact) return "[名片]";
   return (m.content || "").trim();

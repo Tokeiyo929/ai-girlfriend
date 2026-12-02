@@ -472,29 +472,13 @@ asyncTests.push(async function testPayload() {
   eq("pl.textonly", out3, [{ role: "user", content: "hi" }]);
 });
 
-// ---- 3a-2. chatPayload 转账/语音标注（v1.424.0）：转账卡 v1.417.0 起靠裸「[转账] ¥xx」
-// 文字层进上下文，模型不知是转账更不知收没收（真机反馈：转账后发消息她完全不接）——
-// 按卡状态注入「谁转的/收没收」；语音带转写标「她听到了」防她把转写当打字，没转写的
-// [语音] 占位注明听不到+自然接话（裸占位配 persona 语音方阵曾让她次次说没功夫听）。
+// ---- 3a-2. chatPayload 语音标注（v1.424.0）：语音带转写标「她听到了」防她把转写当打字，
+// 没转写的 [语音] 占位注明听不到+自然接话（裸占位配 persona 语音方阵曾让她次次说没功夫听）。
+// 转账卡标注（同版）随 v1.458.1 退役清理——模拟红包转账 v1.431.11 退役时漏收，m.transfer/m.pay
+// 已无任何创建点，标注块纯字段幽灵（历史转账按 content 原文本回退与退役口径一致）。
 asyncTests.push(async function testPayloadTransferVoice() {
-  const outT = await buildApiMessages(
-    [
-      { role: "user", transfer: { amount: 52, note: "午饭", state: "sent" }, content: "[转账] ¥52.00（午饭）" },
-      { role: "user", transfer: { amount: 888, note: "", state: "got" }, content: "[转账] ¥888.00" },
-      { role: "ai", pay: { amount: 20, note: "", state: "got" }, content: "[转账] ¥20.00" },
-      { role: "ai", pay: { amount: 66, note: "", state: "returned" }, content: "[转账] ¥66.00" },
-      { role: "user", transfer: { amount: 30, note: "", state: "expired" }, content: "[转账] ¥30.00" }
-    ],
-    null,
-    3
-  );
-  eq("pl.tf-sent", outT[0].content, "[转账] ¥52.00（午饭）〔他给你转了 52.00 元，你还没点收〕");
-  eq("pl.tf-got", outT[1].content, "[转账] ¥888.00〔他给你转了 888.00 元，你已收下〕");
-  eq("pl.pay-got", outT[2].content, "[转账] ¥20.00〔你转给他 20.00 元，他已收下〕");
-  eq("pl.pay-returned", outT[3].content, "[转账] ¥66.00〔你转给他 66.00 元，他退还了〕");
-  eq("pl.tf-expired", outT[4].content, "[转账] ¥30.00〔他给你转了 30.00 元，你 24 小时没收，已退回他〕");
   const outN = await buildApiMessages([{ role: "user", content: "普通话" }], null, 3);
-  eq("pl.tf-plain", outN[0].content, "普通话"); // 无卡消息不受影响
+  eq("pl.tf-plain", outN[0].content, "普通话"); // 普通文字不挂任何卡标注
 
   const outV = await buildApiMessages(
     [
