@@ -61,6 +61,16 @@
   min-height: 260rpx;
 }
 
+/* 头像尾巴壳（v1.514.0，微信头像右下状态小尾巴 同构）：avatar 原 overflow:hidden 收进
+   wrapper，尾巴悬边（右下 -6rpx）不被裁切；点尾巴开状态卡 */
+.avatar-wrap {
+  position: relative;
+  width: 128rpx;
+  height: 128rpx;
+  margin-right: 32rpx;
+  flex-shrink: 0;
+}
+
 .avatar {
   width: 128rpx;
   height: 128rpx;
@@ -71,8 +81,24 @@
   align-items: center;
   justify-content: center;
   font-size: 56rpx;
-  margin-right: 32rpx;
-  flex-shrink: 0;
+}
+
+/* 状态小尾巴：白底圆徽 + 心情 emoji，微信状态标同位（头像右下悬边） */
+.status-tail {
+  position: absolute;
+  right: -6rpx;
+  bottom: -6rpx;
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 50%;
+  background: var(--wx-card);
+  border: 2rpx solid var(--wx-panel);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24rpx;
+  line-height: 1;
+  box-shadow: 0 2rpx 6rpx rgba(0, 0, 0, 0.08);
 }
 
 /* 头像兜底灰人像（v1.429.9，微信默认头像同构）：槽位灰底 + 灰剪影 SVG */
@@ -260,4 +286,77 @@
 
 .f-btn:active {
   background: var(--wx-panel);
+}
+
+/* ---- 状态卡（v1.514.0，微信状态详情卡 同构）---- */
+.status-mask {
+  position: fixed;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.55);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.status-card {
+  width: 78%;
+  background: var(--wx-card);
+  border-radius: 24rpx;
+  padding: 48rpx 40rpx 40rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.status-card-emoji {
+  font-size: 108rpx;
+  line-height: 1.2;
+}
+
+.status-card-word {
+  margin-top: 16rpx;
+  font-size: 44rpx;
+  font-weight: 600;
+  color: var(--wx-fg);
+}
+
+.status-card-line {
+  margin-top: 20rpx;
+  font-size: 30rpx;
+  color: var(--wx-fg);
+  line-height: 1.5;
+}
+
+.status-card-note {
+  margin-top: 12rpx;
+  font-size: 24rpx;
+  color: var(--wx-fg-sub);
+}
+
+.status-card-time {
+  margin-top: 24rpx;
+  font-size: 24rpx;
+  color: var(--wx-fg-sub);
+}
+
+/* 赞钮：微信状态卡底部圆形赞钮同位，横胶囊绿底；已赞转灰定住 */
+.status-like {
+  margin-top: 36rpx;
+  min-width: 220rpx;
+  padding: 16rpx 44rpx;
+  border-radius: 999rpx;
+  background: var(--wx-brand, #07c160);
+  color: #fff;
+  font-size: 30rpx;
+  font-weight: 500;
+}
+
+.status-like.on {
+  background: var(--wx-panel);
+  color: var(--wx-fg-sub);
 }

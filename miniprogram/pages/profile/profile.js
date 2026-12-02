@@ -8,6 +8,17 @@ const me = require("../../utils/me");
 const mood = require("../../utils/mood");
 const callBridge = require("../../utils/callBridge"); // 通话桥（v1.512.0）：通话收起中回那通电话
 
+// 状态赞 24h 生命周期（微信状态有效期同款口径）：同一条状态（同一 24h 窗口）赞过就不再响应
+const STATUS_LIKE_WINDOW = 24 * 3600e3;
+
+// 相对时间（状态卡时效行）：分钟/小时/天三档，刚更新按 1 分钟起
+function relTime(ts, now) {
+  const d = Math.max(0, now - ts);
+  if (d < 3600e3) return Math.max(1, Math.round(d / 60e3)) + " 分钟前";
+  if (d < 24 * 3600e3) return Math.round(d / 3600e3) + " 小时前";
+  return Math.round(d / (24 * 3600e3)) + " 天前";
+}
+
 Page({
   data: {
     profile: {},
@@ -18,7 +29,11 @@ Page({
     // SVG（与聊天页/朋友圈同款兜底）
     avatarSrc: "",
     meAvatar: "",
-    statusBarH: 44
+    statusBarH: 44,
+    // 状态卡（v1.514.0，微信状态详情卡 同构）：点头像尾巴/心情行开卡，卡内赞一次落账
+    statusOpen: false,
+    statusLiked: false,
+    statusTime: ""
   },
 
   onLoad() {
@@ -30,22 +45,42 @@ Page({
     const name = config.loadSettings().personaName || "TA";
     const photos = store.loadGallery();
     // 心情可见化（v1.438.0，微信头像状态标同构）：两轴引擎一直在算但界面从没透出，
-    // 这里把此刻心情翻成 emoji+人话挂朋友资料行；点行看一句说明（系统知道的，人也要知道）
-    const face = mood.moodFace(mood.loadMood(), Date.now());
+    // 这里把此刻心情翻成 emoji+人话挂朋友资料行。v1.514.0 起点行/点头像尾巴开状态卡
+    //（不再 toast），卡内可赞；赞账 24h 内视为同一条状态已赞（微信状态 24h 生命周期口径）
+    const m = mood.loadMood();
+    const face = mood.moodFace(m, Date.now());
+    const likeAt = store.loadStatusLikeAt();
     this.setData({
       profile: { name: name, nickname: name, wechatId: "aigf", phone: "未设置" },
       meAvatar: me.displayMe().avatar,
       city: "未设置",
       photoThumbs: photos.slice(0, 3),
       photoCount: photos.length,
-      moodFace: face
+      moodFace: face,
+      statusLiked: likeAt > 0 && Date.now() - likeAt < STATUS_LIKE_WINDOW,
+      statusTime: relTime(Number(m.updatedAt) || Date.now(), Date.now())
     });
   },
 
-  // 点心情行：全文+一句说明（会随聊天起落、也会慢慢回到她自己的底色）
+  // 点心情行/头像尾巴：开状态卡（v1.514.0 从 toast 升级，微信状态详情卡同构——
+  // 大 emoji+词+说明+时效+赞），点遮罩关闭
   onMoodTap() {
-    const f = this.data.moodFace || {};
-    wx.showToast({ title: (f.line || "平静") + "（从你们聊天里来，会慢慢回到她自己的底色）", icon: "none", duration: 2600 });
+    this.setData({ statusOpen: true });
+  },
+
+  onStatusClose() {
+    this.setData({ statusOpen: false });
+  },
+
+  // 卡体拦截冒泡（catchtap 空处理）：只有点遮罩才关
+  onStatusCardTap() {},
+
+  // 状态卡「赞」（v1.514.0，微信状态卡点赞 同构）：落账时刻，24h 内一条状态只赞一次；
+  // 她那边第一版只落账不回应（微信同场景点赞对方可见，这里「她看到」的叙事链留给后续）
+  onStatusLike() {
+    if (this.data.statusLiked) return;
+    store.saveStatusLikeAt(Date.now());
+    this.setData({ statusLiked: true });
   },
 
   goBack() {

@@ -9,10 +9,15 @@
   </view>
   <!-- 微信联系人资料头部：头像、昵称、微信号、地区，按原生资料页纵向节奏排列 -->
   <view class="head">
-    <view class="avatar">
-      <image wx:if="{{meAvatar}}" class="avatar-img" src="{{meAvatar}}" binderror="onAvatarErr" />
-      <image wx:elif="{{avatarSrc}}" class="avatar-img" src="{{avatarSrc}}" binderror="onAvatarErr" />
-      <image wx:else class="avatar-fb" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSI4LjgiIHI9IjQuMSIgZmlsbD0iI0IyQjJCMiIvPjxwYXRoIGQ9Ik0xMiAxNS4yYy00LjQgMC03LjggMi43LTcuOCA2LjZ2LjZoMTUuNnYtLjZjMC0zLjktMy40LTYuNi03LjgtNi42eiIgZmlsbD0iI0IyQjJCMiIvPjwvc3ZnPg==" />
+    <!-- 头像尾巴（v1.514.0，微信头像右下状态小尾巴 同构）：心情 emoji 小圆徽常驻头像右下，
+         点尾巴/心情行都开状态卡；avatar 原 overflow:hidden 收进 wrapper，尾巴悬边不受裁切 -->
+    <view class="avatar-wrap">
+      <view class="avatar">
+        <image wx:if="{{meAvatar}}" class="avatar-img" src="{{meAvatar}}" binderror="onAvatarErr" />
+        <image wx:elif="{{avatarSrc}}" class="avatar-img" src="{{avatarSrc}}" binderror="onAvatarErr" />
+        <image wx:else class="avatar-fb" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSI4LjgiIHI9IjQuMSIgZmlsbD0iI0IyQjJCMiIvPjxwYXRoIGQ9Ik0xMiAxNS4yYy00LjQgMC03LjggMi43LTcuOCA2LjZ2LjZoMTUuNnYtLjZjMC0zLjktMy40LTYuNi03LjgtNi42eiIgZmlsbD0iI0IyQjJCMiIvPjwvc3ZnPg==" />
+      </view>
+      <view class="status-tail" bindtap="onMoodTap">{{moodFace.emoji}}</view>
     </view>
     <view class="head-main">
       <view class="name">{{profile.name}}</view>
@@ -52,6 +57,19 @@
     <view class="f-btn f-divider" bindtap="goCall">
       <image class="f-icon-svg" src="/assets/wechat-chat/video-outline.svg" />
       <view class="f-label">音视频通话</view>
+    </view>
+  </view>
+
+  <!-- 状态卡（v1.514.0，微信状态详情卡 同构）：大 emoji+词+说明+时效+赞，点遮罩关；
+       赞落账 24h 一条状态只赞一次，卡体 catchtap 拦截冒泡 -->
+  <view wx:if="{{statusOpen}}" class="status-mask" bindtap="onStatusClose">
+    <view class="status-card" catchtap="onStatusCardTap">
+      <view class="status-card-emoji">{{moodFace.emoji}}</view>
+      <view class="status-card-word">{{moodFace.label}}</view>
+      <view class="status-card-line">{{moodFace.line}}</view>
+      <view class="status-card-note">从你们聊天里来，会慢慢回到她自己的底色</view>
+      <view class="status-card-time">{{statusTime}} · 24 小时内有效</view>
+      <view class="status-like {{statusLiked ? 'on' : ''}}" catchtap="onStatusLike">{{statusLiked ? "已赞" : "赞"}}</view>
     </view>
   </view>
 </view>

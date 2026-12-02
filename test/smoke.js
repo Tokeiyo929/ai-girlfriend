@@ -6542,7 +6542,17 @@ asyncTests.push(async function testBackup() {
   ok("mf.decay", fFlat.line === "心情不错" && fDecay.emoji !== "😄" && fDecay.emoji !== "😔", "看板按此刻算：先走时间账（30 天前的兴奋衰减回底色不再挂 😄），活力中段不修饰（心情不错 裸档位）；tier 滞回是聊天防抖、看板按纯 valence 定档（tier:-1 传入）");
   const profileJsM = read("pages/profile/profile.js");
   const profileWxmlM = read("pages/profile/profile.wxml");
-  ok("mf.wire", profileJsM.indexOf('require("../../utils/mood")') >= 0 && profileJsM.indexOf("mood.moodFace(mood.loadMood(), Date.now())") >= 0 && profileJsM.indexOf("onMoodTap") >= 0 && profileWxmlM.indexOf('bindtap="onMoodTap"') >= 0 && profileWxmlM.indexOf("心情") >= 0 && profileJsM.indexOf("herStatus") < 0, "资料页朋友资料行接线：心情行点开说明 toast，沿用 detail-row 家族零新样式族；herStatus 退役钉保持干净（心情是真算的状态，不是虚构状态档）");
+  ok("mf.wire", profileJsM.indexOf('require("../../utils/mood")') >= 0 && profileJsM.indexOf("mood.moodFace(m, Date.now())") >= 0 && profileJsM.indexOf("onMoodTap") >= 0 && profileWxmlM.indexOf('bindtap="onMoodTap"') >= 0 && profileWxmlM.indexOf("心情") >= 0 && profileJsM.indexOf("herStatus") < 0, "资料页朋友资料行接线：心情行点开状态卡（v1.514.0 从 toast 升级，卡内可赞）；herStatus 退役钉保持干净（心情是真算的状态，不是虚构状态档）"); // v1.514.0 锚同步
+  // 她的状态形态（v1.514.0，微信状态 同构）：v1.438.0 心情行只是资料页一行灰字——微信状态
+  // 的辨识形态（头像右下状态尾巴、点开状态卡、卡内点赞）缺位。尾巴=心情 emoji 小圆徽悬头像
+  // 右下，点尾巴/心情行开卡；卡=大 emoji+词+说明+时效+赞；赞落账 24h 一条状态只赞一次
+  //（微信状态 24h 生命周期口径）。命名避 herStatus 退役钉（状态卡走 status* 族）。
+  ok("hs.wire", profileJsM.indexOf("store.loadStatusLikeAt()") >= 0 && profileJsM.indexOf("store.saveStatusLikeAt(Date.now())") >= 0 && profileJsM.indexOf("Date.now() - likeAt < STATUS_LIKE_WINDOW") >= 0 && profileJsM.indexOf("onStatusLike() {") >= 0 && profileJsM.indexOf("if (this.data.statusLiked) return;") >= 0, "状态卡接线：onShow 判 24h 赞账、onMoodTap 开卡、onStatusLike 落账去重（赞过 return 不重复落）；命名走 status* 族避开 herStatus 退役钉");
+  ok("hs.wxml", profileWxmlM.indexOf('class="status-tail"') >= 0 && profileWxmlM.indexOf('bindtap="onMoodTap"') >= 0 && profileWxmlM.indexOf('class="status-card"') >= 0 && profileWxmlM.indexOf('catchtap="onStatusLike"') >= 0 && profileWxmlM.indexOf('wx:if="{{statusOpen}}"') >= 0 && profileWxmlM.indexOf("24 小时内有效") >= 0, "状态形态落位：头像右下尾巴 + 全屏状态卡（大 emoji/词/说明/时效/赞钮），卡体 catchtap 拦截冒泡只有点遮罩关");
+  const profileWxssM = read("pages/profile/profile.wxss");
+  ok("hs.wxss", profileWxssM.indexOf(".status-tail") >= 0 && profileWxssM.indexOf(".status-mask") >= 0 && profileWxssM.indexOf(".status-like.on") >= 0 && profileWxssM.indexOf("right: -6rpx") >= 0 && profileWxssM.indexOf("bottom: -6rpx") >= 0, "尾巴悬边样式（右下 -6rpx 白底圆徽不被 avatar overflow 裁切，壳层 avatar-wrap 扛 margin）+ 卡族样式（mask/card/like.on 已赞转灰）");
+  const storeSrcHs = read("utils/store.js");
+  ok("hs.store", storeSrcHs.indexOf('const STATUS_LIKE_KEY = "aigf_status_like_at"') >= 0 && storeSrcHs.indexOf("loadStatusLikeAt, saveStatusLikeAt") >= 0, "赞账独立键 aigf_status_like_at 落 store（loadPin/savePin 同族 24h 时刻账）");
 });
 
 (async () => {

@@ -587,6 +587,29 @@ function saveRecentEmoji(emoji) {
 // 消息，存消息 ts（每个会话只一条，微信同款再置顶新的会顶掉旧的）；置顶条点击跳原文。
 // 按位次重排的消息 id 跨会话会漂移（loadHistory 每次重编），ts 落账后删/插都不动——
 // 持久账一律按 ts 定位（herpin 决策账同口径）。
+// ---- 状态赞（v1.514.0，微信状态卡点赞 同构）：资料页状态卡点「赞」落时刻，
+// 24h 内一条状态只赞一次（微信状态 24h 生命周期内赞过的不再响应，换条状态重置）。
+const STATUS_LIKE_KEY = "aigf_status_like_at";
+
+function loadStatusLikeAt() {
+  try {
+    const v = storage.get(STATUS_LIKE_KEY);
+    return typeof v === "number" && v > 0 ? v : 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
+function saveStatusLikeAt(ts) {
+  const v = typeof ts === "number" && ts > 0 ? ts : 0;
+  try {
+    storage.set(STATUS_LIKE_KEY, v);
+  } catch (e) {
+    // storage 异常静默
+  }
+  return v;
+}
+
 const PIN_KEY = "aigf_chat_pin";
 
 function loadPin() {
@@ -635,5 +658,6 @@ module.exports = {
   loadVoiceFast, saveVoiceFast,
   loadDraft, saveDraft, clearDraft,
   loadRecentEmojis, saveRecentEmoji,
-  loadPin, savePin
+  loadPin, savePin,
+  loadStatusLikeAt, saveStatusLikeAt
 };
