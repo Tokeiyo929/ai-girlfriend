@@ -6563,6 +6563,13 @@ asyncTests.push(async function testBackup() {
   ok("hs.wxss", profileWxssM.indexOf(".status-tail") >= 0 && profileWxssM.indexOf(".status-mask") >= 0 && profileWxssM.indexOf(".status-like.on") >= 0 && profileWxssM.indexOf("right: -6rpx") >= 0 && profileWxssM.indexOf("bottom: -6rpx") >= 0, "尾巴悬边样式（右下 -6rpx 白底圆徽不被 avatar overflow 裁切，壳层 avatar-wrap 扛 margin）+ 卡族样式（mask/card/like.on 已赞转灰）");
   const storeSrcHs = read("utils/store.js");
   ok("hs.store", storeSrcHs.indexOf('const STATUS_LIKE_KEY = "aigf_status_like_at"') >= 0 && storeSrcHs.indexOf("loadStatusLikeAt, saveStatusLikeAt") >= 0, "赞账独立键 aigf_status_like_at 落 store（loadPin/savePin 同族 24h 时刻账）");
+  // 设置备注和标签（v1.518.0，微信好友资料页 同构）：personaName 此前全局没有任何编辑入口
+  //（设置页无输入框，全仓只有 config.js 默认值）——微信里改称呼本来就在资料页设备注。备注
+  // 即 personaName 显示名，保存后聊天顶/朋友圈署名随各页 onShow 重读全局同步（零新接线）；
+  // 清空备注=回默认 TA（微信清备注恢复昵称同款语义，页面侧 || "TA" 口径）；标签无数据链
+  // 第一版只做备注，入口文案保留微信全称
+  ok("rk.wire", profileJsM.indexOf("onEditRemark() {") >= 0 && profileJsM.indexOf('remarkDraft: config.loadSettings().personaName || ""') >= 0 && profileJsM.indexOf("config.saveSettings(Object.assign({}, config.loadSettings(), { personaName: draft }))") >= 0 && profileJsM.indexOf('"profile.name": draft || "TA"') >= 0 && profileJsM.indexOf("onRemarkDraft(e) {") >= 0 && profileJsM.indexOf("onRemarkPanelTap() {}") >= 0, "备注编辑接线：onEditRemark 开浮层预填 personaName、onRemarkSave trim 落 config.saveSettings 且资料页名字行即时跟上（聊天/朋友圈 onShow 重读同步）、面板 catchtap 拦冒泡只有点遮罩关");
+  ok("rk.ui", profileWxmlM.indexOf('class="cell link remark-row"') >= 0 && profileWxmlM.indexOf('bindtap="onEditRemark"') >= 0 && profileWxmlM.indexOf("设置备注和标签") >= 0 && profileWxmlM.indexOf('wx:if="{{remarkOpen}}"') >= 0 && profileWxmlM.indexOf('bindinput="onRemarkDraft"') >= 0 && profileWxmlM.indexOf('bindtap="onRemarkSave"') >= 0 && profileWxmlM.indexOf('focus="{{remarkOpen}}"') >= 0 && profileWxssM.indexOf(".remark-mask") >= 0 && profileWxssM.indexOf(".remark-btn.primary") >= 0 && profileWxssM.indexOf("@keyframes remarkUp") >= 0, "备注形态落位：头像区下「设置备注和标签」独立白条 + 底部滑入编辑浮层（textarea 预填 maxlength=30、提示行说明改完全局跟名、取消/保存双钮绿底保存）");
 });
 
 (async () => {

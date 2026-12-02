@@ -33,7 +33,10 @@ Page({
     // 状态卡（v1.514.0，微信状态详情卡 同构）：点头像尾巴/心情行开卡，卡内赞一次落账
     statusOpen: false,
     statusLiked: false,
-    statusTime: ""
+    statusTime: "",
+    // 备注编辑浮层（v1.518.0，微信设置备注和标签 同构）：预填 personaName 即存即生效
+    remarkOpen: false,
+    remarkDraft: ""
   },
 
   onLoad() {
@@ -82,6 +85,36 @@ Page({
     store.saveStatusLikeAt(Date.now());
     this.setData({ statusLiked: true });
   },
+
+  // 设置备注和标签（v1.518.0，微信好友资料页 同构）：personaName 此前全局没有任何编辑
+  // 入口（设置页无输入框，只有 config.js 默认值），微信里改称呼本来就在资料页设备注——
+  // 备注即 personaName 显示名，保存后聊天顶/朋友圈署名随各页 onShow 重读全局同步。
+  // 标签没有数据链，第一版只做备注，入口文案保留微信全称；清空备注=回默认 TA
+  //（微信清备注恢复昵称同款语义，页面侧 || "TA" 口径）
+  onEditRemark() {
+    this.setData({ remarkOpen: true, remarkDraft: config.loadSettings().personaName || "" });
+  },
+
+  onRemarkDraft(e) {
+    this.setData({ remarkDraft: e.detail.value });
+  },
+
+  onRemarkSave() {
+    const draft = String(this.data.remarkDraft || "").trim();
+    config.saveSettings(Object.assign({}, config.loadSettings(), { personaName: draft }));
+    this.setData({
+      remarkOpen: false,
+      "profile.name": draft || "TA",
+      "profile.nickname": draft || "TA"
+    });
+  },
+
+  onRemarkClose() {
+    this.setData({ remarkOpen: false });
+  },
+
+  // 浮层面板拦冒泡（catchtap 空处理）：只有点遮罩才关
+  onRemarkPanelTap() {},
 
   goBack() {
     wx.navigateBack({ fail() {} });

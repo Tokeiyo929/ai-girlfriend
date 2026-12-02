@@ -360,3 +360,92 @@
   background: var(--wx-panel);
   color: var(--wx-fg-sub);
 }
+
+/* ---- 设置备注和标签（v1.518.0，微信好友资料页 同构）---- */
+/* 备注行：微信里紧跟头像区的独立白条，复用 .cell 底座不另起皮 */
+.remark-row {
+  margin-top: 8px;
+}
+
+/* 编辑浮层：微信编辑备注底部滑入面板同形态，textarea 预填、绿底保存钮 */
+.remark-mask {
+  position: fixed;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.55);
+  z-index: 80;
+  display: flex;
+  align-items: flex-end;
+}
+
+.remark-panel {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--wx-panel, #f7f7f7);
+  border-radius: 24rpx 24rpx 0 0;
+  padding: 32rpx 32rpx calc(32rpx + env(safe-area-inset-bottom));
+  animation: remarkUp 0.2s ease;
+}
+
+@keyframes remarkUp {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.remark-title {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: var(--wx-fg);
+  text-align: center;
+  margin-bottom: 24rpx;
+}
+
+.remark-input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 96rpx;
+  background: var(--wx-card, #fff);
+  border-radius: 12rpx;
+  padding: 20rpx 24rpx;
+  font-size: 30rpx;
+  color: var(--wx-fg);
+}
+
+.remark-ph {
+  color: var(--wx-fg-sub);
+}
+
+.remark-note {
+  margin-top: 20rpx;
+  font-size: 24rpx;
+  color: var(--wx-fg-sub);
+  text-align: center;
+}
+
+.remark-btns {
+  display: flex;
+  margin-top: 32rpx;
+}
+
+.remark-btn {
+  flex: 1;
+  height: 84rpx;
+  line-height: 84rpx;
+  text-align: center;
+  border-radius: 12rpx;
+  background: var(--wx-card, #fff);
+  font-size: 30rpx;
+  color: var(--wx-fg);
+}
+
+.remark-btn.primary {
+  margin-left: 20rpx;
+  background: var(--wx-brand, #07c160);
+  color: #fff;
+}

@@ -27,6 +27,12 @@
     </view>
   </view>
 
+  <!-- 设置备注和标签（v1.518.0，微信好友资料页 同构）：personaName 此前全局没有编辑入口，
+       备注即她的显示名（聊天顶/朋友圈署名全读它），保存后各页 onShow 重读即全局同步 -->
+  <view class="cell link remark-row" bindtap="onEditRemark">
+    <view class="row"><text class="label strong">设置备注和标签</text><text class="chevron weui-icon-arrow"></text></view>
+  </view>
+
   <view class="cell link friend-info">
     <view class="row friend-info-title"><text class="label strong">朋友资料</text><text class="chevron weui-icon-arrow"></text></view>
     <view class="row detail-row"><text class="label">电话</text><text class="value link-value">{{profile.phone || '未设置'}}</text></view>
@@ -70,6 +76,19 @@
       <view class="status-card-note">从你们聊天里来，会慢慢回到她自己的底色</view>
       <view class="status-card-time">{{statusTime}} · 24 小时内有效</view>
       <view class="status-like {{statusLiked ? 'on' : ''}}" catchtap="onStatusLike">{{statusLiked ? "已赞" : "赞"}}</view>
+    </view>
+  </view>
+
+  <!-- 备注编辑浮层（v1.518.0，微信编辑备注 同构）：textarea 预填当前备注，保存即存 -->
+  <view wx:if="{{remarkOpen}}" class="remark-mask" bindtap="onRemarkClose">
+    <view class="remark-panel" catchtap="onRemarkPanelTap">
+      <view class="remark-title">设置备注和标签</view>
+      <textarea class="remark-input" value="{{remarkDraft}}" maxlength="30" placeholder="添加备注" placeholder-class="remark-ph" bindinput="onRemarkDraft" focus="{{remarkOpen}}" />
+      <view class="remark-note">改完她的称呼，聊天和朋友圈的署名都会跟着变</view>
+      <view class="remark-btns">
+        <view class="remark-btn" bindtap="onRemarkClose">取消</view>
+        <view class="remark-btn primary" bindtap="onRemarkSave">保存</view>
+      </view>
     </view>
   </view>
 </view>
