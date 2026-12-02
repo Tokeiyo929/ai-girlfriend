@@ -5815,6 +5815,9 @@ asyncTests.push(async function testV1303() {
   ok("nt.wire", mJs.indexOf("store.appendMomentNotice(store.loadMomentNotice()") >= 0 && mJs.indexOf("reacted.notices || []") >= 0 && mJs.indexOf("onNoticeTap()") >= 0 && mJs.indexOf("store.markMomentNoticeRead(list)") >= 0 && mJs.indexOf('selector: "#p" + id') >= 0 && mJs.indexOf("noticeRight: cameraRight + 42") >= 0); // 刷新落账+铃铛读账清红点+点条 pageScrollTo 定位
   ok("nt.wxml", mWxml.indexOf('bindtap="onNoticeTap"') >= 0 && mWxml.indexOf('wx:if="{{noticeUnread}}"') >= 0 && mWxml.indexOf('data-postid="{{item.postId}}"') >= 0 && mWxml.indexOf('id="p{{item.key}}"') >= 0 && mWxml.indexOf("bindtap=\"onNoticeItemTap\"") >= 0 && mWxml.indexOf('wx:if="{{!noticeList.length}}"') >= 0); // 铃铛+红点+浮层条+post 锚+空态
   ok("nt.wxss", mWxss.indexOf(".notice") >= 0 && mWxss.indexOf(".notice-dot") >= 0 && mWxss.indexOf(".nt-panel") >= 0 && mWxss.indexOf(".nt-item") >= 0); // 铃铛/红点/浮层样式
+  // 朋友圈图片点开预览（v1.472.0，微信朋友圈点图同构）：九宫格图挂点开 wx.previewImage
+  ok("pm.img-wire", mJs.indexOf("onPostImgTap(e)") >= 0 && mJs.indexOf("wx.previewImage({ urls: imgs, current: imgs[ii] })") >= 0); // previewImage 左右滑看全套
+  ok("pm.img-wxml", mWxml.indexOf('bindtap="onPostImgTap"') >= 0 && mWxml.indexOf('data-key="{{item.key}}"') >= 0 && mWxml.indexOf('data-ii="{{index}}"') >= 0); // 九宫格图挂点开事件
 });
 
 

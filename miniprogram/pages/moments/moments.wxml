@@ -60,7 +60,8 @@
         enable-progress-gesture="{{false}}"
       />
 
-      <!-- 我的动态九宫格（v1.303.0，微信同款：1 图大图、4 图两列、其余三列） -->
+      <!-- 我的动态九宫格（v1.303.0，微信同款：1 图大图、4 图两列、其余三列）；
+           点图全屏预览（v1.472.0，微信朋友圈点图同构），data-key 定位整组 images -->
       <view wx:elif="{{item.images && item.images.length}}" class="imgs {{item.images.length === 1 ? 'one' : ''}} {{item.images.length === 4 ? 'four' : ''}}">
         <image
           wx:for="{{item.images}}"
@@ -69,6 +70,9 @@
           class="imgs-item"
           src="{{img}}"
           mode="aspectFill"
+          data-key="{{item.key}}"
+          data-ii="{{index}}"
+          bindtap="onPostImgTap"
         />
       </view>
 
