@@ -268,7 +268,7 @@
               <view class="dot d2"></view>
               <view class="dot d3"></view>
             </view>
-            <view wx:if="{{item.msg.voicePath}}" class="voice-chip {{playingVoice === item.msg.id ? 'playing' : ''}}" style="{{'min-width:' + (72 + item.msg.voiceSec * 6 > 320 ? 320 : 72 + item.msg.voiceSec * 6) + 'rpx' + (playingVoice === item.msg.id ? '; --vp:' + voiceProg + '%' : '')}}" data-id="{{item.msg.id}}" catchtap="playVoice" catchlongpress="onVoiceRate"><view wx:if="{{playingVoice === item.msg.id}}" class="voice-wave"><view/><view/><view/></view>{{playingVoice === item.msg.id ? "停止" : "播放"}} · {{item.msg.voiceSec}}″</view>
+            <view wx:if="{{item.msg.voicePath}}" class="voice-chip {{playingVoice === item.msg.id ? 'playing' : (item.msg.played === false ? 'unread' : '')}}" style="{{'min-width:' + (72 + item.msg.voiceSec * 6 > 320 ? 320 : 72 + item.msg.voiceSec * 6) + 'rpx' + (playingVoice === item.msg.id ? '; --vp:' + voiceProg + '%' : '')}}" data-id="{{item.msg.id}}" catchtap="playVoice" catchlongpress="onVoiceRate"><view wx:if="{{playingVoice === item.msg.id}}" class="voice-wave"><view/><view/><view/></view>{{playingVoice === item.msg.id ? "停止" : "播放"}} · {{item.msg.voiceSec}}″</view>
             <!-- 她的语音转文字灰字块（v1.410.0，微信同款）：TTS 原文长按转文字展开，点收起收回 -->
             <view wx:if="{{item.msg.voicePath && item.msg.content && showTranscript === item.msg.id}}" class="vt-block" data-id="{{item.msg.id}}" catchtap="onHideTranscript">{{item.msg.content}} <text class="vt-fold">收起</text></view>
             <view wx:if="{{item.msg.translated}}" class="translated">{{item.msg.translated}}</view>

@@ -2231,3 +2231,9 @@ page .plus-panel.react-panel,
 page .plus-panel.edit-panel {
   bottom: 430rpx !important;
 }
+
+/* 语音未读（v1.521.0，微信未听语音条浅色 同构）：她发的语音未点开前整条半透明，
+   首播点亮回实色（played 落账持久，重进 app 未听的还是未听态） */
+.voice-chip.unread {
+  opacity: 0.72;
+}

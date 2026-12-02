@@ -1464,6 +1464,16 @@ Page({
     this._lastVoiceProg = 0;
     this.setData({ playingVoice: m.id, voiceProg: 0 });
     this.audio.src = m.voicePath;
+    // 语音未读（v1.521.0，微信未听语音条浅色 同构）：点开播放即点亮已听——她侧语音入库
+    // played:false，首播标 true 落账（重进 app 未听的还是未听态，微信同款持久口径）；
+    // 旧账无 played 字段（undefined）不显未听，历史语音不回溯变灰。自己录的语音无未听语义
+    //（微信自己发的语音条不挂未读），只她侧入库 played:false、两侧播放都可点亮
+    if (m.played !== true) {
+      m.played = true;
+      store.saveHistory(this.messages);
+      const vi = this.data.messages.findIndex((x) => x.msg && x.msg.id === m.id);
+      if (vi >= 0) this.setData({ ["messages[" + vi + "].msg.played"]: true });
+    }
     // 听筒播放（v1.227.0，微信 设置→聊天→使用听筒播放语音 同构）：播放前按开关档设置，
     // 开着走听筒（像打电话）关了走扬声器，切档即时生效；两侧语音（他的录音/她的 TTS）同管
     wx.setInnerAudioOption({ speakerOn: !store.loadEarpiece(), fail() {} });
@@ -1532,6 +1542,7 @@ Page({
     });
     if (this.unloaded || this._renderIndex[m.id] === undefined) return null;
     m.voicePath = path;
+    m.played = false; // 语音未读（v1.521.0，微信未听语音条浅色 同构）：她发的语音未点开前挂未听，播过点亮
     m.voiceSec = Math.max(1, Math.round(text.length / 4)); // TTS 无时长元数据，按字数粗估
     this.setMessages(this.messages); // 整条重装（v1.405.0）：带 voicePath 的消息不切片，语音气泡必是完整一条
     store.saveHistory(this.messages);

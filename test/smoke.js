@@ -4108,6 +4108,12 @@ asyncTests.push(async function testVoice() {
   ok("vo.wxml", wxml.indexOf('class="voice-btn {{voiceMode') >= 0 && wxml.indexOf("hold-talk") >= 0 && wxml.indexOf("按住 说话") >= 0 && wxml.indexOf('catchtap="playVoice"') >= 0 && wxml.indexOf("voiceSec") >= 0, "话筒切换+按住说话按钮+气泡回放 chip（时长 N″）");
   const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
   ok("vo.wxss", wxss.indexOf(".voice-btn::before") >= 0 && wxss.indexOf(".hold-talk") >= 0 && wxss.indexOf(".voice-chip") >= 0 && wxss.indexOf(".smile-btn {\n  margin-left: 16rpx;") >= 0, "线稿话筒 CSS 画+按住态+笑脸挪右（微信输入栏同款排布）");
+  // 语音未读（v1.521.0，微信未听语音条浅色 同构）：她发的语音未点开前整条半透明，首播点亮。
+  // 入库 played:false 挂 maybeSpeak（她的 TTS 语音；自己录的语音无未听语义不挂），播放核心
+  // playVoiceOf 首播 m.played=true 落账 store.saveHistory + 局部 setData 点亮；旧账无 played
+  //（undefined）不显未听不回溯变灰；wxml 未听态 === false 严格判，wxss .unread 半透明
+  ok("vu.wire", src.indexOf("m.played = false; // 语音未读") >= 0 && src.indexOf("if (m.played !== true) {") >= 0 && src.indexOf("m.played = true;") >= 0 && src.indexOf('["messages[" + vi + "].msg.played"]: true') >= 0, "语音未读接线：她的语音入库 played:false，playVoiceOf 首播标已听落账 saveHistory+局部 setData 点亮（重进 app 未听的还是未听态，微信同款持久口径）");
+  ok("vu.wxml", wxml.indexOf("item.msg.played === false ? 'unread' : ''") >= 0 && wxss.indexOf(".voice-chip.unread") >= 0 && wxss.indexOf("opacity: 0.72") >= 0, "未听形态：她侧 chip 挂 unread 条件类（===false 严格判旧账不回溯），整条半透明 0.72 首播回实色；他侧 chip 不挂（微信自己发的语音条不挂未读）");
   const settingsSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
   ok("vo.clean", (settingsSrc.indexOf('cleanDir(wx.env.USER_DATA_PATH + "/aigf_voice", new Set())') >= 0 || settingsSrc.indexOf('cleanDir(files.root() + "/aigf_voice", new Set())') >= 0) && src.indexOf("history.filter((m) => m.voicePath).map((m) => m.voicePath)") >= 0, "清空记录同清语音（settings）+聊天页孤儿回收（history.filter）");
 });
@@ -4153,7 +4159,7 @@ asyncTests.push(async function testAiVoice() {
   ok("ts.store", storeSrc.indexOf('AI_VOICE_KEY = "aigf_ai_voice"') >= 0 && storeSrc.indexOf("loadAiVoice, saveAiVoice") >= 0 && storeSrc.indexOf("on === true") >= 0, "开关存布尔（读回 === true 防呆），导出成对");
   ok("ts.glue", src.indexOf("this.maybeSpeak(aiMsg, finalText)") >= 0 && src.indexOf("tts.synthesize(text") >= 0 && src.indexOf("if (!text || (!force && !store.loadAiVoice()) || this.unloaded) return null;") >= 0 && src.indexOf('VOICE_DIR + "/v" + Date.now() + ".mp3"') >= 0 && src.indexOf("this.setMessages(this.messages); // 整条重装") >= 0 && src.indexOf("store.saveHistory(this.messages)") >= 0, "finish 成功分支接 maybeSpeak，落 VOICE_DIR（与他共目录）挂气泡后整条重装回存账本（v1.405.0 起带 voicePath 的消息必是完整一条不切片；v1.444.0 起 force 绕开关+返回路径，自动转链不传 force 语义不变）");
   ok("ts.silent", src.indexOf("if (!buf || this.unloaded || this._renderIndex[m.id] === undefined) return null;") >= 0 && src.indexOf("text.length / 4") >= 0, "TTS 失败/退出/清空守卫静默不 toast（纯文字照常在），时长按字数粗估");
-  ok("ts.wxml", wxml.indexOf('wx:if="{{item.msg.voicePath}}" class="voice-chip {{playingVoice === item.msg.id ? \'playing\' : \'\'}}"') >= 0, "她方气泡语音条 chip（与他侧共用样式与 playVoice 回放，v1.217.0 起挂播放波纹态）");
+  ok("ts.wxml", wxml.indexOf("wx:if=\"{{item.msg.voicePath}}\" class=\"voice-chip {{playingVoice === item.msg.id ? 'playing' : (item.msg.played === false ? 'unread' : '')}}\"") >= 0, "她方气泡语音条 chip（与他侧共用样式与 playVoice 回放，v1.217.0 起挂播放波纹态；v1.521.0 起挂未听 unread 态——她发的语音未点开前半透明）");
   ok("ts.set", settingsSrc.indexOf("onAiVoice()") >= 0 && settingsSrc.indexOf("store.saveAiVoice(!store.loadAiVoice())") >= 0 && setWxml.indexOf("她发语音") >= 0 && setWxml.indexOf('bindtap="onAiVoice"') >= 0, "设置页开关行点击翻转即存");
   // v1.430.0 我的身份（数字人架构）：预设 picker 选择即存，激活预设下一轮 sysCore【你们的关系】层生效
   ok("ts.role", settingsSrc.indexOf("roles.loadRole()") >= 0 && settingsSrc.indexOf("roles.saveRole(p.key)") >= 0 && setWxml.indexOf("我的身份") >= 0 && setWxml.indexOf('bindchange="onRoleChange"') >= 0, "设置页身份预设 picker：选择即存 storage aigf_chat_role（v1.430.0 数字人架构）");
@@ -4174,7 +4180,7 @@ asyncTests.push(async function testVoiceWave() {
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
 
-  ok("vw.chip", (wxml.match(/voice-chip \{\{playingVoice === item\.msg\.id \? 'playing' : ''\}\}/g) || []).length === 2, "他/她两侧 chip 都挂播放态类名");
+  ok("vw.chip", (wxml.match(/voice-chip \{\{playingVoice === item\.msg\.id \? 'playing' : ''\}\}/g) || []).length === 1 && wxml.indexOf("item.msg.played === false ? 'unread' : ''") >= 0, "他/她两侧 chip 都挂播放态类名（v1.521.0 锚同步：她侧加挂未听 unread 分支不再裸 playing，他侧保持裸——自己发的语音条不挂未读）");
   ok("vw.wave", (wxml.match(/class="voice-wave"><view\/><view\/><view\/><\/view>/g) || []).length === 2, "播放中才渲染三根波纹条（wx:if 挂 playingVoice）");
   ok("vw.wxss", wxss.indexOf(".voice-chip.playing") >= 0 && wxss.indexOf(".voice-wave") >= 0 && wxss.indexOf("@keyframes voice-bar") >= 0 && wxss.indexOf("scaleY(0.35)") >= 0, "品牌淡底+错相 delay 三条+底部缩放 keyframes");
   ok("vw.text", wxml.indexOf('playingVoice === item.msg.id ? "停止" : "播放"') >= 0, "播放中波纹替符号位，文字简化 停止/播放");

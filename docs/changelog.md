@@ -4,6 +4,8 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+- v1.521.0 语音未读态：接用户目标「参考成熟的开源项目，不断迭代」——微信 未听语音条浅色 同构，断形：她发的语音（TTS 气泡）条形态与已听无异——微信里未点开的语音条整条浅色半透明，听过回实色，一眼分辨哪条没听。聊天页：maybeSpeak 她侧语音入库挂 played:false（自己录的语音无未听语义不挂——微信自己发的语音条不挂未读），播放核心 playVoiceOf 首播标 m.played=true 落 store.saveHistory + 局部 setData（["messages[i].msg.played"]）点亮（重进 app 未听的还是未听态，微信同款持久口径）；她侧 voice-chip 挂 unread 条件类（item.msg.played === false 严格判——旧账无 played 字段 undefined 不显未听，历史语音不回溯变灰），wxss .voice-chip.unread opacity 0.72 半透明首播回实色；他侧 chip 保持裸 playing 不挂（微信自己发的语音条无未读）。测试钉：smoke 2275→2277（+2 钉 vu.wire/vu.wxml，ts.wxml/vw.chip 锚同步她侧 unread 分支），README/changelog 同步 v1.521.0。
+
 - v1.520.0 资料页右上 ⋯ 菜单 + 笔形死钮退役：接用户目标「参考成熟的开源项目，不断迭代」——微信 好友资料页右上 ⋯ 是活的 同构，断形：资料页导航两个死钮（profile-more ⋯ 与 profile-edit 笔形图）都无 handler 点了没反应——微信资料页右上 ⋯ 点开菜单，第一项「设置备注和标签」与备注编辑同位。profile-more 挂 bindtap="onMoreTap" 开 ActionSheet，第一项「设置备注和标签」复用 v1.518.0 onEditRemark 备注浮层同链（微信 ⋯ 菜单第一项同位），加入黑名单/投诉无真账不造；笔形死钮退役——微信资料页没有笔形钮（那是朋友圈个人主页元素，v1.429 时代残留），wxml 删 profile-edit 视图、wxss 并 profile-edit/profile-edit-icon 规则进 profile-more 单条（right:62px 不动）。测试钉：smoke 2273→2275（+2 钉 mn.wire/mn.wxml，含 profile-edit 退役口径），README/changelog 同步 v1.520.0。
 
 - v1.519.0 资料页点头像开大图预览：接用户目标「参考成熟的开源项目，不断迭代」——微信 点好友头像进头像大图 同构，断形：资料页头像本体无 tap 点了没反应（尾巴 tap 是 v1.514.0 挂的，头像原点一直裸着）——微信同场景点头像开大图全屏预览可保存。profile.js onAvatarPreview：meAvatar（我的资料）优先、avatarSrc（真账图）兜底取真 URL 开 wx.previewImage（urls=[src] current=src 单图全屏，系统组件同微信头像大图形态），灰人像 SVG 回退态无 URL 静默不动（微信头像总有大图，这里按真账不造）；wxml 头像本体挂 bindtap（status-tail 尾巴兄弟节点自带 onMoodTap 不冲突——点尾巴开状态卡、点头像开大图各走各链）。测试钉：smoke 2271→2273（+2 钉 av.wire/av.wxml），README/changelog 同步 v1.519.0。
