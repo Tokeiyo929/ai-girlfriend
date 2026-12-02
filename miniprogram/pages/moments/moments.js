@@ -54,6 +54,8 @@ Page({
     draft: "",
     replyIdx: null, // 楼中楼回复目标（v1.480.0）：她的动态下长按她的回复行→回复，落 feed.addReply
     cmtPh: "评论", // 评论框占位（v1.480.0，微信回复时显「回复 xxx」同构）
+    cmtFocus: false, // 底部评论栏自动聚焦（v1.500.0，微信点评论即弹键盘 同构）
+    kbH: 0, // 键盘高度（v1.500.0）：评论栏 padding-bottom 顶起贴键盘
     playKey: "", // 视频全屏播放页（v1.495.0，微信点视频封面进全屏 同构）：空=feed 封面态
     playSrc: "",
     // 头像图源：assets/avatar.png 存在即启用，加载失败回退灰人像 SVG（换头像只需丢一张图进 assets）
@@ -444,26 +446,43 @@ Page({
     this.refresh();
   },
 
-  // 浮层里点「评论」→ 收起浮层展开输入框（占位「评论」，回复目标复位）
+  // 浮层里点「评论」→ 底部弹固定评论栏（v1.500.0，微信点评论底部弹输入 同构）：
+  // 占位「评论」+回复目标复位，输入框自动聚焦，页面滚到该条动态（微信同款评论态可见）
   onComment(e) {
-    this.setData({ commentKey: e.currentTarget.dataset.id, menuKey: "", draft: "", replyIdx: null, cmtPh: "评论" });
+    const id = e.currentTarget.dataset.id;
+    this.setData({ commentKey: id, menuKey: "", draft: "", replyIdx: null, cmtPh: "评论", cmtFocus: true });
+    wx.nextTick(() => {
+      wx.pageScrollTo({ selector: "#p" + id, offset: -120, duration: 200, fail() {} });
+    });
   },
 
   onDraft(e) {
     this.setData({ draft: e.detail.value });
   },
 
-  // 发送评论（回车或点发送都走这里）；空串不入账。replyIdx 有值=楼中楼回复她的回复
-  //（v1.480.0，feed.addReply），否则普通评论
+  // 发送评论（回车或点发送都走这里，v1.500.0 底部栏统一入口）；空串不入账。分岔：
+  // 目标是我自己的动态→楼中楼回复链 onReplySend（momentsMine.addReply，v1.412.0 语义）；
+  // replyIdx 有值=楼中楼回复她的回复（v1.480.0，feed.addReply），否则普通评论
   onCommentSend(e) {
     const id = (e && e.currentTarget && e.currentTarget.dataset.id) || this.data.commentKey;
+    const it = this.data.items.find((x) => x.key === id);
+    if (it && it.kind === "mine") {
+      this.onReplySend({});
+      return;
+    }
     const t = (this.data.draft || "").trim();
     if (id && t) {
       if (this.data.replyIdx != null) feed.addReply(id, this.data.replyIdx, t);
       else feed.comment(id, t);
     }
-    this.setData({ commentKey: "", draft: "", replyIdx: null, cmtPh: "评论" });
+    this.setData({ commentKey: "", draft: "", replyIdx: null, cmtPh: "评论", cmtFocus: false, kbH: 0 });
     this.refresh();
+  },
+
+  // 底部评论栏键盘高度（v1.500.0，微信评论栏顶在键盘上 同构）：input 键盘弹起/收起
+  // 上报高度，栏用 padding-bottom 顶起（adjust-position 关掉页面顶起，栏自己贴键盘）
+  onKbH(e) {
+    this.setData({ kbH: (e.detail && e.detail.height) || 0 });
   },
 
   // 长按她的动态评论区的评论行（v1.479.0 删除 + v1.480.0 回复，微信长按评论 同构菜单）：
@@ -481,7 +500,7 @@ Page({
         itemList: ["回复", "复制"],
         success: (res) => {
           if (res.tapIndex === 0) {
-            this.setData({ commentKey: id, replyIdx: idx, cmtPh: "回复 " + this.data.name, draft: "", menuKey: "" });
+            this.setData({ commentKey: id, replyIdx: idx, cmtPh: "回复 " + this.data.name, draft: "", menuKey: "", cmtFocus: true });
           } else if (res.tapIndex === 1 && c.text) {
             wx.setClipboardData({ data: c.text });
           }
@@ -522,7 +541,7 @@ Page({
         itemList: ["回复", "复制", "删除"],
         success: (res) => {
           if (res.tapIndex === 0) {
-            this.setData({ commentKey: id, draft: "", menuKey: "" });
+            this.setData({ commentKey: id, draft: "", menuKey: "", cmtFocus: true, cmtPh: "回复" });
           } else if (res.tapIndex === 1 && c.text) {
             wx.setClipboardData({ data: c.text });
           } else if (res.tapIndex === 2) {
@@ -564,7 +583,7 @@ Page({
     if (id && t && !momentsMine.addReply(id, t)) {
       wx.showToast({ title: "没发出去", icon: "none" });
     }
-    this.setData({ commentKey: "", draft: "" });
+    this.setData({ commentKey: "", draft: "", cmtFocus: false, kbH: 0 });
     this.refresh();
   },
 

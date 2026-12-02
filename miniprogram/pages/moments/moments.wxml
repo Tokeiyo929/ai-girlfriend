@@ -133,18 +133,7 @@
           <view class="menu-item" data-id="{{item.key}}" bindtap="onComment">评论</view>
         </view>
 
-        <view class="comment-box" wx:if="{{commentKey === item.key}}">
-          <input
-            class="comment-input"
-            value="{{draft}}"
-            placeholder="{{cmtPh}}"
-            confirm-type="send"
-            bindinput="onDraft"
-            bindconfirm="onCommentSend"
-            data-id="{{item.key}}"
-          />
-          <view class="comment-send" data-id="{{item.key}}" bindtap="onCommentSend">发送</view>
-        </view>
+        <!-- 评论输入走页面底部固定栏（v1.500.0，微信点评论底部弹输入 同构），动态内不再内嵌框 -->
 
         <view class="interact" wx:if="{{item.liked || item.comments.length}}">
           <!-- 点赞头像（v1.493.0，微信点赞区显点赞人头像 同构）：头像缺省退化纯文字 -->
@@ -185,20 +174,8 @@
         </view>
       </view>
 
-      <!-- 我的动态楼中楼回复框（v1.412.0，长按评论→回复 展开同款，输入框与她的动态评论框同款样式）；
-           catchlongpress 断冒泡（v1.476.0）：容器长按=删除动态，输入框长按是文本编辑（微信同款）不弹删除 -->
-      <view class="comment-box" wx:if="{{item.kind === 'mine' && commentKey === item.key}}" catchlongpress="onCmtLongStop">
-        <input
-          class="comment-input"
-          value="{{draft}}"
-          placeholder="回复"
-          confirm-type="send"
-          bindinput="onDraft"
-          bindconfirm="onReplySend"
-          data-id="{{item.key}}"
-        />
-        <view class="comment-send" data-id="{{item.key}}" bindtap="onReplySend">发送</view>
-      </view>
+      <!-- 楼中楼回复同样走底部固定栏（v1.500.0）：onReplySend 链零改，容器长按删除动态
+           不再需要 catchlongpress 断冒泡（输入框已不在动态内） -->
 
     </view>
   </view>
@@ -316,5 +293,24 @@
       enable-progress-gesture="{{false}}"
     />
     <view class="video-fs-x" bindtap="onVideoClose">×</view>
+  </view>
+
+  <!-- 评论底部固定栏（v1.500.0，微信朋友圈点评论底部弹输入 同构）：点「评论」栏从底部
+       弹出（键盘顶起 padding-bottom 贴键盘、adjust-position 关页面顶起），输入框自动聚焦、
+       占位显「评论/回复 xxx」（cmtPh 楼中楼同款），发送/回车走 onCommentSend（空文案不入账
+       原链零改）；动态内不再内嵌输入框 -->
+  <view class="cmt-bar" wx:if="{{commentKey}}" style="{{kbH ? 'padding-bottom:' + kbH + 'px;' : ''}}">
+    <input
+      class="cmt-bar-input"
+      value="{{draft}}"
+      placeholder="{{cmtPh}}"
+      confirm-type="send"
+      focus="{{cmtFocus}}"
+      adjust-position="{{false}}"
+      bindinput="onDraft"
+      bindconfirm="onCommentSend"
+      bindkeyboardheightchange="onKbH"
+    />
+    <view class="cmt-bar-send" bindtap="onCommentSend">发送</view>
   </view>
 </view>
