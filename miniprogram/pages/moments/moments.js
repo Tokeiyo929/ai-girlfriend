@@ -606,7 +606,10 @@ Page({
       clearTimeout(this._pubCloseTimer);
       this._pubCloseTimer = null;
     }
-    this.setData({ pubOpen: true, pubClosing: false, pubText: "", pubImages: [], pubVideo: "", pubLoc: null, visOpen: false, pubFocus: false }); // pubVis 不重置（v1.498.0，微信记住上次「谁可以看」选择 同构）
+    // 草稿恢复（v1.507.0，微信开发表页带回上次草稿 同构）：_pubDraft 会话内留存，
+    // 恢复不清（再关再弹保存，发表成功才清）；跨冷启动 temp 图路径失效不落盘
+    const d = this._pubDraft || null;
+    this.setData({ pubOpen: true, pubClosing: false, pubText: d ? d.text : "", pubImages: d ? d.images : [], pubVideo: d ? d.video : "", pubLoc: d ? d.loc : null, visOpen: false, pubFocus: false }); // pubVis 不重置（v1.498.0，微信记住上次「谁可以看」选择 同构）
   },
 
   // 相机长按纯文字快发（v1.506.0，微信长按相机直接进纯文字输入 同构）：开面板并自动
@@ -618,6 +621,21 @@ Page({
 
   onPubCancel() {
     if (!this.data.pubOpen) return;
+    const has = this.data.pubText.trim() || this.data.pubImages.length || this.data.pubVideo;
+    if (!has) { this._closePub(); return; }
+    // 取消保存草稿（v1.507.0，微信发表页取消弹「保存草稿/不保存」同构）：内容非空先确认，
+    // 误触取消不再全丢——草稿留页面实例，下次开面板自动带回
+    wx.showActionSheet({
+      itemList: ["保存草稿", "不保存"],
+      success: (res) => {
+        if (res.tapIndex === 0) this._pubDraft = { text: this.data.pubText, images: this.data.pubImages, video: this.data.pubVideo, loc: this.data.pubLoc };
+        this._closePub();
+      }
+    });
+  },
+
+  // 发表页动画收口（v1.507.0 从 onPubCancel 抽出）：关面板清四态+260ms 收场
+  _closePub() {
     this.setData({ pubOpen: false, pubClosing: true, pubText: "", pubImages: [], pubVideo: "", pubLoc: null, visOpen: false, pubFocus: false });
     this._pubCloseTimer = setTimeout(() => {
       this._pubCloseTimer = null;
@@ -720,6 +738,7 @@ Page({
       .add(this.data.pubText, this.data.pubImages, undefined, this.data.pubVideo, this.data.pubLoc, this.data.pubVis)
       .then(() => {
         this.setData({ pubOpen: false, pubClosing: true, pubText: "", pubImages: [], pubVideo: "", pubLoc: null, visOpen: false, pubFocus: false, pubBusy: false }); // pubVis 保持（v1.498.0，微信记住上次「谁可以看」同构）
+        this._pubDraft = null; // 发表成功草稿清零（v1.507.0）
         this._pubCloseTimer = setTimeout(() => {
           this._pubCloseTimer = null;
           this.setData({ pubClosing: false });
