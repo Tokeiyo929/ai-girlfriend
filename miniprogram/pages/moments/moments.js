@@ -385,6 +385,10 @@ Page({
   },
 
   // 今天 → "HH:MM"，昨天 → "昨天 HH:MM"，今年 → "M月D日"，往年带年份（微信同款）
+  // 时间标签（v1.488.0 相对时间同构）：24 小时内显「刚刚/N分钟前/N小时前」（跨自然日
+  // 立即落「昨天 HH:mm」——昨天 23:50 发的今天 00:05 看显「昨天 23:50」不显相对，
+  // 微信同款边界），翻旧动态才落绝对日期（今年 M月D日 / 往年 年+M月D日）；
+  // 动态时间轴与通知浮层时间共用（微信消息页时间同款相对化）
   fmtTime(ts) {
     if (!ts) return "";
     const d = new Date(ts);
@@ -393,7 +397,12 @@ Page({
     const hm = p2(d.getHours()) + ":" + p2(d.getMinutes());
     const sameDay = (a, b) =>
       a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-    if (sameDay(d, now)) return hm;
+    const diff = now.getTime() - ts;
+    if (sameDay(d, now) && diff >= 0 && diff < 3600000) {
+      if (diff < 60000) return "刚刚";
+      return Math.floor(diff / 60000) + "分钟前";
+    }
+    if (sameDay(d, now) && diff >= 0 && diff < 86400000) return Math.floor(diff / 3600000) + "小时前";
     if (sameDay(d, new Date(now.getTime() - 86400000))) return "昨天 " + hm;
     const md = d.getMonth() + 1 + "月" + d.getDate() + "日";
     return d.getFullYear() === now.getFullYear() ? md : d.getFullYear() + "年" + md;
