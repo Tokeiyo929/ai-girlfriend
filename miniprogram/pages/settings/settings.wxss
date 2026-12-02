@@ -181,6 +181,56 @@
   word-break: break-all;
 }
 
+/* 本轮注入面板（v1.439.0，SillyTavern Prompt Inspector 同构）：块行清单复用 status-panel 壳 */
+.inject-sum {
+  font-size: 22rpx;
+  color: rgba(0, 0, 0, 0.45);
+  margin-bottom: 14rpx;
+}
+.inject-list {
+  height: 44vh;
+  margin-bottom: 8rpx;
+}
+.inject-row {
+  background: #f7f7f7;
+  border-radius: 10rpx;
+  padding: 14rpx 18rpx;
+  margin-bottom: 8rpx;
+}
+.inject-line {
+  display: flex;
+  align-items: center;
+}
+.inject-mark {
+  font-size: 24rpx;
+  margin-right: 12rpx;
+}
+.inject-row.kept .inject-mark {
+  color: #07c160;
+}
+.inject-row.dropped .inject-mark {
+  color: #fa5151;
+}
+.inject-row.empty .inject-mark {
+  color: rgba(0, 0, 0, 0.25);
+}
+.inject-label {
+  font-size: 26rpx;
+  color: rgba(0, 0, 0, 0.9);
+  font-weight: 500;
+  flex: 1;
+}
+.inject-num {
+  font-size: 22rpx;
+  color: rgba(0, 0, 0, 0.35);
+}
+.inject-prev {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: rgba(0, 0, 0, 0.4);
+  word-break: break-all;
+}
+
 /* 深色补全（v1.253.0，v1.230.0 聊天页深色收口的设置页同构续作）：状态浮层面板硬编码
    亮色在暗页面上是刺眼白块，随主题收口；页面主体走 --wx-* 变量已自动跟随 */
 @media (prefers-color-scheme: dark) {
@@ -209,6 +259,24 @@
   }
   .stats-cap {
     color: rgba(255, 255, 255, 0.4);
+  }
+  .inject-row {
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .inject-sum {
+    color: rgba(255, 255, 255, 0.4);
+  }
+  .inject-label {
+    color: rgba(255, 255, 255, 0.85);
+  }
+  .inject-num {
+    color: rgba(255, 255, 255, 0.35);
+  }
+  .inject-prev {
+    color: rgba(255, 255, 255, 0.4);
+  }
+  .inject-row.empty .inject-mark {
+    color: rgba(255, 255, 255, 0.25);
   }
 }
 

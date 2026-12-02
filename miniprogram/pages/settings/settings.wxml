@@ -17,6 +17,13 @@
       <view class="weui-cell__ft stat" wx:if="{{chatStats}}">{{chatStats.total}} 条 · 连聊 {{chatStats.streak}} 天 · 最活跃 {{chatStats.busiest ? chatStats.busiest.day : "-"}}</view>
       <view class="weui-cell__ft stat" wx:else>0 条</view>
     </view>
+    <!-- 本轮注入行（v1.439.0，SillyTavern Prompt Inspector 同构）：点行开半屏面板，
+         看她每轮实际被喂了什么、哪块装上哪块装不下 -->
+    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="onInjectOpen">
+      <view class="weui-cell__bd">本轮注入</view>
+      <view class="weui-cell__ft stat" wx:if="{{injectReport}}">装上 {{injectReport.keptCount}}/{{injectReport.keptCount + injectReport.droppedCount}} 块 · {{injectReport.usedTokens}} tok</view>
+      <view class="weui-cell__ft stat" wx:else>点开看</view>
+    </view>
     <!-- 聊天备份行（v1.434.0，微信「备份与迁移」提醒同构）：上次备份时间常驻可见，超 14 天
          或从未备份转红；点行直接开备份菜单（与「更多」入口同一 handler） -->
     <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="onBackup">
@@ -24,7 +31,7 @@
       <view class="weui-cell__ft stat {{backupStale ? 'stale' : ''}}">{{backupLine}}</view>
     </view>
   </view>
-  <view class="weui-cells__tips">她每轮能看到的：人设 + 全部记忆 + 最近 {{form.contextLimit}} 条聊天；照片只带最近 3 张进上下文；热榜话题刚刷到的也认得。</view>
+  <view class="weui-cells__tips">她每轮能看到的：人设 + 全部记忆 + 最近 {{form.contextLimit}} 条聊天；照片只带最近 3 张进上下文；热榜话题刚刷到的也认得。点「本轮注入」看得更全。</view>
 
   <view class="weui-cells__title">聊天接口与偏好</view>
   <view class="weui-cells">
@@ -177,5 +184,25 @@
       <view class="stats-item"><view class="stats-num">{{chatStats.voiceSec}}</view><view class="stats-cap">语音时长（秒）</view></view>
     </view>
     <view class="status-hint">按手机里留存的最近 500 条统计 · 更久远的聊天要靠备份带走</view>
+  </view>
+
+  <!-- 本轮注入面板（v1.439.0，SillyTavern Prompt Inspector 同构）：她每轮收到的 system
+       拼装第一次有处看——身份层永不裁，21 块软注入按序过 token 预算，装不下的整块放弃
+       （与服务端同口径），每块带字符数与首行预览 -->
+  <view wx:if="{{injectOpen || injectClosing}}" class="status-mask {{injectClosing ? 'closing' : ''}}" bindtap="onInjectClose"></view>
+  <view wx:if="{{injectOpen || injectClosing}}" class="status-panel {{injectOpen ? 'open' : ''}} {{injectClosing ? 'closing' : ''}}">
+    <view class="status-title">🧩 本轮注入</view>
+    <view wx:if="{{injectReport}}" class="inject-sum">预算 {{injectReport.budget}} tok · 已用 {{injectReport.usedTokens}} · 装上 {{injectReport.keptCount}} 块 · 装不下 {{injectReport.droppedCount}} 块{{injectReport.emptyCount ? " · 空 " + injectReport.emptyCount + " 块" : ""}} · {{injectAt}}</view>
+    <scroll-view wx:if="{{injectReport}}" scroll-y class="inject-list">
+      <view class="inject-row {{item.status}}" wx:for="{{injectReport.rows}}" wx:key="i">
+        <view class="inject-line">
+          <text class="inject-mark">{{item.status === 'kept' ? '✓' : item.status === 'dropped' ? '✕' : item.status === 'core' ? '◆' : '—'}}</text>
+          <text class="inject-label">{{item.label}}</text>
+          <text class="inject-num" wx:if="{{item.chars}}">{{item.chars}} 字</text>
+        </view>
+        <view class="inject-prev" wx:if="{{item.preview}}">{{item.preview}}</view>
+      </view>
+    </scroll-view>
+    <view class="status-hint">与服务端裁块同口径 · 装不下的整块放弃、绝不截半块 · 预览取块首行</view>
   </view>
 </view>

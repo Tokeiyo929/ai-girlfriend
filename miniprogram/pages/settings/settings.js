@@ -6,6 +6,8 @@ const hisData = require("../../utils/hisData");
 const roles = require("../../utils/roles");
 const backup = require("../../utils/backup");
 const stats = require("../../utils/stats");
+const inject = require("../../utils/inject");
+const chatFlow = require("../../utils/chatFlow");
 const { cleanDir } = require("../../utils/cleanup");
 const files = require("../../platform/files");
 const storage = require("../../platform/storage");
@@ -49,6 +51,10 @@ Page({
     statsOpen: false,
     statsClosing: false,
     chatStats: null,
+    injectOpen: false,
+    injectClosing: false,
+    injectReport: null,
+    injectAt: "",
     myStatus: null,
     statusPresets: STATUS_PRESETS,
     stats: { historyCount: 0, memoryCount: 0, galleryCount: 0 }
@@ -57,6 +63,7 @@ Page({
   onUnload() {
     if (this._statusCloseTimer) clearTimeout(this._statusCloseTimer);
     if (this._statsCloseTimer) clearTimeout(this._statsCloseTimer);
+    if (this._injectCloseTimer) clearTimeout(this._injectCloseTimer);
   },
 
   onShow() {
@@ -280,6 +287,46 @@ Page({
       this._statsCloseTimer = null;
       this.setData({ statsClosing: false });
     }, 230);
+  },
+
+  // ---- 本轮注入面板（v1.439.0，SillyTavern Prompt Inspector 同构）：运行状态区点行
+  // 开半屏面板，看她每轮实际被喂了什么、哪块装上哪块装不下。数据源：chatFlow 最近一轮
+  // 内存快照（真实发送过的原料）；进程刚起还没聊过时现场 dry-run 组装一份兜底。
+  onInjectOpen() {
+    if (this._injectCloseTimer) {
+      clearTimeout(this._injectCloseTimer);
+      this._injectCloseTimer = null;
+    }
+    this.setData({ injectOpen: true, injectClosing: false });
+    this.computeInject();
+  },
+
+  onInjectClose() {
+    if (!this.data.injectOpen) return;
+    this.setData({ injectOpen: false, injectClosing: true });
+    this._injectCloseTimer = setTimeout(() => {
+      this._injectCloseTimer = null;
+      this.setData({ injectClosing: false });
+    }, 230);
+  },
+
+  async computeInject() {
+    let ing = chatFlow.lastIngredients();
+    if (!ing) {
+      try {
+        ing = await chatFlow.buildPayload(config.loadSettings(), store.loadHistory() || [], null, "", Date.now());
+      } catch (e) {
+        return;
+      }
+    }
+    const settings = config.loadSettings();
+    const r = inject.report(ing.core, ing.softs, settings.sysBudget);
+    const d = ing.at ? new Date(ing.at) : new Date();
+    const pad = (n) => (n < 10 ? "0" + n : "" + n);
+    this.setData({
+      injectReport: r,
+      injectAt: pad(d.getHours()) + ":" + pad(d.getMinutes())
+    });
   },
 
   // ---- 聊天备份（v1.433.0，微信「聊天记录备份与迁移」同构；ChatGPT-Web/LobeChat 导出导入同款）：

@@ -5902,6 +5902,42 @@ asyncTests.push(async function testBackup() {
   })(), "连聊天数口径：今天没聊从昨天起算不断档、断档归位、空账本 0、无 ts 脏行剔除");
   ok("st.ui", settingsWxml.indexOf('bindtap="onStatsOpen"') >= 0 && settingsWxml.indexOf("聊天数据") >= 0 && settingsWxml.indexOf("statsOpen") >= 0 && settingsSrc.indexOf('require("../../utils/stats")') >= 0 && settingsSrc.indexOf("stats.compute(store.loadHistory(), Date.now())") >= 0 && settingsWxml.indexOf("按手机里留存的最近 500 条统计") >= 0, "运行状态区点行开半屏面板（我的状态面板同款开合家族），打开即重算+口径底注写明");
   ok("st.style", settingsWxml.indexOf("stats-grid") >= 0 && stWxss.indexOf(".stats-grid") >= 0 && stWxss.indexOf(".stats-num") >= 0 && stWxss.indexOf(".stats-item") >= 0, "3 列数字网格样式落位（面板壳复用 status-panel，暗色补全同块）");
+  // 注入可见化（v1.439.0，SillyTavern Prompt Inspector 同构）：她每轮收到的 system 拼装
+  // 此前只有机器知道——21 块软注入按序过 token 预算，哪块上了哪块没上从没处看。
+  // inject.js 纯函数翻人话：标签/字符数/预览/上没上，裁块判定与 bridge/assemble.js 同口径
+  const ij = require("../miniprogram/utils/inject");
+  ok("ij.mod", typeof ij.report === "function" && typeof ij.preview === "function" && Array.isArray(ij.LABELS) && ij.LABELS.length === 21 && ij.LABELS[0] === "长期记忆" && ij.LABELS[20] === "当下叮嘱" && ij.DEFAULT_BUDGET === 16000, "注入清单纯函数模块：21 块标签表（序=chatFlow sysSofts 装配序）+ 服务端缺省预算 16000 同源");
+  ok("ij.labels", (() => {
+    // 标签序必须与 chatFlow.buildPayload 的 sysSofts 装配序同步（fuBlock/pmBlock 提前算好
+    // 引用进数组，按数组字面量里的引用名链查序）
+    const cfSrc = read("utils/chatFlow.js");
+    const seq = ["memory.memoryBlock(", "hisLoreBlock(", "articleBlk,", "histBlock,", "style.block(", "petname.block(", "tact.note(", "will.note(", "repair.note(", "rhythm.note(", "fuBlock,", "pmBlock,", "promises.block(", "pledge.block(", "correct.block(", "residue.block(", "selectPhoto(", "tempAnswer(", "birthday.note(", "festivals.block("];
+    let pos = -1;
+    return seq.every((k) => { const p = cfSrc.indexOf(k, pos + 1); if (p < 0) return false; pos = p; return true; }) && ij.LABELS.length === seq.length + 1;
+  })(), "软块标签序与 buildPayload 装配序一一同链核对（改装配序必须连动 LABELS）");
+  ok("ij.preview", ij.preview("  \n\n 今天去了阳朔\n后续行", 5) === "今天去了阳…" && ij.preview("短句", 10) === "短句" && ij.preview(null, 5) === "", "预览取首个非空行：截断加省略号、短句原样、空输入空串");
+  ok("ij.report-keep", (() => {
+    const r = ij.report("abc", ["块一内容较长一些", "块二"], 10000); // tok 1+6+2=9
+    const dft = ij.report("abc", [], undefined).budget === 16000 && ij.report("abc", [], -5).budget === 16000 && ij.report("abc", [], NaN).budget === 16000;
+    return dft && r.rows.length === 3 && r.rows[0].status === "core" && r.rows[0].label === "身份层（永不裁）" && r.rows[1].status === "kept" && r.rows[1].label === "长期记忆" && r.rows[2].status === "kept" && r.rows[2].label === "他的档案" && r.keptCount === 2 && r.droppedCount === 0 && r.usedTokens === 9 && r.rows[2].tokens === 2;
+  })(), "预算充裕全装上：core 行打头、软块按标签翻人话、usedTokens 同口径累加；缺省/非法预算回 16000");
+  ok("ij.report-drop", (() => {
+    const big = new Array(2001).join("今"); // 2000 个 CJK → 1400 tok
+    const r = ij.report("", [big, "你好"], 100); // 大块 1400 装不下，后面小块 2 tok 仍装上
+    const half = ij.report("", ["你好"], 1); // 预算太小连小块都装不下 → 全弃
+    return r.rows[1].status === "dropped" && r.rows[2].status === "kept" && r.keptCount === 1 && r.droppedCount === 1 && half.rows[1].status === "dropped" && half.keptCount === 0;
+  })(), "镜像 assemble 裁块口径：整块装不下整块放弃（不截半块）、跳过大块继续装后面小块、小块也装不下全弃");
+  ok("ij.report-empty", (() => {
+    const r = ij.report("", ["", "块"], 100);
+    const over = ij.report("", ["a", "b"], 10000); // 超出标签表的软块 → 兜底名
+    return r.rows[1].status === "empty" && r.emptyCount === 1 && r.droppedCount === 0 && r.rows[2].status === "kept" && r.keptCount === 1 && over.rows.length === 3;
+  })(), "空块不进流水线（不算装上也不算放弃，状态单列）；行数对齐软块数组");
+  ok("ij.snapshot", (() => {
+    const cfSrc = read("utils/chatFlow.js");
+    return cfSrc.indexOf("let lastIngredients = null;") >= 0 && cfSrc.indexOf("lastIngredients = { core: sysCore, softs: sysSofts, at: now0 };") >= 0 && cfSrc.indexOf("lastIngredients: () => lastIngredients") >= 0;
+  })(), "chatFlow 内存快照最近一轮 core/softs（进程内不落盘，messages 不留——聊天本来可见）");
+  ok("ij.ui", settingsWxml.indexOf('bindtap="onInjectOpen"') >= 0 && settingsWxml.indexOf("本轮注入") >= 0 && settingsWxml.indexOf("injectOpen") >= 0 && settingsWxml.indexOf("injectReport.rows") >= 0 && settingsWxml.indexOf("与服务端裁块同口径") >= 0 && stWxss.indexOf(".inject-list") >= 0 && stWxss.indexOf(".inject-mark") >= 0, "运行状态区「本轮注入」行+半屏面板落位：块行清单（✓装上/✕装不下/—空/◆身份层）+同口径底注");
+  ok("ij.wire", settingsSrc.indexOf('require("../../utils/inject")') >= 0 && settingsSrc.indexOf('require("../../utils/chatFlow")') >= 0 && settingsSrc.indexOf("chatFlow.lastIngredients()") >= 0 && settingsSrc.indexOf("inject.report(ing.core, ing.softs, settings.sysBudget)") >= 0 && settingsSrc.indexOf("buildPayload(config.loadSettings(), store.loadHistory() || [], null, \"\", Date.now())") >= 0 && settingsSrc.indexOf("_injectCloseTimer") >= 0, "面板数据接线：有快照用最近一轮、进程刚起现场 dry-run 兜底（articleBlock 空 facts 零网络），开合同款 230ms 家族");
   // 长期记忆管理页（v1.437.0，ChatGPT 记忆管理/LobeChat 记忆列表同构）：她每轮都看的账本
   // 此前只有设置页一行条数，看不见内容更动不了。新页看全部（现行+过去账本）、手动补一条、
   // 删记错的；语义分工沿用 memory.js：AI del=封存留痕，用户手动删=真删

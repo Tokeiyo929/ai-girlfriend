@@ -352,6 +352,9 @@ function maybeHerLink(opts) {
 
 // 组装请求原料（v1.423.0 拼装上云后只产不下厨）：core+softs 系统块 + 最近 N 条（带图转
 // vision）；返回 {core, softs, messages} 交给 ai.chatStream 发 bridge /chatv2 服务端拼装。
+// lastIngredients（v1.439.0，SillyTavern Prompt Inspector 同构）：内存留最近一轮 core/softs
+// 快照（进程内、不落盘），设置页「本轮注入」面板翻给人看；messages 不留（聊天本来可见）。
+let lastIngredients = null;
 async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
   const now0 = now || Date.now();
   const limit = Math.max(2, settings.contextLimit || 20);
@@ -438,6 +441,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
   // + softs（有序软块）+ 已成形 history（vision 图消息已转好），token 预算裁块与 system
   // 包装配在 bridge /chatv2 服务端做（bridge/assemble.js，Worker 内联同款）——改拼装口径
   // 只动 bridge，不再重传小程序包。ai.chatStream 把 ingredients 原样发上去。
+  lastIngredients = { core: sysCore, softs: sysSofts, at: now0 };
   return { core: sysCore, softs: sysSofts, messages: apiRecent };
 }
 
@@ -584,6 +588,6 @@ function pickHerQuote(rand, lastUser) {
 
 module.exports = {
   reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay, maybeHerpat, maybeDice, maybeCallin, maybeContact, maybeHerloc, maybeSong, maybeHerFile, maybeHerLink, typingLag, typingJitter, pickHerQuote,
-  buildPayload, consolidateRound, nextUndescribedPhoto, digestRound,
+  buildPayload, consolidateRound, nextUndescribedPhoto, digestRound, lastIngredients: () => lastIngredients,
   pickDigest: digest.pickDigest
 };
