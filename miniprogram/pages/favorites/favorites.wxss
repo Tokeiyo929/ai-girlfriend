@@ -331,3 +331,133 @@
 .fav-voice.on .fv-sec {
   color: #ffffff;
 }
+
+/* 名片收藏条（v1.456.0）：聊天页名片卡同款色板——首字块青绿、名字/角色、徽标灰字 */
+.fav-ct {
+  display: flex;
+  align-items: center;
+  padding: 16rpx 20rpx;
+  border: 1rpx solid #e5e5e5;
+  border-radius: 8rpx;
+  margin-bottom: 12rpx;
+}
+
+.fc-ava {
+  flex: none;
+  width: 76rpx;
+  height: 76rpx;
+  border-radius: 10rpx;
+  background: #4c9e8f;
+  color: #fff;
+  font-size: 34rpx;
+  text-align: center;
+  line-height: 76rpx;
+  margin-right: 20rpx;
+}
+
+.fc-main {
+  flex: 1;
+  overflow: hidden;
+}
+
+.fc-name {
+  font-size: 30rpx;
+  color: var(--wx-fg);
+  font-weight: 500;
+}
+
+.fc-role {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: var(--wx-fg-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fc-badge {
+  font-size: 20rpx;
+  color: var(--wx-fg-sub);
+}
+
+/* 位置收藏条（v1.456.0）：聊天页位置卡同款——名字链接蓝+地址灰字 */
+.fav-loc {
+  padding: 16rpx 20rpx;
+  border: 1rpx solid #e5e5e5;
+  border-radius: 8rpx;
+  margin-bottom: 12rpx;
+}
+
+.lc-name {
+  font-size: 28rpx;
+  color: var(--wx-link);
+  font-weight: 500;
+}
+
+.lc-addr {
+  font-size: 24rpx;
+  color: var(--wx-fg-weak);
+  margin-top: 4rpx;
+}
+
+/* 歌曲收藏条（v1.456.0）：聊天页歌卡同款色板——♪封面块灰蓝、歌名/歌手、音乐徽标 */
+.fav-sg {
+  display: flex;
+  align-items: center;
+  padding: 16rpx 20rpx;
+  border: 1rpx solid #e5e5e5;
+  border-radius: 8rpx;
+  margin-bottom: 12rpx;
+}
+
+.sc-cover {
+  flex: none;
+  width: 76rpx;
+  height: 76rpx;
+  border-radius: 10rpx;
+  background: #6b7f8f;
+  color: #fff;
+  font-size: 34rpx;
+  text-align: center;
+  line-height: 76rpx;
+  margin-right: 20rpx;
+}
+
+.sc-main {
+  flex: 1;
+  overflow: hidden;
+}
+
+.sc-title {
+  font-size: 30rpx;
+  color: var(--wx-fg);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sc-artist {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: var(--wx-fg-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sc-badge {
+  font-size: 20rpx;
+  color: var(--wx-fg-sub);
+}
+
+/* 名片浮层导语块（v1.456.0）：聊天页 ct-line 同款灰底导语条 */
+.cc-line {
+  margin-top: 20rpx;
+  padding: 14rpx 20rpx;
+  background: var(--wx-card, #f7f7f7);
+  border-radius: 12rpx;
+  font-size: 24rpx;
+  line-height: 1.55;
+  color: var(--wx-fg-sub);
+}

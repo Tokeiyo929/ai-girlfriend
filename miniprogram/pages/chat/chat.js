@@ -2492,7 +2492,7 @@ Page({
   // 展示（v1.409.0 同构收窄，无本体），收藏只落名字角标，path 空收藏夹不出再发。
   favoriteMsg(m) {
     if (m.recalled) return;
-    const fav = { content: m.content || "", imgPath: "", imageMime: m.imageMime || "", videoPath: "", voicePath: "", voiceSec: 0, file: null, link: null, role: m.role, ts: m.ts, savedAt: Date.now() };
+    const fav = { content: m.content || "", imgPath: "", imageMime: m.imageMime || "", videoPath: "", voicePath: "", voiceSec: 0, file: null, link: null, contact: null, location: null, song: null, role: m.role, ts: m.ts, savedAt: Date.now() };
     const done = () => {
       const favs = store.loadFavorites();
       favs.push(fav);
@@ -2561,6 +2561,27 @@ Page({
       // 无本体可拷（v1.416.0 链接卡本就无 url，个人小程序不能跳外链），content 保留
       // 「[链接] 标题」给搜索/置顶，收藏夹渲染走链接条
       fav.link = { title: m.link.title, from: m.link.from };
+      done();
+      return;
+    }
+    if (m.contact) {
+      // 名片分支（v1.456.0，微信长按名片→收藏同构）：contact {name,role,line} 纯结构落收藏
+      // 记录（v1.326.0 名片卡本就是展示卡），content 保留「[名片] 名字」给搜索/置顶
+      fav.contact = { name: m.contact.name, role: m.contact.role, line: m.contact.line };
+      done();
+      return;
+    }
+    if (m.location) {
+      // 位置分支（v1.456.0，微信长按位置→收藏同构）：location {name,address} 纯结构落收藏
+      // 记录（v1.322.0 位置卡纯展示无地图能力，收藏同款口径），content 保留给搜索/置顶
+      fav.location = { name: m.location.name, address: m.location.address };
+      done();
+      return;
+    }
+    if (m.song) {
+      // 歌曲分支（v1.456.0，微信长按音乐卡→收藏同构）：song {title,artist} 纯结构落收藏
+      // 记录（v1.270.0 歌卡纯展示），content 保留「[歌曲] 标题」给搜索/置顶
+      fav.song = { title: m.song.title, artist: m.song.artist };
       done();
       return;
     }

@@ -22,6 +22,8 @@ Page({
     mergeItems: [],
     linkOpen: false,
     linkCur: null,
+    contactOpen: false,
+    contactCur: null,
     playingFav: -1
   },
 
@@ -48,13 +50,16 @@ Page({
       index: i,
       who: f.role === "user" ? "我" : (config.loadSettings().personaName || "TA"),
       when: exporter.fmtTime(f.savedAt || f.ts),
-      content: f.content === "[语音]" || f.file || f.link ? "" : f.content, // 占位不冒充文字（v1.446 语音分类页同口径），文件名走文件条、链接标题走链接条、语音有转写才显字
+      content: f.content === "[语音]" || f.file || f.link || f.contact || f.location || f.song ? "" : f.content, // 占位不冒充文字（v1.446 语音分类页同口径），文件名走文件条、链接/名片/位置/歌曲标题走卡条、语音有转写才显字
       imgPath: f.imgPath,
       imageMime: f.imageMime || "",
       voicePath: f.voicePath || "",
       videoPath: f.videoPath || "",
       file: f.file || null,
       link: f.link || null,
+      contact: f.contact || null,
+      location: f.location || null,
+      song: f.song || null,
       voiceSec: f.voiceSec || 0,
       merged: f.merged || null,
       mergeCount: f.merged ? f.merged.length : 0
@@ -145,17 +150,33 @@ Page({
     this.setData({ linkOpen: false, linkCur: null });
   },
 
+  // 点开名片条（v1.456.0，聊天页点名片卡出导语同构）：浮层显名字+角色+她的一句导语——
+  // 导语只在这浮层能看到，同 link 浮层豁免收窄手法
+  openFavContact(e) {
+    const index = e.currentTarget.dataset.index;
+    const target = this.data.items[index];
+    if (!target || !target.contact) return;
+    this.setData({
+      contactOpen: true,
+      contactCur: { name: target.contact.name, role: target.contact.role, line: target.contact.line, time: target.when }
+    });
+  },
+
+  closeFavContact() {
+    this.setData({ contactOpen: false, contactCur: null });
+  },
+
   // 长按菜单（v1.194.0，微信长按菜单形态）：再发一次（转发回聊天）/ 删除。
-  // 聊天记录卡（v1.451.0）只出删除——整卡重发会原样灌回一遍对话，没有再发一次的价值；
-  // 她发的文件卡（v1.454.0）无本体（v1.409.0 同构收窄），再发只会发出一张空卡，同收窄；
-  // 链接条（v1.455.0）只出删除——项目内我侧没有链接消息形态，再发无处可发
+  // 只出删除的家族（再发无处可发或没有价值）：聊天记录卡（v1.451.0，整卡重发会原样灌回
+  // 一遍对话）；她发的文件卡（v1.454.0，无本体再发只会发出空卡）；链接/名片/位置/歌曲
+  // （v1.455.0/v1.456.0，项目内我侧没有这些消息形态，再发无处可发）
   onItemLongPress(e) {
     const index = e.currentTarget.dataset.index;
     const target = this.data.items[index];
     if (!target) return;
     const merged = !!target.merged;
     const deadFile = !!(target.file && !target.file.path);
-    const onlyDelete = merged || deadFile || !!target.link;
+    const onlyDelete = merged || deadFile || !!target.link || !!target.contact || !!target.location || !!target.song;
     wx.showActionSheet({
       itemList: onlyDelete ? ["删除"] : ["再发一次", "删除"],
       success: (res) => {
