@@ -236,16 +236,17 @@ Page({
     this.setData({ avatarSrc: "" });
   },
 
-  // 点动态图片进全屏预览（v1.472.0，微信朋友圈点图同构）：wx.previewImage 自带
-  // 左右滑看全套/双指缩放（current 指当前条），我的动态和她的动态共用九宫格一块
-  // wxml，data-key 定位 items 拿整组 images
+  // 点动态图片进全屏预览（v1.472.0 previewImage 改 v1.497.0 previewMedia，微信朋友圈
+  // 点图同款 viewer 同构）：previewMedia 自带左右滑看全套/双指缩放/顶部「N/N」计数条
+  // （previewImage 旧式 viewer 没有计数，长按保存链一样原生）——urls 吃 {url} 对象数组、
+  // current 吃下标，我的动态和她的动态共用九宫格一块 wxml，data-key 定位 items 拿整组
   onPostImgTap(e) {
     const key = e.currentTarget.dataset.key;
     const ii = Number(e.currentTarget.dataset.ii) || 0;
     const it = (this.data.items || []).find((x) => x.key === key);
     const imgs = it && it.images && it.images.length ? it.images : null;
     if (!imgs) return;
-    wx.previewImage({ urls: imgs, current: imgs[ii] });
+    wx.previewMedia({ urls: imgs.map((u) => ({ url: u })), current: ii });
   },
 
   // 点动态位置行开地图（v1.474.0，微信朋友圈点「所在位置」同构）：wx.openLocation

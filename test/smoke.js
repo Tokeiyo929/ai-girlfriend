@@ -6008,8 +6008,9 @@ asyncTests.push(async function testV1303() {
   ok("nt.wxml", mWxml.indexOf('bindtap="onNoticeTap"') >= 0 && mWxml.indexOf('wx:if="{{noticeUnread}}"') >= 0 && mWxml.indexOf('data-postid="{{item.postId}}"') >= 0 && mWxml.indexOf('id="p{{item.key}}"') >= 0 && mWxml.indexOf("bindtap=\"onNoticeItemTap\"") >= 0 && mWxml.indexOf('wx:if="{{!noticeList.length}}"') >= 0); // 铃铛+红点+浮层条+post 锚+空态
   ok("pm.notice-guard", mJs.indexOf('if (!(this.data.items || []).some((x) => x.key === id)) {') >= 0 && mJs.indexOf("这条动态不在列表里") >= 0, "通知点条落空守卫（moments.js onNoticeItemTap，v1.484.0）：列表只渲染最近 RENDER_N 条，通知指向更早的动态时锚不存在 pageScrollTo 静默失败=点了没反应——先在 items 找到才收浮层滚动，找不到 toast 提示、浮层保持打开可点别的（已删动态的通知账层已连带清，走不到这里）");
   ok("nt.wxss", mWxss.indexOf(".notice") >= 0 && mWxss.indexOf(".notice-dot") >= 0 && mWxss.indexOf(".nt-panel") >= 0 && mWxss.indexOf(".nt-item") >= 0); // 铃铛/红点/浮层样式
-  // 朋友圈图片点开预览（v1.472.0，微信朋友圈点图同构）：九宫格图挂点开 wx.previewImage
-  ok("pm.img-wire", mJs.indexOf("onPostImgTap(e)") >= 0 && mJs.indexOf("wx.previewImage({ urls: imgs, current: imgs[ii] })") >= 0); // previewImage 左右滑看全套
+  // 朋友圈图片点开预览（v1.472.0 previewImage 改 v1.497.0 previewMedia，微信朋友圈点图
+  // 同款 viewer 同构）：九宫格图挂点开 wx.previewMedia
+  ok("pm.img-wire", mJs.indexOf("onPostImgTap(e)") >= 0 && mJs.indexOf("wx.previewMedia({ urls: imgs.map((u) => ({ url: u })), current: ii })") >= 0, "九宫格点图预览（moments.js onPostImgTap，v1.497.0）：previewImage 旧式 viewer 无计数，改 wx.previewMedia 微信朋友圈同款 viewer——左右滑看全套/双指缩放/顶部「N/N」计数条/长按保存原生（urls 吃 {url} 对象数组、current 吃下标），data-key 定位 items 拿整组 images 零改；封面大图（v1.496.0 单图）留 previewImage 无计数更贴微信封面预览形态");
   ok("pm.img-wxml", mWxml.indexOf('bindtap="onPostImgTap"') >= 0 && mWxml.indexOf('data-key="{{item.key}}"') >= 0 && mWxml.indexOf('data-ii="{{index}}"') >= 0); // 九宫格图挂点开事件
 });
 
