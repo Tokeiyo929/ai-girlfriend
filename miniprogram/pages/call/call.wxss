@@ -82,11 +82,100 @@
   text-align: center;
 }
 
-/* 底部：免提输入行 + 微信同款双圆钮（挂断红左、免提白右） */
+/* 底部：按住说话/打字两态 + 微信同款双圆钮（挂断红左、免提白右） */
 .call-bottom {
   display: flex;
   align-items: center;
   padding: 16rpx 32rpx 0;
+}
+
+/* 语音就绪提示（v1.432.0）：key 没配时灰字顶挂，降级可见（静默降级曾无从排查） */
+.call-mute {
+  padding: 4rpx 32rpx 0;
+  color: #8c6d6d;
+  font-size: 24rpx;
+  text-align: center;
+}
+
+/* 按住说话条（v1.432.0，聊天页 hold-talk 同构）：深底胶囊，按住变红、转写中灰字 */
+.hold-talk {
+  flex: 1;
+  height: 76rpx;
+  border-radius: 38rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #2c2c2c;
+  color: #e6e6e6;
+  font-size: 30rpx;
+}
+
+.hold-talk.rec {
+  background: rgba(250, 81, 81, 0.22);
+  color: #fa5151;
+}
+
+.hold-talk.listening {
+  color: #8c8c8c;
+}
+
+/* 语音/键盘切换小钮（v1.432.0）：右端小圆钮 CSS 线稿——语音态画键盘、键盘态画话筒
+   （点它切回按住说话） */
+.call-mode {
+  margin-left: 20rpx;
+  width: 76rpx;
+  height: 76rpx;
+  border-radius: 50%;
+  border: 2rpx solid #3d3d3d;
+  position: relative;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.call-mode::before,
+.call-mode::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+}
+
+/* 语音态画键盘（点它切回打字）：圆角键面 + 空格键 */
+.call-mode::before {
+  top: 22rpx;
+  width: 34rpx;
+  height: 24rpx;
+  margin-left: -17rpx;
+  border: 2rpx solid #8c8c8c;
+  border-radius: 5rpx;
+  box-sizing: border-box;
+}
+
+.call-mode::after {
+  bottom: 16rpx;
+  width: 18rpx;
+  height: 2rpx;
+  margin-left: -9rpx;
+  background: #8c8c8c;
+  border-radius: 1rpx;
+}
+
+/* 键盘态画话筒（点它切回按住说话，同聊天页 voice-btn 线稿）：胶囊 + 底座横线 */
+.call-mode.kb::before {
+  top: 17rpx;
+  width: 12rpx;
+  height: 20rpx;
+  margin-left: -6rpx;
+  background: #8c8c8c;
+  border: 0;
+  border-radius: 6rpx;
+}
+
+.call-mode.kb::after {
+  bottom: 20rpx;
+  width: 24rpx;
+  height: 2rpx;
+  margin-left: -12rpx;
+  background: #8c8c8c;
 }
 
 .call-input {

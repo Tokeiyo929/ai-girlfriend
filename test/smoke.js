@@ -4025,8 +4025,8 @@ asyncTests.push(async function testVoice() {
   const lifecycle = require("fs").readFileSync(__dirname + "/../miniprogram/application/chatLifecycle.js", "utf-8");
   ok("vo.dir", (src.indexOf("VOICE_DIR = wx.env.USER_DATA_PATH") >= 0 || src.indexOf('VOICE_DIR = files.root() + "/aigf_voice"') >= 0) && src.indexOf("/aigf_voice") >= 0, "录音拷独立目录（temp 路径会失效，独立于 /aigf_chat 同视频理由）");
   ok("vo.rec", src.indexOf("duration: 60000") >= 0 && src.indexOf('format: "mp3"') >= 0 && src.indexOf("onTalkStart(e)") >= 0 && src.indexOf("onTalkCancel()") >= 0 && src.indexOf("_voiceCancel") >= 0, "按住开录 60s 上限 mp3，touchcancel/取消区松手取消不发送（v1.214.0 起起点 Y 随 touchstart 记）");
-  const asrFn = src.slice(src.indexOf("sendVoice(tempPath"), src.indexOf("commitVoice(tempPath, durationMs, text) {"));
-  ok("vo.asr", asrFn.indexOf("api.siliconflow.cn/v1/audio/transcriptions") >= 0 && asrFn.indexOf("FunAudioLLM/SenseVoiceSmall") >= 0 && asrFn.indexOf('"Bearer " + key') >= 0 && asrFn.indexOf('finish("")') >= 0, "SiliconFlow ASR 转写（与语义检索共用 siliconKey），失败/无 key 空文案降级");
+  const asrSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/asr.js", "utf-8");
+  ok("vo.asr", asrSrc.indexOf("api.siliconflow.cn/v1/audio/transcriptions") >= 0 && asrSrc.indexOf("FunAudioLLM/SenseVoiceSmall") >= 0 && asrSrc.indexOf('"Bearer " + key') >= 0 && asrSrc.indexOf('resolve("")') >= 0 && src.indexOf("asr.transcribe(tempPath, key).then((raw) =>") >= 0, "SiliconFlow ASR 转写（v1.432.0 抽 utils/asr.js 供聊天页/通话页共用；与语义检索共用 siliconKey），失败/无 key 空文案降级，聊天页接管线");
   const pushFn = src.slice(src.indexOf("pushVoice(dest"), src.indexOf("playVoice(e)"));
   ok("vo.glue", (pushFn.indexOf('content: text || "[语音]"') >= 0 && pushFn.indexOf("voicePath: dest") >= 0 || (pushFn.indexOf("messageComposer.voice") >= 0 && composer.indexOf("function voice") >= 0)) && (pushFn.indexOf("chatFlow.onUserText(userMsg.content)") >= 0 || (pushFn.indexOf("chatLifecycle.applyUserTurn") >= 0 && lifecycle.indexOf("chatFlow.onUserText") >= 0)) && pushFn.indexOf("this.requestAi(messages);") >= 0, "转写落库进上下文（她听到文字），空转写 [语音] 占位同表情包语义；城市变迁轻锚经 onUserText 返回值带走（v1.312.0）");
   ok("vo.guard", src.indexOf("if (this.unloaded || !this.checkApiKey()) return;") >= 0 && src.indexOf('"语音没存下来"') >= 0 && src.indexOf('"没录上，再试一次"') >= 0, "退出守卫+落盘失败/没录上 toast");
@@ -4788,6 +4788,23 @@ asyncTests.push(async function testCall() {
   ok("call.no-write", callSrc.indexOf("saveHistory") < 0 && callSrc.indexOf("store.loadHistory()") >= 0, "通话页零直写账本：只读 loadHistory 快照，写入只发生在聊天页 setMessages 门（铁律）；写入门断言防后续改挂");
   eq("call.fmt", (callSrc.indexOf('return (m < 10 ? "0" + m : "" + m) + ":" + (s < 10 ? "0" + s : "" + s);') >= 0), true); // 时长两位补零 mm:ss（微信通话计时同款）
   ok("call.speaker", callWxml.indexOf("call-btns") >= 0 && callWxml.indexOf('bindtap="onSpeaker"') >= 0 && callWxml.indexOf("data:image/svg+xml;base64") >= 0 && callSrc.indexOf("onSpeaker() {") >= 0 && callSrc.indexOf("store.saveEarpiece(!on)") >= 0 && callSrc.indexOf("store.loadEarpiece()") >= 0 && callSrc.indexOf("wx.setInnerAudioOption({ speakerOn: on, fail() {} })") >= 0, "底部双圆钮（v1.429.6，微信语音通话同款：挂断红左+免提白右，图标内联 SVG）：免提态与设置页「听筒播放语音」同一 storage 键反相，进通话按存量生效+翻转即存+setInnerAudioOption 即时切换（下句 TTS 跟随），微信式静默换态不弹 toast");
+});
+
+asyncTests.push(async function testCallTalk() {
+  // v1.432.0 通话页按住说话（微信对讲同构）：打字说给她听 → 按住说话松手即发——
+  // 录音转写走共享 asr.js，有文案直进 transcript 走 requestTurn，空文案不发送提示重说；
+  // siliconKey 没配时灰字提示降级可见（v1.431.4 key 丢失「没有语音」无从排查的坑）
+  const read = (p) => require("fs").readFileSync(__dirname + "/../miniprogram/" + p, "utf-8");
+  const callSrc = read("pages/call/call.js");
+  const callWxml = read("pages/call/call.wxml");
+  const callWxss = read("pages/call/call.wxss");
+
+  ok("ct.ui", callWxml.indexOf("hold-talk") >= 0 && callWxml.indexOf("按住 说话") >= 0 && callWxml.indexOf("松开 发送") >= 0 && callWxml.indexOf("她正在听…") >= 0 && callWxml.indexOf('bindtouchstart="onTalkStart"') >= 0 && callWxml.indexOf('bindtouchend="onTalkEnd"') >= 0 && callWxml.indexOf('bindtouchcancel="onTalkCancel"') >= 0 && callWxml.indexOf('bindtap="toggleInputMode"') >= 0 && callWxml.indexOf('wx:if="{{voiceMode}}"') >= 0, "底部两态（聊天页 toggleVoice 同构）：默认按住说话条（touchstart 开录/touchend 松手发/touchcancel 丢弃），右端小钮切回打字兜底（不方便出声/转写失败时用）");
+  ok("ct.rec", callSrc.indexOf("wx.getRecorderManager()") >= 0 && callSrc.indexOf("duration: 60000") >= 0 && callSrc.indexOf('format: "mp3"') >= 0 && callSrc.indexOf("this.recorder.onStop((res) => this.onVoiceRecorded(res));") >= 0 && callSrc.indexOf("this._voiceDrop = true; // 挂断打断按住") >= 0, "录音单例 onLoad 建（同聊天页口径）：60s mp3 上限，onStop 唯一收口；挂断/onUnload 收 stop 且结果丢弃（_voiceDrop+destroyed 双守卫），60s 自动停兜底复位 recording");
+  ok("ct.auth", callSrc.indexOf("scope.record") >= 0 && callSrc.indexOf("wx.authorize") >= 0 && callSrc.indexOf("wx.openSetting") >= 0 && callSrc.indexOf("this.recordDenied") >= 0, "录音权限安全网：进页 getSetting 预热 authorize，拒绝过记档、按住时引导 openSetting（聊天页无此处理，通话页主打语音值得加）");
+  ok("ct.send", callSrc.indexOf("asr.transcribe(path, key)") >= 0 && callSrc.indexOf('wx.showToast({ title: "没听清，再说一遍", icon: "none" });') >= 0 && callSrc.indexOf('this.transcript.push({ role: "user", content: text, ts: Date.now() });\n      this.requestTurn();') >= 0, "松手转写：有文案 push 上屏+transcript+requestTurn（她听到文字），空文案不发送只提示重说（通话场景 [语音] 占位没意义）");
+  ok("ct.mute", callWxml.indexOf('wx:if="{{!voiceReady}}"') >= 0 && callWxml.indexOf("她暂时发不出声音（语音 key 未配置）") >= 0 && callSrc.indexOf('vk.indexOf("可选") < 0') >= 0, "语音就绪可见提示：siliconKey 空串/占位（带「可选」字样）都算没配，灰字顶挂终结静默降级无从排查");
+  ok("ct.wxss", callWxss.indexOf(".hold-talk") >= 0 && callWxss.indexOf(".hold-talk.rec") >= 0 && callWxss.indexOf(".hold-talk.listening") >= 0 && callWxss.indexOf(".call-mode") >= 0 && callWxss.indexOf(".call-mode.kb::before") >= 0 && callWxss.indexOf(".call-mute") >= 0, "样式：深底按住条（按住变红/转写中灰字）+切换小钮 CSS 线稿（语音态画键盘/键盘态画话筒）+提示灰字");
 });
 
 asyncTests.push(async function testContactShare() {

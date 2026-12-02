@@ -1,5 +1,5 @@
 <!-- 语音通话（v1.262.0，微信通话页同构）：深底全屏，头像+名字居中，状态字轮换
-     （等待对方接听…/对方正在说话…/计时），通话对话轻字幕+底部免提输入+红键挂断 -->
+     （等待对方接听…/对方正在说话…/计时），通话对话轻字幕+底部按住说话/打字两态+红键挂断 -->
 <view class="call-page">
   <view class="call-top">
     <view class="call-avatar-wrap">
@@ -18,10 +18,22 @@
     <view wx:if="{{broken}}" class="call-broken">信号断了，再和她说一句试试</view>
   </scroll-view>
 
+  <!-- 语音就绪提示（v1.432.0）：siliconKey 没配/占位时灰字顶挂，降级可见 -->
+  <view wx:if="{{!voiceReady}}" class="call-mute">她暂时发不出声音（语音 key 未配置）</view>
+
   <view class="call-bottom">
-    <input class="call-input" value="{{draft}}" bindinput="onInput" confirm-type="send"
-      bindconfirm="onSend" placeholder="说给她听…" placeholder-class="call-ph" disabled="{{ringing}}" />
-    <view class="call-send {{draft ? 'on' : ''}}" bindtap="onSend">发送</view>
+    <!-- 语音输入（v1.432.0，微信对讲同构）：默认按住说话条松手即发，转写期间「她正在听…」；
+         右端小钮切回打字兜底（不方便出声/转写失败时用） -->
+    <view wx:if="{{voiceMode}}" class="hold-talk {{recording ? 'rec' : ''}} {{transcribing ? 'listening' : ''}}"
+      bindtouchstart="onTalkStart" bindtouchend="onTalkEnd" bindtouchcancel="onTalkCancel">
+      {{transcribing ? "她正在听…" : (recording ? "松开 发送" : "按住 说话")}}
+    </view>
+    <block wx:else>
+      <input class="call-input" value="{{draft}}" bindinput="onInput" confirm-type="send"
+        bindconfirm="onSend" placeholder="说给她听…" placeholder-class="call-ph" disabled="{{ringing}}" />
+      <view class="call-send {{draft ? 'on' : ''}}" bindtap="onSend">发送</view>
+    </block>
+    <view class="call-mode {{voiceMode ? '' : 'kb'}}" bindtap="toggleInputMode"></view>
   </view>
   <!-- 底部双圆钮（v1.429.6，微信语音通话同款）：挂断红钮在左、免提白钮在右，图标内联 SVG -->
   <view class="call-btns">

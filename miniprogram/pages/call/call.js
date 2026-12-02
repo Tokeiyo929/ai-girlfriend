@@ -1,12 +1,13 @@
 // 语音通话（v1.262.0，微信 →语音通话 同构）：全屏通话页——振铃两秒她接起，通话里
-// 免提打字说给她听，她的回应像打电话一样短句直出 + TTS 直接念出来。挂断回聊天页
-// 整段原样入账 + 一条灰字「通话时长 xx:xx」（pat 家族，微信通话后只落一条通话记录
-// 同构）。账本写入只发生在聊天页（唯一写入门），通话整段走 callTranscript 单条
-// 交接（同 searchJump 配方），通话页零直写。
+// 按住说话讲给她听（v1.432.0 从免提打字升级，微信对讲同款），她的回应像打电话一样
+// 短句直出 + TTS 直接念出来。挂断回聊天页整段原样入账 + 一条灰字「通话时长 xx:xx」
+// （pat 家族，微信通话后只落一条通话记录同构）。账本写入只发生在聊天页（唯一写入门），
+// 通话整段走 callTranscript 单条交接（同 searchJump 配方），通话页零直写。
 const config = require("../../utils/config");
 const chatFlow = require("../../utils/chatFlow");
 const store = require("../../utils/store");
 const tts = require("../../utils/tts");
+const asr = require("../../utils/asr");
 const ai = require("../../utils/ai");
 const handoffs = require("../../application/handoffs");
 const files = require("../../platform/files");
@@ -35,7 +36,11 @@ Page({
     draft: "",
     thinking: false, // 她正在说（流式接收中）
     broken: false, // 这轮没送出去/没收到（通话中断线提示，再说话即重试）
-    speakerOn: true // 免提开（v1.429.6，与设置页「听筒播放语音」同一 storage 键反相）
+    speakerOn: true, // 免提开（v1.429.6，与设置页「听筒播放语音」同一 storage 键反相）
+    voiceMode: true, // 语音输入态（v1.432.0 默认按住说话；切键盘兜底不方便出声时打字）
+    recording: false, // 按住说话中
+    transcribing: false, // 松手转写中（「她正在听…」）
+    voiceReady: true // siliconKey 已配置（false 时字幕区顶挂灰字提示，见 call-mute）
   },
 
   onLoad(options) {
@@ -47,6 +52,23 @@ Page({
     const ear = store.loadEarpiece();
     this.setData({ name: this.settings.personaName || "她", speakerOn: !ear });
     wx.setInnerAudioOption({ speakerOn: !ear, fail() {} });
+    // 语音输入（v1.432.0）：录音单例同聊天页口径（wx.getRecorderManager 全局单例），
+    // 挂断/onUnload 收 stop（回调 destroyed 守卫丢弃）。语音就绪看 siliconKey——
+    // 空串/占位文案（带「可选」字样）都算没配，字幕区顶挂灰字提示，终结静默降级无从排查。
+    this.recorder = wx.getRecorderManager();
+    this.recorder.onStop((res) => this.onVoiceRecorded(res));
+    const vk = this.settings.siliconKey || "";
+    this.setData({ voiceReady: !!vk && vk.indexOf("可选") < 0 });
+    // 录音授权预热：未授权先弹一次 wx.authorize；拒绝过记档，按住时引导去设置页开
+    wx.getSetting({
+      success: (res) => {
+        if (res.authSetting["scope.record"]) return;
+        wx.authorize({
+          scope: "scope.record",
+          fail: () => { this.recordDenied = true; }
+        });
+      }
+    });
     // 她主动打来的电话（v1.267.0）：聊天页来电浮条接听后带 mode=incoming 进来，
     // 接通即聊（不振铃——她拨的，接听这个动作在聊天页浮条上已发生）；她的开场白
     // （opener）直出上屏+TTS，语境轻锚（note）并进这轮通语境叮嘱，消费即删交接键。
@@ -105,6 +127,92 @@ Page({
     this.push("me", text);
     this.transcript.push({ role: "user", content: text, ts: Date.now() });
     this.requestTurn();
+  },
+
+  // 语音/键盘两态切换（v1.432.0，聊天页 toggleVoice 同构）：右下小钮点击即换态，
+  // draft 两态间保留（切回打字草稿还在）
+  toggleInputMode() {
+    this.setData({ voiceMode: !this.data.voiceMode });
+  },
+
+  // 按住说话（聊天页 onTalkStart 简化版：无上滑取消、无 60s 倒计时 UI——通话里
+  // 一句一句说用不了 60s，recorder duration 60s 上限兜底）。振铃中/转写中不录；她在说
+  // 时提示稍等（别把她话打断）；拒绝过录音权限引导去设置页开（聊天页无此处理，
+  // 通话页主打语音值得加）
+  onTalkStart() {
+    if (this.data.ringing || this.data.recording || this.data.transcribing) return;
+    if (this.data.thinking) {
+      wx.showToast({ title: "她在说话，稍等", icon: "none" });
+      return;
+    }
+    if (this.recordDenied) {
+      wx.showModal({
+        title: "需要录音权限",
+        content: "开权限才能和她说语音",
+        confirmText: "去设置",
+        success: (r) => {
+          if (!r.confirm) return;
+          wx.openSetting({
+            success: (s) => {
+              if (s.authSetting && s.authSetting["scope.record"]) this.recordDenied = false;
+            },
+            fail() {}
+          });
+        }
+      });
+      return;
+    }
+    this.setData({ recording: true, broken: false });
+    this.recorder.start({ duration: 60000, format: "mp3", sampleRate: 16000, numberOfChannels: 1 });
+  },
+
+  // 松手发送：recorder.stop() → onStop 回调统一走 onVoiceRecorded（转写期间「她正在听…」）
+  onTalkEnd() {
+    if (!this.data.recording) return;
+    this.setData({ recording: false, transcribing: true });
+    this.recorder.stop();
+  },
+
+  // 系统打断（来电/切后台）按住中被踢：同松手收 stop，但结果丢弃不发
+  onTalkCancel() {
+    if (!this.data.recording) return;
+    this._voiceDrop = true;
+    this.setData({ recording: false });
+    this.recorder.stop();
+  },
+
+  // 录音落定（onStop 唯一收口）：松手来的转写后发送，系统打断/挂断来的丢弃。
+  // 有文案走 onSend 同链（push 上屏 + transcript + requestTurn，她听到的是文字）；
+  // 空文案不发送——通话场景发 [语音] 占位没意义，提示重说
+  onVoiceRecorded(res) {
+    const drop = this._voiceDrop;
+    this._voiceDrop = false;
+    if (this.data.recording) this.setData({ recording: false }); // 60s 上限自动停的兜底复位
+    if (this.destroyed || drop) return;
+    const path = res && res.tempFilePath;
+    if (!path) {
+      this.setData({ transcribing: false });
+      wx.showToast({ title: "没录上，再试一次", icon: "none" });
+      return;
+    }
+    const key = this.settings.siliconKey || "";
+    if (!key) {
+      this.setData({ transcribing: false });
+      wx.showToast({ title: "语音 key 未配置，转写不了", icon: "none" });
+      return;
+    }
+    asr.transcribe(path, key).then((raw) => {
+      if (this.destroyed) return;
+      const text = (raw || "").trim();
+      this.setData({ transcribing: false });
+      if (!text) {
+        wx.showToast({ title: "没听清，再说一遍", icon: "none" });
+        return;
+      }
+      this.push("me", text);
+      this.transcript.push({ role: "user", content: text, ts: Date.now() });
+      this.requestTurn();
+    });
   },
 
   push(who, text) {
@@ -173,6 +281,10 @@ Page({
     if (this.clock) clearInterval(this.clock);
     if (this.streamHandle && this.data.thinking) {
       try { this.streamHandle.abort(); } catch (e) { /* 已结束 */ }
+    }
+    if (this.data.recording) {
+      this._voiceDrop = true; // 挂断打断按住：录音收尾但结果丢弃（onStop 回调 destroyed 守卫双保险）
+      try { this.recorder.stop(); } catch (e) { /* 未在录 */ }
     }
     try { this.audio.destroy(); } catch (e) { /* 未播放 */ }
     const duration = this.data.ringing ? "" : this.data.timeLabel; // 振铃中挂断=没接通，无时长

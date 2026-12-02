@@ -10,6 +10,7 @@ const game = require("../../utils/dice");
 const lorebook = require("../../utils/lorebook");
 const hisData = require("../../utils/hisData");
 const tts = require("../../utils/tts");
+const asr = require("../../utils/asr");
 const meStore = require("../../utils/me");
 const { EMOJI_GROUPS, EMOJIS } = require("../../utils/emoji");
 const reminder = require("../../utils/reminder"); // 消息提醒（v1.415.0，微信长按消息→提醒 同构）
@@ -1004,7 +1005,8 @@ Page({
 
   // 转写（SiliconFlow SenseVoice，与语义检索共用 siliconKey）：失败/没配 key 空文案降级，
   // 语音照发——她看到 [语音] 知道你说了话（听不到内容），回放不依赖转写。
-  // 松手到落库有几秒上传转写（微信语音即时可见，这条降级链补等待态 v1.218.0）
+  // 松手到落库有几秒上传转写（微信语音即时可见，这条降级链补等待态 v1.218.0）；
+  // 转写上传逻辑抽 utils/asr.js（v1.432.0，通话页按住说话同管线）
   sendVoice(tempPath, durationMs) {
     const key = this.settings ? this.settings.siliconKey : "";
     if (!key) {
@@ -1012,29 +1014,11 @@ Page({
       return;
     }
     wx.showLoading({ title: "正在听…", mask: false });
-    const finish = (text) => {
+    asr.transcribe(tempPath, key).then((raw) => {
       wx.hideLoading();
-      const t = (text || "").trim();
+      const t = (raw || "").trim();
       if (!t) wx.showToast({ title: "转写没成功，她听不到内容", icon: "none" }); // 失败可见（v1.424.0）：原静默降级让她不听时无从排查
       this.commitVoice(tempPath, durationMs, t);
-    };
-    wx.uploadFile({
-      url: "https://api.siliconflow.cn/v1/audio/transcriptions",
-      filePath: tempPath,
-      name: "file",
-      formData: { model: "FunAudioLLM/SenseVoiceSmall" },
-      header: { Authorization: "Bearer " + key },
-      timeout: 20000,
-      success: (res) => {
-        let text = "";
-        try {
-          text = (JSON.parse(res.data) || {}).text || "";
-        } catch (e) {
-          // 转写失败按空文案降级
-        }
-        finish(text);
-      },
-      fail: () => finish("")
     });
   },
 
