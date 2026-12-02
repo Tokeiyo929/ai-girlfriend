@@ -2009,13 +2009,38 @@ Page({
       linkSys = lk.note;
     }
   }
+  // 她跟甩表情包（v1.527.0，微信 聊天互发表情包 同构）：他从面板甩了表情包（账本尾条
+  // sticker），她偶尔也随手跟一个回来——斗图是微信聊天最常见的语言，接住了比打字更近。
+  // 表情包卡 role:"ai" 带 imgPath+sticker 进 LLM 历史（她真实甩过要被记住，同红包先例；
+  // 字段镜像 user 侧 userMedia，全屏预览/vision 跳过/撤回搜索导出零额外接线），落账立即
+  // saveHistory，content "[表情]" 占位文字层与 user 侧同构。图全从他的收藏清单挑
+  //（loadStickers，她没有自己的收藏夹）。守卫同家族：重答轮/续写轮/变体挂账/自动重试
+  // 不演；骰子局/名片局/位置局/歌曲局/文件局/链接局优先（同轮只演一出）；30min 冷却账
+  // store 独立键。他没甩图这轮就不跟（接招式，自己凭空甩图没头没尾——表情包是斗图语言）。
+  let stickerSys = "";
+  if (!cont && attempt0 === 0 && !this._variantsPending && tailMsg && tailMsg.role === "user" && tailMsg.sticker && !diceSys && !contactSys && !locSys && !songSys && !fileSys && !linkSys) {
+    const st = chatFlow.maybeSticker({ rand: Math.random(), vrand: Math.random(), lastAt: store.loadStickerAt(), rounds: hist.length, list: store.loadStickers() });
+    if (st) {
+      hist = hist.concat({
+        id: "m" + this.msgSeq++,
+        role: "ai",
+        imgPath: st.sticker,
+        sticker: true,
+        content: st.text,
+        ts: Date.now()
+      });
+      store.saveHistory(hist); // 表情包先入账：她真的甩了，后面说什么都不影响这张图存在
+      store.saveStickerAt(Date.now());
+      stickerSys = st.note;
+    }
+  }
   // 她主动打来语音电话（v1.267.0，微信「对方邀请你语音通话」同构）：有些时刻她不想打字，
   // 直接打了个电话过来——气头上想当面说清楚，难过时想听听声音。来电是「这轮回复的替代」：
   // 弹来电浮条（接听/挂断），本轮她不再发文字消息（话在电话里说），直接 return。守卫同
   // 家族：重答轮/续写轮/变体挂账/自动重试不演；骰子局（diceSys）优先——她接了就专心玩，
   // 不来电；24h 冷却账 store 独立键。接听→通话页（mode=incoming，她先开口），拒接→落灰字
   // 「未接听」（pat 家族不进 LLM，微信拒接也只留一条通话记录行没人拿它聊天）。
-  if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys) {
+  if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys && !stickerSys) {
     const ci = chatFlow.maybeCallin({ rand: Math.random(), pick: Math.random(), vrand: Math.random(), lastAt: store.loadCallinAt(), rounds: hist.length });
     if (ci) {
       store.saveCallinAt(Date.now());
@@ -2028,7 +2053,7 @@ Page({
     // 不知道（戏票不入账，复述不出=穿不了帮）。重答轮（变体挂账认 [-2] 位是他，灰字插队
     // 会顶掉）/续写轮/自动重试（同一轮不双票）都不演；4h 冷却账在 store，跨开关页仍有效。
     let unsayNote = "";
-    if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys) {
+    if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys && !stickerSys) {
       const u = chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length });
       if (u) {
         hist = hist.concat(messageComposer.pat({ id: "m" + this.msgSeq++, content: "她撤回了一条消息", ts: Date.now() }));
@@ -2041,7 +2066,7 @@ Page({
     //（v1.8.1 语义+v1.204 后缀），这里补双向的另一侧。同 unsay 守卫：重答轮/续写轮/
     // 自动重试不重演；6h 冷却账在 store，跨开关页仍有效。
     let patSys = "";
-    if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys) {
+    if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys && !stickerSys) {
       const p = chatFlow.maybeHerpat({ rand: Math.random(), pick: Math.random(), lastAt: store.loadHerpatAt(), rounds: hist.length });
       if (p) {
         hist = hist.concat(messageComposer.pat({ id: "m" + this.msgSeq++, content: p.text, ts: Date.now() }));
@@ -2057,7 +2082,7 @@ Page({
     // 挂 aiMsg 在流式开笔之前，首帧气泡就先出引用块再打字（微信观感：引用块先于正文）；
     // 轻锚 herQuoteSys 告诉她内容对准被引用的那句说，随 extra 注入本轮
     let herQuoteSys = "";
-    const familyRound = unsayNote || patSys || diceSys || contactSys || locSys || songSys || fileSys || linkSys; // 家族戏码任一在演，这轮就不是纯文本轮
+    const familyRound = unsayNote || patSys || diceSys || contactSys || locSys || songSys || fileSys || linkSys || stickerSys; // 家族戏码任一在演，这轮就不是纯文本轮
     if (!cont && attempt0 === 0 && !this._variantsPending && !familyRound) {
       let lastUser = null;
       for (let i = hist.length - 1; i >= 0; i -= 1) {

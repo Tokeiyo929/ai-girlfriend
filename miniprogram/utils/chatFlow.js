@@ -41,6 +41,7 @@ const herloc = require("./herloc");
 const song = require("./song");
 const herfile = require("./herfile");
 const herlink = require("./herlink");
+const sticker = require("./sticker");
 const { buildApiMessages } = require("./chatPayload");
 const { nowBlock, shouldGreet } = require("./timeGroup");
 const http = require("../platform/http");
@@ -353,6 +354,24 @@ function maybeHerLink(opts) {
   });
 }
 
+// 她跟甩表情包（v1.527.0，微信 聊天互发表情包 同构）：他从面板甩了表情包（编排层守卫
+// 尾条 sticker），回复前她偶尔也随手跟一个回来——斗图接住了比打字更近。门控（档位/轮数/
+// 30min 冷却/清单非空）与选图在 sticker.decide，图全从他的收藏清单来（她没有自己的收藏
+// 夹，同一个人常用同一套图本就是一回事），编排层只管落图卡和轻锚。
+function maybeSticker(opts) {
+  const o = opts || {};
+  const m = mood.loadMood(o.now || Date.now());
+  return sticker.decide({
+    tier: mood.moodTier(m).key,
+    rand: o.rand,
+    vrand: o.vrand,
+    lastAt: o.lastAt,
+    now: o.now,
+    rounds: o.rounds,
+    list: o.list
+  });
+}
+
 // 组装请求原料（v1.423.0 拼装上云后只产不下厨）：core+softs 系统块 + 最近 N 条（带图转
 // vision）；返回 {core, softs, messages} 交给 ai.chatStream 发 bridge /chatv2 服务端拼装。
 // lastIngredients（v1.439.0，SillyTavern Prompt Inspector 同构）：内存留最近一轮 core/softs
@@ -592,7 +611,7 @@ function pickHerQuote(rand, lastUser) {
 }
 
 module.exports = {
-  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay, maybeHerpat, maybeDice, maybeCallin, maybeContact, maybeHerloc, maybeSong, maybeHerFile, maybeHerLink, typingLag, typingJitter, pickHerQuote,
+  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay, maybeHerpat, maybeDice, maybeCallin, maybeContact, maybeHerloc, maybeSong, maybeHerFile, maybeHerLink, maybeSticker, typingLag, typingJitter, pickHerQuote,
   buildPayload, consolidateRound, nextUndescribedPhoto, digestRound, lastIngredients: () => lastIngredients,
   pickDigest: digest.pickDigest
 };

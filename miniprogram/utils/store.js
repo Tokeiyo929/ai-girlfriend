@@ -581,6 +581,26 @@ function saveStickers(list) {
   }
 }
 
+// 她跟甩表情包冷却账（v1.527.0）：独立键跨开关页仍有效，30min 内最多跟一次
+const STICKER_AT_KEY = "aigf_chat_sticker";
+
+function loadStickerAt() {
+  try {
+    const v = storage.get(STICKER_AT_KEY);
+    return typeof v === "number" && v > 0 ? v : 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
+function saveStickerAt(ts) {
+  try {
+    storage.set(STICKER_AT_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
+  } catch (e) {
+    // storage 异常静默
+  }
+}
+
 // ---- 经典表情面板（v1.205.0，微信输入栏笑脸同构）：最近使用只存 emoji 字符，去重前插留最新 ----
 
 const RECENT_EMOJI_KEY = "aigf_recent_emoji";
@@ -655,7 +675,7 @@ module.exports = {
   loadHistory, saveHistory, clearHistory, onHistoryCleared,
   loadGallery, saveGallery,
   loadFavorites, saveFavorites,
-  loadStickers, saveStickers,
+  loadStickers, saveStickers, loadStickerAt, saveStickerAt,
   loadPatSuffix, savePatSuffix,
   loadUnsayAt, saveUnsayAt,
   loadHerFileAt, saveHerFileAt,
