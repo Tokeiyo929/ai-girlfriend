@@ -81,7 +81,11 @@
                 src="{{item.msg.videoPath}}"
                 object-fit="cover"
                 controls
+                muted="{{item.msg.id === muteVideoId}}"
+                autoplay="{{item.msg.id === muteVideoId}}"
                 data-id="{{item.msg.id}}"
+                bindended="onVideoMuteDone"
+                bindpause="onVideoMuteDone"
                 binderror="onImgErr"
               />
             </block>

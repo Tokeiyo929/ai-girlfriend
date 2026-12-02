@@ -137,6 +137,7 @@ Page({
     hasInput: false,
     callin: { open: false, opener: "", note: "", mode: "voice" }, // 她主动来电浮条（v1.267.0 语音，v1.463.0 扩视频，接听/挂断）
     streaming: false,
+    muteVideoId: "", // 长按视频→静音播放（v1.464.0，微信同构）：命中的消息 id，播完/暂停即收
     ghostTyping: false, // 输入中抖动（v1.406.0）：迟滞期标题亮熄变奏的页面态，与 streaming 共用标题三元
     scrollInto: "",
     scrollAnim: false,
@@ -2075,10 +2076,11 @@ Page({
     if (!m || m.role !== "ai" || m.failed || !m.content) return;
     // 图片消息（v1.445.0，微信长按图片→保存图片/提取文字 同构）：她的图描述可复制，出微信同款保存+提取；
     // 添加到表情（v1.461.0，微信长按图片→添加到表情 同构）：她的表情包图也能收进表情面板；
-    // 保存视频（v1.462.0，微信长按视频→保存视频 同构）：她的视频收窄成收藏+保存（[视频] 占位复制无意义，同纯图收窄口径）
+    // 保存视频（v1.462.0，微信长按视频→保存视频 同构）：她的视频收窄成收藏+保存（[视频] 占位复制无意义，同纯图收窄口径）；
+    // 静音播放（v1.464.0，微信长按视频→静音播放 同构）：先静音看再决定要不要出声
     const items = m.imgPath && !m.recalled
       ? ["复制", "收藏", "保存图片", "提取文字", "添加到表情"]
-      : m.videoPath && !m.recalled ? ["收藏", "保存视频"] : ["复制", "收藏"];
+      : m.videoPath && !m.recalled ? ["收藏", "保存视频", "静音播放"] : ["复制", "收藏"];
     const last = this.messages[this.messages.length - 1];
     if (!this.data.streaming) {
       items.push("引用");
@@ -2129,6 +2131,7 @@ Page({
         else if (pick === "收藏") this.favoriteMsg(m);
         else if (pick === "保存图片") this.saveChatPhoto(m);
         else if (pick === "保存视频") this.saveChatVideo(m);
+        else if (pick === "静音播放") this.mutePlayVideo(m);
         else if (pick === "提取文字") this.extractText(m);
         else if (pick === "添加到表情") this.stickerFromMsg(m);
         else wx.setClipboardData({ data: m.content });
@@ -2149,8 +2152,9 @@ Page({
     if (m.videoPath) {
       // [视频] 占位没有复制价值，只留引用与撤回；可收藏（v1.453.0，微信长按视频→收藏
       // 同构：视频拷进 /aigf_fav 收藏夹里能看——此前我的视频连收藏入口都没有）；
-      // 保存视频（v1.462.0，微信长按视频→保存视频 同构）：图有保存链视频没有，相册重存补齐
-      items = ["收藏", "保存视频"];
+      // 保存视频（v1.462.0，微信长按视频→保存视频 同构）：图有保存链视频没有，相册重存补齐；
+      // 静音播放（v1.464.0，微信长按视频→静音播放 同构）：图书馆/地铁里点开先静音看，想听再点屏开声
+      items = ["收藏", "保存视频", "静音播放"];
     } else if (m.voicePath) {
       items = m.content && m.content !== "[语音]" ? ["复制", "收藏"] : ["收藏"];
     } else if (m.imgPath) {
@@ -2183,6 +2187,7 @@ Page({
         else if (pick === "收藏") this.favoriteMsg(m);
         else if (pick === "保存图片") this.saveChatPhoto(m);
         else if (pick === "保存视频") this.saveChatVideo(m);
+        else if (pick === "静音播放") this.mutePlayVideo(m);
         else if (pick === "提取文字") this.extractText(m);
         else if (pick === "添加到表情") this.stickerFromMsg(m);
         else wx.setClipboardData({ data: m.content || "" });
@@ -2381,6 +2386,16 @@ Page({
         });
       }
     });
+  },
+
+  // 静音播放（v1.464.0，微信长按视频→静音播放 同构）：点菜单即静音自动播这一条（公共场合
+  // 先看画面不想外放）；页面同一时刻只有一条在静音播，想出声点暂停/再播即恢复有声
+  mutePlayVideo(m) {
+    this.setData({ muteVideoId: m.id });
+  },
+
+  onVideoMuteDone() {
+    this.setData({ muteVideoId: "" }); // 静音播完/出错即收标志，下一次点击回正常有声播放
   },
 
   // 翻译（v1.199.0，微信长按→翻译同构）：一次性调用 translateText，译文挂气泡内
