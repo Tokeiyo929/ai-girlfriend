@@ -956,6 +956,32 @@ Page({
     this.refresh();
   },
 
+  // 详情页滑切（v1.513.0，微信朋友圈详情左右滑切换相邻动态 同构）：横向手势在相邻
+  // 动态间切换——左滑=列表下一条（时间更早），右滑=上一条（更新）；切换走 openDetail
+  // 全量复位（评论框/回复目标/聚焦清零，微信切条同款），到头不动。竖向主导或位移
+  // 不足不触发（不干扰 dt-body 纵向滚动）
+  onDetailTouchStart(e) {
+    const t = e.touches && e.touches[0];
+    if (t) this._dtSwipe = { x: t.clientX, y: t.clientY };
+  },
+
+  onDetailTouchEnd(e) {
+    const s = this._dtSwipe;
+    this._dtSwipe = null;
+    if (!s) return;
+    const t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    const dx = t.clientX - s.x;
+    const dy = t.clientY - s.y;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    const keys = this.data.items.filter((x) => x.kind === "post").map((x) => x.key);
+    const idx = keys.indexOf(this.data.detailKey);
+    if (idx < 0) return;
+    const next = dx < 0 ? idx + 1 : idx - 1;
+    if (next < 0 || next >= keys.length) return;
+    this.openDetail(keys[next]);
+  },
+
   onDetailDraft(e) {
     this.setData({ detailDraft: e.detail.value });
   },

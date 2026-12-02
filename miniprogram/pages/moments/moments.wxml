@@ -192,7 +192,7 @@
        全屏白页 overlay——返回导航 + 全文（无折叠）+ 时间 + 互动灰块（❤ 赞行点切换 +
        全量评论长按同列表口径：我的行删除、她的行回复/复制，点名字进相册）+ 底部固定
        评论框（键盘贴齐同 v1.500.0 口径，发送 feed.comment/addReply 落账） -->
-  <view wx:if="{{detail}}" class="dt-page">
+  <view wx:if="{{detail}}" class="dt-page" bindtouchstart="onDetailTouchStart" bindtouchend="onDetailTouchEnd">
     <view class="dt-nav" style="padding-top: {{statusBarH}}px;">
       <view class="dt-row">
         <view class="nav-back dark" bindtap="closeDetail"><text class="weui-icon-back-arrow-thin"></text></view>
