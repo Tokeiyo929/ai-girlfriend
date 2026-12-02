@@ -21,14 +21,16 @@
 
   <!-- 封面：右下本人头像+白字昵称（真微信封面署名是查看者），头像溢出封面下缘 -->
   <!-- 封面（v1.470.0，微信点封面可换同构）：点封面相册选一张即时生效，空账本自动取最新动态首图；
-       TA 相册模式（v1.481.0，微信资料页→朋友圈 同构）：署名两态换 TA 的头像+TA 的昵称
-       （微信 TA 相册封面署名是 TA），封面无图走灰底（她的封面账不存在不虚构），
-       点封面 onCoverTap album 守卫不可换 -->
+       相册署名三态（v1.481.0 TA 相册 / v1.482.0 我的相册，微信同构）：TA 相册署名换 TA 的
+       头像+TA 的昵称（微信 TA 相册封面署名是 TA），封面无图走灰底（她的封面账不存在不虚构），
+       我的相册署名照旧我名我头像（微信自己的相册封面=自己的封面）；
+       点头像 onCoverAvatarTap 进我的相册（微信点自己头像→自己的相册同构，catchtap 断冒泡
+       不触发换封面），点封面其余处 onCoverTap 换封面（TA 相册守卫不可换） -->
   <view class="cover {{coverImage ? 'cover-image' : ''}}" style="{{coverImage ? 'background-image:url(' + coverImage + ');' : ''}}" bindtap="onCoverTap">
     <view class="cover-base">
-      <view class="cover-name">{{album ? name : meName}}</view>
-      <view class="cover-avatar">
-        <block wx:if="{{album}}">
+      <view class="cover-name">{{album === 'her' ? name : meName}}</view>
+      <view class="cover-avatar" catchtap="onCoverAvatarTap">
+        <block wx:if="{{album === 'her'}}">
           <image wx:if="{{avatarSrc}}" class="avatar-img" src="{{avatarSrc}}" binderror="onAvatarErr" />
           <image wx:else class="avatar-fb" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSI4LjgiIHI9IjQuMSIgZmlsbD0iI0IyQjJCMiIvPjxwYXRoIGQ9Ik0xMiAxNS4yYy00LjQgMC03LjggMi43LTcuOCA2LjZ2LjZoMTUuNnYtLjZjMC0zLjktMy40LTYuNi03LjgtNi42eiIgZmlsbD0iI0IyQjJCMiIvPjwvc3ZnPg==" />
         </block>
