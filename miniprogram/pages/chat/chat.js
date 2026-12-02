@@ -16,6 +16,7 @@ const { EMOJI_GROUPS, EMOJIS } = require("../../utils/emoji");
 const reminder = require("../../utils/reminder"); // 消息提醒（v1.415.0，微信长按消息→提醒 同构）
 const days = require("../../utils/days"); // 纪念日账（v1.442.0）；v1.443.0 当天提醒条走 banner()
 const myfile = require("../../utils/myfile"); // 我发文件（v1.450.0，微信 ⊕→文件 同构）：kind 角标+注入语
+const contactBook = require("../../utils/contact"); // 我推荐名片（v1.458.0，微信 ⊕→名片 同构）：可推的人就是人物志 friends 卷五人
 const chatSession = require("../../application/chatSession");
 const handoffs = require("../../application/handoffs");
 const messageComposer = require("../../application/messageComposer");
@@ -155,6 +156,9 @@ Page({
     // 文件和链接预览
     openFileCard: null,
     openLinkCard: null, // 她转的链接卡浮层（v1.416.0）：标题+来源+时间，点遮罩收起
+    // 名片选择浮层（v1.458.0，微信推荐名片→选联系人同构收窄）：可推的人就是 friends 卷五人
+    contactPickOpen: false,
+    contactList: [],
     // 表情包面板（v1.191.0）：贴纸路径清单，面板打开时从 storage 刷新；与加号面板互斥
     stickers: [],
     stickerOpen: false,
@@ -734,6 +738,33 @@ Page({
       },
       fail() {}
     });
+  },
+
+  // 我推荐名片（v1.458.0，微信 ⊕→名片 同构收窄）：微信选联系人页进不了通讯录，项目内
+  // 可推的人就是人物志 friends 卷五人（同 contact.js 数据源——她引荐谁、我推荐谁，同一份
+  // 朋友卷宗）。浮层列出五人点选即发：userContact 落账 role:"user" 带 contact（进 LLM 历史
+  // ——他真实推荐过的人要被记住），content "[名片] 名字" 文字层；本轮 sysExtra 注入她能接住
+  // 的轻锚（名片上只有名字和身份，line 是她的口吻导语不给模型——他知道的是「你把人推给他」）。
+  // 点遮罩取消零落库（微信同款零打扰）
+  onPlusContact() {
+    this.dismissPlus();
+    if (this.data.streaming || !this.checkApiKey()) return;
+    this.setData({ contactPickOpen: true, contactList: contactBook.CONTACTS });
+  },
+
+  pickContact(e) {
+    const c = contactBook.CONTACTS[e.currentTarget.dataset.index];
+    if (!c) return;
+    this.setData({ contactPickOpen: false });
+    const userMsg = messageComposer.userContact({ id: "m" + this.msgSeq++, name: c.name, role: c.role, ts: Date.now() });
+    if (!userMsg) return;
+    const messages = this.messages.concat(userMsg);
+    store.saveHistory(messages);
+    this.requestAi(messages, "【他给你推荐了" + c.name + "的名片】（" + c.role + "）——他主动把这个人引荐给你，自然接话就好：名片上只有名字和身份，想知道更多你自己问。");
+  },
+
+  closeContactPick() {
+    this.setData({ contactPickOpen: false });
   },
 
   // 特有功能收编进 ⊕ 面板（v1.429.2）：正版微信没有的功能不再散在设置页/资料页做

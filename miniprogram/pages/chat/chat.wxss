@@ -1931,6 +1931,88 @@ page .plus-icon-file::after {
   border-radius: 2rpx;
   background: rgba(255, 255, 255, .55);
 }
+/* 名片格图标（v1.458.0）：同 plus-icon-file 纯 css 块家族——名片卡上的人形（头圆+肩弧） */
+page .plus-icon-contact {
+  position: relative;
+  width: 56rpx;
+  height: 62rpx;
+  background: var(--wx-link);
+  border-radius: 8rpx;
+}
+page .plus-icon-contact::before {
+  content: "";
+  position: absolute;
+  top: 12rpx;
+  left: 50%;
+  width: 14rpx;
+  height: 14rpx;
+  margin-left: -7rpx;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .9);
+}
+page .plus-icon-contact::after {
+  content: "";
+  position: absolute;
+  top: 34rpx;
+  left: 15rpx;
+  right: 15rpx;
+  height: 14rpx;
+  border-radius: 7rpx 7rpx 0 0;
+  background: rgba(255, 255, 255, .9);
+}
+
+/* 名片选择浮层（v1.458.0）：微信通讯录选人同构——首字圆头像 + 名字/身份，点选即发 */
+page .contact-panel {
+  height: auto;
+  padding: 24rpx 0 40rpx;
+}
+page .ctpick-title {
+  text-align: center;
+  font-size: 30rpx;
+  font-weight: 500;
+  color: var(--wx-fg);
+  padding: 8rpx 0 24rpx;
+}
+page .ctpick-list {
+  max-height: 640rpx;
+  overflow-y: auto;
+}
+page .ctpick-cell {
+  display: flex;
+  align-items: center;
+  padding: 20rpx 40rpx;
+}
+page .ctpick-ava {
+  flex: none;
+  width: 84rpx;
+  height: 84rpx;
+  border-radius: 50%;
+  background: #4c9e8f;
+  color: #fff;
+  font-size: 36rpx;
+  text-align: center;
+  line-height: 84rpx;
+  margin-right: 24rpx;
+}
+page .ctpick-main {
+  flex: 1;
+  min-width: 0;
+}
+page .ctpick-name {
+  font-size: 32rpx;
+  color: var(--wx-fg);
+}
+page .ctpick-role {
+  margin-top: 6rpx;
+  font-size: 24rpx;
+  color: var(--wx-fg-sub);
+}
+page .ctpick-hint {
+  text-align: center;
+  font-size: 22rpx;
+  color: var(--wx-fg-sub);
+  padding-top: 20rpx;
+}
 
 /* The first action page is a short bottom sheet, like the native chat composer. */
 page .plus-panel { height: var(--wx-plus-h); padding: 10rpx 0 12rpx; }

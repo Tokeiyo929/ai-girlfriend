@@ -5181,6 +5181,20 @@ asyncTests.push(async function testFavFile() {
   ok("fs.wxss", favwxss.indexOf(".fav-search {") >= 0 && favwxss.indexOf(".fs-input {") >= 0 && favwxss.indexOf(".fs-ph {") >= 0, "收藏页 wxss：搜索胶囊样式落位（64rpx 高圆角灰底，placeholder 弱字色）");
 });
 
+asyncTests.push(async function testUserContactSend() {
+  // v1.458.0 我侧发名片（微信 ⊕→名片→通讯录选人 同构）：她能引荐他的人物志朋友，他也能把她
+  // 的人物志朋友推荐给她——同一份 friends 卷宗双向用。composer 出形状、聊天页出浮层与发送链
+  const composeSrc = require("fs").readFileSync(__dirname + "/../miniprogram/application/messageComposer.js", "utf-8");
+  ok("uc.compose", composeSrc.indexOf("function userContact(options)") >= 0 && composeSrc.indexOf('contact: { name, role: String(o.role || ""), line: "" }') >= 0 && composeSrc.indexOf('content: "[名片] " + name') >= 0 && composeSrc.indexOf("userContact,") >= 0, "消息构造（messageComposer.js userContact）：contact {name, role, line: \"\"} 纯结构落他侧名片消息——微信推荐名片卡上只有名字和头衔，没有长导语（导语是引荐人随卡配的聊天文字），line 恒空点卡浮层 wx:if 守空自然豁免；content 保留「[名片] 名字」占位给文字层/预览/搜索");
+  const chatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("uc.plus", chatSrc.indexOf("onPlusContact() {") >= 0 && chatSrc.indexOf("contactPickOpen: true, contactList: contactBook.CONTACTS") >= 0, "⊕ 名片格接线（chat.js onPlusContact）：dismissPlus 收 ⊕ 面板后开名片选择浮层，数据源就是 utils/contact.js 的 CONTACTS 五人（她引荐谁、我推荐谁同一份 friends 卷宗）；streaming 与无密钥守卫同 onPlusFile 家族");
+  ok("uc.send", chatSrc.indexOf("messageComposer.userContact({") >= 0 && chatSrc.indexOf('requestAi(messages, "【他给你推荐了" + c.name + "的名片】') >= 0 && chatSrc.indexOf("closeContactPick() {") >= 0, "点选即发（chat.js pickContact）：userContact 落账 role:\"user\" 带 contact 进 LLM 历史（他真实推荐过的人要被记住），本轮 sysExtra 注入她能接住的轻锚（名片上只有名字和身份，line 是她的口吻导语不给模型）；点遮罩 closeContactPick 零落库（微信选人页取消同款零打扰）");
+  const chatWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  ok("uc.wxml", chatWxml.indexOf('bindtap="onPlusContact"') >= 0 && chatWxml.indexOf('wx:if="{{contactPickOpen}}"') >= 0 && chatWxml.indexOf('bindtap="pickContact"') >= 0 && chatWxml.indexOf('bindtap="closeContactPick"') >= 0, "⊕ 名片格 + 选择浮层（chat.wxml）：plus-cell 名片格挂 onPlusContact；浮层同 plus-mask/plus-panel 家族，人物志五人列表点选即发（data-index 定位），点遮罩取消");
+  const chatWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  ok("uc.wxss", chatWxss.indexOf(".plus-icon-contact {") >= 0 && chatWxss.indexOf(".contact-panel {") >= 0 && chatWxss.indexOf(".ctpick-ava {") >= 0, "浮层样式（chat.wxss）：plus-icon-contact 同 plus-icon-file 纯 css 块家族（名片卡上人形，头圆+肩弧）；contact-panel 首字圆头像（同聊天名片卡 ct-ava 青绿）+ 名字/身份两行，微信通讯录选人同构");
+});
+
 asyncTests.push(async function testFavorite() {
   // v1.189.0 收藏（微信长按→收藏同构）：消息副本独立留存，清空聊天记录不动它
   const store = require("../miniprogram/utils/store");

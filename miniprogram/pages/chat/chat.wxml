@@ -318,6 +318,10 @@
               <view class="plus-cell" bindtap="onPlusFile">
                   <view class="plus-icon-file"></view><view class="plus-label">文件</view>
                 </view>
+              <!-- 名片（v1.458.0，微信 ⊕→名片 同构）：推荐人物志朋友给她，链路见 onPlusContact -->
+              <view class="plus-cell" bindtap="onPlusContact">
+                  <view class="plus-icon-contact"></view><view class="plus-label">名片</view>
+                </view>
         </view>
       </swiper-item>
       <swiper-item>
@@ -405,6 +409,23 @@
       <view class="edit-cancel" bindtap="onOcrClose">关闭</view>
       <view class="edit-save" bindtap="onOcrCopy">复制全文</view>
     </view>
+  </view>
+
+  <!-- 名片选择浮层（v1.458.0，微信 ⊕→名片→通讯录选人 同构）：人物志 friends 卷五人列表，
+       点选即发名片卡到当前对话；点遮罩取消零落库（微信选人页取消同款零打扰） -->
+  <view wx:if="{{contactPickOpen}}" class="plus-mask" bindtap="closeContactPick"></view>
+  <view wx:if="{{contactPickOpen}}" class="plus-panel contact-panel open">
+    <view class="ctpick-title">选择联系人</view>
+    <view class="ctpick-list">
+      <view wx:for="{{contactList}}" wx:key="name" class="ctpick-cell" data-index="{{index}}" bindtap="pickContact">
+        <view class="ctpick-ava">{{item.name[0]}}</view>
+        <view class="ctpick-main">
+          <view class="ctpick-name">{{item.name}}</view>
+          <view class="ctpick-role">{{item.role}}</view>
+        </view>
+      </view>
+    </view>
+    <view class="ctpick-hint">点选即发 · 点空白处取消</view>
   </view>
 
   <!-- 文件预览浮层（v1.409.0，微信文件预览页 同构收窄）：彩色后缀角标+文件名+大小行+发送时间，

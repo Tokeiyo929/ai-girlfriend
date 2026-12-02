@@ -55,6 +55,21 @@ function userFile(options) {
   };
 }
 
+// 我推荐名片（v1.458.0，微信 ⊕→名片 同构）：微信推荐名片卡上只有名字和头衔，没有长导语
+// （导语是引荐人说的话，落在他随卡片配的聊天文字里）——line 恒空，点卡浮层 wx:if 守空
+function userContact(options) {
+  const o = options || {};
+  const name = String(o.name || "").trim();
+  if (!name) return null;
+  return {
+    id: o.id,
+    role: "user",
+    contact: { name, role: String(o.role || ""), line: "" },
+    content: "[名片] " + name,
+    ts: timestamp(o.ts)
+  };
+}
+
 function voice(options) {
   const o = options || {};
   return {
@@ -84,4 +99,4 @@ function pat(options) {
   return { id: o.id, role: "pat", content: o.content || "", ts: timestamp(o.ts) };
 }
 
-module.exports = { location, missedCall, userMedia, userFile, voice, game, pat };
+module.exports = { location, missedCall, userMedia, userFile, userContact, voice, game, pat };
