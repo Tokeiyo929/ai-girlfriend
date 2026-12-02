@@ -246,9 +246,10 @@ function maybeDice(opts) {
   });
 }
 
-// 她主动打来语音电话（v1.267.0，微信「对方邀请你语音通话」同构）：回复前小概率她直接来电
-// ——不想打字了想听声音/带情绪想当面说清。门控（档位 upset 高位/轮数/24h 冷却）与来电语境
-// （opener 接起第一句 + note）在 callin.decide，编排层只管弹横幅、拒接落灰字、接听交接。
+// 她主动打来语音/视频电话（v1.267.0 语音，v1.463.0 扩视频——微信「对方邀请你通话」同构）：
+// 回复前小概率她直接来电——不想打字了想听声音/带情绪想当面说清/高兴的事想被看见。
+// 门控（档位 upset 高位/轮数/24h 冷却）与来电语境（opener 接起第一句 + note + mode）在
+// callin.decide，编排层只管弹横幅、拒接落灰字、接听交接。
 function maybeCallin(opts) {
   const o = opts || {};
   const m = mood.loadMood(o.now || Date.now());
@@ -256,6 +257,7 @@ function maybeCallin(opts) {
     tier: mood.moodTier(m).key,
     rand: o.rand,
     pick: o.pick,
+    vrand: o.vrand,
     lastAt: o.lastAt,
     now: o.now,
     rounds: o.rounds

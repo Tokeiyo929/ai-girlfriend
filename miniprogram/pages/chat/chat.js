@@ -135,7 +135,7 @@ Page({
     renderList: [],
     inputText: "",
     hasInput: false,
-    callin: { open: false, opener: "", note: "" }, // 她主动来电浮条（v1.267.0，接听/挂断）
+    callin: { open: false, opener: "", note: "", mode: "voice" }, // 她主动来电浮条（v1.267.0 语音，v1.463.0 扩视频，接听/挂断）
     streaming: false,
     ghostTyping: false, // 输入中抖动（v1.406.0）：迟滞期标题亮熄变奏的页面态，与 streaming 共用标题三元
     scrollInto: "",
@@ -523,7 +523,7 @@ Page({
       }
     });
     if (call.duration) {
-      hist.push({ id: "m" + this.msgSeq++, role: "pat", content: "通话时长 " + call.duration, ts: Date.now() });
+      hist.push({ id: "m" + this.msgSeq++, role: "pat", content: (call.video ? "视频通话时长 " : "通话时长 ") + call.duration, ts: Date.now() });
     }
     this.setMessages(hist);
     this.scrollBottom(true);
@@ -1451,18 +1451,20 @@ Page({
   onDiceTap() { this.sendGame("dice"); },
   onRpsTap() { this.sendGame("rps"); },
 
-  // 她的来电浮条（v1.267.0，微信来电浮条同构）：接听→通话页她先开口（opener/note 单条
-  // 交接键走 callTranscript 同配方），拒接→落灰字「未接听」（pat 家族不进 LLM，通话记录
-  // 行微信里也没人拿它聊天），横幅收起。挂断落账用账本唯一写入门（这里就是聊天页）。
+  // 她的来电浮条（v1.267.0 语音，v1.463.0 扩视频——微信来电浮条同构）：接听→通话页她先
+  // 开口（opener/note/mode 单条交接键走 callTranscript 同配方，视频带 video=1 进页即开
+  // 她画面态），拒接→落灰字「未接听」（pat 家族不进 LLM，通话记录行微信里也没人拿它
+  // 聊天），横幅收起。挂断落账用账本唯一写入门（这里就是聊天页）。
   callinAnswer() {
     const c = this.data.callin || {};
-    this.setData({ callin: { open: false, opener: "", note: "" } });
-    handoffs.put("callIncoming", { opener: c.opener || "喂？", note: c.note || "" });
-    wx.navigateTo({ url: "/pages/call/call?mode=incoming" });
+    this.setData({ callin: { open: false, opener: "", note: "", mode: "voice" } });
+    handoffs.put("callIncoming", { opener: c.opener || "喂？", note: c.note || "", mode: c.mode || "voice" });
+    wx.navigateTo({ url: "/pages/call/call?mode=incoming" + (c.mode === "video" ? "&video=1" : "") });
   },
   callinDecline() {
-    this.setData({ callin: { open: false, opener: "", note: "" } });
-    const hist = this.messages.concat(messageComposer.missedCall({ id: "m" + this.msgSeq++, ts: Date.now() }));
+    const c = this.data.callin || {};
+    this.setData({ callin: { open: false, opener: "", note: "", mode: "voice" } });
+    const hist = this.messages.concat(messageComposer.missedCall({ id: "m" + this.msgSeq++, ts: Date.now(), video: c.mode === "video" }));
     store.saveHistory(hist);
     this.setMessages(hist);
     this.scrollBottom(true);
@@ -1758,10 +1760,10 @@ Page({
   // 不来电；24h 冷却账 store 独立键。接听→通话页（mode=incoming，她先开口），拒接→落灰字
   // 「未接听」（pat 家族不进 LLM，微信拒接也只留一条通话记录行没人拿它聊天）。
   if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys) {
-    const ci = chatFlow.maybeCallin({ rand: Math.random(), pick: Math.random(), lastAt: store.loadCallinAt(), rounds: hist.length });
+    const ci = chatFlow.maybeCallin({ rand: Math.random(), pick: Math.random(), vrand: Math.random(), lastAt: store.loadCallinAt(), rounds: hist.length });
     if (ci) {
       store.saveCallinAt(Date.now());
-      this.setData({ callin: { open: true, opener: ci.opener, note: ci.note } });
+      this.setData({ callin: { open: true, opener: ci.opener, note: ci.note, mode: ci.mode || "voice" } });
       return; // 她这轮只来电不回话（微信来电同款，话到电话里说）
     }
   }

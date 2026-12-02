@@ -27,7 +27,8 @@ function amount(value) {
 
 function missedCall(options) {
   const o = options || {};
-  return { id: o.id, role: "pat", content: "未接听——她给你打了个语音通话", ts: timestamp(o.ts) };
+  // v1.463.0 视频来电同款拒接行（微信通话记录行同构，灰字 pat 家族不进 LLM）
+  return { id: o.id, role: "pat", content: o.video ? "未接听——她给你打了个视频通话" : "未接听——她给你打了个语音通话", ts: timestamp(o.ts) };
 }
 
 function userMedia(options) {

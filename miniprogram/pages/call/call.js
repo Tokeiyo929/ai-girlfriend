@@ -4,7 +4,9 @@
 // （pat 家族，微信通话后只落一条通话记录同构）。账本写入只发生在聊天页（唯一写入门），
 // 通话整段走 callTranscript 单条交接（同 searchJump 配方），通话页零直写。
 // 视频通话（v1.460.0，微信 ⊕→视频通话 同构）同页视频态：她画面=心动相册照片轮播
-// （无照片回退大头像），我画面=<camera> 小窗（拒绝授权只关窗不阻塞），语音链路全复用。
+// （无照片回退大头像），我画面=<camera> 小窗（拒绝授权只关窗不阻塞），语音链路全复用；
+// v1.463.0 她主动打来的视频（mode=incoming&video=1）进页同态，灰字「视频通话时长」按
+// 交接 video 标志分岔（聊天页入账侧）。
 const config = require("../../utils/config");
 const chatFlow = require("../../utils/chatFlow");
 const store = require("../../utils/store");
@@ -80,10 +82,11 @@ Page({
         });
       }
     });
-    // 视频通话（v1.460.0）：mode=video 进来即视频态。她的画面=心动相册照片轮播（8s 一换，
+    // 视频通话（v1.460.0；v1.463.0 来电视频同态）：mode=video 进来即视频态，她拨的视频
+    // （mode=incoming&video=1）同样进页即开。她的画面=心动相册照片轮播（8s 一换，
     // 微信视频里她在动的感觉；无照片回退大头像），我画面=<camera> 小窗（授权拒绝只关窗
     // 不阻塞通话——还能看她+说话）。照片池进页快照：通话中加照片不换这轮的画面。
-    if (options && options.mode === "video") {
+    if (options && (options.mode === "video" || (options.mode === "incoming" && options.video === "1"))) {
       this.photos = store.loadGallery();
       this.setData({ video: true, camOpen: true, photoSrc: this.photos[0] || "" });
       this.startPhotoWheel();
@@ -399,7 +402,8 @@ Page({
     try { this.audio.destroy(); } catch (e) { /* 未播放 */ }
     const duration = this.data.ringing ? "" : this.data.timeLabel; // 振铃中挂断=没接通，无时长
     if (this.transcript.length) {
-      handoffs.put("callTranscript", { messages: this.transcript, duration });
+      // v1.463.0 video 标志随段交接：聊天页灰字「视频通话时长」按这个分岔（微信通话记录行同构）
+      handoffs.put("callTranscript", { messages: this.transcript, duration, video: this.data.video });
     }
     if (!silent) wx.navigateBack({ fail() {} });
   }
