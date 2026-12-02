@@ -284,6 +284,7 @@ Page({
     }
     if (this.data.recording) {
       this._voiceDrop = true; // 挂断打断按住：录音收尾但结果丢弃（onStop 回调 destroyed 守卫双保险）
+      this.setData({ recording: false }); // 录态同步复位：不等异步 onStop，挂断瞬间 UI 就是对的
       try { this.recorder.stop(); } catch (e) { /* 未在录 */ }
     }
     try { this.audio.destroy(); } catch (e) { /* 未播放 */ }
