@@ -265,4 +265,23 @@
       <view wx:if="{{pubVis}}" class="vis-check">✓</view>
     </view>
   </view>
+
+  <!-- 编辑浮层（v1.491.0，微信编辑朋友圈 同构）：textarea 预填原文（wx.showModal editable
+       无法预填，自定义浮层复用 nt 家族），保存走 momentsMine.edit，拒收 toast 保持开着 -->
+  <view wx:if="{{editOpen}}" class="nt-mask" bindtap="onEditClose"></view>
+  <view wx:if="{{editOpen}}" class="nt-panel">
+    <view class="nt-head">
+      <view class="nt-cancel" bindtap="onEditClose">取消</view>
+      <view class="nt-title">编辑</view>
+      <view class="nt-save" bindtap="onEditSave">保存</view>
+    </view>
+    <textarea
+      class="pub-text"
+      value="{{editText}}"
+      bindinput="onEditText"
+      maxlength="600"
+      auto-height
+      focus
+    />
+  </view>
 </view>

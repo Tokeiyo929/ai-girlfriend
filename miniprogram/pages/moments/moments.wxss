@@ -696,3 +696,12 @@
   font-size: 22rpx;
   color: var(--wx-fg-weak);
 }
+
+/* 编辑浮层保存钮（v1.491.0，微信编辑朋友圈右上「保存」同构）：nt-head 右槽同位，
+   链接蓝同 pub-send 家族 */
+.nt-save {
+  width: 120rpx;
+  text-align: right;
+  font-size: 32rpx;
+  color: var(--wx-link);
+}

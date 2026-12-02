@@ -39,6 +39,9 @@ Page({
     // "mine"=我的相册（只看我的动态含置顶，微信点自己封面头像→自己的相册同构）
     album: "",
     renderN: feed.RENDER_N, // 滚动加载窗口（v1.489.0，初始一页，onReachBottom 每次追加一页）
+    editOpen: false, // 编辑浮层（v1.491.0，微信编辑朋友圈同构：textarea 预填原文）
+    editKey: "",
+    editText: "",
     statusBarH: 44,
     cameraRight: 100, // 相机右缘距屏幕右缘（onLoad 按胶囊实测，兜底 100px 让开胶囊）
     noticeRight: 142, // 铃铛右缘（相机左侧同款绝对定位，onLoad = cameraRight + 42）
@@ -687,25 +690,29 @@ Page({
     });
   },
 
-  // 编辑动态文字（v1.486.0，微信长按自己朋友圈→编辑 同构）：弹输入框带原文预填
-  //（wx.showModal editable，基础库 2.17.1+），确认后 momentsMine.edit 落账 refresh——
-  // 图/视频/位置/置顶/私密/她的互动账全保留（微信同款编辑只改文字），空文案且没图没
-  // 视频账层拒收 toast；取消/失败零改动
+  // 编辑动态文字（v1.486.0，微信长按自己朋友圈→编辑 同构；v1.491.0 收自定义浮层——
+  // wx.showModal editable 无法预填原文，微信编辑朋友圈输入框里带原文改一字直接保存，
+  // 复用 nt 面板家族：textarea 预填原文，保存走 momentsMine.edit 拒收 toast 保持浮层
+  // 开着改，取消零改动。图/视频/位置/置顶/私密/她的互动账全保留（微信同款编辑只改文字））
   onEditMine(it) {
-    wx.showModal({
-      title: "编辑",
-      editable: true,
-      placeholderText: it.text || "说点什么…",
-      success: (r) => {
-        if (!r.confirm) return; // 取消不改
-        if (!momentsMine.edit(it.key, r.content)) {
-          wx.showToast({ title: "没图没视频，得写点什么", icon: "none" });
-          return;
-        }
-        this.refresh();
-      },
-      fail() {}
-    });
+    this.setData({ editOpen: true, editKey: it.key, editText: it.text });
+  },
+
+  onEditText(e) {
+    this.setData({ editText: e.detail.value });
+  },
+
+  onEditClose() {
+    this.setData({ editOpen: false });
+  },
+
+  onEditSave() {
+    if (!momentsMine.edit(this.data.editKey, this.data.editText)) {
+      wx.showToast({ title: "没图没视频，得写点什么", icon: "none" });
+      return; // 拒收浮层保持开着改（纯文字动态编成空条账层不收）
+    }
+    this.setData({ editOpen: false });
+    this.refresh();
   },
 
   // 动态头像/署名进资料页（v1.476.0，微信朋友圈点头像进 TA 资料页 同构）：她的动态进她
