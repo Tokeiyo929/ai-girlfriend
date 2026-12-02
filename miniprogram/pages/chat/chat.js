@@ -1408,6 +1408,30 @@ Page({
     });
   },
 
+  // 添加到表情（v1.461.0，微信长按图片→添加到表情 同构）：聊天里的图拷进 /aigf_sticker
+  // 进表情包面板——消费端与 ⊕面板表情包格（addSticker）同一份清单、同一套 cleanDir
+  // keepSet 卫生（清单里不在的文件会被当孤儿清掉），拷贝只增不删
+  stickerFromMsg(m) {
+    if (!m || !m.imgPath) return;
+    const dest = STICKER_DIR + "/s" + Date.now() + ".jpg";
+    fsm.mkdir({
+      dirPath: STICKER_DIR,
+      recursive: true,
+      complete: () => fsm.copyFile({
+        srcPath: m.imgPath,
+        destPath: dest,
+        success: () => {
+          const stickers = store.loadStickers();
+          stickers.push(dest);
+          store.saveStickers(stickers);
+          this.setData({ stickers });
+          wx.showToast({ title: "已添加到表情", icon: "success" });
+        },
+        fail: () => wx.showToast({ title: "没存下来", icon: "none" })
+      })
+    });
+  },
+
   sendSticker(e) {
     if (this.data.streaming || !this.checkApiKey()) return;
     const path = e.currentTarget.dataset.path;
@@ -2047,8 +2071,9 @@ Page({
     const id = e.currentTarget.dataset.id;
     const m = this.messages.find((x) => x.id === id);
     if (!m || m.role !== "ai" || m.failed || !m.content) return;
-    // 图片消息（v1.445.0，微信长按图片→保存图片/提取文字 同构）：她的图描述可复制，出微信同款保存+提取
-    const items = m.imgPath && !m.recalled ? ["复制", "收藏", "保存图片", "提取文字"] : ["复制", "收藏"];
+    // 图片消息（v1.445.0，微信长按图片→保存图片/提取文字 同构）：她的图描述可复制，出微信同款保存+提取；
+    // 添加到表情（v1.461.0，微信长按图片→添加到表情 同构）：她的表情包图也能收进表情面板
+    const items = m.imgPath && !m.recalled ? ["复制", "收藏", "保存图片", "提取文字", "添加到表情"] : ["复制", "收藏"];
     const last = this.messages[this.messages.length - 1];
     if (!this.data.streaming) {
       items.push("引用");
@@ -2099,6 +2124,7 @@ Page({
         else if (pick === "收藏") this.favoriteMsg(m);
         else if (pick === "保存图片") this.saveChatPhoto(m);
         else if (pick === "提取文字") this.extractText(m);
+        else if (pick === "添加到表情") this.stickerFromMsg(m);
         else wx.setClipboardData({ data: m.content });
       }
     });
@@ -2122,8 +2148,9 @@ Page({
       items = m.content && m.content !== "[语音]" ? ["复制", "收藏"] : ["收藏"];
     } else if (m.imgPath) {
       // 纯图消息（v1.220.0）：无字可复制不出复制项，出微信长按图片→保存图片；
-      // 提取文字（v1.445.0，微信长按图片→提取文字 同构）：截图发她看之前先自查图里写了什么
-      items = ["收藏", "保存图片", "提取文字"];
+      // 提取文字（v1.445.0，微信长按图片→提取文字 同构）：截图发她看之前先自查图里写了什么；
+      // 添加到表情（v1.461.0，微信长按图片→添加到表情 同构）：同 ⊕面板表情包格同一份清单
+      items = ["收藏", "保存图片", "提取文字", "添加到表情"];
     } else {
       items = ["复制", "收藏"];
     }
@@ -2149,6 +2176,7 @@ Page({
         else if (pick === "收藏") this.favoriteMsg(m);
         else if (pick === "保存图片") this.saveChatPhoto(m);
         else if (pick === "提取文字") this.extractText(m);
+        else if (pick === "添加到表情") this.stickerFromMsg(m);
         else wx.setClipboardData({ data: m.content || "" });
       }
     });

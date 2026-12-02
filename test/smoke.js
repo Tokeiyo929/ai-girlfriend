@@ -3851,7 +3851,7 @@ asyncTests.push(async function testSavePhoto() {
   // v1.220.0 长按图片保存到相册（微信长按图片→保存图片同构）：纯图消息菜单收窄成
   // 收藏/保存图片（无字可复制不出复制项），saveImageToPhotosAlbum 直存原图
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
-  ok("sp.menu", src.indexOf('items = ["收藏", "保存图片", "提取文字"];') >= 0 && src.indexOf("} else if (m.imgPath) {") >= 0, "纯图分支在复制/收藏前拦截（v1.445.0 起带提取文字项，ocr.wire 同域）");
+  ok("sp.menu", src.indexOf('items = ["收藏", "保存图片", "提取文字", "添加到表情"];') >= 0 && src.indexOf("} else if (m.imgPath) {") >= 0, "纯图分支在复制/收藏前拦截（v1.445.0 起带提取文字项，v1.461.0 起带添加到表情，ocr.wire 同域）");
   ok("sp.handler", src.indexOf("saveChatPhoto(m);") >= 0 && src.indexOf("wx.saveImageToPhotosAlbum") >= 0 && src.indexOf("filePath: m.imgPath") >= 0, "菜单命中走直存原图");
   ok("sp.feedback", src.indexOf('title: "已保存"') >= 0 && src.indexOf('err.errMsg.indexOf("auth deny") < 0') >= 0 && src.indexOf("wx.openSetting()") >= 0, "成功 toast，拒授权才弹引导去设置");
 });
@@ -4085,7 +4085,7 @@ asyncTests.push(async function testAiVoice() {
   const aiOcrSrc = read("utils/ai.js");
   const ocrWxss = read("pages/chat/chat.wxss");
   ok("ocr.mod", aiOcrSrc.indexOf("function transcribeImage(settings, photo)") >= 0 && aiOcrSrc.indexOf("temperature: 0") >= 0 && aiOcrSrc.indexOf("detail: \"original\"") >= 0 && aiOcrSrc.indexOf("/^无字[。.\\s]*$/.test(text)") >= 0 && aiOcrSrc.indexOf("translateText, transcribeImage") >= 0, "ai 层识图逐字转录（describePhoto 同款请求形状+容错）：temperature 0 逐字精确，返回三态 null=失败/\"\"=无字哨兵/非空=转录全文，导出成对");
-  ok("ocr.wire", src.indexOf('const items = m.imgPath && !m.recalled ? ["复制", "收藏", "保存图片", "提取文字"] : ["复制", "收藏"];') >= 0 && src.indexOf('items = ["收藏", "保存图片", "提取文字"];') >= 0 && src.indexOf("async extractText(m)") >= 0 && src.indexOf("ai.transcribeImage(this.settings, photo)") >= 0 && src.indexOf('title: "正在识别…"') >= 0 && src.indexOf("提取失败（需要识图模型）") >= 0 && src.indexOf('title: "图里没有字"') >= 0 && src.indexOf("this.extractText(m);") >= 0 && src.indexOf("composerLifted: true") >= 0, "两处长按菜单出提取文字（她图复制描述+保存+提取、他图收藏+保存+提取）+extractText 链（读图复用 readPhotoData→loading→三态明示：失败/无字 toast、有字开面板），识图链与 describeLatestPhoto 同源零新配置，流式中拦");
+  ok("ocr.wire", src.indexOf('const items = m.imgPath && !m.recalled ? ["复制", "收藏", "保存图片", "提取文字", "添加到表情"] : ["复制", "收藏"];') >= 0 && src.indexOf('items = ["收藏", "保存图片", "提取文字", "添加到表情"];') >= 0 && src.indexOf("async extractText(m)") >= 0 && src.indexOf("ai.transcribeImage(this.settings, photo)") >= 0 && src.indexOf('title: "正在识别…"') >= 0 && src.indexOf("提取失败（需要识图模型）") >= 0 && src.indexOf('title: "图里没有字"') >= 0 && src.indexOf("this.extractText(m);") >= 0 && src.indexOf("composerLifted: true") >= 0, "两处长按菜单出提取文字（她图复制描述+保存+提取、他图收藏+保存+提取；v1.461.0 起两菜单同插添加到表情，ae.* 同域）+extractText 链（读图复用 readPhotoData→loading→三态明示：失败/无字 toast、有字开面板），识图链与 describeLatestPhoto 同源零新配置，流式中拦");
   ok("ocr.ui", wxml.indexOf('class="plus-panel ocr-panel') >= 0 && wxml.indexOf('<text class="ocr-text" user-select>{{ocrText}}</text>') >= 0 && wxml.indexOf('bindtap="onOcrCopy"') >= 0 && wxml.indexOf("复制全文") >= 0 && ocrWxss.indexOf(".ocr-panel {") >= 0 && ocrWxss.indexOf(".ocr-body {") >= 0 && ocrWxss.indexOf("user-select: text;") >= 0 && src.indexOf('this.closeSheet("ocr", { ocrOpen: false, ocrText: "" });') >= 0, "结果面板复用 plus-panel 半屏骨架与 edit-actions 按钮族（同家族零新样式族）：全文 user-select 可长按自选复制 + 「复制全文」一键 + 关闭/点遮罩走 closeSheet 动画家族");
 });
 
@@ -4876,6 +4876,15 @@ asyncTests.push(async function testVideoCall() {
   ok("cv.page", callSrc.indexOf("const VIDEO_EXTRA =") >= 0 && callSrc.indexOf("【你们正在视频通话中】这不是打字聊天") >= 0 && callSrc.indexOf("(this.data.video ? VIDEO_EXTRA : CALL_EXTRA) + (this.callinExtra || \"\")") >= 0 && callSrc.indexOf("onModeToggle() {") >= 0 && callSrc.indexOf("onCamToggle() {") >= 0 && callSrc.indexOf("scope.camera") >= 0 && callSrc.indexOf("this.stopPhotoWheel(); // 视频轮播同收（onUnload 兜底走这里）") >= 0, "视频态核心（call.js）：视频版叮嘱同语音版口径只换场景词（她画面是这侧视觉呈现不进提示词——模型不该知道对着照片墙），requestTurn 按态选词；切语音/视频互切（照片下标跨切换保留不闪跳）、我画面开关（拒绝过权限引导 openSetting 同录音口径）、挂断/onUnload 收轮播");
   ok("cv.wxml", callWxml.indexOf('wx:if="{{video && !ringing}}"') >= 0 && callWxml.indexOf('class="call-video-feed"') >= 0 && callWxml.indexOf("<camera") >= 0 && callWxml.indexOf('bindtap="onCamToggle"') >= 0 && callWxml.indexOf('bindtap="onModeToggle"') >= 0 && callWxml.indexOf('binderror="onPhotoFail"') >= 0 && callWxml.indexOf('wx:if="{{!(video && !ringing)}}"') >= 0, "视频画面层（call.wxml）：接通后全屏她的画面（photoSrc||avatarSrc，再回退灰人像 SVG 同 call-top 口径）+右下 <camera> 小窗（关窗态虚线框点一下重开）+字幕/按钮全叠画面上（call-top 头像圆在视频态让位）；按钮组三/四钮：语音态中间切视频、视频态摄像头开关+切语音");
   ok("cv.wxss", callWxss.indexOf(".call-video {") >= 0 && callWxss.indexOf(".call-video-cam {") >= 0 && callWxss.indexOf(".call-video-cam-off") >= 0 && callWxss.indexOf(".call-btns.four {") >= 0 && callWxss.indexOf(".call-cam.off") >= 0 && callWxss.indexOf("z-index: 1;") >= 0, "视频层样式（call.wxss）：画面层 fixed 垫底 z-index:0，字幕/输入/按钮内容块统一抬层 relative+z-index:1（语音态无画面层抬层无感）；我画面小窗右下 220×300（字幕区上方，微信我画面位），关窗态虚线框；四钮 gap 收窄 648rpx 不出屏，摄像头关态半透白同免提关口径");
+});
+
+asyncTests.push(async function testStickerFromMsg() {
+  // v1.461.0 长按图片→添加到表情（微信长按图片→添加到表情 同构）：聊天里的图拷进
+  // /aigf_sticker 进表情包面板，消费端与 ⊕面板表情包格同一份清单同一套 keepSet 卫生
+  const chatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+
+  ok("ae.menu", (chatSrc.split("添加到表情").length - 1) >= 4, "双菜单四锚（chat.js）：她的图菜单+我的图菜单各出「添加到表情」项，两条分发链各接 stickerFromMsg（分发按 pick 字符串不按下标，插位不挪既有位次）");
+  ok("ae.add", chatSrc.indexOf("stickerFromMsg(m) {") >= 0 && chatSrc.indexOf("srcPath: m.imgPath") >= 0 && chatSrc.indexOf('STICKER_DIR + "/s" + Date.now() + ".jpg"') >= 0 && chatSrc.indexOf("store.saveStickers(stickers)") >= 0 && chatSrc.indexOf('wx.showToast({ title: "已添加到表情", icon: "success" })') >= 0, "拷贝链（chat.js）：聊天图拷 /aigf_sticker/s+时间戳.jpg 落表情清单并 setData stickers（面板即时刷新），清单只存路径、文件由 toggleSticker 的 cleanDir keepSet 家族回收——拷贝只增不删，与收藏/视频/语音目录同构");
 });
 
 asyncTests.push(async function testContactShare() {
