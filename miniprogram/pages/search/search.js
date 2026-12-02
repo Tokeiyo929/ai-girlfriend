@@ -3,6 +3,8 @@
 // 用户侧传大 limit 全量出结果；点结果原路跳回聊天页滚到那条消息（storage 单条交接）。
 // v1.197.0 起加分类 tab（微信搜索页「全部/图片」同构）：点「图片」免关键词直接出照片墙。
 // v1.200.0 补「日期」分类（微信搜索页 全部/图片/日期 三分类齐）：列出有消息的日子，点某天跳回那天第一条。
+// v1.446.0 补「语音」分类（微信查找聊天内容语音 tab 同构）：账本里她念的 TTS 和我发的录音
+// 想再听只能滚回原位，语音条此刻才有处翻——列表行内直接可播（点行跳回原消息）。
 const store = require("../../utils/store");
 const config = require("../../utils/config");
 const hs = require("../../utils/historySearch");
@@ -12,14 +14,18 @@ const searchSession = require("../../application/searchSession");
 
 Page({
   data: {
-    tab: "all", // all=全部（文字搜索） img=图片（照片墙） date=日期（日子列表）
+    tab: "all", // all=全部（文字搜索） img=图片（照片墙） date=日期（日子列表） voice=语音（语音列表）
     keyword: "",
     results: [],
     searched: false,
     photos: [],
     dates: [],
+    voices: [],
+    playingVoice: "",
     hist: []
   },
+
+  audio: null, // 语音 tab 播放器单例（InnerAudioContext 惰性建，离开语音 tab 销毁）
 
   onLoad(options) {
     this.setData({ hist: searchSession.loadHistory() });
@@ -75,13 +81,16 @@ Page({
     });
   },
 
-  // 微信搜索分类同构：tab 切换，点「图片」收照片墙、点「日期」收日子列表（均无需关键词）
+  // 微信搜索分类同构：tab 切换，点「图片」收照片墙、点「日期」收日子列表、
+  // 点「语音」收语音列表（均无需关键词）。离开语音 tab 停掉播放
   onTabTap(e) {
     const tab = e.currentTarget.dataset.tab;
     if (tab === this.data.tab) return;
+    if (this.data.tab === "voice") this.stopVoice();
     this.setData({ tab });
     if (tab === "img") this.collectPhotos();
     if (tab === "date") this.collectDates();
+    if (tab === "voice") this.collectVoices();
   },
 
   // 照片墙：账本里所有带图消息倒序（最新在前）。表情包不算图片（sticker 标志排除），
@@ -171,5 +180,61 @@ Page({
   // 点某天跳回那天第一条消息
   onDateTap(e) {
     this.jumpBack(e.currentTarget.dataset.index);
+  },
+
+  // 语音分类（v1.446.0，微信查找聊天内容语音 tab 同构）：账本里全部语音消息倒序
+  //（她念的 TTS 和我发的录音一并列出）。撤回时 voicePath 已清空，天然不出现；
+  // [语音] 占位（转写失败/没开 ASR 的录音）不冒充文字，转写行留空只显示时长。
+  collectVoices() {
+    const history = store.loadHistory();
+    const voices = history
+      .map((m, index) => ({
+        index,
+        who: m.role === "user" ? "我" : (config.loadSettings().personaName || "TA"),
+        when: exporter.fmtTime(m.ts),
+        sec: Math.max(1, m.voiceSec || 1),
+        text: m.content === "[语音]" ? "" : (m.content || "")
+      }))
+      .filter((v) => history[v.index].voicePath)
+      .reverse();
+    this.setData({ voices });
+  },
+
+  // 行内直接播（翻到就想听，不该逼用户先跳回聊天页再点气泡）：InnerAudioContext
+  // 惰性单例，点同一条即停，播完自动复位；跳转/切 tab/离页统一走 stopVoice 收口
+  playVoice(e) {
+    const index = e.currentTarget.dataset.index;
+    if (this.data.playingVoice === index) { this.stopVoice(); return; }
+    const m = store.loadHistory()[index];
+    if (!m || !m.voicePath) return;
+    this.stopVoice();
+    this.audio = wx.createInnerAudioContext();
+    this.audio.src = m.voicePath;
+    this.audio.onEnded(() => this.setData({ playingVoice: "" }));
+    this.audio.onError(() => {
+      wx.showToast({ title: "播放失败（录音文件可能已被清理）", icon: "none" });
+      this.setData({ playingVoice: "" });
+    });
+    this.audio.play();
+    this.setData({ playingVoice: index });
+  },
+
+  stopVoice() {
+    if (this.audio) {
+      this.audio.stop();
+      this.audio.destroy();
+      this.audio = null;
+    }
+    this.setData({ playingVoice: "" });
+  },
+
+  // 点语音行跳回原消息（与结果/照片/日子同一跳转通道），播放中先停
+  onVoiceTap(e) {
+    this.stopVoice();
+    this.jumpBack(e.currentTarget.dataset.index);
+  },
+
+  onUnload() {
+    this.stopVoice();
   }
 });

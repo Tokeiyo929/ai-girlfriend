@@ -3956,6 +3956,14 @@ asyncTests.push(async function testSearchHistory() {
   ok("st.wxml", searchWxml.indexOf('bindconfirm="onConfirm"') >= 0 && searchWxml.indexOf("tab === 'all' && !keyword && hist.length") >= 0 && searchWxml.indexOf('bindtap="onHistTap"') >= 0 && searchWxml.indexOf('bindtap="onHistClear"') >= 0 && searchWxml.indexOf("wx:key=\"*this\"") >= 0, "全部 tab 空词才回显，点词再搜/清空挂事件");
   ok("st.clear", spage.indexOf("清空搜索历史") >= 0 && (spage.indexOf("wx.setStorageSync(\"searchHist\", [])") >= 0 || spage.indexOf("searchSession.clearHistory()") >= 0), "modal 二次确认后清 storage 清视图");
   ok("st.wxss", searchWxss.indexOf(".hist-grid") >= 0 && searchWxss.indexOf("flex-wrap: wrap") >= 0 && searchWxss.indexOf(".hist-cell") >= 0 && searchWxss.indexOf("var(--wx-link)") >= 0, "灰胶囊流式格子+清空蓝字");
+  // 查找聊天记录「语音」分类（v1.446.0，微信搜索页语音 tab 同构）：账本全部语音消息
+  // 倒序列出（她念的 TTS+我发的录音），行内 chip 直接播（翻到就想听不该逼用户跳回），
+  // 播放态 chip 高亮，点行跳回原消息与结果/照片/日子同一 jumpBack
+  ok("vs.tab", spage.indexOf('if (tab === "voice") this.collectVoices()') >= 0 && spage.indexOf("voices: []") >= 0 && spage.indexOf('if (this.data.tab === "voice") this.stopVoice()') >= 0, "语音 tab 切换即收集，离开语音 tab 停掉播放");
+  ok("vs.collect", spage.indexOf(".filter((v) => history[v.index].voicePath)") >= 0 && spage.indexOf(".reverse()") >= 0 && spage.indexOf('m.content === "[语音]" ? "" : (m.content || "")') >= 0, "语音列表收账本带 voicePath 消息（撤回已清空天然不出现），[语音] 占位不冒充文字，倒序最新在前");
+  ok("vs.play", spage.indexOf("wx.createInnerAudioContext()") >= 0 && spage.indexOf("audio.src = m.voicePath") >= 0 && spage.indexOf("onEnded") >= 0 && spage.indexOf("this.audio.stop()") >= 0 && spage.indexOf("this.audio.destroy()") >= 0, "行内播放单例：src 指账本 voicePath，播完/出错复位，停止销毁收口");
+  ok("vs.wxml", searchWxml.indexOf('data-tab="voice"') >= 0 && searchWxml.indexOf("wx:elif=\"{{tab === 'date'}}\"") >= 0 && searchWxml.indexOf('catchtap="playVoice"') >= 0 && searchWxml.indexOf('bindtap="onVoiceTap"') >= 0, "第四 tab+date 改显式 elif+新语音块收尾，chip catchtap 播放与整行跳回互不串扰");
+  ok("vs.wxss", searchWxss.indexOf(".search-voice-chip") >= 0 && searchWxss.indexOf(".search-voice-chip.playing") >= 0 && searchWxss.indexOf("var(--wx-brand)") >= 0, "语音胶囊样式，播放中绿底高亮");
   // 搜一搜（v1.263.0，微信长按→搜一搜 同构）：纯文字消息长按菜单带「搜一搜」，带词跳搜索页
   // 自动查一发（q 参数进页即查+按确认同款入历史）；纯图/视频/[语音]占位不出词不演
   ok("ss.menu", src.split('pick === "搜一搜"').length - 1 === 2 && src.split("this.searchMsg(m)").length - 1 === 2 && src.split('items.push("搜一搜")').length - 1 === 2, "她/他的长按菜单各挂一个搜一搜，统一 items.push 挂菜单末尾（引用/重新生成/撤回位次不动）");

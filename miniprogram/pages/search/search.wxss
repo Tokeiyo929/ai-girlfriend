@@ -188,3 +188,41 @@
   font-size: 24rpx;
   color: var(--wx-fg-weak);
 }
+
+/* 语音分类（v1.446.0，微信语音 tab 同款）：白卡片行内语音胶囊，播放中高亮 */
+.voice-cell {
+  padding: 24rpx 32rpx;
+  border-bottom: 1rpx solid var(--wx-line);
+  background: var(--wx-card);
+}
+
+.voice-row {
+  margin-top: 16rpx;
+}
+
+.search-voice-chip {
+  display: inline-flex;
+  align-items: center;
+  min-width: 120rpx;
+  padding: 12rpx 24rpx;
+  border-radius: 32rpx;
+  background: var(--wx-card);
+  border: 1rpx solid var(--wx-line);
+  font-size: 26rpx;
+  color: var(--wx-fg);
+  justify-content: center;
+}
+
+.search-voice-chip.playing {
+  background: var(--wx-brand);
+  border-color: var(--wx-brand);
+  color: #fff;
+}
+
+.voice-transcript {
+  margin-top: 12rpx;
+  font-size: 26rpx;
+  line-height: 1.5;
+  color: var(--wx-fg-sub);
+  word-break: break-all;
+}

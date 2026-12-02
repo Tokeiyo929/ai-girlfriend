@@ -30,11 +30,12 @@
     </view>
   </view>
 
-  <!-- 分类 tab（v1.197.0 图片 + v1.200.0 日期，微信搜索页 全部/图片/日期 同构）：选中项加粗+绿短线 -->
+  <!-- 分类 tab（v1.197.0 图片 + v1.200.0 日期 + v1.446.0 语音，微信搜索页 全部/图片/日期/语音 同构）：选中项加粗+绿短线 -->
   <view class="tabs">
     <view class="tab {{tab === 'all' ? 'on' : ''}}" data-tab="all" bindtap="onTabTap">全部</view>
     <view class="tab {{tab === 'img' ? 'on' : ''}}" data-tab="img" bindtap="onTabTap">图片</view>
     <view class="tab {{tab === 'date' ? 'on' : ''}}" data-tab="date" bindtap="onTabTap">日期</view>
+    <view class="tab {{tab === 'voice' ? 'on' : ''}}" data-tab="voice" bindtap="onTabTap">语音</view>
   </view>
 
   <!-- 全部 tab：文字搜索结果列表 -->
@@ -78,7 +79,7 @@
   </block>
 
   <!-- 日期 tab（v1.200.0，微信搜索日期分类同构）：有消息的日子倒序，点某天跳回那天第一条 -->
-  <block wx:else>
+  <block wx:elif="{{tab === 'date'}}">
     <view class="date-list">
       <view
         wx:for="{{dates}}"
@@ -91,6 +92,32 @@
         <text class="date-count">{{item.count}} 条</text>
       </view>
       <view wx:if="{{!dates.length}}" class="empty">还没有聊天记录</view>
+    </view>
+  </block>
+
+  <!-- 语音 tab（v1.446.0，微信查找聊天内容语音 tab 同构）：全部语音消息倒序，
+       行内 chip 直接播（播放中变「停止」），点行其余处跳回原消息；转写文字灰字随行 -->
+  <block wx:else>
+    <view class="voice-list">
+      <view
+        wx:for="{{voices}}"
+        wx:key="index"
+        class="voice-cell"
+        data-index="{{item.index}}"
+        bindtap="onVoiceTap"
+      >
+        <view class="head-row">
+          <text class="who">{{item.who}}</text>
+          <text class="when">{{item.when}}</text>
+        </view>
+        <view class="voice-row">
+          <view class="search-voice-chip {{playingVoice === index ? 'playing' : ''}}" data-index="{{item.index}}" catchtap="playVoice">
+            {{playingVoice === index ? "停止" : "播放"}} · {{item.sec}}″
+          </view>
+        </view>
+        <view wx:if="{{item.text}}" class="voice-transcript">{{item.text}}</view>
+      </view>
+      <view wx:if="{{!voices.length}}" class="empty">还没有语音</view>
     </view>
   </block>
 </view>
