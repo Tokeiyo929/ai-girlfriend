@@ -1,5 +1,6 @@
 // 聊天记录持久化（本地 storage）。
 const storage = require("../platform/storage");
+const tts = require("./tts"); // 她的音色白名单/缺省（v1.526.0）——tts 只依赖 http，无环
 
 const HISTORY_KEY = "aigf_history";
 const MAX_KEEP = 500;
@@ -357,6 +358,25 @@ function saveAiVoice(on) {
   return on === true;
 }
 
+// ---- 她的音色（v1.526.0，SillyTavern TTS voice 同构）：独立键即存即生效（同身份预设
+// 家族口径），值是官方音色 id（bella/anna/…）；旧账无此键 → 缺省 bella 零行为变化 ----
+const TTS_VOICE_KEY = "aigf_tts_voice";
+
+function loadTtsVoice() {
+  const v = storage.get(TTS_VOICE_KEY);
+  return tts.VOICES.some((x) => x.id === v) ? v : tts.DEFAULT_VOICE;
+}
+
+function saveTtsVoice(id) {
+  const v = tts.VOICES.some((x) => x.id === id) ? id : tts.DEFAULT_VOICE;
+  try {
+    storage.set(TTS_VOICE_KEY, v);
+  } catch (e) {
+    // storage 异常静默
+  }
+  return v;
+}
+
 // ---- 听筒播放语音（v1.227.0，微信 设置→聊天→使用听筒播放语音 同构）：开关存布尔，
 // 开着时语音从听筒播放（像打电话），关了走扬声器；语音回放前按档设置即时生效 ----
 const EARPIECE_KEY = "aigf_earpiece";
@@ -649,7 +669,7 @@ module.exports = {
   loadAuthorNote, saveAuthorNote,
   loadLorebook, saveLorebook, loadLoreSticky, saveLoreSticky,
   loadDigestState, saveDigestState,
-  loadAiVoice, saveAiVoice,
+  loadAiVoice, saveAiVoice, loadTtsVoice, saveTtsVoice,
   loadEarpiece, saveEarpiece,
   loadChatBg, saveChatBg,
   loadMomentsCover, saveMomentsCover,

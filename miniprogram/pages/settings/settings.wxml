@@ -84,6 +84,13 @@
       <view class="weui-cell__hd"><view class="weui-label">她发语音</view></view>
       <view class="weui-cell__bd tap-value">{{aiVoiceOn ? "已开启 · 她会用语音回话" : "未开启 · 她只打字"}}</view>
     </view>
+    <!-- 她的音色（v1.526.0，SillyTavern TTS voice 同构）：选择即存即生效，聊天/通话同一把嗓 -->
+    <picker mode="selector" range="{{ttsVoiceLabels}}" value="{{ttsVoiceIndex}}" bindchange="onTtsVoiceChange">
+      <view class="weui-cell weui-cell_access" hover-class="weui-cell_active">
+        <view class="weui-cell__hd"><view class="weui-label">她的音色</view></view>
+        <view class="weui-cell__bd tap-value">{{ttsVoiceLabels[ttsVoiceIndex]}}</view>
+      </view>
+    </picker>
     <!-- 深度思考（v1.246.0，SillyTavern reasoning 同构）：点击翻转即存，开着时主聊天切 deepseek-reasoner，
          思考过程折叠块随回复透出（响应更慢，想清楚再说） -->
     <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="onThinkMode">

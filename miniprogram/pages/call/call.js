@@ -379,7 +379,7 @@ Page({
   // 她在电话里说话：TTS 念出来（v1.207 同一管线；通话页自有 audio 实例，不碰聊天页单例）
   async speak(text) {
     if (!text || this.destroyed) return;
-    const buf = await tts.synthesize(text, this.settings.siliconKey || "");
+    const buf = await tts.synthesize(text, this.settings.siliconKey || "", store.loadTtsVoice());
     if (!buf || this.destroyed) return;
     const dir = files.root() + "/aigf_call";
     await new Promise((resolve) => {

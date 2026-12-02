@@ -1555,7 +1555,7 @@ Page({
   //（成功/失败都回传，调用方决定要不要反馈——自动转链静默，朗读链要 toast）。
   async maybeSpeak(m, text, force) {
     if (!text || (!force && !store.loadAiVoice()) || this.unloaded) return null;
-    const buf = await tts.synthesize(text, this.settings.siliconKey || "");
+    const buf = await tts.synthesize(text, this.settings.siliconKey || "", store.loadTtsVoice());
     if (!buf || this.unloaded || this._renderIndex[m.id] === undefined) return null;
     const path = VOICE_DIR + "/v" + Date.now() + ".mp3";
     await new Promise((resolve) => {

@@ -4,6 +4,7 @@ const memory = require("../../utils/memory");
 const trending = require("../../utils/trending");
 const hisData = require("../../utils/hisData");
 const roles = require("../../utils/roles");
+const tts = require("../../utils/tts"); // 她的音色清单（v1.526.0）
 const backup = require("../../utils/backup");
 const stats = require("../../utils/stats");
 const inject = require("../../utils/inject");
@@ -43,6 +44,8 @@ Page({
     effortLabel: "均衡",
     aiVoiceOn: false,
     earpieceOn: false,
+    ttsVoiceLabels: tts.VOICES.map((v) => v.id + " · " + v.label), // 她的音色选择器（v1.526.0）
+    ttsVoiceIndex: tts.VOICES.map((v) => v.id).indexOf(tts.DEFAULT_VOICE),
     roleLabels: roles.PRESETS.map((p) => p.label), // 身份预设选择器（v1.430.0 数字人架构）
     roleIndex: 0,
     roleLabel: roles.PRESETS[0].label,
@@ -96,6 +99,7 @@ Page({
       thinkOn: !!form.think, // 深度思考（v1.246.0）：走 settings 本体（ai 层按 think 切 reasoner）
       aiVoiceOn: store.loadAiVoice(),
       earpieceOn: store.loadEarpiece(),
+      ttsVoiceIndex: Math.max(0, tts.VOICES.map((v) => v.id).indexOf(store.loadTtsVoice())), // 回页即刷新（同设置页家族口径）
       roleIndex: Math.max(0, roles.PRESETS.map((p) => p.key).indexOf(roles.loadRole())), // 回页即刷新（同设置页家族口径）
       roleLabel: roles.presetOf(roles.loadRole()).label,
       myStatus: store.loadMyStatus(),
@@ -134,6 +138,17 @@ Page({
     roles.saveRole(p.key);
     this.setData({ roleIndex: Math.max(0, idx), roleLabel: p.label });
     wx.showToast({ title: "你是他的" + p.label, icon: "none" });
+  },
+
+  // 她的音色（v1.526.0，SillyTavern TTS voice 同构）：选择即存（storage aigf_tts_voice，
+  // 同身份预设家族口径），下一句语音就换嗓——聊天页自动转/朗读、通话页共用同一音色；
+  // 非法值落库被 saveTtsVoice 白名单拦回缺省 bella，零行为变化兜底
+  onTtsVoiceChange(e) {
+    const idx = e.detail.value;
+    const v = tts.VOICES[idx] || tts.VOICES[tts.VOICES.map((x) => x.id).indexOf(tts.DEFAULT_VOICE)];
+    const saved = store.saveTtsVoice(v.id);
+    this.setData({ ttsVoiceIndex: Math.max(0, tts.VOICES.map((x) => x.id).indexOf(saved)) });
+    wx.showToast({ title: "她换成" + v.label, icon: "none" });
   },
 
   save() {
