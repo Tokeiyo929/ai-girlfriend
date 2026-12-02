@@ -632,6 +632,17 @@ Page({
     });
   },
 
+  // 发布面板点已选图→大图预览（v1.501.0，微信发布页轻点图看大图 同构）：previewMedia
+  // 吃整套已选图可左右滑看（与九宫格点图预览 v1.497.0 同组件），current 落下标；
+  // 删除只走格内 × ——点图直接删图误触即丢（想看看结果图没了），微信同场景轻点从不删
+  onPubPreview(e) {
+    const i = e.currentTarget.dataset.index;
+    wx.previewMedia({
+      urls: this.data.pubImages.map((u) => ({ url: u })),
+      current: i
+    });
+  },
+
   onPubRemove(e) {
     const i = e.currentTarget.dataset.index;
     const imgs = this.data.pubImages.slice();

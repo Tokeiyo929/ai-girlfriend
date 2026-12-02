@@ -201,8 +201,10 @@
          用户不知情，剩 60 字内显灰字计数、到 0 转红（微信同款计数行） -->
     <view wx:if="{{pubText.length >= 540}}" class="pub-count {{pubText.length >= 600 ? 'full' : ''}}">还可以输入 {{600 - pubText.length}} 个字</view>
     <view class="pub-grid">
+      <!-- 点图预览/×删除分家（v1.501.0，微信发布页轻点图看大图 同构）：轻点已选图
+           previewMedia 滑看全套，删除只走 × 不再误触丢图 -->
       <view wx:for="{{pubImages}}" wx:key="index" class="pub-cell">
-        <image class="pub-img" src="{{item}}" mode="aspectFill" data-index="{{index}}" bindtap="onPubRemove" />
+        <image class="pub-img" src="{{item}}" mode="aspectFill" data-index="{{index}}" bindtap="onPubPreview" />
         <view class="pub-x" data-index="{{index}}" bindtap="onPubRemove">×</view>
       </view>
       <!-- 待发视频预览（v1.469.0，微信相册选视频同款）：一格视频，点 × 重选 -->
