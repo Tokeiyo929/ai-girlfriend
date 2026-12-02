@@ -5987,6 +5987,20 @@ asyncTests.push(async function testBackup() {
   ok("dy.note", daysMod.note(new Date(2026, 5, 10).getTime()) === "" && daysMod.add.length === 4, "note 平时返回空串不占预算（当月无临近纪念日）");
   ok("dy.ui", read("pages/days/days.wxml").indexOf('bindtap="onAdd"') >= 0 && read("pages/days/days.wxml").indexOf('bindtap="onDelete"') >= 0 && read("pages/days/days.wxml").indexOf("就是今天") >= 0 && read("pages/days/days.wxss").indexOf(".day-del") >= 0 && read("pages/days/days.wxss").indexOf(".day-empty") >= 0, "纪念日页 UI 落位：倒计时右侧列（今天绿色高亮）+红字删除+空态+底部添加表单（名称/月/日三格即存）");
   ok("dy.wire", settingsWxml.indexOf('bindtap="onDays"') >= 0 && settingsWxml.indexOf("记下她该惦记的日子") >= 0 && settingsSrc.indexOf('wx.navigateTo({ url: "/pages/days/days" })') >= 0, "设置页「更多」区新增「纪念日」行（倒数日同构入口），点行进管理页");
+  // 纪念日提醒条（v1.443.0，倒数日 App 桌面小组件同构）：note 只注给她让她提起，我自己
+  // 也别忘——聊天页顶部常驻条补「我别忘」的半边。当天/临近 3 天窗同 note，多条取 gap 最小
+  const chatWxmlDays = read("pages/chat/chat.wxml");
+  const chatWxssDays = read("pages/chat/chat.wxss");
+  const chatJsDays = read("pages/chat/chat.js");
+  daysMod.save(daysMod.add(daysMod.load(), "恋爱纪念日", 6, 10).list);
+  daysMod.save(daysMod.add(daysMod.load(), "发工资日", 6, 11).list);
+  const bDay = daysMod.banner(daysFix);
+  const bNext = daysMod.banner(new Date(2026, 5, 11).getTime()); // 6-11：发工资日当天 gap=0 压过恋爱 gap=1
+  const bWin = daysMod.banner(new Date(2026, 5, 9).getTime()); // 6-9：恋爱 gap=1 < 发工资 gap=2
+  ok("dy.banner", !!bDay && bDay.name === "恋爱纪念日" && bDay.gap === 0 && !!bNext && bNext.name === "发工资日" && bNext.gap === 0 && !!bWin && bWin.name === "恋爱纪念日" && bWin.gap === 1 && daysMod.banner(new Date(2026, 8, 1).getTime()) === null && daysMod.banner.length === 1, "banner 当天提醒条直测：窗内渲染就绪 {name,gap}，多条取 gap 最小（6-11 发工资日 gap=0 压过恋爱 gap=1、6-9 恋爱 gap=1 压过发工资 gap=2，谁近提谁不是取首条），窗外 null 不占布局；注：daysUntil 过了就翻年，6-12 视角两条都翻年出窗");
+  daysMod.save([]);
+  ok("dy.bar-ui", chatWxmlDays.indexOf('wx:if="{{dayBanner}}"') >= 0 && chatWxmlDays.indexOf('bindtap="onDayBannerTap"') >= 0 && chatWxmlDays.indexOf("就是今天") >= 0 && chatWxmlDays.indexOf("dayBanner.gap === 0 ? 'today' : 'soon'") >= 0 && chatWxssDays.indexOf(".day-bar") >= 0 && chatWxssDays.indexOf(".day-bar.today") >= 0 && chatWxssDays.indexOf("var(--wx-brand, #07c160)") >= 0 && chatWxssDays.indexOf("#fa9d3b") >= 0, "day-bar UI 落位：pin-bar 同家族 flex 条（当天绿 --wx-brand/临近橙 WeUI ORANGE），label「就是今天/快到了」+文案「今天是「名」/「名」还有 n 天」，点条进管理页");
+  ok("dy.bar-wire", chatJsDays.indexOf('require("../../utils/days")') >= 0 && chatJsDays.indexOf("refreshDaysBanner() {") >= 0 && chatJsDays.indexOf("const b = days.banner(Date.now())") >= 0 && chatJsDays.indexOf("if (!!b !== !!cur || (b && cur && (b.name !== cur.name || b.gap !== cur.gap)))") >= 0 && chatJsDays.indexOf('wx.navigateTo({ url: "/pages/days/days" })') >= 0 && chatJsDays.indexOf("this.refreshDaysBanner(); // 纪念日提醒条") >= 0, "chat 页接线：onShow 现算零落库（变了才 setData 省渲染，过完窗静默消失同置顶条口径），点条 onDayBannerTap 跳管理页");
   // 心情可见化（v1.438.0，微信头像状态标同构）：两轴引擎一直在算但界面零透出——系统知道
   // 的，人也要知道（v1.434.0 备份可见化同族）。资料页朋友资料行挂 emoji+人话，点行看说明
   const moodM = require("../miniprogram/utils/mood");

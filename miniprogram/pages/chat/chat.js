@@ -14,6 +14,7 @@ const asr = require("../../utils/asr");
 const meStore = require("../../utils/me");
 const { EMOJI_GROUPS, EMOJIS } = require("../../utils/emoji");
 const reminder = require("../../utils/reminder"); // 消息提醒（v1.415.0，微信长按消息→提醒 同构）
+const days = require("../../utils/days"); // 纪念日账（v1.442.0）；v1.443.0 当天提醒条走 banner()
 const chatSession = require("../../application/chatSession");
 const handoffs = require("../../application/handoffs");
 const messageComposer = require("../../application/messageComposer");
@@ -175,6 +176,9 @@ Page({
     // pinPreview 是置顶条短预览（本地 previewOf，v1.431.0 起 herpin 模块退役）；每会话一条
     pinId: "",
     pinPreview: "",
+    // 纪念日提醒条（v1.443.0，倒数日 App 桌面小组件同构）：当天/临近 3 天才出 {name, gap}，
+    // 点条跳纪念日管理页；onShow 现算零落库（跨零点回页即刷新，同 moodFace 时点口径）
+    dayBanner: null,
     // 键盘垫层已退役（v1.431.7）：自垫层模式（adjust-position=false + margin-bottom）聚焦后
     // 必有两次 setData（kbH+scrollBottom），真机「输入不了/弹回/打不开」三轮全指向聚焦后复渲染
     // 杀 IME；回归 adjust-position 默认原生推页，聚焦路径零 setData
@@ -327,6 +331,7 @@ Page({
       this.setData({ meAvatar: meInfo.avatar, meName: meInfo.nickname });
     }
     this.refreshPin(); // 置顶聊天（v1.414.0）：回来校验一遍（置顶消息被删/清空则置顶条静默消失）
+    this.refreshDaysBanner(); // 纪念日提醒条（v1.443.0）：onShow 现算，跨零点回页即刷新
     this.refreshReminders(); // 消息提醒（v1.415.0）：离开期间到点的回来一并出（补扫）
     hisData.autoSync(); // 静默增量同步他的档案（限流 6h，失败零打扰，v1.181.0）
     // 夜间挂账补回（v1.303.0）：睡着时收的消息她没回，睡醒回到聊天页才看到，补回一次。
@@ -1933,6 +1938,22 @@ Page({
     // pinId 仍是本会话消息 id（wxml 锚点/跳转用），每次从 ts 现解——账本跨会话持久，锚点跟着重编
     const pv = previewOf(m) || "[消息]";
     if (this.data.pinId !== m.id || this.data.pinPreview !== pv) this.setData({ pinId: m.id, pinPreview: pv });
+  },
+
+  // 纪念日提醒条（v1.443.0，倒数日 App 桌面小组件同构）：note 只把日子注给她让她提起，
+  // 我自己也别忘——聊天页顶部常驻条补「我别忘」的半边。onShow 现算零落库：无条时清零
+  // （过完窗静默消失，同置顶条口径），变了才 setData 省 render；点条跳纪念日管理页。
+  refreshDaysBanner() {
+    const b = days.banner(Date.now());
+    const cur = this.data.dayBanner;
+    if (!!b !== !!cur || (b && cur && (b.name !== cur.name || b.gap !== cur.gap))) {
+      this.setData({ dayBanner: b });
+    }
+  },
+
+  // 点纪念日条 → 管理页（增删改看全量；条上只显示 gap 最小的一条，微信提醒点条进列表同款）
+  onDayBannerTap() {
+    wx.navigateTo({ url: "/pages/days/days" });
   },
 
   // 置顶/取消置顶（长按菜单用）：已置顶这条=取消；置顶新的顶掉旧的（微信同款）。

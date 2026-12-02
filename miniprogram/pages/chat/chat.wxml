@@ -24,6 +24,12 @@
     <text class="pin-txt">{{pinPreview}}</text>
   </view>
 
+  <!-- 纪念日提醒条（v1.443.0，倒数日 App 桌面小组件同构）：当天/临近 3 天常驻，点条进管理页 -->
+  <view wx:if="{{dayBanner}}" class="day-bar {{dayBanner.gap === 0 ? 'today' : 'soon'}}" bindtap="onDayBannerTap">
+    <text class="day-label">{{dayBanner.gap === 0 ? "就是今天" : "快到了"}}</text>
+    <text class="day-txt">{{dayBanner.gap === 0 ? "今天是「" + dayBanner.name + "」" : "「" + dayBanner.name + "」还有 " + dayBanner.gap + " 天"}}</text>
+  </view>
+
   <scroll-view
     class="chat-scroll {{pinPreview ? 'has-pin' : ''}}"
     scroll-y

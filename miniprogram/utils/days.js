@@ -83,6 +83,21 @@ function note(now) {
   return lines.join("\n");
 }
 
+// 当天提醒条（v1.443.0，倒数日 App 桌面小组件同构）：note 把日子注给她让她提起，
+// 我自己也可能忘——聊天页顶部常驻条补「我别忘」的半边。当天/临近 3 天窗才出（同 note
+// 触发窗），多条同时临近取 gap 最小的一条（条上一行放不下两条，全量在管理页看）。
+// 返回 {name, gap} 渲染就绪，平时 null 不占布局。
+function banner(now) {
+  const list = load();
+  if (!list.length) return null;
+  let best = null;
+  list.forEach((item) => {
+    const gap = daysUntil(item, now);
+    if (gap <= 3 && (!best || gap < best.gap)) best = { name: item.name, gap: gap };
+  });
+  return best;
+}
+
 // 页面渲染就绪行：name + 月份文本 + 还剩几天（今天显示「就是今天」）
 function rows(now) {
   return load()
@@ -104,5 +119,6 @@ module.exports = {
   remove: remove,
   daysUntil: daysUntil,
   note: note,
+  banner: banner,
   rows: rows
 };

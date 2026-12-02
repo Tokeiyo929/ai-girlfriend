@@ -1669,6 +1669,48 @@
   color: #555;
 }
 
+/* 纪念日提醒条（v1.443.0，倒数日 App 桌面小组件同构）：pin-bar 同家族形态，当天绿
+   （--wx-brand 同 days 页 .day-today）、临近橙（WeUI ORANGE）；暗色走 token 自适配 */
+.day-bar {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  min-height: 56rpx;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 3;
+  padding: 14rpx 32rpx;
+  background: #f7f7f7;
+  border-bottom: 1rpx solid var(--wx-line, #e5e5e5);
+}
+.day-bar.today {
+  background: rgba(7, 193, 96, 0.08);
+}
+.day-bar.soon {
+  background: rgba(250, 157, 59, 0.08);
+}
+.day-label {
+  flex-shrink: 0;
+  font-size: 24rpx;
+  margin-right: 16rpx;
+}
+.day-bar.today .day-label {
+  color: var(--wx-brand, #07c160);
+  font-weight: 500;
+}
+.day-bar.soon .day-label {
+  color: #fa9d3b;
+}
+.day-txt {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 26rpx;
+  color: #555;
+}
+
 /* 链接预览浮层（v1.416.0）：标题+来源+时间+豁免灰字，复用 rp-mask/rp-card/fo-time 底座 */
 .lk-ov-title {
   font-size: 32rpx;
