@@ -1,6 +1,7 @@
 <view class="wrap">
-  <!-- 他的档案管理（v1.440.0，ChatGPT 记忆管理同构姊妹篇）：卷筛选+搜索+逐条可见可删 -->
-  <view class="weui-cells__title">她了解的他（{{total}} 条）</view>
+  <!-- 他的档案管理（v1.440.0 起建，v1.441.0 升按事分组时间线，mem0 记忆更新历史同构）：
+       同 key 多版本=她认知的演进，最新平铺、旧版本折叠可展开 -->
+  <view class="weui-cells__title">她了解的他（{{total}} 条 · {{groups}} 件事）</view>
 
   <!-- 卷筛选 chips（全部+实际有事实的卷，卷 label 与注入组卷同源 CATALOG） -->
   <scroll-view scroll-x class="fact-chips">
@@ -16,14 +17,27 @@
   </view>
 
   <view class="weui-cells">
-    <view wx:for="{{list}}" wx:key="index" class="weui-cell fact-cell">
+    <view wx:for="{{list}}" wx:for-item="g" wx:for-index="gi" wx:key="groupKey" class="weui-cell fact-cell">
       <view class="weui-cell__bd">
-        <view class="fact-text">{{item.fact}}</view>
-        <view class="fact-meta">{{item.source}} · {{item.when}}</view>
+        <view class="fact-key">{{g.catLabel}}<text wx:if="{{g.latest.key}}" class="fact-keyname"> · {{g.latest.key}}</text><text class="fact-count">{{g.count}} 条</text></view>
+        <view class="fact-text">{{g.latest.fact}}</view>
+        <view class="fact-meta">最新 {{g.latest.when}} · {{g.latest.source}}</view>
+        <!-- 同 key 旧版本折叠（≥2 条才显示）：点开看她认知的演进全程，灰字=旧版本，
+             行尾小删除钮（data-v 编码：0=最新行，vi+1=旧版本下标） -->
+        <view wx:if="{{g.versions.length}}" class="fact-toggle" data-g="{{gi}}" bindtap="onToggle">{{g.open ? "收起旧版本" : "还有 " + g.versions.length + " 个旧版本"}}</view>
+        <block wx:if="{{g.open}}">
+          <view wx:for="{{g.versions}}" wx:for-item="v" wx:for-index="vi" wx:key="id" class="fact-old">
+            <view class="fact-old-bd">
+              <view class="fact-text fact-old-text">{{v.fact}}</view>
+              <view class="fact-meta">{{v.when}} · {{v.source}}</view>
+            </view>
+            <text class="fact-old-del" data-g="{{gi}}" data-v="{{vi + 1}}" bindtap="onDelete">删除</text>
+          </view>
+        </block>
       </view>
-      <view class="weui-cell__ft fact-del" data-index="{{index}}" bindtap="onDelete">删除</view>
+      <view class="weui-cell__ft fact-del" data-g="{{gi}}" data-v="0" bindtap="onDelete">删除</view>
     </view>
     <view wx:if="{{!list.length}}" class="weui-cell"><view class="weui-cell__bd fact-empty">{{total ? "没有匹配的条目" : "还没有——他的项目推送后这里就有了"}}</view></view>
   </view>
-  <view class="weui-cells__tips">只存他项目推送的真实事实，零改写 · 同一件事多次推送按时间线并存，她答话取最新一条 · 删掉的是本地这条，重新推送会再进来</view>
+  <view class="weui-cells__tips">只存他项目推送的真实事实，零改写 · 同一件事多次推送按时间线并存（最新平铺，旧版本点开看演进），她答话取最新一条 · 删掉的是本地这条，重新推送会再进来</view>
 </view>

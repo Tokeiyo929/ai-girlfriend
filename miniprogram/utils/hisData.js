@@ -176,6 +176,52 @@ function removeFact(facts, target) {
   return { ok: true, list: next, removed: 1 };
 }
 
+// 按事分组时间线（v1.441.0 档案页配套，mem0 记忆更新历史同构）：同 source+key 的
+// 多版本是她认知的演进（推送方每次推当前状态，同 key 新 ts 排前），注入侧每 key 取
+// 最新已是时间线语义，平铺视图里却是一串雷同条目像 bug。分组键 source+"|"+key；
+// key 为空不聚组（推送方没给主题键，没法判断是不是同一件事，逐条独立）。纯函数，
+// 输入 loadFacts() 原序（ts 降序），组内 latest=首条、versions=其余（均 ts 降序），
+// 组间按 latest.ts 降序=与平铺同序。when 是月份文本，页面直接渲染。零改写铁律：
+// key/fact/source 原文透出，只在视图层聚合。
+function groupFacts(facts) {
+  const list = Array.isArray(facts) ? facts : [];
+  const month = (ts) => {
+    const d = new Date(ts || Date.now());
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+  };
+  const toRow = (f) => ({
+    id: f.id || "",
+    source: f.source || "",
+    key: f.key || "",
+    fact: f.fact,
+    ts: f.ts || 0,
+    when: month(f.ts)
+  });
+  const groups = [];
+  const index = {};
+  list.forEach((f) => {
+    const gk = f.key ? f.source + "|" + f.key : "solo|" + (f.id || f.source + "|" + f.fact + "|" + f.ts);
+    let g = index[gk];
+    if (!g) {
+      g = {
+        groupKey: gk,
+        cat: f.category,
+        catLabel: (CATALOG[f.category] || { label: "你的近况" }).label,
+        latest: null,
+        versions: []
+      };
+      index[gk] = g;
+      groups.push(g);
+    }
+    if (!g.latest) g.latest = toRow(f);
+    else g.versions.push(toRow(f));
+  });
+  groups.forEach((g) => {
+    g.count = 1 + g.versions.length;
+  });
+  return groups;
+}
+
 // 增量合并（v1.180.0）：全量/增量统一入口——本地空时等价全量替换，有数据时按
 // factId 幂等合并（id 相同取 ts 新者；无 id 退化用 source+key+fact 当键）。
 // 返回 {ok, added, total, maxTs}：added 给设置页提示用，maxTs 是下次 ?since= 水位。
@@ -473,5 +519,6 @@ module.exports = {
   currentFacts,
   saveFacts,
   removeFact,
+  groupFacts,
   hisLoreBlock
 };

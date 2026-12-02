@@ -5958,11 +5958,23 @@ asyncTests.push(async function testBackup() {
   const factsWxss = read("pages/facts/facts.wxss");
   ok("hf.mod", appJsonM.indexOf('"pages/facts/facts"') >= 0 && factsJs.indexOf('require("../../utils/hisData")') >= 0 && factsJs.indexOf("onShow() {\n    this.reload();") >= 0, "档案页四件套+app.json 注册（memories 同族骨架）：onShow 即载账本，回页刷新");
   ok("hf.cat", factsJs.indexOf('hisData.CATALOG[f.category] || { label: "你的近况" }') >= 0 && factsWxml.indexOf('bindtap="onCat"') >= 0 && factsJs.indexOf('const cats = ["全部"].concat(Object.keys(buckets))') >= 0, "卷筛选 chips：label 与注入组卷同源 CATALOG，未知卷兜底「你的近况」，全部+实际有事实的卷");
-  ok("hf.filter", factsJs.indexOf('cat === "全部" || label === cat') >= 0 && factsJs.indexOf("String(f.fact).indexOf(q) >= 0") >= 0 && factsWxml.indexOf('bindinput="onQuery"') >= 0, "卷 chips+关键词双通道过滤：关键词只搜 fact 原文（来源/时间不搜——零加工）");
+  ok("hf.filter", factsJs.indexOf("g.versions.some((v) => v.fact.indexOf(q) >= 0)") >= 0 && factsWxml.indexOf('bindinput="onQuery"') >= 0, "卷 chips+关键词双通道过滤（v1.441.0 组级）：关键词命中组内任一版本即整组保留（认知演进链掐一半看不见来龙去脉），来源/时间不搜——零加工");
   ok("hf.del", factsJs.indexOf("hisData.removeFact(hisData.loadFacts(), item)") >= 0 && factsJs.indexOf("if (r.ok) hisData.saveFacts(r.list);") >= 0 && factsWxml.indexOf('bindtap="onDelete"') >= 0, "删除单条=真删本地（removeFact 幂等键定位纯函数，ok 才直存），删后 reload 回页即刷新");
   ok("hf.ui", factsWxml.indexOf("还没有——他的项目推送后这里就有了") >= 0 && factsWxss.indexOf(".fact-chip") >= 0 && factsWxss.indexOf(".fact-search") >= 0 && factsWxss.indexOf(".fact-del") >= 0, "空态+卷 chips/搜索框/红字删除样式落位（红字同 multiDelete 家族）");
   ok("hf.his", read("utils/hisData.js").indexOf("function saveFacts(list)") >= 0 && read("utils/hisData.js").indexOf("function removeFact(facts, target)") >= 0 && read("utils/hisData.js").indexOf("f.source === t.source && f.key === t.key && f.fact === t.fact") >= 0, "hisData 配套：saveFacts 直写不动同步水位（删的条目 ts 小于水位不会回拉），removeFact id 优先/退化组合键定位");
   ok("hf.wire", settingsWxml.indexOf('bindtap="onFacts"') >= 0 && settingsWxml.indexOf("他项目推送的真实事实") >= 0 && settingsSrc.indexOf('wx.navigateTo({ url: "/pages/facts/facts" })') >= 0 && settingsSrc.indexOf("factsCount: hisData.loadFacts().length") >= 0, "设置页运行状态新增「他的档案」行（点行进档案页），条数 factsCount 随回页刷新");
+  // 按事分组时间线（v1.441.0，mem0 记忆更新历史同构）：同 source+key 多版本是她认知的
+  // 演进（注入侧每 key 取最新已是时间线语义），平铺视图里却是一串雷同条目像 bug——
+  // 最新平铺、旧版本折叠可展开；key 为空不聚组（零改写铁律：只在视图层聚合）
+  const gfRun = hisData.groupFacts([
+    { source: "food", key: "忌口", fact: "不吃香菜", category: "food", ts: 2000, id: "f2" },
+    { source: "food", key: "忌口", fact: "以前吃香菜", category: "food", ts: 1000, id: "f1" },
+    { source: "note", key: "", fact: "零散一条", category: "misc", ts: 500, id: "f3" }
+  ]);
+  ok("fg.run", gfRun.length === 2 && gfRun[0].versions.length === 1 && gfRun[0].latest.fact === "不吃香菜" && gfRun[0].count === 2 && gfRun[0].catLabel === "你的饮食" && gfRun[1].versions.length === 0 && gfRun[1].count === 1, "groupFacts 直测：同 source+key 聚组（输入 ts 降序保序，latest=首条），空 key 独立成组不聚（count=1+versions），catLabel 走 CATALOG 兜底");
+  ok("fg.mod", read("utils/hisData.js").indexOf("function groupFacts(facts)") >= 0 && read("utils/hisData.js").indexOf('"solo|" + (f.id || f.source + "|" + f.fact + "|" + f.ts)') >= 0 && factsJs.indexOf(".groupFacts(hisData.loadFacts())") >= 0, "hisData.groupFacts 纯函数导出：分组键 source+key、key 空退 solo 键逐条独立（没给主题键没法判断是不是同一件事）；页面渲染改走分组");
+  ok("fg.ui", factsWxml.indexOf('wx:key="groupKey"') >= 0 && factsWxml.indexOf("还有 \" + g.versions.length + \" 个旧版本") >= 0 && factsWxml.indexOf('data-v="{{vi + 1}}"') >= 0 && factsWxss.indexOf(".fact-old") >= 0 && factsWxss.indexOf(".fact-toggle") >= 0, "时间线 UI：组卡题头（卷·key·N 条）+旧版本折叠 toggle+展开行灰字，旧版本行尾小删除钮（data-v 编码 0=最新/vi+1=旧版本）");
+  ok("fg.del", factsJs.indexOf("vi === 0 ? g.latest : g.versions[vi - 1]") >= 0 && factsJs.indexOf('["list[" + gi + "].open"]: !item.open') >= 0, "组内删除语义：最新/任一旧版本都可删（removeFact 幂等键定位照旧），删后 reload；展开态走路径 setData 不整页重排");
   // 心情可见化（v1.438.0，微信头像状态标同构）：两轴引擎一直在算但界面零透出——系统知道
   // 的，人也要知道（v1.434.0 备份可见化同族）。资料页朋友资料行挂 emoji+人话，点行看说明
   const moodM = require("../miniprogram/utils/mood");

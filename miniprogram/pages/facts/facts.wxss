@@ -57,3 +57,51 @@
   font-size: 26rpx;
   color: var(--wx-fg-weak);
 }
+
+/* 按事分组时间线（v1.441.0，mem0 记忆更新历史同构）：key 灰字题头、版本数、
+   展开 toggle、旧版本灰字行+行尾小删除钮 */
+.fact-key {
+  font-size: 24rpx;
+  color: var(--wx-fg-weak);
+  margin-bottom: 4rpx;
+}
+
+.fact-keyname {
+  color: var(--weui-FG-1);
+}
+
+.fact-count {
+  float: right;
+}
+
+.fact-toggle {
+  display: inline-block;
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: var(--wx-brand);
+}
+
+.fact-old {
+  display: flex;
+  align-items: flex-start;
+  margin-top: 12rpx;
+  padding-top: 12rpx;
+  border-top: 1rpx solid var(--wx-line, rgba(0, 0, 0, 0.05));
+}
+
+.fact-old-bd {
+  flex: 1;
+  min-width: 0;
+}
+
+.fact-old-text {
+  font-size: 26rpx;
+  color: var(--wx-fg-weak);
+}
+
+.fact-old-del {
+  font-size: 24rpx;
+  color: #fa5151;
+  padding-left: 16rpx;
+  flex-shrink: 0;
+}
