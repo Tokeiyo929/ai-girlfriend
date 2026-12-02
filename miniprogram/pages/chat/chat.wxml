@@ -334,6 +334,10 @@
               <view class="plus-cell" bindtap="onPlusMusic">
                   <view class="plus-icon-music"></view><view class="plus-label">音乐</view>
                 </view>
+              <!-- 语音输入（v1.465.0，微信 ⊕→语音输入 同构）：按住说话松手转文字进输入框，链路见 onPlusVoiceInput -->
+              <view class="plus-cell" bindtap="onPlusVoiceInput">
+                  <view class="plus-icon-mic"></view><view class="plus-label">语音输入</view>
+                </view>
         </view>
       </swiper-item>
       <swiper-item>
@@ -455,6 +459,17 @@
       </view>
     </view>
     <view class="ctpick-hint">点选即发 · 点空白处取消</view>
+  </view>
+
+  <!-- 语音输入浮层（v1.465.0，微信 ⊕→语音输入 同构）：按住说话松手转文字，转写成功填进
+       输入框可改再发（微信同款不直接发送）；点遮罩取消零落库，转写没听清浮层留着可重说 -->
+  <view wx:if="{{voiceInputOpen}}" class="plus-mask" bindtap="closeVoiceInput"></view>
+  <view wx:if="{{voiceInputOpen}}" class="plus-panel contact-panel open" catchtap="">
+    <view class="ctpick-title">语音输入</view>
+    <view class="vi-talk">
+      <view class="hold-talk {{recording ? (talkCancel ? 'rec cancel' : 'rec') : ''}} {{talkLeft > 0 ? 'counting' : ''}}" bindtouchstart="onTalkStart" bindtouchmove="onTalkMove" bindtouchend="onTalkEnd" bindtouchcancel="onTalkCancel">{{recording ? (talkCancel ? "松开 取消" : (talkLeft > 0 ? "还能说 " + talkLeft + "″" : "松开 转文字")) : "按住 说话"}}</view>
+    </view>
+    <view class="ctpick-hint">松手转成文字进输入框 · 点空白处取消</view>
   </view>
 
   <!-- 文件预览浮层（v1.409.0，微信文件预览页 同构收窄）：彩色后缀角标+文件名+大小行+发送时间，

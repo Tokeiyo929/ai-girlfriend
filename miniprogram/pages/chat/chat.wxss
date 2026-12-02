@@ -1995,6 +1995,45 @@ page .music-ava {
   background: #6b7f8f;
 }
 
+/* 语音输入格图标（v1.465.0）：同纯 css 块家族——麦克风（圆头胶囊+托架弧），微信语音输入同款形态 */
+page .plus-icon-mic {
+  position: relative;
+  width: 56rpx;
+  height: 62rpx;
+  background: var(--wx-link);
+  border-radius: 8rpx;
+}
+page .plus-icon-mic::before {
+  content: "";
+  position: absolute;
+  top: 11rpx;
+  left: 50%;
+  width: 16rpx;
+  height: 26rpx;
+  margin-left: -8rpx;
+  border-radius: 8rpx;
+  background: rgba(255, 255, 255, .9);
+}
+page .plus-icon-mic::after {
+  content: "";
+  position: absolute;
+  top: 30rpx;
+  left: 50%;
+  width: 28rpx;
+  height: 15rpx;
+  margin-left: -14rpx;
+  border: 4rpx solid rgba(255, 255, 255, .9);
+  border-top: none;
+  border-radius: 0 0 14rpx 14rpx;
+}
+
+/* 语音输入浮层条（v1.465.0）：按住说话条搬进浮层复用 hold-talk 全套样式/状态机（rec/cancel/
+   counting 同主输入区一根条），只把松手文案从「发送」换成「转文字」 */
+page .vi-talk {
+  padding: 12rpx 48rpx 8rpx;
+}
+
+
 /* 名片选择浮层（v1.458.0）：微信通讯录选人同构——首字圆头像 + 名字/身份，点选即发 */
 page .contact-panel {
   height: auto;

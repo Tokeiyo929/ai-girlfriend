@@ -5233,6 +5233,19 @@ asyncTests.push(async function testUserSongSend() {
   ok("us.wxss", chatWxss.indexOf(".plus-icon-music {") >= 0 && chatWxss.indexOf(".music-ava {") >= 0 && chatWxss.indexOf("#6b7f8f") >= 0, "浮层样式（chat.wxss）：plus-icon-music 同纯 css 块家族（八分音符，竖杆微斜+左下圆头）；music-ava ♪ 封面块换她发歌卡 sg-cover 灰蓝色板（名片青绿是通讯录语义，音乐换音乐语义色），骨架复用 ctpick-* 零新增");
 });
 
+asyncTests.push(async function testVoiceInput() {
+  // v1.465.0 语音输入（微信 ⊕→语音输入 同构）：按住说话松手转文字进输入框可改再发（微信同款
+  // 不直接发送、不出语音条）——录音/ASR 链全在（recorder 单例 + asr.transcribe），只差一格接法
+  const chatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("vi.plus", chatSrc.indexOf("onPlusVoiceInput() {") >= 0 && chatSrc.indexOf("this._voiceInputMode = true;\n    this.setData({ voiceInputOpen: true });") >= 0 && chatSrc.indexOf("voiceInputOpen: false, // ⊕→语音输入浮层（v1.465.0，微信 ⊕→语音输入 同构）：按住说话转文字进输入框") >= 0, "⊕ 语音输入格接线（chat.js onPlusVoiceInput）：dismissPlus 收 ⊕ 面板后开语音输入浮层置 _voiceInputMode；streaming 与无密钥守卫同 onPlusMusic 家族");
+  ok("vi.fork", chatSrc.indexOf('if (this._voiceInputMode) {\n      this.voiceInputTranscribe(res.tempFilePath);\n      return;\n    }\n    this.sendVoice(res.tempFilePath, res.duration);') >= 0 && chatSrc.indexOf("voiceInputTranscribe(tempPath) {") >= 0 && chatSrc.indexOf("this.setData({ inputText: (this.data.inputText || \"\") + t, voiceInputOpen: false });") >= 0, "onStop 回调分岔（chat.js onVoiceRecorded）：_voiceInputMode 命中走 voiceInputTranscribe（asr.transcribe 同管线），转写成功追加进输入框关浮层——不出语音条不落账本（微信语音输入同款，落 [语音] 占位是给她的提示，这里是给自己打的字）；没听清/key 未配 toast 且浮层留着可重说，等转写时点遮罩取消字不再进框（取消语义完整）");
+  ok("vi.close", chatSrc.indexOf("closeVoiceInput() {") >= 0 && chatSrc.indexOf("if (this.data.recording) this.onTalkCancel();") >= 0 && chatSrc.indexOf("this._voiceInputMode = false;\n    this.setData({ voiceInputOpen: false });") >= 0, "收口（chat.js closeVoiceInput）：录到一半点遮罩先 onTalkCancel 丢弃录音再关浮层（取消口径同上滑），_voiceInputMode 复位防迟到转写串场");
+  const chatWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  ok("vi.wxml", chatWxml.indexOf('bindtap="onPlusVoiceInput"') >= 0 && chatWxml.indexOf('wx:if="{{voiceInputOpen}}"') >= 0 && chatWxml.indexOf('bindtouchstart="onTalkStart"') >= 0 && chatWxml.indexOf("松开 转文字") >= 0, "⊕ 语音输入格 + 浮层（chat.wxml）：plus-cell 语音输入格挂 onPlusVoiceInput；浮层复用 plus-mask/plus-panel/ctpick-* 骨架，按住说话条搬进浮层复用 onTalkStart/Move/End/Cancel 全套状态机（60s 倒计时/上滑取消同主输入区一根条），松手文案「松开 转文字」分岔（主输入区仍是「松开 发送」）");
+  const chatWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  ok("vi.wxss", chatWxss.indexOf(".plus-icon-mic {") >= 0 && chatWxss.indexOf(".plus-icon-mic::before") >= 0 && chatWxss.indexOf(".plus-icon-mic::after") >= 0 && chatWxss.indexOf(".vi-talk {") >= 0, "浮层样式（chat.wxss）：plus-icon-mic 同纯 css 块家族（麦克风，圆头胶囊+托架弧，微信语音输入同款形态）；vi-talk 按住说话条容器，条样式复用 hold-talk 零新增");
+});
+
 asyncTests.push(async function testFavorite() {
   // v1.189.0 收藏（微信长按→收藏同构）：消息副本独立留存，清空聊天记录不动它
   const store = require("../miniprogram/utils/store");

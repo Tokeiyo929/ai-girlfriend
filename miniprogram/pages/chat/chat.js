@@ -161,6 +161,7 @@ Page({
     contactList: [],
     musicPickOpen: false,
     songList: [],
+    voiceInputOpen: false, // ⊕→语音输入浮层（v1.465.0，微信 ⊕→语音输入 同构）：按住说话转文字进输入框
     // 表情包面板（v1.191.0）：贴纸路径清单，面板打开时从 storage 刷新；与加号面板互斥
     stickers: [],
     stickerOpen: false,
@@ -803,6 +804,23 @@ Page({
     this.setData({ musicPickOpen: false });
   },
 
+  // 语音输入（v1.465.0，微信 ⊕→语音输入 同构）：点格开浮层按住说话，松手转成文字填进
+  // 输入框可改再发（微信同款不直接发送、不出语音条——同一段话打字累时说比敲快）。
+  // 复用按住说话全链（recorder 单例/talk handlers/60s 倒计时/上滑取消），只在 onStop 回调
+  // 按 _voiceInputMode 分岔去向：语音消息走 sendVoice 常规链，语音输入走转写填字
+  onPlusVoiceInput() {
+    this.dismissPlus();
+    if (this.data.streaming || !this.checkApiKey()) return;
+    this._voiceInputMode = true;
+    this.setData({ voiceInputOpen: true });
+  },
+
+  closeVoiceInput() {
+    if (this.data.recording) this.onTalkCancel(); // 录到一半点遮罩：先按取消收录再关浮层（录音丢弃同上滑取消口径）
+    this._voiceInputMode = false;
+    this.setData({ voiceInputOpen: false });
+  },
+
   // 特有功能收编进 ⊕ 面板（v1.429.2）：正版微信没有的功能不再散在设置页/资料页做
   // 不三不四的入口，全部收进聊天加号栏——心动相册
   goGallery() {
@@ -1207,7 +1225,36 @@ Page({
       wx.showToast({ title: "没录上，再试一次", icon: "none" });
       return;
     }
+    // 语音输入分岔（v1.465.0，微信 ⊕→语音输入 同构）：转成文字进输入框，不落语音消息
+    if (this._voiceInputMode) {
+      this.voiceInputTranscribe(res.tempFilePath);
+      return;
+    }
     this.sendVoice(res.tempFilePath, res.duration);
+  },
+
+  // 语音输入转写（v1.465.0，微信 ⊕→语音输入 同构）：SiliconFlow SenseVoice 同 asr 管线
+  // （与按住说话转写共用一条），成功追加进输入框（现有文字后接着写，改完再发微信同款）；
+  // 没配 key/没听清 toast 提示且浮层留着可重说——语音输入没有 [语音] 占位降级可言（落库
+  // 的占位是给她的提示，这里是给自己打的字，落不了字就明说）
+  voiceInputTranscribe(tempPath) {
+    const key = this.settings ? this.settings.siliconKey : "";
+    if (!key) {
+      wx.showToast({ title: "语音 key 未配置，转不了文字", icon: "none" });
+      return;
+    }
+    wx.showLoading({ title: "正在听…", mask: false });
+    asr.transcribe(tempPath, key).then((raw) => {
+      wx.hideLoading();
+      if (!this._voiceInputMode) return; // 等转写时点了遮罩取消：字不再进框（取消语义完整）
+      const t = (raw || "").trim();
+      if (!t) {
+        wx.showToast({ title: "没听清，再说一遍", icon: "none" });
+        return;
+      }
+      this.setData({ inputText: (this.data.inputText || "") + t, voiceInputOpen: false });
+      this._voiceInputMode = false;
+    });
   },
 
   // 转写（SiliconFlow SenseVoice，与语义检索共用 siliconKey）：失败/没配 key 空文案降级，
