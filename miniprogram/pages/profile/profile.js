@@ -65,7 +65,9 @@ Page({
   },
 
   goMoments() {
-    wx.navigateTo({ url: "/pages/moments/moments" });
+    // TA 的朋友圈相册（v1.481.0，微信资料页点「朋友圈」同构）：带 album=her 打开相册
+    // 模式（只看她的动态带她的署名封面），不再是混合时间流
+    wx.navigateTo({ url: "/pages/moments/moments?album=her" });
   },
 
   goGallery() {

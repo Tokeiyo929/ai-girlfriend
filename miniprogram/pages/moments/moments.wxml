@@ -4,13 +4,15 @@
     <view class="nav-bar">
       <view class="nav-back {{navSolid ? 'dark' : ''}}" bindtap="goBack"><text class="weui-icon-back-arrow-thin"></text></view>
       <view wx:if="{{navSolid}}" class="nav-title">朋友圈</view>
-      <!-- v1.429.5：emoji 弃用换内联 SVG 线稿相机（与聊天 ⊕ 拍摄同款），白/深两态仍走 .camera filter 调色 -->
-      <view class="camera {{navSolid ? 'dark' : ''}}" style="right: {{cameraRight}}px;" bindtap="onCamera">
+      <!-- v1.429.5：emoji 弃用换内联 SVG 线稿相机（与聊天 ⊕ 拍摄同款），白/深两态仍走 .camera filter 调色；
+           TA 相册模式（v1.481.0）隐藏——微信 TA 的朋友圈没有发动态口 -->
+      <view wx:if="{{!album}}" class="camera {{navSolid ? 'dark' : ''}}" style="right: {{cameraRight}}px;" bindtap="onCamera">
         <text class="weui-icon-camera camera-ico"></text>
       </view>
       <!-- 互动通知铃铛（v1.471.0，微信朋友圈右上角消息 同构）：内联 SVG 线稿（无 weui 铃铛，
-           emoji 弃用纪律同相机），白/深两态同 filter；红点=通知账 read:0 未读数 -->
-      <view class="notice {{navSolid ? 'dark' : ''}}" style="right: {{noticeRight}}px;" bindtap="onNoticeTap">
+           emoji 弃用纪律同相机），白/深两态同 filter；红点=通知账 read:0 未读数；
+           TA 相册模式隐藏（铃铛是我的消息箱，TA 相册里没有） -->
+      <view wx:if="{{!album}}" class="notice {{navSolid ? 'dark' : ''}}" style="right: {{noticeRight}}px;" bindtap="onNoticeTap">
         <image class="notice-ico" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZD0iTTEyIDNjLTMuNiAwLTYuMiAyLjgtNi4yIDYuNHY0LjJMNCAxNy4yaDE2bC0xLjgtMy42VjkuNEMxOC4yIDUuOCAxNS42IDMgMTIgM3oiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzlhYTBhNiIgc3Ryb2tlLXdpZHRoPSIxLjYiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48cGF0aCBkPSJNOS44IDE5LjJjLjMgMS4yIDEuMiAxLjggMi4yIDEuOHMxLjktLjYgMi4yLTEuOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjOWFhMGE2IiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+" />
         <view class="notice-dot" wx:if="{{noticeUnread}}"></view>
       </view>
@@ -18,13 +20,22 @@
   </view>
 
   <!-- 封面：右下本人头像+白字昵称（真微信封面署名是查看者），头像溢出封面下缘 -->
-  <!-- 封面（v1.470.0，微信点封面可换同构）：点封面相册选一张即时生效，空账本自动取最新动态首图 -->
+  <!-- 封面（v1.470.0，微信点封面可换同构）：点封面相册选一张即时生效，空账本自动取最新动态首图；
+       TA 相册模式（v1.481.0，微信资料页→朋友圈 同构）：署名两态换 TA 的头像+TA 的昵称
+       （微信 TA 相册封面署名是 TA），封面无图走灰底（她的封面账不存在不虚构），
+       点封面 onCoverTap album 守卫不可换 -->
   <view class="cover {{coverImage ? 'cover-image' : ''}}" style="{{coverImage ? 'background-image:url(' + coverImage + ');' : ''}}" bindtap="onCoverTap">
     <view class="cover-base">
-      <view class="cover-name">{{meName}}</view>
+      <view class="cover-name">{{album ? name : meName}}</view>
       <view class="cover-avatar">
-        <image wx:if="{{meAvatar}}" class="avatar-img" src="{{meAvatar}}" mode="aspectFill" />
-        <block wx:else>我</block>
+        <block wx:if="{{album}}">
+          <image wx:if="{{avatarSrc}}" class="avatar-img" src="{{avatarSrc}}" binderror="onAvatarErr" />
+          <image wx:else class="avatar-fb" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSI4LjgiIHI9IjQuMSIgZmlsbD0iI0IyQjJCMiIvPjxwYXRoIGQ9Ik0xMiAxNS4yYy00LjQgMC03LjggMi43LTcuOCA2LjZ2LjZoMTUuNnYtLjZjMC0zLjktMy40LTYuNi03LjgtNi42eiIgZmlsbD0iI0IyQjJCMiIvPjwvc3ZnPg==" />
+        </block>
+        <block wx:else>
+          <image wx:if="{{meAvatar}}" class="avatar-img" src="{{meAvatar}}" mode="aspectFill" />
+          <block wx:else>我</block>
+        </block>
       </view>
     </view>
   </view>

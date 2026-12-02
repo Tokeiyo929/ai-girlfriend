@@ -34,6 +34,7 @@ Page({
     meAvatar: "",
     items: [],
     empty: false,
+    album: false, // TA 的朋友圈相册（v1.481.0，微信资料页→朋友圈 同构）：只看她的动态
     statusBarH: 44,
     cameraRight: 100, // 相机右缘距屏幕右缘（onLoad 按胶囊实测，兜底 100px 让开胶囊）
     noticeRight: 142, // 铃铛右缘（相机左侧同款绝对定位，onLoad = cameraRight + 42）
@@ -63,7 +64,10 @@ Page({
     if (this._pubCloseTimer) clearTimeout(this._pubCloseTimer);
   },
 
-  onLoad() {
+  onLoad(options) {
+    // TA 的朋友圈相册（v1.481.0，微信资料页点「朋友圈」同构）：profile 页带 ?album=her
+    // 进来，只渲染她的动态，相机/铃铛隐藏（TA 相册没有发动态口，铃铛是我的消息箱）
+    if (options && options.album === "her") this.setData({ album: true });
     const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
     // 相机让位：右上角是系统胶囊（约 87px 宽），相机贴其左侧，按胶囊实测坐标算；
     // 铃铛（v1.471.0）再往左一格（相机 34px + 8px 间距）
@@ -80,10 +84,11 @@ Page({
     const meInfo = me.displayMe();
     const mine = momentsMine.load();
     // 封面（v1.470.0，微信点封面可换同构）：自选封面优先，空串回落自动取我最新
-    // 动态首图、再回落相册首图（v1.303.0 默认口径不变）
-    const coverImage = store.loadMomentsCover() || (mine.length && mine[mine.length - 1].images && mine[mine.length - 1].images[0]
+    // 动态首图、再回落相册首图（v1.303.0 默认口径不变）；相册模式（v1.481.0）不取
+    // 我的封面——TA 的相册封面是 TA 的，没有她的封面账就不虚构，灰底默认即可
+    const coverImage = this.data.album ? "" : (store.loadMomentsCover() || (mine.length && mine[mine.length - 1].images && mine[mine.length - 1].images[0]
       ? mine[mine.length - 1].images[0]
-      : ((store.loadGallery() || [])[0] || ""));
+      : ((store.loadGallery() || [])[0] || "")));
     // 名字（v1.431.0）：设置页「我的身份」同源 personaName（无性别默认 TA），不再吃
     // persona.PROFILE 虚构卡面——数字人的名字是可配置的显示名，不是代码里编的人。
     this.setData({ name: config.loadSettings().personaName || "TA", meName: meInfo.nickname, meAvatar: meInfo.avatar, coverImage });
@@ -136,6 +141,7 @@ Page({
   // 孤儿 unlink 不留文件堆——但只清封面目录下的（old 可能是自动借来的动态首图/
   // 相册图，绝不能动原文件），setData 即时生效不用重进页面
   onCoverTap() {
+    if (this.data.album) return; // TA 的相册封面点不动（微信同款：TA 的封面不可换）
     wx.chooseMedia({
       count: 1,
       mediaType: ["image"],
@@ -232,7 +238,9 @@ Page({
     // toast 三态 + 楼中楼（v1.412.0）：只有回复没别的互动→「她回复了你的评论」，
     // 其他混着来走通用文案
     const repCount = replied.replyCount + answered.answerCount;
-    if (reacted.changed || repCount > 0) {
+    // 相册模式（v1.481.0）静默：决策器照跑（她的楼中楼回复在相册里也要即时落账可见），
+    // toast 是我动态的互动提醒不该在 TA 相册里弹，通知账照记
+    if (!this.data.album && (reacted.changed || repCount > 0)) {
       let msg = "她给你的动态有了新互动";
       if (repCount > 0 && !reacted.changed) msg = "她回复了你的评论";
       else if (reacted.cmtCount && !reacted.likeCount && !repCount) msg = "她评论了你的动态";
@@ -275,7 +283,9 @@ Page({
         }))
       });
     });
-    mine.forEach((p) => {
+    // 相册模式（v1.481.0，微信资料页→朋友圈 同构）：只放她的动态，我的动态/心里话
+    // 不混排（微信 TA 相册只有 TA 自己的朋友圈）
+    if (!this.data.album) mine.forEach((p) => {
       items.push({
         kind: "mine",
         key: p.id,
@@ -302,7 +312,7 @@ Page({
         }))
       });
     });
-    arc.forEach((d) => {
+    if (!this.data.album) arc.forEach((d) => {
       items.push({
         kind: "diary",
         key: "d" + d.date,
