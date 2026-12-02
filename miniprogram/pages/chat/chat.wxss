@@ -200,6 +200,24 @@
   display: none;
 }
 
+/* 纯 emoji 免气泡（v1.509.0，微信纯表情消息 同构）：微信纯表情不带绿/白气泡框，
+   大字直接渲染；bare 掉背景/内边距/尾巴，bare-emoji 定大字号（微信 30px≈60rpx） */
+.bubble.bare {
+  background: transparent;
+  padding: 0 8rpx;
+}
+
+.bubble.bare::before {
+  display: none;
+}
+
+.bare-emoji {
+  font-size: 60rpx;
+  line-height: 1.25;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
 .ai-bubble {
   background: var(--wx-card);
   border-top-left-radius: 6rpx;

@@ -4083,7 +4083,7 @@ asyncTests.push(async function testEmoji() {
   ok("em.js", src.indexOf("toggleSmile()") >= 0 && src.indexOf("recentEmojis: store.loadRecentEmojis()") >= 0 && src.indexOf("inputText: this.data.inputText + emoji") >= 0 && src.indexOf("store.saveRecentEmoji(emoji)") >= 0, "点选插入输入栏并记最近使用，面板打开刷新清单");
   const smileFn = src.slice(src.indexOf("toggleSmile()"), src.indexOf("onEmojiTap"));
   ok("em.mutex", src.slice(src.indexOf("togglePlus()"), src.indexOf("onPlusPhoto")).indexOf("smileOpen: false") >= 0 && src.slice(src.indexOf("toggleSticker()"), src.indexOf("addSticker()")).indexOf("smileOpen: false") >= 0 && smileFn.indexOf("plusOpen: false") >= 0 && smileFn.indexOf("stickerOpen: false") >= 0, "与 ⊕/表情包面板三方互斥");
-  ok("em.list", src.indexOf('const { EMOJI_GROUPS, EMOJIS } = require("../../utils/emoji");') >= 0 && src.indexOf('emojis: EMOJIS,') >= 0, "emoji 全量清单进 data（v1.233.0 起由 utils/emoji.js 分组拼接供给）");
+  ok("em.list", src.indexOf('const { EMOJI_GROUPS, EMOJIS, isPureEmoji } = require("../../utils/emoji");') >= 0 && src.indexOf('emojis: EMOJIS,') >= 0, "emoji 全量清单进 data（v1.233.0 起由 utils/emoji.js 分组拼接供给；v1.509.0 解构补 isPureEmoji 供纯表情免气泡判定）");
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   ok("em.wxml", wxml.indexOf('class="smile-btn" bindtap="toggleSmile"') >= 0 && wxml.indexOf('wx:if="{{smileOpen || (sheetClosing && sheetKind === \'smile\')}}" class="plus-mask') >= 0 && wxml.indexOf("emoji-grid recent") >= 0 && wxml.indexOf('data-emoji="{{item}}" bindtap="onEmojiTap"') >= 0 && wxml.indexOf("最近使用") >= 0, "输入栏笑脸按钮+最近使用/全量双区网格");
   const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
@@ -4110,6 +4110,25 @@ asyncTests.push(async function testVoice() {
   ok("vo.wxss", wxss.indexOf(".voice-btn::before") >= 0 && wxss.indexOf(".hold-talk") >= 0 && wxss.indexOf(".voice-chip") >= 0 && wxss.indexOf(".smile-btn {\n  margin-left: 16rpx;") >= 0, "线稿话筒 CSS 画+按住态+笑脸挪右（微信输入栏同款排布）");
   const settingsSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
   ok("vo.clean", (settingsSrc.indexOf('cleanDir(wx.env.USER_DATA_PATH + "/aigf_voice", new Set())') >= 0 || settingsSrc.indexOf('cleanDir(files.root() + "/aigf_voice", new Set())') >= 0) && src.indexOf("history.filter((m) => m.voicePath).map((m) => m.voicePath)") >= 0, "清空记录同清语音（settings）+聊天页孤儿回收（history.filter）");
+});
+
+asyncTests.push(async function testPureEmojiBubble() {
+  // v1.509.0 纯 emoji 免气泡大字（微信纯表情消息 同构）：isPureEmoji 纯函数 + 装配挂层
+  // + 两侧 bare 渲染 + 长按菜单收窄。断形：纯表情消息照样套绿/白气泡框小字号——微信同
+  // 场景无气泡框大字直出，一眼微信一眼不是
+  const read = (p) => require("fs").readFileSync(__dirname + "/../miniprogram/" + p, "utf-8");
+  const em = require("../miniprogram/utils/emoji");
+  ok("em.fn", em.isPureEmoji("😀") === true && em.isPureEmoji("😂🤣😄") === true && em.isPureEmoji("👍🏻") === true && em.isPureEmoji("1️⃣") === true && em.isPureEmoji("🇨🇳") === true && em.isPureEmoji("👨‍👩‍👧") === true, "isPureEmoji 纯函数：单枚/多枚/肤色修饰/keycap/旗帜/ZWJ 家庭序列全判纯表情");
+  ok("em.neg", em.isPureEmoji("abc😀") === false && em.isPureEmoji("123") === false && em.isPureEmoji("©") === false && em.isPureEmoji("😊。") === false && em.isPureEmoji("") === false && em.isPureEmoji("  ") === false && em.isPureEmoji(null) === false, "反例逐路挡回：夹字/裸数字（Emoji_Component keycap 底字）/©（Emoji 但非 Extended_Pictographic，微信也按文字）/标点/空串/空白/null——「有文字就进气泡」分界线");
+  const src = read("pages/chat/chat.js");
+  ok("em.wire", src.indexOf('const { EMOJI_GROUPS, EMOJIS, isPureEmoji } = require("../../utils/emoji");') >= 0 && src.indexOf("it.pureEmoji = !it.msg.recalled && !it.msg.imgPath && !it.msg.videoPath && !it.msg.voicePath &&") >= 0 && src.indexOf("if (it.pureEmoji) it.md = null;") >= 0, "装配挂 item 层（v1.509.0）：setMessages 循环给纯文字消息挂 it.pureEmoji（不进 msg 防落库垃圾，md 挂 item 层同口径），纯 emoji 跳 md 解析走平文字分支 bare 大字才直出；撤回/图片/视频/语音/文件/名片/歌曲/位置/特殊类型不判");
+  const wxml = read("pages/chat/chat.wxml");
+  ok("em.wxml", wxml.split("{{item.pureEmoji ? 'bare' : ''}}").length === 3 && wxml.split("{{item.pureEmoji ? 'bare-emoji' : ''}}").length === 3, "两侧气泡挂 bare 去壳、文字节点挂 bare-emoji 大字（他/她两侧同改，split 计数=各 2 处）");
+  const wxss = read("pages/chat/chat.wxss");
+  ok("em.wxss", wxss.indexOf(".bubble.bare {") >= 0 && wxss.indexOf(".bubble.bare::before {") >= 0 && wxss.indexOf(".bare-emoji {") >= 0 && wxss.indexOf("font-size: 60rpx;") >= 0, "bare 掉背景/内边距/尾巴（微信纯表情无气泡框），bare-emoji 60rpx≈微信 30px 大字");
+  ok("em.menu-self", src.indexOf("} else if (isPureEmoji(m.content)) {") >= 0 && src.indexOf('items = ["收藏"];') >= 0, "他侧长按菜单：纯 emoji 只收藏（无词可复制不出复制项，微信纯表情菜单同款）");
+  ok("em.menu-ai", src.indexOf(': isPureEmoji(m.content) ? ["收藏"] : ["复制", "收藏"];') >= 0 && src.indexOf(".test(m.content) && !isPureEmoji(m.content)") >= 0, "她侧菜单：默认分支纯 emoji 只收藏、翻译项剔除纯 emoji（无词可翻）");
+  ok("em.search", src.split('if (!isPureEmoji(m.content)) items.push("搜一搜")').length === 3, "两侧搜一搜条件收窄（split 计数=2 处，无词不搜微信同款），位次零挪动");
 });
 
 asyncTests.push(async function testVoiceTranscribing() {
@@ -4240,7 +4259,7 @@ asyncTests.push(async function testEmojiGroups() {
   const src = read("pages/chat/chat.js");
 
   ok("ec.data", groups.length === 6 && groups.every((g) => g.key && g.label && g.emojis.length >= 7), "六分组建组（smile/hand/animal/food/heart/symbol），每组非空");
-  ok("ec.unique", new Set(all).size === all.length && src.indexOf('const { EMOJI_GROUPS, EMOJIS } = require("../../utils/emoji");') >= 0 && src.indexOf("const EMOJIS = [") < 0, "全量池由分组拼接去重，chat.js 不再自带平铺数组");
+  ok("ec.unique", new Set(all).size === all.length && src.indexOf('const { EMOJI_GROUPS, EMOJIS, isPureEmoji } = require("../../utils/emoji");') >= 0 && src.indexOf("const EMOJIS = [") < 0, "全量池由分组拼接去重，chat.js 不再自带平铺数组");
   ok("ec.tab", wxml.indexOf('wx:for="{{emojiGroups[emojiTab].emojis}}"') >= 0 && wxml.indexOf('data-tab="{{gi}}" bindtap="onEmojiTab"') >= 0 && wxml.indexOf("emojiTab === gi ? 'on'") >= 0, "分组网格 + 底部 tab 条（激活品牌淡底）");
   ok("ec.js", src.indexOf("onEmojiTab(e) {") >= 0 && src.indexOf("emojiTab: 0,") >= 0 && src.indexOf("emojiGroups: EMOJI_GROUPS,") >= 0, "tab 切换守卫（越界不换）+ data 初始挂态");
   ok("ec.wxss", read("pages/chat/chat.wxss").indexOf(".emoji-tabs {") >= 0 && read("pages/chat/chat.wxss").indexOf(".emoji-tab.on {") >= 0, "tab 条样式落位");
@@ -4513,7 +4532,7 @@ asyncTests.push(async function testLocationMsg() {
   ok("lc.cell", wxml.indexOf('bindtap="onPlusLocation"') >= 0 && wxml.indexOf('class="plus-icon-svg"') >= 0 && wxml.indexOf("位置") >= 0, "⊕ 面板第四格位置入口（v1.429.4 图标换内联 SVG 线性灰图，emoji 弃用）");
   ok("lc.handler", src.indexOf("onPlusLocation() {") >= 0 && src.indexOf("wx.chooseLocation(") >= 0 && (src.indexOf('content: "[位置] " + name') >= 0 || (src.indexOf("messageComposer.location") >= 0 && composer.indexOf('content: "[位置] " + name') >= 0)), "选点落库：location 对象 + [位置] 文字 content 双承载（载荷/搜索零改）");
   ok("lc.guard", src.indexOf('const name = (loc && loc.name) || (loc && loc.address) || "";') >= 0 && src.indexOf("fail() {}") >= 0, "空点名兜底地址，取消选点/拒授权静默关面板");
-  ok("lc.wxml", wxml.indexOf("item.msg.location && !item.msg.recalled") >= 0 && wxml.indexOf("loc-name") >= 0 && wxml.indexOf("!item.msg.location && !item.msg.type}}\">{{item.msg.content}}") >= 0, "位置卡渲染（撤回灰字不渲染），文字分支排除 location/骰拳 type/转账 防 [位置][骰子] 占位重复出（红包退役 v1.431.11 后排除链已无 red）");
+  ok("lc.wxml", wxml.indexOf("item.msg.location && !item.msg.recalled") >= 0 && wxml.indexOf("loc-name") >= 0 && wxml.indexOf('!item.msg.type}}"><text class="{{item.pureEmoji ? \'bare-emoji\' : \'\'}}">{{item.msg.content}}</text>') >= 0, "位置卡渲染（撤回灰字不渲染），文字分支排除 location/骰拳 type/转账 防 [位置][骰子] 占位重复出（红包退役 v1.431.11 后排除链已无 red）；v1.509.0 文字节点包 bare-emoji 条件 text 纯表情大字直出");
   ok("lc.wxss", wxss.indexOf(".loc-name") >= 0 && wxss.indexOf(".loc-name {\n  color: var(--wx-link);") >= 0 && wxss.indexOf(".loc-addr") >= 0, "蓝字地名卡微信同款配色（名称蓝走链接 token 亮暗自适+地址弱灰）");
   // v1.473.0 位置卡补全（微信点位置卡→地图详情 同构）：我侧真坐标落账+点卡开地图；她侧裸文字补成蓝字卡
   ok("lc.geo", composer.indexOf("const lat = o.lat == null || o.lat === \"\" ? NaN : Number(o.lat);") >= 0 && composer.indexOf("hasGeo ? { name, address, lat, lon } : { name, address }") >= 0, "chooseLocation 真经纬度随卡落账（非法值/空串丢弃不带坐标，她侧虚构地点照旧纯展示）");
@@ -4589,7 +4608,7 @@ asyncTests.push(async function testMarkdown() {
   ok("md.blocks", ls.map((b) => b.type).join(",") === "ul,ol,quote,h" && ls[0].items.length === 2 && ls[3].level === 2, "列表/引用/标题块级各归各类，连续行聚组");
   ok("md.safe", wxml.indexOf('<rich-text nodes="{{b.nodes}}" />') >= 0 && JSON.stringify(md.parse("<img>**x**")).indexOf('"name":"img"') < 0, "零 HTML 字符串产出——文本节点转义，标签仅 span/a 白名单");
 
-  ok("md.wire", src.indexOf("mdOf(m, skipCache) {") >= 0 && src.split('["renderList[" + ').length - 1 >= 3 && wxml.indexOf('wx:for="{{item.md.blocks}}"') >= 0 && wxml.indexOf("<block wx:else>{{item.msg.content}}</block>") >= 0, "装配/流式/编辑/变体 content 落点全挂 md，无 md 退回纯文本");
+  ok("md.wire", src.indexOf("mdOf(m, skipCache) {") >= 0 && src.split('["renderList[" + ').length - 1 >= 3 && wxml.indexOf('wx:for="{{item.md.blocks}}"') >= 0 && wxml.indexOf("<block wx:else><text class=\"{{item.pureEmoji ? 'bare-emoji' : ''}}\">{{item.msg.content}}</text></block>") >= 0, "装配/流式/编辑/变体 content 落点全挂 md，无 md 退回纯文本（v1.509.0 纯表情跳 md 走该分支 bare 大字直出）");
   ok("md.style", wxss.indexOf(".md-code") >= 0 && wxss.indexOf(".md-b") >= 0 && wxss.indexOf("@media (prefers-color-scheme: dark)") >= 0, "md-* 样式族亮暗双色 token 收口");
 
   const tb = md.parse("| 名字 | 数量 | 备注 |\n|:----|----:|:---:|\n| **猫** | 3 | `好` |\n| 狗 | 5 | 也行 |").blocks[0];
@@ -5237,7 +5256,7 @@ asyncTests.push(async function testFavVideo() {
   const favwxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.wxss", "utf-8");
   ok("fq.fav", chatjs.indexOf("videoPath: \"\", voicePath: \"\"") >= 0 && chatjs.indexOf("if (m.videoPath) {\n      // 视频分支（v1.453.0）") >= 0 && chatjs.indexOf("const dest = DIR + \"/f\" + Date.now() + \".mp4\";") >= 0 && chatjs.indexOf("success: () => { fav.videoPath = dest; done(); },") >= 0, "收藏视频落库（chat.js favoriteMsg）：视频分支把片拷进 /aigf_fav/f{ts}.mp4，分支序同长按菜单链（video→voice→img），拷不下来仍收藏占位字不让收藏空手而归（同图/语音口径）");
   ok("fq.menu", chatjs.indexOf('items = ["收藏", "保存视频", "静音播放"];\n    } else if (m.voicePath) {') >= 0, "我的视频长按菜单：[视频] 占位无字可复制，出「收藏」——此前我的视频连收藏入口都没有；v1.462.0 起同插「保存视频」（sv.* 同域，微信长按视频→保存视频）；v1.464.0 起再插「静音播放」（mv.* 同域，微信长按视频→静音播放）");
-  ok("sv.menu", chatjs.indexOf('items = ["收藏", "保存视频", "静音播放"];\n    } else if (m.voicePath) {') >= 0 && chatjs.indexOf(': m.videoPath && !m.recalled ? ["收藏", "保存视频", "静音播放"] : ["复制", "收藏"];') >= 0, "双视频菜单（chat.js）：我的视频菜单+她的视频菜单各插「保存视频」项（她的视频收窄成收藏+保存——[视频] 占位复制无意义同纯图收窄口径），两条分发链各接 saveChatVideo（分发按 pick 字符串不按下标）；v1.464.0 起双菜单再各插「静音播放」");
+  ok("sv.menu", chatjs.indexOf('items = ["收藏", "保存视频", "静音播放"];\n    } else if (m.voicePath) {') >= 0 && chatjs.indexOf(': m.videoPath && !m.recalled ? ["收藏", "保存视频", "静音播放"]\n      : isPureEmoji(m.content) ? ["收藏"] : ["复制", "收藏"];') >= 0, "双视频菜单（chat.js）：我的视频菜单+她的视频菜单各插「保存视频」项（她的视频收窄成收藏+保存——[视频] 占位复制无意义同纯图收窄口径），两条分发链各接 saveChatVideo（分发按 pick 字符串不按下标）；v1.464.0 起双菜单再各插「静音播放」；v1.509.0 她侧默认分支纯表情只收藏");
   ok("sv.save", chatjs.indexOf("wx.saveVideoToPhotosAlbum({") >= 0 && chatjs.indexOf("filePath: m.videoPath,") >= 0 && chatjs.indexOf('title: "保存视频"') >= 0 && chatjs.indexOf('content: "需要相册权限才能保存，去设置里打开「添加到相册」权限"') >= 0 && chatjs.indexOf("if (r.confirm) wx.openSetting();") >= 0, "保存链（chat.js saveChatVideo）：wx.saveVideoToPhotosAlbum 直存相册，成功 toast「已保存」，deny 弹窗引导 openSetting——授权口径同 saveChatPhoto（图/视频同一条相册权限家族）");
   ok("mv.menu", chatjs.split('pick === "静音播放"').length - 1 === 2 && chatjs.split("this.mutePlayVideo(m)").length - 1 === 2, "双视频菜单分发（chat.js）：我的/她的长按菜单各接一处「静音播放」→mutePlayVideo（分发按 pick 字符串不按下标，插位不挪既有位次——保存视频之后提取文字之前，微信长按视频同款邻居）");
   ok("mv.play", chatjs.indexOf("muteVideoId: \"\", // 长按视频→静音播放（v1.464.0，微信同构）：命中的消息 id，播完/暂停即收") >= 0 && chatjs.indexOf("mutePlayVideo(m) {\n    this.setData({ muteVideoId: m.id });") >= 0 && chatwxml.indexOf('muted="{{item.msg.id === muteVideoId}}"') >= 0 && chatwxml.indexOf('autoplay="{{item.msg.id === muteVideoId}}"') >= 0, "静音播放链（chat.js+chat.wxml）：菜单命中把消息 id 落 muteVideoId，气泡内 video 组件 muted+autoplay 按命中绑定——点菜单即静音自动播这一条，零浮层（微信长按视频→静音播放同款直接开播）");

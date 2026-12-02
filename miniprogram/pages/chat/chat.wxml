@@ -55,7 +55,7 @@
           <!-- 多选（v1.226.0，微信长按→多选 同构）：行首勾选圈，点圈或点气泡切换 -->
           <view wx:if="{{multiOpen}}" class="sel-circle {{item.msg.selected ? 'on' : ''}}" data-id="{{item.msg.id}}" catchtap="toggleSel">✓</view>
           <view
-            class="bubble user-bubble {{item.msg.imgPath || item.msg.videoPath ? 'img-bubble' : ''}} {{item.msg.recalled ? 'recalled' : ''}} {{flashId === item.msg.id ? 'flash' : ''}}"
+            class="bubble user-bubble {{item.msg.imgPath || item.msg.videoPath ? 'img-bubble' : ''}} {{item.msg.recalled ? 'recalled' : ''}} {{item.pureEmoji ? 'bare' : ''}} {{flashId === item.msg.id ? 'flash' : ''}}"
             id="{{item.msg.id}}"
             data-id="{{item.msg.id}}"
             bindtap="onBubbleTap"
@@ -144,7 +144,7 @@
                  content 占位「[语音]」（转写降级）不渲染；点收起收回，只内存不落库重进即消 -->
             <view wx:if="{{item.msg.voicePath && !item.msg.recalled && item.msg.content !== '[语音]' && showTranscript === item.msg.id}}" class="vt-block" data-id="{{item.msg.id}}" catchtap="onHideTranscript">{{item.msg.content}} <text class="vt-fold">收起</text></view>
             <block wx:if="{{item.msg.recalled}}">你撤回了一条消息 <text wx:if="{{item.msg.editBack}}" class="re-edit" data-id="{{item.msg.id}}" catchtap="onRecallEdit">重新编辑</text></block>
-            <block wx:elif="{{item.msg.content && !item.msg.voicePath && !item.msg.videoPath && !item.msg.file && !item.msg.contact && !item.msg.song && !item.msg.location && !item.msg.type}}">{{item.msg.content}}</block>
+            <block wx:elif="{{item.msg.content && !item.msg.voicePath && !item.msg.videoPath && !item.msg.file && !item.msg.contact && !item.msg.song && !item.msg.location && !item.msg.type}}"><text class="{{item.pureEmoji ? 'bare-emoji' : ''}}">{{item.msg.content}}</text></block>
           </view>
           <!-- 贴表情（v1.225.0，微信贴表情同构）：气泡右下角挂回执贴纸，点击撤销 -->
           <view wx:if="{{item.msg.reaction}}" class="react-tag" data-id="{{item.msg.id}}" catchtap="onReactRemove">{{item.msg.reaction}}</view>
@@ -162,7 +162,7 @@
             <image wx:else class="avatar-fb" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSI4LjgiIHI9IjQuMSIgZmlsbD0iI0IyQjJCMiIvPjxwYXRoIGQ9Ik0xMiAxNS4yYy00LjQgMC03LjggMi43LTcuOCA2LjZ2LjZoMTUuNnYtLjZjMC0zLjktMy40LTYuNi03LjgtNi42eiIgZmlsbD0iI0IyQjJCMiIvPjwvc3ZnPg==" />
           </view>
           <view
-            class="bubble ai-bubble {{item.msg.failed ? 'failed' : ''}} {{item.msg.content === '' ? 'pending' : ''}} {{flashId === item.msg.id ? 'flash' : ''}}"
+            class="bubble ai-bubble {{item.msg.failed ? 'failed' : ''}} {{item.msg.content === '' ? 'pending' : ''}} {{item.pureEmoji ? 'bare' : ''}} {{flashId === item.msg.id ? 'flash' : ''}}"
             id="{{item.msg.id}}"
             data-id="{{item.msg.id}}"
             bindtap="onBubbleTap"
@@ -252,7 +252,7 @@
                   <view wx:else class="md-p"><rich-text nodes="{{b.nodes}}" /></view>
                 </block>
               </block>
-              <block wx:else>{{item.msg.content}}</block>
+              <block wx:else><text class="{{item.pureEmoji ? 'bare-emoji' : ''}}">{{item.msg.content}}</text></block>
               <!-- 流式打字机光标（v1.241.0，ChatGPT-Web 同构）：正在流式的那条气泡尾随闪烁竖条 -->
               <text wx:if="{{item.typing}}" class="stream-cursor">▍</text>
             </block>

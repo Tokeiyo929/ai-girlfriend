@@ -12,7 +12,7 @@ const hisData = require("../../utils/hisData");
 const tts = require("../../utils/tts");
 const asr = require("../../utils/asr");
 const meStore = require("../../utils/me");
-const { EMOJI_GROUPS, EMOJIS } = require("../../utils/emoji");
+const { EMOJI_GROUPS, EMOJIS, isPureEmoji } = require("../../utils/emoji");
 const reminder = require("../../utils/reminder"); // 消息提醒（v1.415.0，微信长按消息→提醒 同构）
 const days = require("../../utils/days"); // 纪念日账（v1.442.0）；v1.443.0 当天提醒条走 banner()
 const myfile = require("../../utils/myfile"); // 我发文件（v1.450.0，微信 ⊕→文件 同构）：kind 角标+注入语
@@ -316,7 +316,15 @@ Page({
     // markdown 渲染（v1.236.0）：AI 气泡逐条挂 md 到 item 层（缓存命中零重算）；
     // 流式打字机光标（v1.241.0）同挂 item 层——正在流式的那条亮 typing，其余显式 false；
     // 切片条目（v1.405.0，key 带 #）跳缓存直接解析，防片段内容串染整条缓存
-    for (const it of renderList) if (it.kind === "msg") { it.md = this.mdOf(it.msg, it.key.indexOf("#") >= 0); it.typing = it.msg.id === this._typingId; }
+    for (const it of renderList) if (it.kind === "msg") {
+      it.md = this.mdOf(it.msg, it.key.indexOf("#") >= 0); it.typing = it.msg.id === this._typingId;
+      // 纯 emoji 免气泡（v1.509.0，微信纯表情消息 同构）：挂 item 层不进 msg 防落库垃圾；
+      // 仅未撤回纯文字消息判；纯 emoji 跳 md 解析走平文字分支，bare 大字才能直出
+      it.pureEmoji = !it.msg.recalled && !it.msg.imgPath && !it.msg.videoPath && !it.msg.voicePath &&
+        !it.msg.file && !it.msg.contact && !it.msg.song && !it.msg.location && !it.msg.type && !it.msg.link &&
+        isPureEmoji(it.msg.content);
+      if (it.pureEmoji) it.md = null;
+    }
     if (from > 0) {
       for (const id in indexById) indexById[id] += 1;
       renderList.unshift({ kind: "more", key: "more" });
@@ -2240,7 +2248,8 @@ Page({
     // 静音播放（v1.464.0，微信长按视频→静音播放 同构）：先静音看再决定要不要出声
     const items = m.imgPath && !m.recalled
       ? ["复制", "收藏", "保存图片", "提取文字", "添加到表情"]
-      : m.videoPath && !m.recalled ? ["收藏", "保存视频", "静音播放"] : ["复制", "收藏"];
+      : m.videoPath && !m.recalled ? ["收藏", "保存视频", "静音播放"]
+      : isPureEmoji(m.content) ? ["收藏"] : ["复制", "收藏"]; // 纯 emoji 无词可复制（v1.509.0 微信纯表情菜单同构）
     const last = this.messages[this.messages.length - 1];
     if (!this.data.streaming) {
       items.push("引用");
@@ -2251,7 +2260,7 @@ Page({
       // 翻译（v1.199.0，微信长按→翻译同构）：外文消息出「翻译」，译过了出「不翻译」；
       // 中文消息（含 CJK 即视为已懂）不出项，微信对中文也不出
       if (m.translated) items.push("不翻译");
-      else if (!/[\u4e00-\u9fff]/.test(m.content)) items.push("翻译");
+      else if (!/[\u4e00-\u9fff]/.test(m.content) && !isPureEmoji(m.content)) items.push("翻译"); // 纯 emoji 无词可翻（v1.509.0 微信纯表情菜单同构）
       // 编辑（v1.211.0，SillyTavern Edit message 同构）：改她的回复文字，保存落库
       items.push("编辑");
       // 删除（v1.212.0，SillyTavern Delete message 同构）：二次确认后整条移出账本
@@ -2270,7 +2279,7 @@ Page({
     items.push("提醒");
     // 搜一搜（v1.263.0，微信长按→搜一搜 同构）：带这句话去聊天记录搜索页；挂菜单末尾
     // 不挪既有位次（引用在 2 重新生成在 3），流式中也可（微信同款不受「对方正在输入」限制）
-    items.push("搜一搜");
+    if (!isPureEmoji(m.content)) items.push("搜一搜"); // 纯 emoji 无词不出（v1.509.0 微信纯表情菜单同构）
     wx.showActionSheet({
       itemList: items,
       success: (res) => {
@@ -2322,6 +2331,9 @@ Page({
       // 提取文字（v1.445.0，微信长按图片→提取文字 同构）：截图发她看之前先自查图里写了什么；
       // 添加到表情（v1.461.0，微信长按图片→添加到表情 同构）：同 ⊕面板表情包格同一份清单
       items = ["收藏", "保存图片", "提取文字", "添加到表情"];
+    } else if (isPureEmoji(m.content)) {
+      // 纯 emoji（v1.509.0，微信长按纯表情菜单 同构）：无词可复制不出复制项，微信同场景只有收藏
+      items = ["收藏"];
     } else {
       items = ["复制", "收藏"];
     }
@@ -2331,7 +2343,7 @@ Page({
     if (!this.data.streaming) items.push("多选"); // v1.226.0（微信长按→多选 同构）：流式中不进选择态
     items.push(store.loadPin() === m.ts ? "取消置顶" : "置顶聊天"); // v1.414.0（微信长按消息→置顶聊天 同构）：置顶按 ts 定位；置顶条点击跳原文
     items.push("提醒"); // v1.415.0（微信长按消息→提醒 同构）：选时间到点出提醒行，挂置顶后搜一搜前
-    items.push("搜一搜"); // v1.263.0（微信长按→搜一搜 同构）：纯文字消息带词去搜索页，挂末尾不挪撤回位次
+    if (!isPureEmoji(m.content)) items.push("搜一搜"); // v1.263.0（微信长按→搜一搜 同构）：纯文字消息带词去搜索页，挂末尾不挪撤回位次；纯 emoji 无词不出（v1.509.0 微信纯表情菜单同构）
     if (!items.length) return;
     wx.showActionSheet({
       itemList: items,
