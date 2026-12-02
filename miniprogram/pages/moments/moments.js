@@ -574,12 +574,12 @@ Page({
       clearTimeout(this._pubCloseTimer);
       this._pubCloseTimer = null;
     }
-    this.setData({ pubOpen: true, pubClosing: false, pubText: "", pubImages: [], pubVideo: "", pubLoc: null, pubVis: 0, visOpen: false });
+    this.setData({ pubOpen: true, pubClosing: false, pubText: "", pubImages: [], pubVideo: "", pubLoc: null, visOpen: false }); // pubVis 不重置（v1.498.0，微信记住上次「谁可以看」选择 同构）
   },
 
   onPubCancel() {
     if (!this.data.pubOpen) return;
-    this.setData({ pubOpen: false, pubClosing: true, pubText: "", pubImages: [], pubVideo: "", pubLoc: null, pubVis: 0, visOpen: false });
+    this.setData({ pubOpen: false, pubClosing: true, pubText: "", pubImages: [], pubVideo: "", pubLoc: null, visOpen: false });
     this._pubCloseTimer = setTimeout(() => {
       this._pubCloseTimer = null;
       this.setData({ pubClosing: false });
@@ -669,7 +669,7 @@ Page({
     momentsMine
       .add(this.data.pubText, this.data.pubImages, undefined, this.data.pubVideo, this.data.pubLoc, this.data.pubVis)
       .then(() => {
-        this.setData({ pubOpen: false, pubClosing: true, pubText: "", pubImages: [], pubVideo: "", pubLoc: null, pubVis: 0, visOpen: false, pubBusy: false });
+        this.setData({ pubOpen: false, pubClosing: true, pubText: "", pubImages: [], pubVideo: "", pubLoc: null, visOpen: false, pubBusy: false }); // pubVis 保持（v1.498.0，微信记住上次「谁可以看」同构）
         this._pubCloseTimer = setTimeout(() => {
           this._pubCloseTimer = null;
           this.setData({ pubClosing: false });
