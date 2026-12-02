@@ -71,7 +71,10 @@ function react(list, opts) {
   const notices = [];
   const out = (Array.isArray(list) ? list : []).map((p) => {
     // 已决策过（有 hr 账）或脏数据：原样返回，终身不重掷
-    if (!p || typeof p !== "object" || !p.id || p.hr) return p;
+    // 私密动态（v1.485.0，微信发朋友圈「谁可以看→私密」同构）：vis===1 她根本看不到，
+    // 不进决策机——不互动也不落墓碑（墓碑=她看过没兴趣，私密条没有「看过」这一说），
+    // 日后改回公开照常从零决策
+    if (!p || typeof p !== "object" || !p.id || p.hr || p.vis === 1) return p;
     const at = typeof p.at === "number" ? p.at : 0;
     const age = now - at;
     if (age < MIN_AGE_MS || age > MAX_AGE_MS) return p;

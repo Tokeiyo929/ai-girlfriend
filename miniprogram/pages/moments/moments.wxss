@@ -641,3 +641,51 @@
   font-size: 26rpx;
   color: var(--wx-fg-weak);
 }
+
+/* 谁可以看行（v1.485.0，微信发朋友圈「谁可以看」同构）：复用 pub-loc 行壳（上分隔线同家族），
+   左灰标签右当前值+箭头——微信同款点完即回 */
+.pub-vis {
+  justify-content: space-between;
+}
+
+.pub-vis-val {
+  font-size: 28rpx;
+  color: var(--wx-fg);
+}
+
+/* 私密动态锁标（v1.485.0，微信私密动态时间旁小锁 同构）：时间行内小灰字，同 post-time 灰阶 */
+.post-lock {
+  margin-left: 10rpx;
+  font-size: 22rpx;
+  color: var(--wx-fg-weak);
+}
+
+/* 可见范围浮层（v1.485.0，微信「谁可以看」同构收窄成半屏面板）：选项行 head 复用 nt 家族，
+   两行单选选中带 ✓（微信同款绿/蓝对勾，这里走链接蓝同 post-name 色家族） */
+.vis-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 26rpx 0;
+  border-bottom: 1rpx solid var(--wx-line, #f0f0f0);
+}
+
+.vis-item:last-child {
+  border-bottom: none;
+}
+
+.vis-name {
+  font-size: 28rpx;
+  color: var(--wx-fg);
+}
+
+.vis-sub {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: var(--wx-fg-weak);
+}
+
+.vis-check {
+  font-size: 30rpx;
+  color: var(--wx-link);
+}

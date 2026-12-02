@@ -61,7 +61,7 @@ function sanitizeLoc(v) {
 }
 
 // 入库结构白名单化：id/at/text/images（+v1.411.0 hr 她的互动账；+v1.469.0 video 视频动态；
-// +v1.474.0 loc 所在位置；+v1.477.0 pinned 置顶），防手改 storage 带进脏字段
+// +v1.474.0 loc 所在位置；+v1.477.0 pinned 置顶；+v1.485.0 vis 私密标），防手改 storage 带进脏字段
 function sanitize(v) {
   if (!v || typeof v !== "object") return null;
   if (typeof v.id !== "string" || !v.id) return null;
@@ -78,6 +78,7 @@ function sanitize(v) {
   const hr = sanitizeHr(v.hr);
   if (hr) post.hr = hr;
   if (v.pinned === 1) post.pinned = 1; // 置顶（v1.477.0）只认 1，其余视作未置顶
+  if (v.vis === 1) post.vis = 1; // 私密（v1.485.0）只认 1，其余视作公开（无字段=账形归一）
   return post;
 }
 
@@ -146,16 +147,17 @@ function copyVideo(id, tempPath) {
 }
 
 // 发一条我的动态（v1.303.0 图文；v1.469.0 收视频——微信相册混选的纯视频形态，
-// 图文/视频互斥：带视频就不带图；v1.474.0 收第五参 loc 所在位置，非法值 sanitize 丢弃）。
+// 图文/视频互斥：带视频就不带图；v1.474.0 收第五参 loc 所在位置，非法值 sanitize 丢弃；
+// v1.485.0 收第六参 vis 可见范围——1=私密仅自己可见，其余视作公开）。
 // 返回 Promise<post|null>。
-function add(text, tempPaths, now, videoPath, loc) {
+function add(text, tempPaths, now, videoPath, loc, vis) {
   const t = String(text || "").trim().slice(0, 600);
   const vid = typeof videoPath === "string" && videoPath ? videoPath : "";
   if (vid) {
     const id = "me" + (now || Date.now());
     return copyVideo(id, vid).then((video) => {
       if (!video) return null; // 视频拷失败不发，页面 toast 后可重试
-      const post = sanitize({ id: id, at: now || Date.now(), text: t, images: [], video: video, loc: loc });
+      const post = sanitize({ id: id, at: now || Date.now(), text: t, images: [], video: video, loc: loc, vis: vis });
       const list = load();
       list.push(post);
       while (list.length > CAP) list.shift();
@@ -168,7 +170,7 @@ function add(text, tempPaths, now, videoPath, loc) {
   const id = "me" + (now || Date.now());
   return copyImages(id, imgs).then((images) => {
     if (!t && !images.length) return null; // 图全拷失败且无文字 → 不入库
-    const post = sanitize({ id: id, at: now || Date.now(), text: t, images: images, loc: loc });
+    const post = sanitize({ id: id, at: now || Date.now(), text: t, images: images, loc: loc, vis: vis });
     const list = load();
     list.push(post);
     while (list.length > CAP) list.shift();

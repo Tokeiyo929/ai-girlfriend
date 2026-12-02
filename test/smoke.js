@@ -5813,6 +5813,12 @@ asyncTests.push(async function testV1303() {
   // 置顶（v1.477.0，微信长按自己朋友圈→置顶 同构）：setPinned 落/删 pinned 字段（取消即删，
   // 账形归一），load 白名单只收 1
   ok("mm.pin", momentsMine.setPinned("me1700000005000", true) === 1 && momentsMine.load().find((x) => x.id === "me1700000005000").pinned === 1 && momentsMine.setPinned("me1700000005000", false) === 1 && momentsMine.load().find((x) => x.id === "me1700000005000").pinned === undefined, "置顶/取消置顶（momentsMine.setPinned）：置顶落 pinned:1、取消 delete 字段（sanitize 只收 1，未置顶无 pinned 账形归一），找不到 id 返回 0");
+  // 私密动态（v1.485.0，微信发朋友圈「谁可以看→私密」同构）：add 第六参 vis=1 落账，
+  // sanitize 只收 1——手改 vis:2 视作公开无字段（账形归一同 pinned 口径）
+  const mv1 = await momentsMine.add("只有我能看", [], 1700000008000, "", null, 1);
+  ok("mm.vis-add", mv1 && mv1.vis === 1 && momentsMine.load().find((x) => x.id === "me1700000008000").vis === 1, "私密动态落账（momentsMine.add 第六参 vis，v1.485.0）：vis===1 随动态入库（微信发朋友圈选「私密」同构），公开动态不落字段；图文/视频两分支都带 vis");
+  storage.aigf_moments_mine[storage.aigf_moments_mine.length - 1].vis = 2;
+  ok("mm.vis-san", momentsMine.load().find((x) => x.id === "me1700000008000").vis === undefined, "私密标白名单（momentsMine.sanitize，v1.485.0）：vis 只认 1，其余值（手改 2/负数）视作公开无字段——账形归一，公开态永不残留脏标记");
   // 删动态连带清通知（v1.484.0，微信 动态删了消息页对应通知条跟着消失 同构）
   const storeHere = require("../miniprogram/utils/store");
   storage.aigf_moments_mine = [{ id: "me484", at: 5, text: "要删的", images: [] }];
@@ -5871,13 +5877,13 @@ asyncTests.push(async function testV1303() {
   const mmSrc = fsV.readFileSync(__dirname + "/../miniprogram/utils/momentsMine.js", "utf8");
   ok("pm.key-audit", mmSrc.indexOf("aigf_moments_mine") >= 0 && mJs.indexOf("momentsMine.load()") >= 0); // key 常量在 util 里，页面经 util 读写
   // v1.469.0 视频动态：页面选媒体/预览/发表/渲染全链钉
-  ok("pm.pub-video-wire", mJs.indexOf("pubVideo: \"\"") >= 0 && mJs.indexOf("mediaType: [\"image\", \"video\"]") >= 0 && mJs.indexOf("f.fileType === \"video\"") >= 0 && mJs.indexOf(".add(this.data.pubText, this.data.pubImages, undefined, this.data.pubVideo, this.data.pubLoc)") >= 0 && mJs.indexOf("onPubRemoveVideo()") >= 0 && mJs.indexOf("video: p.video || \"\"") >= 0);
+  ok("pm.pub-video-wire", mJs.indexOf("pubVideo: \"\"") >= 0 && mJs.indexOf("mediaType: [\"image\", \"video\"]") >= 0 && mJs.indexOf("f.fileType === \"video\"") >= 0 && mJs.indexOf(".add(this.data.pubText, this.data.pubImages, undefined, this.data.pubVideo, this.data.pubLoc, this.data.pubVis)") >= 0 && mJs.indexOf("onPubRemoveVideo()") >= 0 && mJs.indexOf("video: p.video || \"\"") >= 0);
   ok("pm.post-video-wxml", mWxml.indexOf('wx:if="{{item.video}}"') >= 0 && mWxml.indexOf("class=\"post-video\"") >= 0 && mWxml.indexOf('wx:elif="{{item.images && item.images.length}}"') >= 0);
   ok("pm.pub-video-wxml", mWxml.indexOf('wx:if="{{pubVideo}}"') >= 0 && mWxml.indexOf("bindtap=\"onPubRemoveVideo\"") >= 0 && mWxml.indexOf("pubText || pubImages.length || pubVideo") >= 0);
   const mWxss = fsV.readFileSync(__dirname + "/../miniprogram/pages/moments/moments.wxss", "utf8");
   ok("pm.wxss-video", mWxss.indexOf(".post-video") >= 0 && mWxss.indexOf(".pub-video") >= 0);
   // 所在位置（v1.474.0，微信发朋友圈带「所在位置」同构）：面板选位链 + 动态位置行点开地图
-  ok("pm.pub-loc-wire", mJs.indexOf("pubLoc: null") >= 0 && mJs.indexOf("onPubLoc()") >= 0 && mJs.indexOf("wx.chooseLocation") >= 0 && mJs.indexOf(".add(this.data.pubText, this.data.pubImages, undefined, this.data.pubVideo, this.data.pubLoc)") >= 0 && mJs.indexOf("onPubClearLoc()") >= 0 && mJs.indexOf("loc: p.loc || null") >= 0); // 选位/发表带位/三路重置/渲染映射
+  ok("pm.pub-loc-wire", mJs.indexOf("pubLoc: null") >= 0 && mJs.indexOf("onPubLoc()") >= 0 && mJs.indexOf("wx.chooseLocation") >= 0 && mJs.indexOf(".add(this.data.pubText, this.data.pubImages, undefined, this.data.pubVideo, this.data.pubLoc, this.data.pubVis)") >= 0 && mJs.indexOf("onPubClearLoc()") >= 0 && mJs.indexOf("loc: p.loc || null") >= 0); // 选位/发表带位/三路重置/渲染映射（v1.485.0 同域改锚 add 六参）
   ok("pm.pub-loc-wxml", mWxml.indexOf("bindtap=\"onPubLoc\"") >= 0 && mWxml.indexOf("所在位置") >= 0 && mWxml.indexOf("catchtap=\"onPubClearLoc\"") >= 0);
   ok("pm.post-loc-wxml", mWxml.indexOf('wx:if="{{item.loc}}"') >= 0 && mWxml.indexOf("class=\"post-loc\"") >= 0 && mWxml.indexOf("bindtap=\"onPostLocTap\"") >= 0);
   ok("pm.loc-open", mJs.indexOf("onPostLocTap(e)") >= 0 && mJs.indexOf("wx.openLocation") >= 0 && mJs.indexOf("!Number.isFinite(lat) || !Number.isFinite(lon)") >= 0); // 无坐标自守卫不可点
@@ -5906,6 +5912,10 @@ asyncTests.push(async function testV1303() {
   ok("pm.year-js", mJs.indexOf("if (this.data.album) {") >= 0 && mJs.indexOf("const y = new Date(it.at || Date.now()).getFullYear();") >= 0 && mJs.indexOf("it.showYear = y;") >= 0 && mJs.indexOf("it.showYear = 0;") >= 0, "相册年份分组映射（moments.js）：相册模式（TA 相册/我的相册）refresh 按最终 view 顺序逐条与前一条比年份，变化处（含首条）挂 showYear、同年清 0，混合流不分组（showYear 不置位）——纯时间流微信同款，置顶/心里话统一顺序不分家");
   ok("pm.year-wxml", mWxml.indexOf('<block wx:for="{{items}}" wx:key="key">') >= 0 && mWxml.indexOf('wx:if="{{item.showYear}}" class="year-line"') >= 0 && mWxml.indexOf('<view wx:if="{{item.showYear}}" class="year-line">{{item.showYear}}</view>') >= 0, "相册年份行渲染（moments.wxml）：wx:for 包 block，跨年处渲染灰字年份行（同年 showYear=0 自隐藏），post 容器通知跳转锚 id=p+动态id 不受影响");
   ok("pm.year-wxss", mWxss.indexOf(".year-line {") >= 0 && mWxss.indexOf("color: var(--wx-chev);") >= 0, "相册年份行样式（moments.wxss）：弱灰小字压动态流跨年处，色走 --wx-chev 同 post-time 灰阶家族");
+  // 私密动态（v1.485.0，微信发朋友圈「谁可以看」同构）：发布口谁可以看行+选择浮层+决策器隔离+时间旁锁标
+  ok("pm.vis-wire", mJs.indexOf("onPubVis()") >= 0 && mJs.indexOf("onVisPick(e)") >= 0 && mJs.indexOf("onVisClose()") >= 0 && mJs.indexOf("this.data.pubVis)") >= 0 && mJs.indexOf("vis: p.vis ? 1 : 0") >= 0 && mJs.indexOf("pubVis: 0, visOpen: false") >= 0, "谁可以看接线（moments.js，v1.485.0）：onPubVis 开浮层、onVisPick 按 data-vis 落 pubVis 即收（微信同款点完即回发表时才生效）、onPubSend 传第六参 vis 给 momentsMine.add、items 映射带 vis 渲染锁标；打开/取消/发表全链复位 pubVis+visOpen（浮层状态卫生同家族）");
+  ok("pm.vis-wxml", mWxml.indexOf('bindtap="onPubVis"') >= 0 && mWxml.indexOf("{{pubVis ? '私密' : '公开'}}") >= 0 && mWxml.indexOf('data-vis="0"') >= 0 && mWxml.indexOf('data-vis="1"') >= 0 && mWxml.indexOf('wx:if="{{item.vis}}" class="post-lock"') >= 0, "谁可以看 UI（moments.wxml，v1.485.0）：发布面板「谁可以看」行右值显当前选择（公开/私密），可见范围浮层公开/私密两行单选（data-vis 落点）、私密行注明「仅自己可见，她看不到」；动态时间旁挂私密标「仅自己可见」（微信私密动态小锁同位）");
+  ok("pm.vis-wxss", mWxss.indexOf(".pub-vis {") >= 0 && mWxss.indexOf(".post-lock") >= 0 && mWxss.indexOf(".vis-item {") >= 0 && mWxss.indexOf(".vis-check {") >= 0, "谁可以看样式（moments.wxss）：行壳复用 pub-loc 家族（justify-content 拉开左右），浮层选项行 head 复用 nt 家族，✓ 走 --wx-link 链接蓝同 post-name 灰阶家族");
   // 长文折叠（v1.478.0，微信朋友圈「全文/收起」同构）：超阈值折起 + 钮翻 open 位
   ok("pm.fold-js", mJs.indexOf("long: (p.text || \"\").length > 120") >= 0 && mJs.indexOf("long: (d.text || \"\").length > 120") >= 0 && mJs.indexOf("onFoldTap(e)") >= 0 && mJs.indexOf("items[idx].open = items[idx].open ? 0 : 1;") >= 0, "长文折叠映射+翻位（moments.js）：她侧/我侧/心里话三路 items 映射都带 long（>120 字约六行折起）与 open 位，onFoldTap 按 key 翻 open 整表 setData——赞/评等 refresh 重建回折叠态（操作即回列表态，不跨动作记忆）");
   ok("pm.fold-wxml", mWxml.indexOf("class=\"post-text {{item.long && !item.open ? 'fold' : ''}}\"") >= 0 && mWxml.indexOf("{{item.open ? '收起' : '全文'}}") >= 0 && mWxml.indexOf('bindtap="onFoldTap"') >= 0, "长文折叠挂点（moments.wxml）：post-text 折叠态条件 class（long 且未展开挂 fold），fold-btn 钮文案「全文/收起」按 open 翻转、data-key 回查条目，短文不渲染钮");
@@ -5927,6 +5937,13 @@ asyncTests.push(async function testV1303() {
   ok("nt.react-notice", lkN.notices.length === 1 && lkN.notices[0].postId === "n1" && lkN.notices[0].kind === "like" && lkN.notices[0].ts === NOW2); // 赞带出通知明细（ts=反应时刻）
   const cmN = hmV.react([{ id: "n2", at: NOW2 - 3600000, text: "昨晚去吃火锅", images: [] }], { now: NOW2, tier: "flat", rng: seq2([0.6, 0.1, 0.5, 0]) });
   ok("nt.cmt-notice", cmN.notices.length === 1 && cmN.notices[0].kind === "comment" && cmN.notices[0].text === "看饿了，下次带我去" && cmN.notices[0].ts === cmN.list[0].hr.comments[0].ts); // 评带出明细（ts=评论时刻）
+  // 私密动态不进决策机（v1.485.0）：vis===1 她看不到，不互动也不落墓碑原样返回——
+  // 同参数公开条照常决策，日后改回公开从零进决策
+  const vsN = hmV.react([
+    { id: "v1", at: NOW2 - hmV.MIN_AGE_MS, text: "公开的", images: [] },
+    { id: "v2", at: NOW2 - hmV.MIN_AGE_MS, text: "私密的", images: [], vis: 1 }
+  ], { now: NOW2, tier: "flat", rng: seq2([0.1, 0.9]) });
+  ok("hm.vis-skip", vsN.list[1].hr === undefined && vsN.list[1].vis === 1 && vsN.list[0].hr && vsN.list[0].hr.like === 1, "私密动态不进决策机（hermoments.react，v1.485.0）：vis===1 条目原样返回（hr 不落——她看不到就不会互动，也不落「看过没兴趣」墓碑，墓碑=她看过没兴趣，私密条没有「看过」这一说），同参数公开条照常决策落 hr；私密条 rng 也不消耗（守卫在掷骰前）");
   const rpN = hrV.herReply([{ id: "n3", at: NOW2, text: "p", liked: 0, comments: [{ text: "好想去", at: NOW2 - 3600000 }] }], { now: NOW2, tier: "flat", rng: seq2([0, 0.5]) });
   const rpEntry = rpN.list[0].comments.find((c) => c.reply === 1);
   ok("nt.reply-notice", rpN.notices.length === 1 && rpN.notices[0].postId === "n3" && rpN.notices[0].kind === "reply" && rpN.notices[0].text === rpEntry.text && rpN.notices[0].ts === rpEntry.at); // 楼中楼回复带出明细

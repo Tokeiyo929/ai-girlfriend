@@ -104,7 +104,7 @@
       <!-- 所在位置行（v1.474.0，微信动态正文下灰色地名 同构）：点行 wx.openLocation 开地图 -->
       <view wx:if="{{item.loc}}" class="post-loc" data-key="{{item.key}}" bindtap="onPostLocTap">{{item.loc.name}}</view>
 
-      <view class="post-time">{{item.time}}</view>
+      <view class="post-time">{{item.time}}<text wx:if="{{item.vis}}" class="post-lock">仅自己可见</text></view>
 
       <!-- 她的动态才有互动（心里话/我的动态只读）：微信同款「…」浮层 + 评论区灰块 -->
       <block wx:if="{{item.kind === 'post'}}">
@@ -218,6 +218,12 @@
       <text class="pub-loc-txt {{pubLoc ? 'on' : ''}}">{{pubLoc ? pubLoc.name : '所在位置'}}</text>
       <view wx:if="{{pubLoc}}" class="pub-loc-x" catchtap="onPubClearLoc">×</view>
     </view>
+    <!-- 谁可以看行（v1.485.0，微信发朋友圈「谁可以看」同构）：点行开可见范围浮层，
+         右值显当前选择（公开/私密）+ 箭头，微信同款点完即回、发表时才生效 -->
+    <view class="pub-loc pub-vis" bindtap="onPubVis">
+      <text class="pub-loc-txt">谁可以看</text>
+      <view class="pub-vis-val">{{pubVis ? '私密' : '公开'}} ›</view>
+    </view>
     <view class="pub-hint">点图可移除 · 只存在这台手机</view>
   </view>
 
@@ -237,5 +243,24 @@
       </view>
       <view wx:if="{{!noticeList.length}}" class="nt-empty">还没有互动消息</view>
     </scroll-view>
+  </view>
+
+  <!-- 可见范围浮层（v1.485.0，微信发朋友圈「谁可以看」同构收窄成半屏面板）：
+       公开/私密两行单选，选中带 ✓，选中即收浮层发表时才生效 -->
+  <view wx:if="{{visOpen}}" class="nt-mask" bindtap="onVisClose"></view>
+  <view wx:if="{{visOpen}}" class="nt-panel">
+    <view class="nt-head">
+      <view class="nt-cancel" bindtap="onVisClose">取消</view>
+      <view class="nt-title">谁可以看</view>
+      <view class="nt-pad"></view>
+    </view>
+    <view class="vis-item" data-vis="0" bindtap="onVisPick">
+      <view class="vis-name">公开<view class="vis-sub">所有人可见</view></view>
+      <view wx:if="{{!pubVis}}" class="vis-check">✓</view>
+    </view>
+    <view class="vis-item" data-vis="1" bindtap="onVisPick">
+      <view class="vis-name">私密<view class="vis-sub">仅自己可见，她看不到</view></view>
+      <view wx:if="{{pubVis}}" class="vis-check">✓</view>
+    </view>
   </view>
 </view>

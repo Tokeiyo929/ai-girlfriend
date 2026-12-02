@@ -60,6 +60,8 @@ Page({
     pubImages: [],
     pubVideo: "",
     pubLoc: null,
+    pubVis: 0, // 可见范围（v1.485.0，微信发朋友圈「谁可以看」同构）：0=公开 / 1=私密仅自己可见
+    visOpen: false, // 可见范围选择浮层（同半屏浮层家族）
     pubBusy: false
   },
 
@@ -321,6 +323,7 @@ Page({
         video: p.video || "",
         loc: p.loc || null,
         pinned: p.pinned ? 1 : 0,
+        vis: p.vis ? 1 : 0, // 私密标（v1.485.0）：时间旁挂「仅自己可见」小锁标
         herLike: (p.hr && p.hr.like) || 0,
         // 楼中楼 label（v1.412.0）：我的回复行「我 回复 她：」、她的回回行「她 回复 我：」、
         // 她的评论行「她：」；hers=她的行才可长按回复
@@ -526,12 +529,12 @@ Page({
       clearTimeout(this._pubCloseTimer);
       this._pubCloseTimer = null;
     }
-    this.setData({ pubOpen: true, pubClosing: false, pubText: "", pubImages: [], pubVideo: "", pubLoc: null });
+    this.setData({ pubOpen: true, pubClosing: false, pubText: "", pubImages: [], pubVideo: "", pubLoc: null, pubVis: 0, visOpen: false });
   },
 
   onPubCancel() {
     if (!this.data.pubOpen) return;
-    this.setData({ pubOpen: false, pubClosing: true, pubText: "", pubImages: [], pubVideo: "", pubLoc: null });
+    this.setData({ pubOpen: false, pubClosing: true, pubText: "", pubImages: [], pubVideo: "", pubLoc: null, pubVis: 0, visOpen: false });
     this._pubCloseTimer = setTimeout(() => {
       this._pubCloseTimer = null;
       this.setData({ pubClosing: false });
@@ -595,6 +598,21 @@ Page({
     this.setData({ pubLoc: null });
   },
 
+  // 谁可以看（v1.485.0，微信发朋友圈「谁可以看」同构）：点行开选择浮层
+  onPubVis() {
+    this.setData({ visOpen: true });
+  },
+
+  // 选中可见范围（浮层选项行 data-vis）：落 pubVis 即收浮层——微信同款点完即回，发表时才生效
+  onVisPick(e) {
+    const vis = Number(e.currentTarget.dataset.vis) === 1 ? 1 : 0;
+    this.setData({ pubVis: vis, visOpen: false });
+  },
+
+  onVisClose() {
+    this.setData({ visOpen: false }); // 取消不改当前选择，只收浮层
+  },
+
   // 发表：temp 图/视频落盘到 USER_DATA_PATH/aigf_moment/ 再入库混排（空文字+空图+空视频不发）
   onPubSend() {
     if (this.data.pubBusy) return;
@@ -604,9 +622,9 @@ Page({
     }
     this.setData({ pubBusy: true });
     momentsMine
-      .add(this.data.pubText, this.data.pubImages, undefined, this.data.pubVideo, this.data.pubLoc)
+      .add(this.data.pubText, this.data.pubImages, undefined, this.data.pubVideo, this.data.pubLoc, this.data.pubVis)
       .then(() => {
-        this.setData({ pubOpen: false, pubClosing: true, pubText: "", pubImages: [], pubVideo: "", pubLoc: null, pubBusy: false });
+        this.setData({ pubOpen: false, pubClosing: true, pubText: "", pubImages: [], pubVideo: "", pubLoc: null, pubVis: 0, visOpen: false, pubBusy: false });
         this._pubCloseTimer = setTimeout(() => {
           this._pubCloseTimer = null;
           this.setData({ pubClosing: false });
