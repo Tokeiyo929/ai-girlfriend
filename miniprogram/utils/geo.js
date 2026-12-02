@@ -469,9 +469,8 @@ function feelsLike(temp, windLv, hum) {
   return null;
 }
 
-function weatherBlock(now) {
+function weatherBlock(now, c = loadWeather(now)) {
   const now0 = now || Date.now();
-  const c = loadWeather(now0);
   if (!c || !c.city) return "";
   let s = "\n【此刻天气】你在" + c.city + "，现在" + c.cond + "、" + c.temp + " 度左右";
   const fl = feelsLike(c.temp, c.wind && c.wind.lv, c.hum);
@@ -565,14 +564,14 @@ function refreshHisWeather(geo, now) {
   });
 }
 
-function hisWeatherBlock(geo, now) {
+function hisWeatherBlock(geo, now, weather) {
   const now0 = now || Date.now();
   // 异地守卫：同城/在路上/unknown 时缓存残留也不出块（关系判定以此刻事实为准）
   if (sameRelation(normalizeGeo(geo, now0)) !== "different") return "";
   const h = (function () { const c = storage.get(HWEATHER_KEY); return c && c.at && (now0) - c.at < WEATHER_TTL && c.cond ? c : null; })();
   if (!h || !h.city) return "";
   let s = "\n【他那边天气】他在" + h.city + "，现在" + h.cond + "、" + h.temp + " 度左右";
-  const mine = loadWeather(now0);
+  const mine = weather === undefined ? loadWeather(now0) : weather;
   if (mine && Number.isFinite(mine.temp)) {
     if (h.temp - mine.temp <= -5) s += "，他那边比这边冷不少，可以提醒他多穿点";
     else if (h.temp - mine.temp >= 5) s += "，他那边比这边暖和不少，可以顺口问问那边穿什么";

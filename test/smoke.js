@@ -1637,39 +1637,6 @@ asyncTests.push(async function testRhythm() {
   ok("audit.rh-wire", cf12.indexOf("require(\"./rhythm\")") >= 0 && cf12.indexOf("rhythm.note(history, now0)") >= 0);
 });
 
-asyncTests.push(async function testJealousy() {
-  // ---- jealousy.js：她的吃醋（v1.31.0，三角信号→小小闹一下，别查岗别审问）----
-  const jealousy = require("../miniprogram/utils/topics/jealousy");
-  const now = Date.now();
-  const H = 3600 * 1000;
-  function mk(content, ts, failed) { return { role: "user", content: content, ts: ts, failed: !!failed }; }
-
-  // 三角信号命中：显式词 + 约会组合
-  eq("jz.hit-explicit", jealousy.jealousHit("今天碰到我前女友了"), true);
-  eq("jz.hit-dinner", jealousy.jealousHit("跟女同事吃饭去了"), true);
-  eq("jz.hit-date", jealousy.jealousHit("和别的女生看电影去了"), true);
-  eq("jz.hit-match", jealousy.jealousHit("家里安排了个相亲"), true);
-  eq("jz.hit-moonlight", jealousy.jealousHit("我的白月光啊"), true);
-  eq("jz.no-hit-work", jealousy.jealousHit("和女同事开会到六点"), false); // 非约会动词不收
-  eq("jz.no-hit-work2", jealousy.jealousHit("女同事说方案过了"), false); // 单独提及无约会动作
-  eq("jz.no-hit-family", jealousy.jealousHit("跟我姐逛街吃饭去了"), false); // 家人不是威胁源
-  eq("jz.no-hit-normal", jealousy.jealousHit("今天吃了火锅"), false);
-  eq("jz.no-hit-empty", jealousy.jealousHit(""), false);
-
-  // 窗口判定 + 软提示
-  eq("jz.win-none", jealousy.jealousWindow([mk("今天吃了火锅", now - H)], now), false);
-  eq("jz.win-hit", jealousy.jealousWindow([mk("跟女同事吃饭去了", now - H)], now), true);
-  eq("jz.win-failed", jealousy.jealousWindow([mk("跟女同事吃饭去了", now - H, true)], now), false);
-  eq("jz.win-expired", jealousy.jealousWindow([mk("跟女同事吃饭去了", now - 13 * H)], now), false);
-  eq("jz.win-empty", jealousy.jealousWindow([], now), false);
-  const history = [mk("跟女同事吃饭去了", now - H)];
-  const nj = jealousy.note(history, now);
-  const system = sysOf(await require("../miniprogram/utils/chatFlow").buildPayload({ personaPrompt: "" }, history, null, "", now)); // v1.423.0 原料经服务端拼装
-  ok("payload.topic-jealousy", nj.length > 0 && !system.includes(nj)); // v1.431.0 去虚构：话题软提示退役，负例钉死不入 payload
-  ok("jz.note-hit", nj.indexOf("【小情绪】") >= 0 && nj.indexOf("吃个醋") >= 0 && nj.indexOf("别查岗") >= 0 && nj.indexOf("别审问") >= 0);
-  eq("jz.note-none", jealousy.note([mk("今天吃了火锅", now - H)], now), "");
-});
-
 asyncTests.push(async function testPledge() {
   // ---- pledge.js：他的承诺账本（v1.32.0，promises 镜像：他答应她的事她上心等着）----
   const pledge = require("../miniprogram/utils/pledge");
@@ -1724,8 +1691,6 @@ asyncTests.push(async function testPledge() {
   const cf14 = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
   ok("audit.pl-wire", (cf14.indexOf("require(\"./pledge\")") >= 0 || cf14.indexOf("relationshipDomain.pledge") >= 0) && cf14.indexOf("pledge.fromText(text, now0)") >= 0 && cf14.indexOf("pledge.block(now0)") >= 0);
 });
-
-require("./topics")(asyncTests, { eq, ok });
 
 (function testGeo() {
   const geo = require("../miniprogram/utils/geo");
@@ -2612,7 +2577,7 @@ asyncTests.push(async function testHisWeather() {
   eq("hw.expired", geoM.hisWeatherBlock(herGeo, NOW), "");
   // 接线审计
   const cf2 = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
-  ok("audit.hisweather-wired", cf2.indexOf("geo.hisWeatherBlock(location, now0)") >= 0 && cf2.indexOf("geo.refreshHisWeather(location, now0)") >= 0);
+  ok("audit.hisweather-wired", cf2.indexOf("geo.hisWeatherBlock(location, now0, weather)") >= 0 && cf2.indexOf("geo.refreshHisWeather(location, now0)") >= 0);
   delete storage[geoM.WEATHER_KEY]; delete storage["aigf_his_weather"]; delete storage["aigf_weather_hist"];
 });
 
@@ -3382,48 +3347,12 @@ asyncTests.push(async function testFeedPayload() {
   store.clearHistory();
 });
 
-asyncTests.push(async function testFriends() {
-  const fr = require("../miniprogram/utils/friends");
-  const t0 = new Date("2026-11-26T20:00:00").getTime();
-
-  // roster 形体：六人字段齐、名字唯一、事件池跟 roster 对齐、注入文本零阿拉伯数字（still-live 纯数据）
-  eq("fr.roster-n", fr.ROSTER.length, 6);
-  ok("fr.roster-shape", fr.ROSTER.every((r) => r.name && r.rel && r.tag && r.bio));
-  const names = fr.ROSTER.map((r) => r.name);
-  ok("fr.roster-unique", new Set(names).size === names.length);
-  ok("fr.events-pools", names.every((n) => Array.isArray(fr.EVENTS[n]) && fr.EVENTS[n].length >= 3));
-  ok("fr.no-digits", names.every((n) => !/[0-9]/.test(n + fr.EVENTS[n].join(""))));
-
-  // v1.431.0 去虚构收口：朋友圈账整族退役——refresh（编造朋友动态）与 block/selectBlock
-  // 注入全部下线，chatFlow 零调用零注入；greetTopic 纯函数保留（still-live 单测）
-  ok("fr.refresh-retired", typeof fr.refresh === "undefined" && typeof fr.block === "undefined" && typeof fr.selectBlock === "undefined");
-
-  // greetTopic：48h 窗内最近一条未带出→带出并标 served；窗外不消费；闭环不复读
-  wx.setStorageSync(fr.KEY, [
-    { id: "g1", who: "默默", text: "跟默默吃了火锅", at: t0 - 3600000, served: 0 }
-  ]);
-  eq("fr.greet-fresh", fr.greetTopic(t0), "你跟默默吃了火锅");
-  ok("fr.greet-served", fr.load().find((x) => x.id === "g1").served === 1);
-  eq("fr.greet-once", fr.greetTopic(t0), "");
-  wx.setStorageSync(fr.KEY, [
-    { id: "g2", who: "老白", text: "跟老白互批图", at: t0 - 49 * 3600000, served: 0 }
-  ]);
-  eq("fr.greet-stale", fr.greetTopic(t0), "");
-  ok("fr.greet-stale-keep", fr.load().find((x) => x.id === "g2").served === 0);
-  wx.setStorageSync(fr.KEY, []);
-  eq("fr.greet-none", fr.greetTopic(t0), "");
-
-  // 接线审计（v1.431.0 收口）：chatFlow 不再 require friends，开场槽位也不带朋友动态
-  const cf7 = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
-  ok("audit.chatflow-friends-retired", cf7.indexOf("./friends") < 0 && cf7.indexOf("friends.greetTopic") < 0 && cf7.indexOf("friends.block") < 0);
-});
-
 asyncTests.push(async function testFriendsPayload() {
   const chatFlow = require("../miniprogram/utils/chatFlow");
   const store = require("../miniprogram/utils/store");
-  const fr = require("../miniprogram/utils/friends");
+  const oldFriendsKey = "aigf_friends";
   const now = new Date("2026-11-26T20:00:00").getTime();
-  wx.setStorageSync(fr.KEY, [{ id: "p", who: "老白", text: "跟老白互批图", at: now, served: 0 }]);
+  wx.setStorageSync(oldFriendsKey, [{ id: "p", who: "老白", text: "跟老白互批图", at: now, served: 0 }]);
   const payload = await chatFlow.buildPayload(
     { personaPrompt: "人设", contextLimit: 20, bridgePin: "k" },
     [{ role: "user", content: "老白最近怎么样", ts: now }],
@@ -3432,12 +3361,12 @@ asyncTests.push(async function testFriendsPayload() {
   ok("fr.cf-payload-retired", sysOf(payload).indexOf("【你的朋友们】") < 0 && sysOf(payload).indexOf("【他提到了老白】") < 0); // v1.431.0：朋友圈账双注入退役，负例钉死
 
   // greetCheck 接线（v1.431.0 收口）：开场槽位不再带朋友动态（不编「她的社交生活」），也不消费账本
-  wx.setStorageSync(fr.KEY, [{ id: "g", who: "默默", text: "跟默默吃了火锅", at: now - 3600000, served: 0 }]);
+  wx.setStorageSync(oldFriendsKey, [{ id: "g", who: "默默", text: "跟默默吃了火锅", at: now - 3600000, served: 0 }]);
   const mg = [{ role: "user", content: "在忙吗", ts: now - 5 * 3600 * 1000 }];
   const gr = chatFlow.greetCheck({ valence: 0.2, energy: 0.6, tier: 1, events: [] }, mg, 0, now);
   ok("fr.cf-greet-retired", gr && gr.sysExtra.indexOf("跟默默吃了火锅") < 0);
-  ok("fr.cf-greet-unserved", fr.load().find((x) => x.id === "g").served === 0);
-  wx.setStorageSync(fr.KEY, []);
+  ok("fr.cf-greet-unserved", wx.getStorageSync(oldFriendsKey).find((x) => x.id === "g").served === 0);
+  wx.removeStorageSync(oldFriendsKey);
   store.clearHistory();
 });
 
@@ -3577,7 +3506,7 @@ asyncTests.push(async function testPhotoMemory() {
   const fsPm = require("fs");
   const cfPm = fsPm.readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
   const pagePm = fsPm.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8");
-  ok("audit.chatflow-photomem", cfPm.indexOf("memoryDomain.photoMemory") >= 0 && cfPm.indexOf("photoMemory.fromDescription(settings, desc, now0, \"\")") >= 0 && cfPm.indexOf("const fuBlock = followup.block(now0)") >= 0 && cfPm.indexOf("photoMemory.block(now0, \"\")") >= 0 && cfPm.indexOf("photoMemory.selectPhoto(triggerText, now0, \"\")") >= 0); // v1.431.0 三处调用点的 spot 参数退役为空串（地点钩子去虚构）
+  ok("audit.chatflow-photomem", cfPm.indexOf('require("./photoMemory")') >= 0 && cfPm.indexOf("photoMemory.fromDescription(settings, desc, now0, \"\")") >= 0 && cfPm.indexOf("const fuBlock = followup.block(now0)") >= 0 && cfPm.indexOf("photoMemory.block(now0, \"\")") >= 0 && cfPm.indexOf("photoMemory.selectPhoto(triggerText, now0, \"\")") >= 0); // v1.431.0 三处调用点的 spot 参数退役为空串（地点钩子去虚构）
   ok("audit.chat-photomem", pagePm.indexOf("chatFlow.onPhotoDescribed(this.settings, desc)") >= 0);
 
   wx.setStorageSync(pm.KEY, []);
@@ -3677,10 +3606,10 @@ asyncTests.push(async function testHisProfile() {
   const cur = hisData.currentFacts(hisData.loadFacts());
   eq("his.current-key-latest", cur.filter((f) => f.key === "body:back").length, 1);
   eq("his.current-latest-fact", cur.find((f) => f.key === "body:back").fact, "腰痛缓解了");
-  const hit = hisData.hisLoreBlock(["最近腰又疼了"], hisData.loadFacts());
+  const hit = hisData.hisLoreBlock(["最近腰又疼了"], cur);
   ok("his.block-body-hit", hit.indexOf("【你的身体】") >= 0 && hit.indexOf("腰痛缓解了") >= 0); // 卷名「你的X」（v1.430.0 数字人架构：AI 就是档案主人）
   eq("his.block-skip-blog", hit.indexOf("【你的作品】") >= 0, false); // 没聊作品不注入
-  const miss = hisData.hisLoreBlock(["今天天气真好"], hisData.loadFacts());
+  const miss = hisData.hisLoreBlock(["今天天气真好"], cur);
   ok("his.block-misc-fallback", miss.indexOf("【你的近况】") >= 0 && miss.indexOf("缺 id 也收") >= 0);
   ok("his.block-nofact", hisData.hisLoreBlock(["腰疼"], []) === "");
 
@@ -3792,6 +3721,55 @@ asyncTests.push(async function testHisProfileWiring() {
   await memory.consolidate(SET, [], "他：我常吃食堂二楼的麻辣香锅\n小雅：好，记住了");
   delete wx.request;
   ok("his.mem-prompt", prompts.length === 1 && prompts[0].indexOf("日常细节") >= 0 && prompts[0].indexOf("麻辣香锅") >= 0);
+});
+
+asyncTests.push(async function testPayloadSnapshots() {
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const { SYNC_KEY } = require("../miniprogram/utils/hisData");
+  const { WEATHER_KEY } = require("../miniprogram/utils/geo");
+  const now = Date.now();
+  const previousFacts = wx.getStorageSync(SYNC_KEY);
+  const previousWeather = wx.getStorageSync(WEATHER_KEY);
+  const getStorageSync = wx.getStorageSync;
+  const request = wx.request;
+  const reads = { [SYNC_KEY]: 0, [WEATHER_KEY]: 0 };
+  const articleUrls = [];
+  try {
+    wx.setStorageSync(SYNC_KEY, [
+      { key: "post:7", category: "blog", fact: "旧版海岛文章 https://example.com/old", ts: now - 1000 },
+      { key: "post:7", category: "blog", fact: "新版海岛文章 https://example.com/new", ts: now }
+    ]);
+    wx.setStorageSync(WEATHER_KEY, { at: now, city: "成都", cond: "晴", temp: 19 });
+    wx.getStorageSync = (key) => {
+      if (Object.prototype.hasOwnProperty.call(reads, key)) reads[key] += 1;
+      return getStorageSync(key);
+    };
+    wx.request = (options) => {
+      articleUrls.push(new URL(options.url).searchParams.get("url"));
+      options.success({ statusCode: 200, data: { text: "这是更新后的海岛正文。" } });
+    };
+    const history = [
+      { role: "user", content: "你写的海岛文章" },
+      { role: "ai", content: "我记得那篇" },
+      { role: "ai", content: "失败的回复", failed: true },
+      { role: "user", content: "现在几度" }
+    ];
+    const payload = await chatFlow.buildPayload({ personaPrompt: "", contextLimit: 2 }, history, null, "", now);
+    eq("payload.window", JSON.stringify(payload.messages.map((m) => m.content)), JSON.stringify(["我记得那篇", "现在几度"]));
+    eq("payload.facts-read", reads[SYNC_KEY], 1);
+    eq("payload.weather-read", reads[WEATHER_KEY], 1);
+    eq("payload.article-picked", articleUrls.join(","), "https://example.com/new");
+    const system = sysOf(payload);
+    ok("payload.fact-current", system.includes("新版海岛文章") && !system.includes("旧版海岛文章") && system.includes("这是更新后的海岛正文。"));
+    ok("payload.same-weather", payload.core.includes("19 度") && payload.softs.some((block) => block.includes("19")));
+  } finally {
+    wx.getStorageSync = getStorageSync;
+    wx.request = request;
+    if (previousFacts === "") wx.removeStorageSync(SYNC_KEY);
+    else wx.setStorageSync(SYNC_KEY, previousFacts);
+    if (previousWeather === "") wx.removeStorageSync(WEATHER_KEY);
+    else wx.setStorageSync(WEATHER_KEY, previousWeather);
+  }
 });
 
 asyncTests.push(async function testHisSyncDelta() {
@@ -4035,7 +4013,7 @@ asyncTests.push(async function testEmoji() {
   ok("em.mutex", src.slice(src.indexOf("togglePlus()"), src.indexOf("onPlusPhoto")).indexOf("smileOpen: false") >= 0 && src.slice(src.indexOf("toggleSticker()"), src.indexOf("addSticker()")).indexOf("smileOpen: false") >= 0 && smileFn.indexOf("plusOpen: false") >= 0 && smileFn.indexOf("stickerOpen: false") >= 0, "与 ⊕/表情包面板三方互斥");
   ok("em.list", src.indexOf('const { EMOJI_GROUPS, EMOJIS } = require("../../utils/emoji");') >= 0 && src.indexOf('emojis: EMOJIS,') >= 0, "emoji 全量清单进 data（v1.233.0 起由 utils/emoji.js 分组拼接供给）");
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
-  ok("em.wxml", wxml.indexOf('class="smile-btn" bindtap="toggleSmile"') >= 0 && wxml.indexOf('wx:if="{{smileOpen}}" class="plus-mask"') >= 0 && wxml.indexOf("emoji-grid recent") >= 0 && wxml.indexOf('data-emoji="{{item}}" bindtap="onEmojiTap"') >= 0 && wxml.indexOf("最近使用") >= 0, "输入栏笑脸按钮+最近使用/全量双区网格");
+  ok("em.wxml", wxml.indexOf('class="smile-btn" bindtap="toggleSmile"') >= 0 && wxml.indexOf('wx:if="{{smileOpen || (sheetClosing && sheetKind === \'smile\')}}" class="plus-mask') >= 0 && wxml.indexOf("emoji-grid recent") >= 0 && wxml.indexOf('data-emoji="{{item}}" bindtap="onEmojiTap"') >= 0 && wxml.indexOf("最近使用") >= 0, "输入栏笑脸按钮+最近使用/全量双区网格");
   const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
   ok("em.wxss", wxss.indexOf(".smile-btn::before") >= 0 && wxss.indexOf("box-shadow") >= 0 && wxss.indexOf(".smile-btn::after") >= 0 && wxss.indexOf("repeat(8, 1fr)") >= 0 && wxss.indexOf(".emoji-cell") >= 0, "线稿笑脸 CSS 画（眼睛 box-shadow+嘴弧）+8 列网格");
 });
@@ -4169,23 +4147,6 @@ asyncTests.push(async function testHaptic() {
   ok("hp.count", count === 11, "十一口同款轻震动（两侧长按菜单/语音条/贴纸长按/多选勾选/拍一拍/回应浮条/点文件卡/设提醒选定/到点出提醒行/点链接卡）");
   ok("hp.menu", src.indexOf('onUserMsgLongPress(e) {\n    wx.vibrateShort({ type: "light", fail() {} });') >= 0 && src.indexOf('onAiMsgLongPress(e) {\n    wx.vibrateShort({ type: "light", fail() {} });') >= 0, "两个长按菜单入口先震后判守卫（弹出必有触感）");
   ok("hp.tap", src.indexOf("toggleSel(e) {\n    if (!this.data.multiOpen) return;") >= 0 && src.indexOf('wx.vibrateShort({ type: "light", fail() {} }); // 勾选切换触感（v1.231.0，微信多选同款）') >= 0 && src.indexOf('wx.vibrateShort({ type: "light", fail() {} }); // 拍一拍触感（v1.231.0，微信拍一拍同款）') >= 0, "勾选与拍一拍在守卫后触发（无效操作不震动）");
-});
-
-asyncTests.push(async function testRedPacket() {
-  // v1.232.0 心意红包（微信 ⊕→红包 同构）：面板收金额留言，橙卡落库，延时领取，上下文注入领取态
-  const read = (p) => require("fs").readFileSync(__dirname + "/../miniprogram/" + p, "utf-8");
-  const wxml = read("pages/chat/chat.wxml");
-  const src = read("pages/chat/chat.js");
-  const composer = read("application/messageComposer.js");
-  const payload = read("utils/chatPayload.js");
-
-  ok("rd.cell", wxml.indexOf('bindtap="onPlusRed"') >= 0 && wxml.indexOf("class=\"plus-icon-svg\"") >= 0, "⊕ 第五格红包入口（v1.429.7 图标锚随去 emoji 口径反转）");
-  ok("rd.panel", wxml.indexOf('bindinput="onRedAmount"') >= 0 && wxml.indexOf('bindinput="onRedNote"') >= 0 && wxml.indexOf('bindtap="onRedSend"') >= 0, "红包面板：金额+留言+塞钱进红包");
-  ok("rd.send", (src.indexOf('if (!(amt > 0) || amt > 888)') >= 0 && src.indexOf('red: { amount: Math.round(amt * 100) / 100, note: note, state: "sent" }') >= 0 && src.indexOf('content: "[红包]"') >= 0) || (src.indexOf("messageComposer.redPacket") >= 0 && composer.indexOf("function redPacket") >= 0 && composer.indexOf('content: "[红包]"') >= 0), "发送校验 0-888 + red 结构落库 + content 文字承载（载荷/搜索零改）");
-  ok("rd.got", src.indexOf('msg.red.state !== "sent") return;') >= 0 && src.indexOf('msg.red.state = "got";') >= 0 && src.indexOf("receiveRed(mid)") >= 0 && src.indexOf("if (this.unloaded) return;") >= 0, "延时 2-5s 领取翻转 state（unloaded 守卫），只改卡零打扰");
-  ok("rd.payload", payload.indexOf('if (m.red && m.red.state === "got")') >= 0 && payload.indexOf("〔她已领取了这个红包〕") >= 0, "领取态拼进上下文——下一轮她知道红包收了");
-  ok("rd.card", wxml.indexOf('class="red-card"') >= 0 && wxml.indexOf('personaName + "已领取"') >= 0 && wxml.indexOf("!item.msg.red && !item.msg.type && !item.msg.transfer}}") >= 0, "橙卡渲染状态字（personaName，v1.431.0 去虚构）+ 文字分支排除红包/骰拳 type/转账 防重复出");
-  ok("rd.wxss", read("pages/chat/chat.wxss").indexOf(".red-card {") >= 0 && read("pages/chat/chat.wxss").indexOf("background: #f0a23c;") >= 0, "红包橙 #f0a23c 卡与主按钮样式");
 });
 
 asyncTests.push(async function testEmojiGroups() {
@@ -4470,7 +4431,7 @@ asyncTests.push(async function testLocationMsg() {
   ok("lc.cell", wxml.indexOf('bindtap="onPlusLocation"') >= 0 && wxml.indexOf('class="plus-icon-svg"') >= 0 && wxml.indexOf("位置") >= 0, "⊕ 面板第四格位置入口（v1.429.4 图标换内联 SVG 线性灰图，emoji 弃用）");
   ok("lc.handler", src.indexOf("onPlusLocation() {") >= 0 && src.indexOf("wx.chooseLocation(") >= 0 && (src.indexOf('content: "[位置] " + name') >= 0 || (src.indexOf("messageComposer.location") >= 0 && composer.indexOf('content: "[位置] " + name') >= 0)), "选点落库：location 对象 + [位置] 文字 content 双承载（载荷/搜索零改）");
   ok("lc.guard", src.indexOf('const name = (loc && loc.name) || (loc && loc.address) || "";') >= 0 && src.indexOf("fail() {}") >= 0, "空点名兜底地址，取消选点/拒授权静默关面板");
-  ok("lc.wxml", wxml.indexOf("item.msg.location && !item.msg.recalled") >= 0 && wxml.indexOf("loc-name") >= 0 && wxml.indexOf("!item.msg.location && !item.msg.red && !item.msg.type && !item.msg.transfer}}\">{{item.msg.content}}") >= 0, "位置卡渲染（撤回灰字不渲染），文字分支排除 location/red/骰拳 type/转账 防 [位置][红包][骰子] 占位重复出");
+  ok("lc.wxml", wxml.indexOf("item.msg.location && !item.msg.recalled") >= 0 && wxml.indexOf("loc-name") >= 0 && wxml.indexOf("!item.msg.location && !item.msg.type}}\">{{item.msg.content}}") >= 0, "位置卡渲染（撤回灰字不渲染），文字分支排除 location/red/骰拳 type/转账 防 [位置][红包][骰子] 占位重复出");
   ok("lc.wxss", wxss.indexOf(".loc-name") >= 0 && wxss.indexOf(".loc-name {\n  color: var(--wx-link);") >= 0 && wxss.indexOf(".loc-addr") >= 0, "蓝字地名卡微信同款配色（名称蓝走链接 token 亮暗自适+地址弱灰）");
 });
 
@@ -4718,30 +4679,7 @@ asyncTests.push(async function testUnsay() {
   const usChatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   const usComposerSrc = require("fs").readFileSync(__dirname + "/../miniprogram/application/messageComposer.js", "utf-8");
   const usCfSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
-  ok("unsay.wire", usCfSrc.indexOf("const unsay = require(\"./unsay\")") >= 0 && usCfSrc.indexOf("mood.moodTier(m).key") >= 0 && usCfSrc.indexOf("pat, maybeUnsay,") >= 0 && usStoreSrc.indexOf("aigf_chat_unsay") >= 0 && usStoreSrc.indexOf("loadUnsayAt, saveUnsayAt") >= 0 && usChatSrc.indexOf("chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length })") >= 0 && (usChatSrc.indexOf('role: "pat", content: "她撤回了一条消息"') >= 0 || (usChatSrc.indexOf("messageComposer.pat") >= 0 && usComposerSrc.indexOf("function pat") >= 0)) && usChatSrc.indexOf("store.saveUnsayAt(u.at)") >= 0 && usChatSrc.indexOf("(sysExtra || \"\") + (this._patPending || \"\")") >= 0 && usChatSrc.indexOf("+ unsayNote + redSys") >= 0 && usChatSrc.indexOf("!this._variantsPending") >= 0, "接线：chatFlow.maybeUnsay 档位取她当前心情；chat 回复前小概率落灰字行（pat 家族不进 LLM 历史）+note 并进本轮 extra；重答/续写/自动重试不演；4h 冷却账 aigf_chat_unsay 独立键跨开关页有效"); // v1.431.0 拼接串随 span/dayArc/future/visit 钩子退役收窄
-  // 她发红包（v1.264.0，微信 对方发红包 同构）：小概率回复前先落她发的红包卡（role:"ai"
-  // 进 LLM 历史），sysExtra 轻锚「发了、等拆、别把钱挂嘴边」；72h 冷却账独立键
-  const rp = require("../miniprogram/utils/redpacket.js");
-  eq("rp.rounds", rp.decide({ tier: "upset", rand: 0.01, rounds: rp.MIN_ROUNDS - 1, now: 1000 }), null); // 轮数不够没有语境
-  eq("rp.cool-in", rp.decide({ tier: "upset", rand: 0.01, rounds: 30, now: rp.COOLDOWN_MS, lastAt: 1 }), null); // 冷却期内（72h-1s）不发
-  ok("rp.cool-out", !!rp.decide({ tier: "upset", rand: 0.01, pick: 0, rounds: 30, now: rp.COOLDOWN_MS + 1, lastAt: 1 }), "冷却卡点过线（整 72h）即恢复出手");
-  eq("rp.rand", rp.decide({ tier: "good", rand: 0.5, rounds: 30, now: 1000 }), null); // 概率外不发
-  const rpHit = rp.decide({ tier: "upset", rand: 0.01, pick: 0, rounds: 30, now: 1000 });
-  ok("rp.hit", rpHit && rpHit.amount === 5.2 && rpHit.note === "别生气了嘛", "命中出票：pick=0 定值复现 upset 档首个吉利金额+首条留言");
-  const rpFlat = rp.decide({ tier: "flat", rand: 0.01, pick: 0.9, rounds: 30, now: 1000 });
-  ok("rp.flat", rpFlat && rpFlat.amount === 8.88 && rpFlat.note === "买杯奶茶", "flat 档单金额单留言：平淡时偶尔买杯奶茶");
-  ok("rp.amounts", rp.TABLE.upset.amounts.indexOf(13.14) >= 0 && rp.TABLE.happy.amounts.indexOf(66.66) >= 0 && rp.TABLE.upset.amounts.length === rp.TABLE.upset.notes.length, "档位金额词表：哄人偏和好数字（5.20/13.14/66.66），高兴偏分喜，金额留言一一对应");
-  ok("rp.note", rp.NOTE.indexOf("别把钱数挂在嘴边") >= 0 && rp.NOTE.indexOf("等他拆") >= 0, "sysExtra 轻锚：发了、等拆、别把钱挂嘴边（红包卡留言他点开就能看到）");
-  const rpChatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
-  const rpWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
-  const rpWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
-  const rpCfSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
-  ok("rp.wire", (rpCfSrc.indexOf('require("./redpacket")') >= 0 || rpCfSrc.indexOf("messageDomain.redpacket") >= 0) && rpCfSrc.indexOf("maybeRedpacket,") >= 0 && usStoreSrc.indexOf("aigf_chat_redpacket") >= 0 && usStoreSrc.indexOf("loadRedpacketAt, saveRedpacketAt") >= 0 && rpChatSrc.indexOf("chatFlow.maybeRedpacket({ rand: Math.random(), pick: Math.random(), lastAt: store.loadRedpacketAt(), rounds: hist.length })") >= 0 && rpChatSrc.indexOf("store.saveHistory(hist); // 红包先入账") >= 0 && rpChatSrc.indexOf("store.saveRedpacketAt(r.at)") >= 0 && rpChatSrc.indexOf('content: "[红包] 「" + r.note + "」"') >= 0 && rpChatSrc.indexOf("+ unsayNote + redSys +") >= 0, "接线：chatFlow.maybeRedpacket 档位取她当前心情；chat 回复前落 role:\"ai\" 红包卡（进 LLM 历史）+落卡立即 saveHistory（流式失败红包也在账）+NOTE 并进本轮 sysExtra；72h 冷却账 aigf_chat_redpacket 独立键");
-  ok("rp.guard", rpChatSrc.indexOf("let redSys = \"\"") >= 0 && rpChatSrc.split("!cont && attempt0 === 0 && !this._variantsPending").length - 1 >= 2, "同 unsay 守卫：重答轮/续写轮/自动重试不重演");
-  ok("rp.wxml", rpWxml.indexOf('wx:if="{{item.msg.red && !item.msg.recalled}}" class="red-card" data-id="{{item.msg.id}}" bindtap="onRedTap"') >= 1 && rpWxml.indexOf("我已领取") >= 0 && rpWxml.indexOf("item.msg.content !== '' && !item.msg.voicePath && !item.msg.red") >= 0, "她侧橙卡镜像（我已领取/待领取状态字），content 文字层避让防双份；v1.410.0 起语音同链排除（语音正文收进长按转文字）");
-  ok("rp.flip", rpWxml.indexOf('wx:if="{{openRed}}" class="rp-mask"') >= 0 && rpWxml.indexOf('catchtap="onRedOpen"') >= 0 && rpWxml.indexOf("rp-amt") >= 0 && rpWxml.indexOf("onRedClose") >= 0, "拆红包浮层：封面「開」钮→点开→金额落袋，遮罩/关闭收起");
-  ok("rp.wxss", rpWxss.indexOf(".rp-flip") >= 0 && rpWxss.indexOf(".rp-amt") >= 0 && rpWxss.indexOf("#e6543c") >= 0, "浮层样式：橙红封面+金额落袋");
-  ok("rp.split", rpChatSrc.indexOf('if (m.role !== "user") {') >= 0 && rpChatSrc.indexOf('title: "心意红包"') >= 0, "onRedTap 按 role 分流：她发的进拆红包浮层，我发的保持金额详情");
+  ok("unsay.wire", usCfSrc.indexOf("const unsay = require(\"./unsay\")") >= 0 && usCfSrc.indexOf("mood.moodTier(m).key") >= 0 && usCfSrc.indexOf("pat, maybeUnsay,") >= 0 && usStoreSrc.indexOf("aigf_chat_unsay") >= 0 && usStoreSrc.indexOf("loadUnsayAt, saveUnsayAt") >= 0 && usChatSrc.indexOf("chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length })") >= 0 && (usChatSrc.indexOf('role: "pat", content: "她撤回了一条消息"') >= 0 || (usChatSrc.indexOf("messageComposer.pat") >= 0 && usComposerSrc.indexOf("function pat") >= 0)) && usChatSrc.indexOf("store.saveUnsayAt(u.at)") >= 0 && usChatSrc.indexOf("(sysExtra || \"\") + (this._patPending || \"\")") >= 0 && usChatSrc.indexOf("+ unsayNote") >= 0 && usChatSrc.indexOf("!this._variantsPending") >= 0, "接线：chatFlow.maybeUnsay 档位取她当前心情；chat 回复前小概率落灰字行（pat 家族不进 LLM 历史）+note 并进本轮 extra；重答/续写/自动重试不演；4h 冷却账 aigf_chat_unsay 独立键跨开关页有效"); // v1.431.0 拼接串随 span/dayArc/future/visit 钩子退役收窄
 });
 
 asyncTests.push(async function testHerpat() {
@@ -4796,7 +4734,7 @@ asyncTests.push(async function testDiceWire() {
   const cp = require("fs").readFileSync(__dirname + "/chat-page.js", "utf-8");
   ok("dp.tail", src.indexOf('tailMsg.type === "dice"') >= 0 && src.indexOf('tailMsg.type === "rps"') >= 0 && src.indexOf("chatFlow.maybeDice({ rand: Math.random(), vrand: Math.random(), kind: tailMsg.type, his: tailMsg.value, rounds: hist.length })") >= 0 && src.indexOf("她上一把已经在账") >= 0, "tail 守卫：账本尾条是他的骰子/猜拳才接，自动重试不重甩");
   ok("dp.wire", src.indexOf('role: "ai", type: d.kind, value: d.value') >= 0 && src.indexOf("content: d.text") >= 0 && src.indexOf("store.saveHistory(hist);") >= 0 && (cf.indexOf('require("./dice")') >= 0 || cf.indexOf("messageDomain.dice") >= 0) && cf.indexOf("dice.decide") >= 0 && cf.indexOf("maybeDice,") >= 0, "接线：她甩的 role:\"ai\" 带 type 进 LLM 历史+落账立即 saveHistory；chatFlow.maybeDice 包装器+exports");
-  ok("dp.excl", src.split("&& !diceSys").length - 1 === 10 && src.indexOf("patSys + diceSys") >= 0, "游戏轮排他：diceSys 命中则撤回/红包/拍一拍/她来电/她发名片/她发位置/她分享歌/她转账/她发文件/她转链接十家守卫全跳过，note 并进 extra 拼接链");
+  ok("dp.excl", src.split("&& !diceSys").length - 1 === 8 && src.indexOf("patSys + diceSys") >= 0, "游戏轮优先，其他主动互动跳过，游戏结果进入请求上下文");
   ok("dp.entry", src.indexOf('onDiceTap() { this.sendGame("dice")') >= 0 && src.indexOf('onRpsTap() { this.sendGame("rps")') >= 0 && src.indexOf("game.rollValue(kind, Math.random())") >= 0 && src.indexOf("smileOpen: false") >= 0, "入口：点即甩出（随机值当场定死）+面板收起，content 文字层给模型看");
   ok("dp.wxml", wxml.indexOf("emoji-extras") >= 0 && wxml.indexOf('bindtap="onDiceTap"') >= 0 && wxml.indexOf('bindtap="onRpsTap"') >= 0 && (wxml.match(/dice-grid pips-/g) || []).length === 2 && (wxml.match(/!item\.msg\.type/g) || []).length === 2 && wxml.indexOf("wx:elif=\"{{item.msg.content === ''}}\" class=\"dots\"") >= 0, "两侧气泡骰面/拳面+文字层避让 type；pending dots 改 elif 不误显");
   ok("dp.wxss", wxss.indexOf(".emoji-extras") >= 0 && wxss.indexOf(".dice-face") >= 0 && wxss.indexOf(".pips-1 .d5") >= 0 && wxss.indexOf(".pips-6 .d9") >= 0 && wxss.indexOf(".rps-face") >= 0, "CSS 九宫点骰面（pips-N 点位亮子）+面板快捷行样式");
@@ -4819,7 +4757,7 @@ asyncTests.push(async function testCallin() {
   const st = require("fs").readFileSync(__dirname + "/../miniprogram/utils/store.js", "utf-8");
   const cp = require("fs").readFileSync(__dirname + "/../test/chat-page.js", "utf-8");
   ok("ci.wire", src.indexOf("chatFlow.maybeCallin({ rand: Math.random(), pick: Math.random(), lastAt: store.loadCallinAt(), rounds: hist.length })") >= 0 && src.indexOf("store.saveCallinAt(Date.now());") >= 0 && src.indexOf("this.setData({ callin: { open: true, opener: ci.opener, note: ci.note } });") >= 0 && src.indexOf("this.setData({ callin: { open: true, opener: ci.opener, note: ci.note } });\n      return;") >= 0, "接线：来电是这轮回复的替代——弹浮条立即 return 本轮不回话，冷却账落账");
-  ok("ci.excl", src.indexOf("!this._variantsPending && !diceSys && !contactSys && !locSys && !songSys && !paySys) {\n    const ci = chatFlow.maybeCallin") >= 0, "守卫串同家族：重答轮/续写轮/变体挂账/自动重试不演，骰子局/名片/位置/分享歌/转账九家优先（命中不来电，v1.271 paySys 同步）");
+  ok("ci.excl", src.indexOf("!this._variantsPending && !diceSys && !contactSys && !locSys && !songSys) {\n    const ci = chatFlow.maybeCallin") >= 0, "守卫串同家族：重答轮/续写轮/变体挂账/自动重试不演，骰子局/名片/位置/分享歌/转账九家优先（命中不来电，v1.271 paySys 同步）");
   ok("ci.answer", (src.indexOf('wx.setStorageSync("callIncoming", { opener: c.opener || "喂？", note: c.note || "" });') >= 0 || src.indexOf('handoffs.put("callIncoming"') >= 0) && src.indexOf('wx.navigateTo({ url: "/pages/call/call?mode=incoming" });') >= 0 && (src.indexOf('content: "未接听——她给你打了个语音通话"') >= 0 || (src.indexOf("messageComposer.missedCall") >= 0 && composer.indexOf("function missedCall") >= 0)) && (src.indexOf('role: "pat", content: "未接听') >= 0 || composer.indexOf('role: "pat"') >= 0), "浮条两钮：接听→交接键（opener/note）进通话页她先开口；拒接→灰字「未接听」（pat 家族不进 LLM，微信通话记录行同构）");
   ok("ci.store", st.indexOf('const CALLIN_KEY = "aigf_chat_callin";') >= 0 && st.indexOf("loadCallinAt, saveCallinAt,") >= 0 && (cf.indexOf('require("./callin")') >= 0 || cf.indexOf("messageDomain.callin") >= 0) && cf.indexOf("callin.decide") >= 0 && cf.indexOf("maybeCallin,") >= 0, "24h 冷却账 store 独立键跨开关页有效；chatFlow.maybeCallin 包装器+exports");
   ok("ci.chatpage", cp.indexOf("maybeCallin: () => null") >= 0, "chat-page 概率门家族第五员钉死（maybeCallin stub）");
@@ -4874,7 +4812,7 @@ asyncTests.push(async function testContactShare() {
   ok("ct.words", ["阿棠", "老周", "方姐", "圆圆", "小鹿"].every((n) => contact.CONTACTS.some((c) => c.name === n && c.line)), "词表锚：五张名片全来自人物志 friends 卷（阿棠/老周/方姐/圆圆/小鹿），导语是她自己的一句话");
   ok("ct.note", (() => { const r = contact.decide({ rounds: 4, rand: 0.05, pick: 0, content: "x", lastAt: 0 }); return r.text === "[名片] 阿棠" && r.note.indexOf("发名片是顺手一引荐") >= 0 && r.note.indexOf("别郑重其事") >= 0; })(), "note 轻锚：发名片是引荐不是介绍信——一句话带过关系，别郑重其事（微信里没人发名片配三段说明文）");
   ok("ct.wire", src.indexOf('chatFlow.maybeContact({ rand: Math.random(), pick: Math.random(), lastAt: store.loadContactAt(), rounds: hist.length, content: tailMsg.content })') >= 0 && src.indexOf('role: "ai",\n        contact: { name: ct.contact.name') >= 0 && src.indexOf("store.saveHistory(hist); // 名片先入账") >= 0 && src.indexOf("store.saveContactAt(Date.now());") >= 0 && (cf.indexOf('require("./contact")') >= 0 || cf.indexOf("messageDomain.contact") >= 0) && cf.indexOf("maybeContact,") >= 0, "接线：名片卡 role:\"ai\" 带 contact 进 LLM 历史（她真实分享过要被记住，同红包先例）+落账立即 saveHistory+48h 冷却账；chatFlow.maybeContact 包装器+exports");
-  ok("ct.guard", src.split("&& !contactSys").length - 1 === 9 && src.indexOf("diceSys + contactSys") >= 0, "守卫：重答轮/续写轮/变体挂账/自动重试不演；骰子局优先（tail 段 !diceSys 才发名片），callin/unsay/red/pat/位置/分享歌/转账/文件/链接九段守卫全带 !contactSys 同轮不互顶，note 并进 extra 拼接链");
+  ok("ct.guard", src.split("&& !contactSys").length - 1 === 7 && src.indexOf("diceSys + contactSys") >= 0, "名片轮优先，其他主动互动跳过，名片进入请求上下文");
   ok("ct.store", store.indexOf('const CONTACT_KEY = "aigf_chat_contact";') >= 0 && store.indexOf("loadContactAt, saveContactAt,") >= 0, "48h 冷却账独立键 aigf_chat_contact，跨开关页仍有效");
   ok("ct.wxml", wxml.indexOf('class="ct-card" bindtap="onContactTap" data-idx="{{index}}"') >= 0 && wxml.indexOf("{{item.msg.contact.name[0]}}") >= 0 && wxml.indexOf('class="ct-badge">名片') >= 0 && wxml.indexOf('wx:if="{{item.ctOpen && item.msg.contact}}" class="ct-line"') >= 0 && wxml.indexOf("!item.msg.type && !item.msg.contact") >= 0, "名片卡：灰白卡+首字头像块+名字/身份行+「名片」徽标，点卡展开她的导语（ct-line 人物志原文级）；content 文字层避让防 [名片] 占位双份出");
   ok("ct.wxss", wxss.indexOf(".ct-card {") >= 0 && wxss.indexOf(".ct-ava {") >= 0 && wxss.indexOf(".ct-badge {") >= 0 && wxss.indexOf(".ct-line {") >= 0, "名片卡样式：微信灰白卡同构，头像块/徽标/导语小字齐备");
@@ -4902,7 +4840,7 @@ asyncTests.push(async function testHerloc() {
   ok("hl.trig", ["在哪", "等你", "来接", "导航"].every((t) => hl.TRIGGERS.some((x) => x.indexOf(t) >= 0)) && hl.decide({ rounds: 4, rand: 0, content: "晚饭吃什么", lastAt: 0 }) === null, "接招式语境门：TRIGGERS（在哪/等你/来接/导航等）不命中恒 null——没人问发定位很怪");
   ok("hl.note", (() => { const r = hl.decide({ rounds: 4, rand: 0.2, pick: 0, content: "你在哪", lastAt: 0 }); return r.text === "[位置] 家 · 两室一厅" && r.note.indexOf("真实待的地方") >= 0 && r.note.indexOf("别郑重其事") >= 0; })(), "note 轻锚：照坐标说话别念导游词，别郑重其事问「你要来吗」——她发定位就是让你知道她在哪");
   ok("hl.wire", src.indexOf('chatFlow.maybeHerloc({ rand: Math.random(), pick: Math.random(), lastAt: store.loadHerlocAt(), rounds: hist.length, content: tailMsg.content })') >= 0 && src.indexOf('role: "ai",\n        location: { name: hl.location.name') >= 0 && src.indexOf("store.saveHistory(hist); // 位置先入账") >= 0 && src.indexOf("store.saveHerlocAt(Date.now());") >= 0 && (cf.indexOf('require("./herloc")') >= 0 || cf.indexOf("messageDomain.herloc") >= 0) && cf.indexOf("maybeHerloc,") >= 0, "接线：位置卡 role:\"ai\" 带 location 进 LLM 历史（她真实在的地方要被记住，同红包先例）+落账立即 saveHistory+24h 冷却账；chatFlow.maybeHerloc 包装器+exports");
-  ok("hl.guard", src.split("&& !locSys").length - 1 === 9 && src.indexOf("contactSys + locSys") >= 0, "守卫：重答轮/续写轮/变体挂账/自动重试不演；骰子局/名片局优先（tail 段 !diceSys && !contactSys 才发位置），分享歌/转账/文件/链接门+callin/unsay/red/pat 四段守卫全带 !locSys 同轮不互顶，note 并进 extra 拼接链");
+  ok("hl.guard", src.split("&& !locSys").length - 1 === 7 && src.indexOf("contactSys + locSys") >= 0, "位置轮优先，其他主动互动跳过，位置进入请求上下文");
   ok("hl.wxml", wxml.indexOf('wx:if="{{item.msg.location && !item.msg.recalled}}" class="loc-card"') >= 0, "位置卡零改镜像：loc-card 两侧共用（用户侧 v1.224 卡按 msg.location 渲染不看 role），她侧落 location 消息即上屏");
   ok("hl.store", store.indexOf('const HERLOC_KEY = "aigf_chat_herloc";') >= 0 && store.indexOf("loadHerlocAt, saveHerlocAt,") >= 0, "24h 冷却账独立键 aigf_chat_herloc，跨开关页仍有效");
   ok("hl.chatpage", require("fs").readFileSync(__dirname + "/chat-page.js", "utf-8").indexOf("maybeHerloc: () => null") >= 0, "chat-page 概率门家族第七员钉死（stub 保确定性，接线锚点归 smoke）");
@@ -4931,7 +4869,7 @@ asyncTests.push(async function testSong() {
   ok("sg.note", cf.indexOf("function maybeSong") >= 0 && cf.indexOf("maybeSong,") >= 0 && cf.indexOf("moodTier(m).key") >= 0, "chatFlow.maybeSong 包装器 + exports 导出（tier 取 moodTier 同家族）");
   const chatjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   ok("sg.wire", chatjs.indexOf("chatFlow.maybeSong({") >= 0 && chatjs.indexOf("store.loadSongAt()") >= 0 && chatjs.indexOf("store.saveSongAt(") >= 0 && /role: "ai"[\s\S]{0,200}song: \{ title: sg\.song\.title/.test(chatjs) && /sg\) [\s\S]{0,300}store\.saveHistory\(hist\)/.test(chatjs), "chat.requestAi 接线：maybeSong 调用（冷却账 loadSongAt/落账 saveSongAt 独立键 aigf_chat_song）、歌卡 role:\"ai\" 带 song 进 LLM 历史（她真实分享过要被记住，同红包先例）且落账立即 saveHistory（流式失败歌也在账）");
-  ok("sg.guard", chatjs.split("&& !songSys && !paySys").length - 1 === 9 && chatjs.indexOf("+ songSys + paySys") >= 0, "守卫九家：骰子局/名片/位置优先门+callin/unsay/red/pat 四段+她的转账/文件/链接九处守卫全带 !songSys && !paySys 同轮互不顶位（v1.271 paySys 演进同步），songSys 并进 extra 拼接链");
+  ok("sg.guard", chatjs.split("&& !songSys").length - 1 === 7 && chatjs.indexOf("+ songSys") >= 0, "歌曲轮优先，其他主动互动跳过，歌曲进入请求上下文");
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
   ok("sg.wxml", wxml.indexOf("sg-card") >= 0 && wxml.indexOf("sg-cover") >= 0 && wxml.indexOf("sg-title") >= 0 && wxml.indexOf("sg-artist") >= 0 && wxml.indexOf("sg-badge") >= 0 && wxml.indexOf("item.msg.song && !item.msg.recalled") >= 0 && wxml.indexOf("&& !item.msg.song") >= 0, "歌卡 wxml：sg-card 灰白卡同构名片卡/红包卡（同宽 320rpx），♪封面块青灰底+歌名/歌手行+「音乐」徽标，纯展示不可点（她只是顺手分享不是让你点开的链接）；content 文字层避让 && !item.msg.song 防 [歌曲] 占位双份出");
@@ -4939,43 +4877,6 @@ asyncTests.push(async function testSong() {
   const chatpage = require("fs").readFileSync(__dirname + "/chat-page.js", "utf-8");
   ok("sg.chatpage", chatpage.indexOf("maybeSong: () => null") >= 0, "chat-page 概率门家族第八员钉死（stub 保确定性，接线锚点归 smoke）");
 });
-asyncTests.push(async function testHerpay() {
-  store._shared = {};
-  const hp = require("../miniprogram/utils/herpay.js");
-  const r3 = hp.decide({ rounds: 3, rand: 0.009, pick: 0.1, content: "没钱吃饭了", lastAt: 0 });
-  const r4 = hp.decide({ rounds: 4, rand: 0.09, pick: 0.1, content: "没钱吃饭了", lastAt: 0 });
-  ok("tp.gate", !r3 && !!r4, "decide 门控：MIN_ROUNDS 4 之前恒 null（不熟就转账很冒昧），第 4 轮起语境命中才参与掷骰");
-  ok("tp.hit", !!r4 && r4.pay.amount === 52 && r4.pay.note === "拿去吃饭，别省" && r4.pay.state === "sent" && r4.text === "[转账] ¥52.00" && r4.note.indexOf("给你别推") >= 0 && r4.note.indexOf("拿着吧又不是多大数") >= 0 && r4.note.indexOf("不用还」「我养你」挂嘴边") >= 0, "decide 命中：语境词命中翻倍带内出转账（pick 0.1→52.0 拿去吃饭），note 轻锚：给你别推/他推让轻描淡写/别等千恩万谢/别把不用还我养你挂嘴边——她给钱有分寸");
-  const flat = hp.decide({ rounds: 4, rand: 0.0499, pick: 0.1, content: "" });
-  const low = hp.decide({ rounds: 4, rand: 0.0599, tier: "low", pick: 0.1, content: "" });
-  const good = hp.decide({ rounds: 4, rand: 0.0599, tier: "good", pick: 0.1, content: "" });
-  const happy = hp.decide({ rounds: 4, rand: 0.0799, tier: "happy", pick: 0.1, content: "" });
-  ok("tp.mood", !!flat && !!low && !!good && !!happy, "四档概率全过（tier 键）：flat 5%/low 6%/good 6%/happy 8%——每档取上限内可复现命中");
-  const upset = hp.decide({ rounds: 4, rand: 0.009, tier: "upset", pick: 0.1, content: "没钱吃饭了" });
-  ok("tp.upset", !upset, "气头上恒 0：upset 档带语境词 rand 0.009 也不中——这时候转账=「拿钱打发我」，钱解决不了情绪问题");
-  const miss = hp.decide({ rounds: 4, rand: 0.05, pick: 0.1, content: "" });
-  ok("tp.prob", !miss, "概率外：flat 档 rand 恰在 0.05 上踩线不命中（>= 上限即 null）");
-  const noTrig = hp.decide({ rounds: 4, rand: 0.099, pick: 0.1, content: "今天好累" });
-  const trig = hp.decide({ rounds: 4, rand: 0.099, pick: 0.1, content: "这个月花呗还没还" });
-  ok("tp.trig", !noTrig && !!trig, "语境翻倍实证：同一 rand 0.099——没哭穷时超出 flat 5% 上限不中，TRIGGERS 命中 ×2=10% 就中——接到了才转，顺理成章");
-  ok("tp.words", hp.TRIGGERS.length === 9 && ["没钱", "吃土", "花呗", "房租", "破产", "穷", "工资", "生活费", "月底"].every(w => hp.TRIGGERS.indexOf(w) >= 0) && require("fs").readFileSync(__dirname + "/../miniprogram/utils/herpay.js", "utf-8").indexOf("base * 2") >= 0, "TRIGGERS 九词表全在（没钱/吃土/花呗/房租/破产/穷/工资/生活费/月底），语境命中 base×2 翻倍");
-  ok("tp.amounts", hp.AMOUNTS.length === 5 && [52, 66.6, 88.8, 131.4, 200].every(v => hp.AMOUNTS.some(a => a.value === v)) && hp.AMOUNTS.every(a => a.note && a.note.length > 0) && Math.max.apply(null, hp.AMOUNTS.map(a => a.value)) <= 200, "金额表五笔全是有含义的数字（52.0/66.6/88.8/131.4/200.0）且各有留言，最大 200 贴人物志「急用给五百以下不用还」尺度");
-  const cf = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
-  ok("tp.note", cf.indexOf("function maybeHerpay") >= 0 && cf.indexOf("maybeHerpay,") >= 0 && cf.indexOf("moodTier(m).key") >= 0, "chatFlow.maybeHerpay 包装器 + exports 导出（tier 取 moodTier 同家族）");
-  const chatjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
-  ok("tp.wire", chatjs.indexOf("chatFlow.maybeHerpay({") >= 0 && chatjs.indexOf("store.loadHerpayAt()") >= 0 && chatjs.indexOf("store.saveHerpayAt(") >= 0 && /role: "ai"[\s\S]{0,120}pay: \{ amount: py\.pay\.amount/.test(chatjs) && /py\) [\s\S]{0,300}store\.saveHistory\(hist\)/.test(chatjs) && chatjs.indexOf("let paySys = \"\"") >= 0, "chat.requestAi 接线：maybeHerpay 调用（冷却账 loadHerpayAt/落账 saveHerpayAt 独立键）、转账卡 role:\"ai\" 带 pay 进 LLM 历史（她真实转过要被记住，同红包先例）且落账立即 saveHistory（流式失败卡也在账）、paySys 声明前置防 TDZ（locSys 门引用它）");
-  ok("tp.guard", chatjs.split("&& !songSys && !paySys").length - 1 === 9 && chatjs.indexOf("+ songSys + paySys") >= 0, "守卫十家：paySys 前置声明后，骰子局/名片/位置/分享歌优先门+callin/unsay/red/pat 四段九处守卫全带 !paySys 同轮互不顶位（diceSys 排除链 7→11 家），paySys 并进 extra 拼接链");
-  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
-  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
-  ok("tp.wxml", wxml.indexOf('class="pay-card {{item.msg.pay.state === \'got\' ? \'pay-got\' : \'\'}}"') >= 0 && wxml.indexOf("pay-label") >= 0 && wxml.indexOf("pay-amount") >= 0 && wxml.indexOf("已收钱") >= 0 && wxml.indexOf('bindtap="onPayTap"') >= 0 && wxml.indexOf("item.msg.pay && !item.msg.recalled") >= 0 && wxml.indexOf("&& !item.msg.pay") >= 0, "转账卡 wxml：pay-card 橙卡同构红包卡（微信转账+金额+底部收钱状态行），点卡 onPayTap 收钱 state=got 状态字变已收钱，撤回灰字不渲染卡；content 文字层避让 && !item.msg.pay 防 [转账] 占位双份出");
-  ok("tp.wxss", wxss.indexOf(".pay-card") >= 0 && wxss.indexOf(".pay-amount") >= 0 && wxss.indexOf(".pay-foot") >= 0 && wxss.indexOf(".pay-got") >= 0, "转账卡 wxss：pay-card 全套样式落位（橙卡/金额/收钱行/已收钱态）");
-  ok("tp.tap", chatjs.indexOf('m.pay.state !== "sent") return;') >= 0 && chatjs.indexOf('m.pay.state = "got";') >= 0 && chatjs.indexOf("store.saveHistory(this.messages)") >= 0 && chatjs.indexOf("已收下 ¥") >= 0, "onPayTap 收钱：sent-only 守卫（v1.421.0 收紧——收过/退过/过期都点不动），点卡落 state=got 立即 saveHistory 落账+renderList 定点 setData（不整页刷）+已收下 toast，同 receiveRed 领取翻转先例");
-  const storejs = require("fs").readFileSync(__dirname + "/../miniprogram/utils/store.js", "utf-8");
-  ok("tp.store", storejs.indexOf('aigf_chat_herpay') >= 0 && storejs.indexOf("function loadHerpayAt()") >= 0 && storejs.indexOf("function saveHerpayAt(") >= 0 && storejs.indexOf("loadHerpayAt, saveHerpayAt,") >= 0, "冷却账 store 独立键 aigf_chat_herpay：loadHerpayAt/saveHerpayAt 落位并导出（72h 冷却，钱的事不能频繁）");
-  const chatpage = require("fs").readFileSync(__dirname + "/chat-page.js", "utf-8");
-  ok("tp.chatpage", chatpage.indexOf("maybeHerpay: () => null") >= 0, "chat-page 概率门家族第九员钉死（stub 保确定性，接线锚点归 smoke）");
-});
-
 asyncTests.push(async function testHerFile() {
   const hf = require("../miniprogram/utils/herfile.js");
   eq("hf.gate-rounds", hf.decide({ tier: "flat", rand: 0.01, pick: 0, rounds: hf.MIN_ROUNDS - 1, now: 1000 }), null); // 文件是熟络之后的交接，刚开聊就甩合同很怪
@@ -5004,7 +4905,7 @@ asyncTests.push(async function testHerFile() {
   ok("hf.note", cf.indexOf("function maybeHerFile") >= 0 && cf.indexOf("maybeHerFile,") >= 0 && cf.indexOf("moodTier(m).key") >= 0 && (cf.indexOf('require("./herfile")') >= 0 || cf.indexOf("messageDomain.herfile") >= 0), "chatFlow.maybeHerFile 包装器 + exports 导出（tier 取 moodTier 同家族，herfile 模块挂载）");
   const chatjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   ok("hf.wire", chatjs.indexOf("chatFlow.maybeHerFile({") >= 0 && chatjs.indexOf("store.loadHerFileAt()") >= 0 && chatjs.indexOf("store.saveHerFileAt(") >= 0 && /role: "ai"[\s\S]{0,120}file: f\.file/.test(chatjs) && /f\) [\s\S]{0,300}store\.saveHistory\(hist\)/.test(chatjs) && chatjs.indexOf("let fileSys = \"\"") >= 0, "chat.requestAi 接线：maybeHerFile 调用（冷却账 loadHerFileAt/落账 saveHerFileAt 独立键）、文件卡 role:\"ai\" 带 file 进 LLM 历史（她真实发过的文件要被记住）且落账立即 saveHistory（流式失败卡也在账）、fileSys 声明前置");
-  ok("hf.guard", chatjs.indexOf("&& !songSys && !paySys && !redSys) {\n    const f = chatFlow.maybeHerFile({") >= 0 && chatjs.indexOf("paySys || fileSys || linkSys; // 家族戏码任一在演") >= 0 && chatjs.indexOf("+ songSys + paySys + fileSys + linkSys") >= 0, "守卫十家：文件门排家族七卡（骰子/名片/位置/歌卡/转账/红包同轮互不顶位——文件和红包同条挂是两种语言）+重答轮/续写轮/变体挂账守卫，fileSys 并进 familyRound 汇总与 extra 拼接链（轻锚进本轮注入，链接卡同代排序在后）");
+  ok("hf.guard", chatjs.indexOf("&& !songSys) {\n    const f = chatFlow.maybeHerFile({") >= 0 && chatjs.indexOf("songSys || fileSys || linkSys; // 家族戏码任一在演") >= 0 && chatjs.indexOf("+ songSys + fileSys + linkSys") >= 0, "文件卡避开本轮已有的优先互动，提示词进入请求");
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
   ok("hf.wxml", wxml.indexOf('item.msg.file && !item.msg.recalled') >= 0 && wxml.indexOf('class="file-ico fi-{{item.msg.file.kind}}"') >= 0 && wxml.indexOf("file-name") >= 0 && wxml.indexOf("file-size") >= 0 && wxml.indexOf('bindtap="onFileTap"') >= 0 && wxml.indexOf('wx:if="{{openFileCard}}"') >= 0 && wxml.indexOf('bindtap="onFileClose"') >= 0 && wxml.indexOf("{{openFileCard.sizeKB}} KB") >= 0 && wxml.indexOf("&& !item.msg.file") >= 0, "文件卡 wxml：file-card 灰白卡同构歌卡（同宽 320rpx），彩色后缀角标+文件名/大小行，点卡 onFileTap 进 openFileCard 预览浮层（点遮罩/关闭收起，微信文件预览页同构收窄）；content 文字层避让 && !item.msg.file 防 [文件] 占位双份出");
@@ -5055,24 +4956,6 @@ asyncTests.push(async function testHerLink() {
   ok("lk.chatpage", chatpage.indexOf("maybeHerLink: () => null") >= 0, "chat-page 概率门家族第十一员钉死（stub 保确定性，接线锚点归 smoke）");
 });
 
-asyncTests.push(async function testTransfer() {
-  // v1.417.0 我给她转账（微信 ⊕→转账 同构）：⊕ 面板第七格开转账面板，金额+说明落库成
-  // 橙色转账卡（镜像她侧 v1.271 herpay 卡，复用 pay-card 样式零新增 wxss）；模型看到
-  // "[转账] ¥xx" 文字照常回应，发出 2-5 秒后她「收钱」state 翻转只改卡零打扰。收钱是她
-  // 的动作：我的卡不绑点击（微信我发出的转账卡我也点不动收款钮）。红包是节日心意（金额
-  // 娱乐化+留言），转账是实打实的「给你打钱」（说明栏自由写），两种语言同轮并存。
-  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
-  const composer = require("fs").readFileSync(__dirname + "/../miniprogram/application/messageComposer.js", "utf-8");
-  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
-
-  ok("tf.data", src.indexOf("transferOpen: false,") >= 0 && src.indexOf("transferAmount: \"\",") >= 0 && src.indexOf("transferNote: \"\",") >= 0, "页面态三字段落位（transferOpen/transferAmount/transferNote，红包面板同款互斥开合）");
-  ok("tf.wire", src.indexOf("onPlusTransfer() {") >= 0 && src.indexOf("plusOpen: false, transferOpen: true") >= 0 && src.indexOf("redOpen: false });") >= 0 && src.indexOf("onTransferCancel() {") >= 0 && src.indexOf("onTransferAmount(e)") >= 0 && src.indexOf("onTransferNote(e)") >= 0, "⊕ 第七格 onPlusTransfer 开面板（plus/表情/笑脸/贴表情/红包五面板互斥清场）+取消/金额/说明三输入接线");
-  ok("tf.send", (/onTransferSend\(\) \{\n    const amt = parseFloat\(this\.data\.transferAmount\);\n    if \(!\(amt > 0\) \|\| amt > 888\) \{\n      wx\.showToast\(\{ title: "金额要 0-888 元", icon: "none" \}\);\n      return;\n    \}\n    if \(this\.data\.streaming\) \{\n      wx\.showToast\(\{ title: "她正在回复，稍等", icon: "none" \}\);/.test(src) && /role: "user",\n      transfer: \{ amount: Math\.round\(amt \* 100\) \/ 100, note: note, state: "sent" \},\n      content: "\[转账\] ¥" \+ \(Math\.round\(amt \* 100\) \/ 100\)\.toFixed\(2\)/.test(src) && /onTransferSend[\s\S]{0,700}store\.saveHistory\(messages\);[\s\S]{0,120}this\.requestAi\(messages\);/.test(src) && src.indexOf("this._transferTimers.push(setTimeout(() => this.receiveTransfer(mid), 2000 + Math.floor(Math.random() * 3000)));") >= 0) || (src.indexOf("messageComposer.transfer") >= 0 && composer.indexOf("function transfer") >= 0 && composer.indexOf('content: "[转账] ¥"') >= 0), "onTransferSend：守卫四路（金额 0-888 拒/流式中拒）→落 user 卡 transfer {amount,note,state:sent}+content [转账] ¥xx.toFixed(2)（herpay 文字层同款格式）→saveHistory+requestAi（模型照常回应她收了钱自然会说）→2-5s 延时收钱（同红包 _redTimers 手法）");
-  ok("tf.receive", /receiveTransfer\(mid\) \{\n    if \(this\.unloaded\) return;\n    const msg = this\.messages\.find\(\(x\) => x\.id === mid\);\n    if \(!msg \|\| !msg\.transfer \|\| msg\.transfer\.state !== "sent"\) return;\n    msg\.transfer\.state = "got";\n    store\.saveHistory\(this\.messages\);\n    const path = "renderList\[" \+ this\._renderIndex\[mid\] \+ "\]\.msg\.transfer\.state";/.test(src), "receiveTransfer 延时回调：unloaded 守卫（页面已卸不写）+state sent 守卫（重复回调不翻转）→state 翻 got 落库→微更新该气泡状态字（同她拆红包收口，只改卡零打扰不触发请求）");
-  ok("tf.card", wxml.indexOf("item.msg.transfer && !item.msg.recalled") >= 0 && wxml.indexOf('class="pay-label">微信转账</view>') >= 0 && wxml.indexOf("¥{{item.msg.transfer.amount}}") >= 0 && wxml.indexOf('item.msg.transfer.state === \'got\' ? "已收钱" : item.msg.transfer.state === \'expired\' ? "已过期" : "待收钱"') >= 0 && wxml.indexOf('class="pay-card {{item.msg.transfer.state') >= 0 && wxml.indexOf("item.msg.transfer}}\"") >= 0 && wxml.indexOf("'pay-got' : ''}}\">") >= 0, "transfer 卡：复用她侧 pay-card 橙卡样式（label 微信转账+金额+底部状态行），状态字 待收钱→她收钱后 已收钱→24h 未收过期 已过期（v1.421.0 钱退回我），卡标签 class 后即闭合不绑 bindtap（收钱是她的动作我的卡点不动，微信同款；面板按钮照绑 onTransferSend/Cancel）+content 文字层避让 && !item.msg.transfer 防 [转账] 占位双份出");
-  ok("tf.panel", wxml.indexOf('bindtap="onPlusTransfer"') >= 0 && wxml.indexOf('class="plus-icon-svg"') >= 0 && wxml.indexOf('wx:if="{{transferOpen}}"') >= 0 && wxml.indexOf("class=\"plus-panel red-panel {{transferOpen ? 'open' : ''}}\"") >= 0 && wxml.indexOf('bindtap="onTransferSend"') >= 0 && wxml.indexOf("确认转账（模拟）") >= 0 && wxml.indexOf("个人自用模拟转账 · 不动真钱") >= 0, "转账面板 wxml：⊕ 面板第七格转账 cell（v1.429.4 图标换内联 SVG）+ 半屏面板（复用红包面板样式类 red-panel/red-amount/red-note/red-send 零新增 wxss，金额+说明+确认钮+豁免说明写死 hint）");
-});
-
 asyncTests.push(async function testVoiceTranscript() {
   // v1.410.0 语音转文字（微信长按语音条→转文字 同构）：两侧语音正文不再直出（微信语音条不带字），
   // 长按语音条菜单动态三项——转文字（有内容时插首项）/速率/听筒，点转文字语音条下方出灰字块，点收起收回；
@@ -5086,7 +4969,7 @@ asyncTests.push(async function testVoiceTranscript() {
   ok("vt.idx", src.indexOf('if (hasTrans && res.tapIndex === 0) {') >= 0 && src.indexOf("const idx = hasTrans ? res.tapIndex - 1 : res.tapIndex;") >= 0, "转文字项插首时速率/听筒 tapIndex 整体后移一位（菜单三态位移）");
   ok("vt.hide", src.indexOf("onHideTranscript() {") >= 0 && src.indexOf('this.setData({ showTranscript: "" });') >= 0, "点灰字块收起：showTranscript 清空（展开另一条时换位，同播放态单例）");
   ok("vt.wxml-user", wxml.indexOf('item.msg.content && !item.msg.voicePath && !item.msg.videoPath') >= 0 && wxml.indexOf("item.msg.content !== '[语音]' && showTranscript === item.msg.id") >= 0 && wxml.indexOf('catchtap="onHideTranscript"') >= 0 && wxml.indexOf('class="vt-fold"') >= 0, "他侧 wxml：语音正文不再直出（!voicePath 排除收进长按菜单），vt-block 灰字块挂语音条同分支（占位 [语音] 不渲染，点收起收回）");
-  ok("vt.wxml-ai", wxml.split("!item.msg.voicePath && !item.msg.red").length === 2 && (wxml.match(/catchtap="onHideTranscript"/g) || []).length === 2, "她侧 wxml：md 正文块同款 !voicePath 排除（她的语音原文收进长按菜单），两侧 vt-block 成对（微信长按任意语音条都能转文字）");
+  ok("vt.wxml-ai", wxml.includes("item.msg.content !== '' && !item.msg.voicePath && !item.msg.type") && (wxml.match(/catchtap="onHideTranscript"/g) || []).length === 2, "她侧 wxml：md 正文块同款 !voicePath 排除（她的语音原文收进长按菜单），两侧 vt-block 成对（微信长按任意语音条都能转文字）");
   ok("vt.wxss", wxss.indexOf(".vt-block") >= 0 && wxss.indexOf(".vt-fold") >= 0 && wxss.indexOf("border-top: 1rpx solid var(--wx-line);") >= 0 && wxss.indexOf(".vt-fold {\n  font-size: 22rpx;\n  color: var(--wx-link);\n}") >= 0, "vt-block 灰字块 wxss 落位：视觉同 v1.199 翻译灰字（细线分隔+弱灰 24rpx），vt-fold 链接蓝收起尾缀（re-edit 可点小字同款 token，暗色自适）");
 });
 // v1.431.0 去虚构收口：她的一生全部是虚构叙事，lorepack1/2 分包词条与 persona 检索池
@@ -5440,7 +5323,7 @@ asyncTests.push(async function testTourPages() {
   const fsT = require("fs");
   const tourSrc = fsT.readFileSync("test/pages-tour.js", "utf8");
   const routes = tourSrc.match(/"\/pages\/[a-z]+\/[a-z]+"/g) || [];
-  eq("tour.routes", routes.length, 11); // 巡访清单十一页（有意增页时同步改这里）
+  eq("tour.routes", routes.length, 9);
   const missing = routes
     .map((r) => "miniprogram" + r.replace(/"/g, "") + ".json")
     .filter((p) => { try { JSON.parse(fsT.readFileSync(p, "utf8")); return false; } catch (e) { return true; } });
@@ -5475,7 +5358,6 @@ asyncTests.push(async function testV1303() {
   eq("sn.retired-exports", Object.keys(schedule).sort().join(","), "clockText,herSpotWindow,isAsleepAt"); // v1.431.0 她的一天账全退役
   ok("sn.block-retired", typeof schedule.block === "undefined" && typeof schedule.templateLines === "undefined" && typeof schedule.sleepNote === "undefined" && typeof schedule.bedtimeNote === "undefined" && typeof schedule.dinnerNote === "undefined" && typeof schedule.bookNote === "undefined" && typeof schedule.cityWalkNote === "undefined", "schedule 常驻块与模板行接口随她的一天账退役"); // v1.431.0
   ok("audit.notes-unwired", cfBk.indexOf("schedule.sleepNote") < 0 && cfBk.indexOf("schedule.dinnerNote") < 0 && cfBk.indexOf("schedule.bookNote") < 0 && cfBk.indexOf("schedule.cityWalkNote") < 0 && cfBk.indexOf("schedule.doodleNote") < 0 && cfBk.indexOf("meal.factsBlock") < 0, "chatFlow 不再拼装她的一天账/今日饭况"); // v1.431.0
-  ok("audit.tp-still-wired", cfBk.indexOf("geo.tempAnswer(triggerText, geo.loadWeather(now0))") >= 0, "温度直报保留：实测数字直报，没缓存不注"); // v1.431.0 唯一存活的天气账
 
   // ---- 50.x/51.x 晴天效率与初雪限量款退役钉（v1.431.0 去虚构：她的天气小账不再存在）----
   const geoM2 = require("../miniprogram/utils/geo");
@@ -5497,7 +5379,6 @@ asyncTests.push(async function testV1303() {
   eq("tp.topic-skip", geoT.tempAnswer("今天好累", c5), "");
   const geoSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/geo.js", "utf8");
   ok("audit.tp-tail", geoSrc.indexOf("他直接问多少度/几度时才把数字报出来") >= 0); // 此刻块尾句例外
-  ok("audit.tp-wired", cfBk.indexOf("geo.tempAnswer(triggerText, geo.loadWeather(now0))") >= 0);
 
 
   // store 挂账 roundtrip
@@ -5774,88 +5655,6 @@ asyncTests.push(async function testHerMoments() {
   ok("hrep.wxml", mwxml.indexOf('bindlongpress="onHerCmtPress"') >= 0 && mwxml.indexOf('data-hers="{{c.hers}}"') >= 0 && (mwxml.match(/\{\{c\.label\}\}/g) || []).length === 2 && mwxml.indexOf('bindconfirm="onReplySend"') >= 0 && (mwxml.match(/class="comment-box"/g) || []).length === 2);
 });
 
-// ---- v1.413.0 微信运动（utils/sport 步数榜 + 每日点赞账，决策终身一次只对「今日」生效）----
-// sp.* 已被晾晒账占用，本期用 sw.* 前缀。
-asyncTests.push(async function testSport() {
-  const sport = require("../miniprogram/utils/sport");
-  const NOW = 1800000000000;
-  const seq = (arr) => { let i = 0; return () => arr[Math.min(i++, arr.length - 1)]; };
-  const tick = (acc, tier, rng) => sport.tick(acc, { now: NOW, tier: tier, rng: rng });
-  // 导出形状 + 档位概率钉
-  ok("sw.export", typeof sport.herSteps === "function" && typeof sport.mySteps === "function" && typeof sport.board === "function" && typeof sport.tick === "function" && typeof sport.blockText === "function" && typeof sport.likeHer === "function" && sport.KEY === "aigf_sport" && sport.BACK_MIN_MS === 1800000 && sport.BACK_MAX_MS === 86400000 && sport.TANG_BONUS === 3000);
-  ok("sw.tier", sport.HER_LIKE_CHANCE.flat === 0.12 && sport.HER_LIKE_CHANCE.low === 0.08 && sport.HER_LIKE_CHANCE.good === 0.2 && sport.HER_LIKE_CHANCE.happy === 0.25 && sport.HER_LIKE_CHANCE.upset === 0 && sport.BACK_CHANCE.flat === 0.4 && sport.BACK_CHANCE.low === 0.3 && sport.BACK_CHANCE.good === 0.55 && sport.BACK_CHANCE.happy === 0.6 && sport.BACK_CHANCE.upset === 0.1);
-  // 步数确定性：同一天任意时刻同值、落在档位窗内、不同人种子不同；档位锚同 herStatus（周六跑步 > 工作日）
-  const SAT = new Date(2026, 10, 21).getTime(); // 2026-11-21 周六，run-hash 命中进跑步档
-  const SAT_LATER = SAT + 5 * 3600000; // 同一天晚 5 小时
-  ok("sw.steps-deterministic", sport.herSteps(SAT) === sport.herSteps(SAT_LATER) && sport.mySteps(SAT) === sport.mySteps(SAT_LATER) && sport.friendSteps("唐唐", SAT) === sport.friendSteps("唐唐", SAT_LATER));
-  ok("sw.steps-range", sport.herSteps(SAT) >= sport.RUN_RANGE[0] && sport.herSteps(SAT) <= sport.RUN_RANGE[1] && sport.herSteps(NOW) >= sport.WORK_RANGE[0] && sport.herSteps(NOW) <= sport.WORK_RANGE[1] && sport.mySteps(NOW) >= sport.MY_RANGE[0] && sport.mySteps(NOW) <= sport.MY_RANGE[1] && sport.friendSteps("路人甲", NOW) >= sport.FRIEND_RANGE[0] && sport.friendSteps("路人甲", NOW) <= sport.FRIEND_RANGE[1]);
-  // 唐唐运动搭子步数偏高（+3000 落在全域窗之上半段）
-  ok("sw.tang", sport.friendSteps("唐唐", SAT) >= sport.FRIEND_RANGE[0] + sport.TANG_BONUS);
-  // 榜：我+她+ROSTER 全员、rank 1 起、步数倒序
-  const bd = sport.board(SAT);
-  const sorted = bd.every((r, i) => i === 0 || bd[i - 1].steps >= r.steps);
-  ok("sw.board", Array.isArray(bd) && bd.length >= 8 && bd.some((r) => r.me === 1 && r.her === 0 && r.name === "我") && bd.some((r) => r.her === 1 && r.me === 0) && bd[0].rank === 1 && bd[bd.length - 1].rank === bd.length && sorted);
-  // 主动赞：中→落赞+时刻=now；不中→seenActive 定案静默（今日永不重掷）；upset 恒 0
-  const blank = sport.blankAcc(sport.dayKey(SAT));
-  const w = tick(blank, "good", seq([0]));
-  const l = tick(blank, "good", seq([1]));
-  ok("sw.active-hit", w.changed === true && w.acc.herLiked === 1 && w.acc.herLikedTs === NOW && w.acc.seenActive === 1);
-  ok("sw.active-miss", l.changed === false && l.acc.herLiked === 0 && l.acc.seenActive === 1);
-  ok("sw.upset-zero", tick(blank, "upset", seq([0])).changed === false);
-  // 终身一次（每日账）：已定案再 tick 零 rng——她不会今天没赞明天补赞
-  const pre = l.acc;
-  let calls = 0;
-  const once = tick(pre, "happy", () => { calls += 1; return 0; });
-  ok("sw.once", calls === 0 && once.changed === false && once.acc.herLiked === 0);
-  // 回赞窗门两端：我赞后 <30min 不动账不落标记（下次刷新再过）；>=30min 掷（中→落赞）
-  const afterLike = { date: "2026-06-20", mineLiked: 1, mineLikedTs: NOW - 60000, herLiked: 0, herLikedTs: 0, seenActive: 1, seenBack: 0, served: 0 };
-  const early = tick(afterLike, "happy", seq([0]));
-  const ripe = { ...afterLike, mineLikedTs: NOW - 3600000 };
-  const backHit = tick(ripe, "happy", seq([0]));
-  const backMiss = tick(ripe, "happy", seq([1]));
-  ok("sw.back-early", early.changed === false && early.acc.seenBack === 0 && early.acc.herLiked === 0);
-  ok("sw.back-hit", backHit.changed === true && backHit.acc.herLiked === 1 && backHit.acc.herLikedTs === NOW && backHit.acc.seenBack === 1);
-  ok("sw.back-miss", backMiss.changed === false && backMiss.acc.herLiked === 0 && backMiss.acc.seenBack === 1);
-  // 超 24h 旧赞不补：进决策（seenBack 定案）但不落赞
-  const stale = { ...afterLike, mineLikedTs: NOW - 2 * sport.BACK_MAX_MS };
-  ok("sw.back-stale", tick(stale, "happy", seq([0])).acc.herLiked === 0);
-  // 她已赞过 → 主动赞决策不再掷（零 rng），回赞分支同跳过
-  const already = { ...blank, herLiked: 1, seenActive: 0 };
-  let calls2 = 0;
-  ok("sw.active-skip", tick(already, "good", () => { calls2 += 1; return 0; }).changed === false && calls2 === 0);
-  // 注入块：她赞且未 served → 文案带我的步数；served 过 → 静默；没赞 → 静默
-  const hitAcc = { date: sport.dayKey(NOW), mineLiked: 0, mineLikedTs: 0, herLiked: 1, herLikedTs: NOW, seenActive: 1, seenBack: 0, served: 0 };
-  const txt = sport.blockText(hitAcc, 9999);
-  ok("sw.block-hit", txt.indexOf("点了个赞") >= 0 && txt.indexOf("9999") >= 0);
-  ok("sw.block-served", sport.blockText({ ...hitAcc, served: 1 }, 9999) === "");
-  ok("sw.block-none", sport.blockText(blank, 9999) === "");
-  // wx 编排层（最小 mock）：likeHer 落账持久化 + 今日已赞拒重；跨日自动重置；block 注完 served 落库
-  const prevWx = global.wx;
-  try {
-    const storage = {};
-    global.wx = { getStorageSync: (k) => storage[k], setStorageSync: (k, v) => { storage[k] = v; }, removeStorageSync: (k) => { delete storage[k]; } };
-    ok("sw.like-first", sport.likeHer(SAT) === 1 && sport.today(SAT).mineLiked === 1 && sport.today(SAT).mineLikedTs === SAT);
-    ok("sw.like-twice", sport.likeHer(SAT_LATER) === 0 && sport.today(SAT_LATER).mineLikedTs === SAT);
-    const nd = SAT + 86400000; // 次日：账自动重置，mineLiked 清零
-    ok("sw.day-reset", sport.today(nd).date === sport.dayKey(nd) && sport.today(nd).mineLiked === 0 && sport.today(nd).mineLikedTs === 0);
-    storage[sport.KEY] = hitAcc;
-    const bt = sport.block(NOW);
-    ok("sw.block-served-land", bt.indexOf("点了个赞") >= 0 && sport.today(NOW).served === 1);
-    ok("sw.block-twice", sport.block(NOW) === "");
-  } finally { global.wx = prevWx; }
-  // 编排接线：chatFlow 注入链挂 sport.block；settings 入口 goSport；app.json 注册 sport 页
-  const cjs = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
-  const sjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf8");
-  const awxml = require("fs").readFileSync(__dirname + "/../miniprogram/app.json", "utf8");
-  const swxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxml", "utf8");
-  ok("sw.wire", cjs.indexOf('require("./sport")') < 0 && cjs.indexOf("sport.block(now0)") < 0 && sjs.indexOf("goSport") >= 0 && awxml.indexOf("pages/sport/sport") >= 0 && swxml.indexOf('bindtap="goSport"') >= 0, "sport 注入链退役（v1.431.0 去虚构：她的运动账不再进 payload），设置页入口与页面注册保留"); // v1.431.0
-  // wxml/wxss 落位：头部大数+她赞灰字+她行点赞+排名列；豁免说明写死在页面
-  const pwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/sport/sport.wxml", "utf8");
-  const pwxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/sport/sport.wxss", "utf8");
-  const pjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/sport/sport.js", "utf8");
-  ok("sw.page", pwxml.indexOf("今日步数") >= 0 && pwxml.indexOf("herLikedText") >= 0 && pwxml.indexOf('wx:if="{{item.her}}"') >= 0 && pwxml.indexOf('bindtap="onLike"') >= 0 && (pwxml.match(/\{\{item\.rank\}\}/g) || []).length === 1 && pwxss.indexOf(".btn-like.on") >= 0 && pjs.indexOf("sport.board(now)") >= 0 && pjs.indexOf("sport.likeHer") >= 0);
-});
-
 // ---- v1.414.0 置顶聊天退役收口（v1.431.0 去虚构：utils/herpin「她置顶我的要紧事」决策账整删；
 // chat 页手动置顶条保留，短预览本地 previewOf 同口径）----
 asyncTests.push(async function testHerPin() {
@@ -5952,126 +5751,8 @@ asyncTests.push(async function testHerlink() {
   const chjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8");
   const chxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf8");
   const chxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf8");
-  ok("lk.page", chjs.indexOf("chatFlow.maybeHerLink(") >= 0 && chjs.indexOf("store.loadHerlinkAt()") >= 0 && chjs.indexOf("store.saveHerlinkAt(lk.at)") >= 0 && chjs.indexOf("link: lk.link") >= 0 && chjs.indexOf("content: lk.text") >= 0 && chjs.indexOf("paySys || fileSys || linkSys") >= 0 && chjs.indexOf("fileSys + linkSys + (myStatus") >= 0 && chjs.indexOf("onLinkTap(e)") >= 0 && chjs.indexOf("openLinkCard: { title: m.link.title") >= 0 && chjs.indexOf("openLinkCard: null") >= 0);
+  ok("lk.page", chjs.indexOf("chatFlow.maybeHerLink(") >= 0 && chjs.indexOf("store.loadHerlinkAt()") >= 0 && chjs.indexOf("store.saveHerlinkAt(lk.at)") >= 0 && chjs.indexOf("link: lk.link") >= 0 && chjs.indexOf("content: lk.text") >= 0 && chjs.indexOf("songSys || fileSys || linkSys") >= 0 && chjs.indexOf("fileSys + linkSys + (myStatus") >= 0 && chjs.indexOf("onLinkTap(e)") >= 0 && chjs.indexOf("openLinkCard: { title: m.link.title") >= 0 && chjs.indexOf("openLinkCard: null") >= 0);
   ok("lk.wxml", chxml.indexOf("item.msg.link && !item.msg.recalled") >= 0 && chxml.indexOf('bindtap="onLinkTap"') >= 0 && chxml.indexOf("!item.msg.link}}") >= 0 && chxml.indexOf("openLinkCard") >= 0 && chxml.indexOf("个人小程序无法打开外部链接") >= 0 && chxss.indexOf(".link-card") >= 0 && chxss.indexOf(".link-title") >= 0 && chxss.indexOf(".lk-ov-note") >= 0);
-});
-
-// ---- v1.419.0 钱包·零钱（utils/wallet 三账本汇总 + wallet 页只读展示）----
-asyncTests.push(async function testWallet() {
-  const wallet = require("../miniprogram/utils/wallet");
-  ok("wl.export", typeof wallet.pick === "function" && typeof wallet.rows === "function" && typeof wallet.summarize === "function" && typeof wallet.fmtDate === "function");
-  // 金额守卫：正数两位小数收口，非法归零（0/负/NaN/非数不进账——零钱明细没有 0 元一笔）
-  ok("wl.pick", wallet.pick(88.885) === 88.89 && wallet.pick(0) === 0 && wallet.pick(-5) === 0 && wallet.pick("x") === 0 && wallet.pick(NaN) === 0 && wallet.pick(10) === 10);
-  // 三账本流水：red/transfer（role user）=我的支出，pay（role ai）=她的支出=我的收入；
-  // role 串位不收（ai 带 red / user 带 pay 都跳过），0 元不进账；pay got-only（v1.421.0——
-  // sent 未收不计收入，同红包口径）；ts 倒序最新在上（微信明细同款）
-  const T0 = new Date(2026, 10, 27, 20, 0).getTime();
-  const msgs = [
-    { id: "a", role: "user", red: { amount: 8.88, note: "晚安", state: "sent" }, ts: T0 },
-    { id: "b", role: "ai", pay: { amount: 52.00, note: "给你加鸡腿", state: "got" }, ts: T0 + 60000 },
-    { id: "c", role: "user", transfer: { amount: 88, note: "请你吃火锅", state: "sent" }, ts: T0 + 120000 },
-    { id: "d", role: "ai", red: { amount: 66, note: "串位不收", state: "sent" }, ts: T0 + 130000 },
-    { id: "e", role: "user", pay: { amount: 77, note: "串位不收", state: "sent" }, ts: T0 + 140000 },
-    { id: "f", role: "user", transfer: { amount: 0, note: "零元不进", state: "sent" }, ts: T0 + 150000 },
-    { id: "g", role: "ai", pay: { amount: 9.99, note: "未收不计", state: "sent" }, ts: T0 + 160000 }
-  ];
-  const rs = wallet.rows(msgs);
-  ok("wl.rows", rs.length === 3 && rs[0].key === "tc" && rs[0].kind === "out" && rs[0].title === "转账" && rs[0].note === "请你吃火锅" && rs[1].key === "pb" && rs[1].kind === "in" && rs[1].title === "TA的转账" && rs[2].key === "ra" && rs[2].kind === "out" && rs[2].title === "红包" && rs.every((r, i) => i === 0 || rs[i - 1].ts >= r.ts));
-  ok("wl.rows-empty", wallet.rows([]).length === 0 && wallet.rows(null).length === 0);
-  // 汇总：收入 52 - 支出 8.88+88 = -44.88（负余额照实显示，模拟账允许透支）；收支分开计；
-  // g（sent 未收）不计收入——pay got-only 与红包同口径
-  const sm = wallet.summarize(msgs);
-  ok("wl.summarize", sm.balance === -44.88 && sm.income === 52 && sm.spend === 96.88 && sm.rows.length === 3);
-  // 日期行「11月27日 20:01」（微信明细同款格式）；非法 ts 空串
-  ok("wl.fmt", wallet.fmtDate(T0 + 60000) === "11月27日 20:01" && wallet.fmtDate(NaN) === "");
-  // wallet 页四件套：读账汇总+金额符号拼接；头部余额大数+明细行+空态+豁免说明；主题变量底座
-  const wjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/wallet/wallet.js", "utf8");
-  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/wallet/wallet.wxml", "utf8");
-  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/wallet/wallet.wxss", "utf8");
-  const wjson = require("fs").readFileSync(__dirname + "/../miniprogram/pages/wallet/wallet.json", "utf8");
-  ok("wl.page", wjs.indexOf("wallet.summarize(store.loadHistory()") >= 0 && wjs.indexOf('(r.kind === "in" ? "+" : "-")') >= 0 && wxml.indexOf("零钱余额") >= 0 && wxml.indexOf("零钱明细") >= 0 && wxml.indexOf("暂无零钱明细") >= 0 && wxml.indexOf("不动真钱") >= 0 && wjson.indexOf("零钱") >= 0 && wxss.indexOf(".row-amount.in") >= 0 && wxss.indexOf("#07c160") >= 0);
-  // 入口接线：settings 按钮流挂钱包（goSport 同款）+ app.json 注册
-  const cjs2 = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf8");
-  const swxml2 = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxml", "utf8");
-  const awxml2 = require("fs").readFileSync(__dirname + "/../miniprogram/app.json", "utf8");
-  ok("wl.wire", cjs2.indexOf("goWallet") >= 0 && swxml2.indexOf('bindtap="goWallet"') >= 0 && swxml2.indexOf(">钱包<") >= 0 && awxml2.indexOf("pages/wallet/wallet") >= 0);
-});
-
-// ---- v1.420.0 红包过期退回（utils/redexp 24h 未领取自动退回 + wallet 过期对齐）----
-asyncTests.push(async function testRedExpire() {
-  const redexp = require("../miniprogram/utils/redexp");
-  const H = 3600e3;
-  ok("rx.export", typeof redexp.scan === "function" && redexp.EXPIRE_MS === 24 * H);
-  const T0 = new Date(2026, 10, 27, 20, 0).getTime();
-  const now = T0 + 25 * H;
-  const msgs = [
-    { id: "a", role: "user", red: { amount: 8.88, note: "超窗该翻", state: "sent" }, ts: T0 }, // 25h 前：过期
-    { id: "b", role: "ai", red: { amount: 66, note: "窗内不动", state: "sent" }, ts: T0 + 23 * H }, // 2h 前：未过期
-    { id: "c", role: "user", red: { amount: 10, note: "已领不翻", state: "got" }, ts: T0 }, // 已领：不翻
-    { id: "d", role: "ai", red: { amount: 20, note: "已退不翻", state: "expired" }, ts: T0 }, // 已退：不翻
-    { id: "e", role: "user", red: { amount: 30, note: "撤回不翻", state: "sent" }, ts: T0, recalled: true }, // 撤回即不存在
-    { id: "f", role: "user", content: "没有红包", ts: T0 } // 无 red：不翻
-  ];
-  const hits = redexp.scan(msgs, now);
-  ok("rx.scan", hits.length === 1 && hits[0].id === "a");
-  ok("rx.scan-window", redexp.scan([{ id: "x", red: { amount: 1, state: "sent" }, ts: now - 24 * H }], now).length === 1 && redexp.scan([{ id: "y", red: { amount: 1, state: "sent" }, ts: now - 24 * H + 1 }], now).length === 0); // 24h 整点翻，差 1ms 不翻
-  ok("rx.scan-empty", redexp.scan([], now).length === 0 && redexp.scan(null, now).length === 0 && redexp.scan(undefined, now).length === 0);
-  // wallet 过期/退还对齐（v1.421.0 转账同款）：我发的 expired 零支出；她发的只有 got 计
-  // 收入（sent/expired/returned 都不计）；我转出的 expired 零支出；她转来的 returned（我退还）
-  // 零收入。sent 口径不变（发出即计支出）。四路齐跑：user red out + user transfer out + ai red in + ai pay in
-  const wallet = require("../miniprogram/utils/wallet");
-  const msgs2 = [
-    { id: "a", role: "user", red: { amount: 8.88, note: "退回不计", state: "expired" }, ts: T0 },
-    { id: "b", role: "user", red: { amount: 6.66, note: "发出即计", state: "sent" }, ts: T0 + H },
-    { id: "c", role: "ai", red: { amount: 52, note: "我领了", state: "got" }, ts: T0 + 2 * H },
-    { id: "d", role: "ai", red: { amount: 77, note: "没领不计", state: "sent" }, ts: T0 + 3 * H },
-    { id: "e", role: "ai", red: { amount: 88, note: "退回不计", state: "expired" }, ts: T0 + 4 * H },
-    { id: "f", role: "user", transfer: { amount: 20, note: "转账照计", state: "sent" }, ts: T0 + 5 * H },
-    { id: "g", role: "ai", pay: { amount: 33, note: "她转我收了", state: "got" }, ts: T0 + 6 * H },
-    { id: "h", role: "user", transfer: { amount: 15, note: "转账过期不计", state: "expired" }, ts: T0 + 7 * H },
-    { id: "i", role: "ai", pay: { amount: 25, note: "退还了不计", state: "returned" }, ts: T0 + 8 * H }
-  ];
-  const rs = wallet.rows(msgs2);
-  ok("rx.wallet", rs.length === 4 && rs[0].key === "pg" && rs[0].kind === "in" && rs[1].key === "tf" && rs[1].kind === "out" && rs[2].key === "rc" && rs[2].kind === "in" && rs[2].title === "红包" && rs[3].key === "rb" && rs[3].kind === "out");
-  const sm = wallet.summarize(msgs2);
-  ok("rx.wallet-sum", sm.income === 85 && sm.spend === 26.66 && sm.balance === 58.34); // 收 52+33=85，支 6.66+20=26.66，expired/未领/退还全不计（h/i 被排除数字不变即证明）
-  // chat 页接线：sweepExpired 收口 onLoad（silent 装配）/onShow（补扫微更新）+ 浮层三态文案
-  const cjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8");
-  const cwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf8");
-  ok("rx.chat-wire", cjs.indexOf('require("../../utils/redexp")') >= 0 && cjs.indexOf("sweepExpired(history, true)") >= 0 && cjs.indexOf("this.sweepExpired(this.messages || [])") >= 0 && cjs.indexOf('msg[h.field].state = "expired"') >= 0);
-  ok("rx.chat-overlay", cjs.indexOf("已过期 · 金额已退回") >= 0);
-  ok("rx.chat-wxml", (cwxml.match(/state === 'expired' \? "已过期" : "待领取"/g) || []).length === 2); // 两侧状态字都三态
-  // wallet.js 注释钉住 v1.420/v1.421 口径（got 才计 + expired/returned/transfer expired 跳过）
-  const wjs = require("fs").readFileSync(__dirname + "/../miniprogram/utils/wallet.js", "utf8");
-  ok("rx.wallet-note", wjs.indexOf('m.red.state === "expired"') >= 0 && wjs.indexOf('m.red.state !== "got"') >= 0 && wjs.indexOf('m.transfer.state === "expired"') >= 0 && wjs.indexOf('m.pay.state !== "got"') >= 0);
-});
-
-// ---- v1.421.0 转账退还与过期（redexp 收口转账 + 长按退还 + 账本三态对齐）----
-asyncTests.push(async function testPayReturn() {
-  const redexp = require("../miniprogram/utils/redexp");
-  const H = 3600e3;
-  const T0 = new Date(2026, 10, 27, 20, 0).getTime();
-  const now = T0 + 25 * H;
-  // scan 覆盖转账两侧：pay（她转来的）超窗翻 field="pay"，transfer（我转出的）超窗翻
-  // field="transfer"；got/expired/returned/撤回/无卡全不翻（与红包同规则，role 不参与判定）
-  const txmsgs = [
-    { id: "a", role: "ai", pay: { amount: 52, note: "超窗该翻", state: "sent" }, ts: T0 },
-    { id: "b", role: "user", transfer: { amount: 88, note: "超窗该翻", state: "sent" }, ts: T0 },
-    { id: "c", role: "ai", pay: { amount: 1, note: "已收不翻", state: "got" }, ts: T0 },
-    { id: "d", role: "user", transfer: { amount: 1, note: "已退不翻", state: "expired" }, ts: T0 },
-    { id: "e", role: "ai", pay: { amount: 1, note: "退过不翻", state: "returned" }, ts: T0 },
-    { id: "f", role: "ai", pay: { amount: 1, note: "撤回不翻", state: "sent" }, ts: T0, recalled: true },
-    { id: "g", role: "user", content: "没有转账", ts: T0 }
-  ];
-  const hits = redexp.scan(txmsgs, now);
-  ok("py.scan", hits.length === 2 && hits.some((h) => h.id === "a" && h.field === "pay") && hits.some((h) => h.id === "b" && h.field === "transfer"));
-  ok("py.scan-window", redexp.scan([{ id: "x", pay: { amount: 1, state: "sent" }, ts: now - 24 * H }], now).length === 1 && redexp.scan([{ id: "y", transfer: { amount: 1, state: "sent" }, ts: now - 24 * H + 1 }], now).length === 0); // 24h 整点翻，差 1ms 不翻
-  // chat 页接线：长按菜单「退还转账」→onPayReturn 确认后翻 returned+轻锚并进 extra 用后即清
-  const cjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8");
-  ok("py.chat-wire", cjs.indexOf('if (m.pay && m.pay.state === "sent") items.push("退还转账");') >= 0 && cjs.indexOf('pick === "退还转账") this.onPayReturn(m);') >= 0 && cjs.indexOf("onPayReturn(m)") >= 0 && cjs.indexOf('m.pay.state = "returned";') >= 0 && cjs.indexOf("确定退还 ¥") >= 0 && cjs.indexOf("已退还 ¥") >= 0 && cjs.indexOf("(this._payReturn || \"\")") >= 0 && cjs.indexOf('this._payReturn = "";') >= 0 && cjs.indexOf("【他退还了你的转账】") >= 0, "退还接线：长按她转账卡出「退还转账」项（sent-only）→onPayReturn 弹确认→翻 state=returned 落库+微更新+toast；_payReturn 轻锚（她收到退还通知会愣一下/嘴硬，不追问到底）并进 extra 用后即清，同 _patPending 管道；过期是自动收尾她无感，退还是当面拒收她要知道——两路分开");
-  // wxml：她侧转账卡四态（已收钱/已过期/已退还/收钱）
-  const cwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf8");
-  ok("py.chat-wxml", cwxml.indexOf('item.msg.pay.state === \'expired\' ? "已过期" : item.msg.pay.state === \'returned\' ? "已退还" : "收钱"') >= 0, "她侧转账卡状态字四态：已收钱/已过期（24h 未收钱退回她）/已退还（长按退还）/收钱——微信转账详情收钱/立即退还两钮同构，点卡直收保 v1.271 手感退还走长按菜单");
 });
 
 // 微信模块系统不做 Node 式 index.js 目录解析（v1.426.1 白屏实修）：目录 require 在

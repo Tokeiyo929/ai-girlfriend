@@ -1,4 +1,4 @@
-// 全页面视觉回归巡访（v1.255.0，v1.429.12 十一页）：逐页截图 + console/异常收集。
+// 全页面视觉回归巡访：逐页截图，记录 console 错误和异常。
 // 前置同 automator.run.js：IDE 已开、服务端口已开（连接配方照抄，绕 checkVersion）。
 // 聊天页塞三条成型 renderList（时间条+他/她/引用）让气泡可目检，不依赖后端。
 // 运行：node test/pages-tour.js
@@ -9,7 +9,6 @@ const fs = require("fs");
 const Connection = require("miniprogram-automator/out/Connection").default;
 const MiniProgram = require("miniprogram-automator/out/MiniProgram").default;
 const tg = require("../miniprogram/utils/timeGroup.js");
-const wallet = require("../miniprogram/utils/wallet.js");
 
 const SHOT_DIR = path.resolve(__dirname, "..", "ci", "output", "uitest");
 const PAGES = [
@@ -21,8 +20,6 @@ const PAGES = [
   ["moments", "/pages/moments/moments"],
   ["search", "/pages/search/search"],
   ["favorites", "/pages/favorites/favorites"],
-  ["sport", "/pages/sport/sport"],
-  ["wallet", "/pages/wallet/wallet"],
   ["meinfo", "/pages/meinfo/meinfo"] // 个人信息卡（v1.429.12，微信 我→头像 同构）
 ];
 
@@ -54,30 +51,10 @@ function fakeChatView() {
     { id: "t3", role: "user", content: "对了，我下个月要去杭州出差，记得帮我留意那边的天气。", ts: now - 8 * 3600e3 + 4 * 60e3, quote: "你今天是不是又要赶工？", quoteId: "t2" }, // t2 后 3 分钟（<5min 阈值），全屏只一条时间条
     { id: "t4", role: "ai", content: "好，我盯着杭州那边的天气，降温提前跟你说，记得把厚外套翻出来。", ts: now - 8 * 3600e3 + 5 * 60e3, quote: "对了，我下个月要去杭州出差", quoteId: "t3" }, // 她引用他：AI 气泡顶出引用块
     { id: "t5", role: "ai", content: "[链接] 把光画对：侧光、逆光和伦勃朗光", ts: now - 8 * 3600e3 + 6 * 60e3, link: { title: "把光画对：侧光、逆光和伦勃朗光", from: "插画星球" } }, // 她转的链接卡（v1.416.0）：目检卡样式落位（tour 只截不点，浮层不展开）
-    { id: "t6", role: "user", content: "[转账] ¥88.00（请你吃火锅）", ts: now - 8 * 3600e3 + 7 * 60e3, transfer: { amount: 88, note: "请你吃火锅", state: "sent" } } // 我发起的转账卡（v1.417.0）：右侧橙卡 微信转账+金额+待收钱（目检卡样式落位，待收钱态她还没收）
   ];
   const built = tg.buildChatView(msgs);
   for (const it of built.renderList) if (it.kind === "msg") { it.md = null; it.typing = false; }
   return built.renderList;
-}
-
-// 成型钱包视图（v1.419.0）：余额大数 + 四笔收支流水（两进两出，日期用 wallet.fmtDate 同口径），
-// 目检 wallet 页明细分支（空态分支走 smoke 源码审计；账源是聊天记录，tour 直接塞视图层数据）
-function fakeWalletView() {
-  const now = Date.now();
-  const d = (ago) => wallet.fmtDate(now - ago);
-  return {
-    balance: "77.12",
-    income: "152.00",
-    spend: "74.88",
-    empty: false,
-    rows: [
-      { key: "r3", kind: "out", title: "转账", note: "请你吃火锅", amount: 88, date: d(2 * 3600e3), amountText: "-88.00" },
-      { key: "r2", kind: "in", title: "小雅的转账", note: "给你加鸡腿", amount: 52, date: d(6 * 3600e3), amountText: "+52.00" },
-      { key: "r1", kind: "out", title: "红包", note: "晚安", amount: 8.88, date: d(26 * 3600e3), amountText: "-8.88" },
-      { key: "r0", kind: "in", title: "红包", note: "生日快乐", amount: 100, date: d(50 * 3600e3), amountText: "+100.00" }
-    ]
-  };
 }
 
 async function main() {
@@ -90,62 +67,39 @@ async function main() {
       currentPage = name;
       const page = await miniProgram.reLaunch(route);
       await page.waitFor(1500);
+      const activeRoute = await miniProgram.evaluate(() => {
+        const pages = getCurrentPages();
+        return pages[pages.length - 1].route;
+      });
+      if (activeRoute !== route.slice(1)) throw new Error("预期页面 " + route + "，实际页面 " + activeRoute);
       if (name === "chat") {
-        await miniProgram.evaluate(() => {
-          const app = getApp();
-          const pages = getCurrentPages();
-          const pg = pages[pages.length - 1];
-          pg.setData({ renderList: null }); // 先清再塞，防旧态串染
-        }).catch(() => {});
-        const built = fakeChatView();
         await miniProgram.evaluate(function (view) {
           const pages = getCurrentPages();
           const pg = pages[pages.length - 1];
           pg.setData({ renderList: view });
-        }, built).catch(async () => {
-          // evaluate 传参老版本不支持时退化：不塞，只截空页
-          console.log("CHAT_SEED_SKIPPED");
-        });
+        }, fakeChatView());
         await page.waitFor(800);
         // 置顶聊天条（v1.414.0）：塞 pinId/pinPreview 让置顶条在截图里可见（目检条样式落位）
         await miniProgram.evaluate(function () {
           const pages = getCurrentPages();
           const pg = pages[pages.length - 1];
           pg.setData({ pinId: "m2", pinPreview: "记得周六回来吃饭，说好了不见不散" });
-        }).catch(() => {});
+        });
         await page.waitFor(300);
         // 消息提醒行（v1.415.0）：塞一条已到点的提醒灰字行挂列表尾（目检行样式落位，msgTs 0 点行 no-op 不跳）
         await miniProgram.evaluate(function () {
           const pages = getCurrentPages();
           const pg = pages[pages.length - 1];
           pg.setData({ renderList: pg.data.renderList.concat([{ kind: "rem", key: "rem-tour", text: "记得周六回来吃饭，说好了不见不散", msgTs: 0 }]) });
-        }).catch(() => {});
-        await page.waitFor(300);
-        // 转账卡目检（v1.417.0）：滚到 t6 让右侧橙卡完整入屏（scrollInto 同 onPinJump 锚定路径，id 同款 item.msg.id）
-        await miniProgram.evaluate(function () {
-          const pages = getCurrentPages();
-          const pg = pages[pages.length - 1];
-          pg.setData({ scrollInto: "t6" });
-        }).catch(() => {});
-        await page.waitFor(300);
-      }
-      if (name === "wallet") {
-        const wview = fakeWalletView();
-        await miniProgram.evaluate(function (data) {
-          const pages = getCurrentPages();
-          const pg = pages[pages.length - 1];
-          pg.setData(data);
-        }, wview).catch(() => {
-          console.log("WALLET_SEED_SKIPPED");
         });
-        await page.waitFor(600);
+        await page.waitFor(300);
       }
       await miniProgram.screenshot({ path: path.join(SHOT_DIR, "tour-" + String(i + 1).padStart(2, "0") + "-" + name + ".png") });
       console.log("TOUR", name, "ok");
     }
-    const errs = consoleLines.filter((l) => l.indexOf("[exception]") >= 0 || l.indexOf("[error]") >= 0);
+    const errs = consoleLines.filter((l) => l.startsWith("[exception@") || l.startsWith("[error@"));
     console.log("CONSOLE_ERRORS", errs.length);
-    errs.slice(0, 10).forEach((l) => console.log("CERR", l));
+    if (errs.length) throw new Error("页面巡访发现 " + errs.length + " 个异常");
     console.log("PAGES_TOUR_SUCCESS");
   } finally {
     if (miniProgram && miniProgram.disconnect) await miniProgram.disconnect();
@@ -154,5 +108,6 @@ async function main() {
 
 main().catch((e) => {
   console.error("PAGES_TOUR_FAIL", e && e.message);
+  consoleLines.filter((l) => l.startsWith("[exception@") || l.startsWith("[error@")).slice(-10).forEach((l) => console.error("CERR", l));
   process.exit(1);
 });

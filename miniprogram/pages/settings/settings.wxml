@@ -122,8 +122,6 @@
 
   <view class="weui-cells__title">更多</view>
   <view class="weui-cells">
-    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="goSport"><view class="weui-cell__bd">微信运动</view></view>
-    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="goWallet"><view class="weui-cell__bd">钱包</view></view>
   </view>
 
   <view class="weui-btn-area">

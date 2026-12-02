@@ -59,9 +59,8 @@ Object.assign(flow, {
   // v1.423.0 拼装上云：buildPayload 产原料形 {core,softs,messages}，chatStream 收 ingredients
   buildPayload: async (_, history) => ({ core: "", softs: [], messages: structuredClone(history) }),
   consolidateRound: async () => ({}),
-  // 概率门钉死（v1.261 unsay / v1.264 红包 / v1.265 她拍）：引擎走真实现但测试环境对话轮数
-  // 已过语境门，随机命中会把灰字/红包卡顶进断言末位；接线锚点归 smoke 断言管，页面流程测试只要确定性
-  maybeUnsay: () => null, maybeRedpacket: () => null, maybeHerpat: () => null, maybeDice: () => null, maybeCallin: () => null, maybeContact: () => null, maybeHerloc: () => null, maybeSong: () => null, maybeHerpay: () => null, maybeHerFile: () => null, maybeHerLink: () => null,
+  // 固定主动互动的结果，避免随机事件改变聊天页测试中的消息顺序。
+  maybeUnsay: () => null, maybeHerpat: () => null, maybeDice: () => null, maybeCallin: () => null, maybeContact: () => null, maybeHerloc: () => null, maybeSong: () => null, maybeHerFile: () => null, maybeHerLink: () => null,
   // v1.404 输入前迟滞睡在假 setTimeout 里永不醒（resolve 被 parked），开局轮永远开不出流——
   // chat.js 迟滞 0 直接开流（jitter 零长退化同款），这里 stub 0 拿回 v1.403 前的同步语义；
   // 硬睡窗同理掐掉防夜间跑测全轮静默挂账（isAsleepAt 真 23:30–8:00 拦开局轮）

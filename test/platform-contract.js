@@ -4,7 +4,6 @@ const assert = require("node:assert/strict");
 const storage = require("../miniprogram/platform/storage");
 const files = require("../miniprogram/platform/files");
 const http = require("../miniprogram/platform/http");
-const clock = require("../miniprogram/platform/clock");
 
 const values = new Map();
 const manager = { readdir() {} };
@@ -26,6 +25,5 @@ assert.equal(files.root(), "/test");
 assert.equal(files.manager(), manager);
 http.request({ url: "/health" });
 assert.equal(requestOptions.url, "/health");
-assert.equal(typeof clock.now(), "number");
 
 console.log("platform-contract: pass");

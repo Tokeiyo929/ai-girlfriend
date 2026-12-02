@@ -6,7 +6,6 @@ const mdParse = require("../../utils/markdown");
 const { cleanDir } = require("../../utils/cleanup");
 const chatFlow = require("../../utils/chatFlow");
 const schedule = require("../../utils/schedule");
-const rp = require("../../utils/redpacket");
 const game = require("../../utils/dice");
 const lorebook = require("../../utils/lorebook");
 const hisData = require("../../utils/hisData");
@@ -14,7 +13,6 @@ const tts = require("../../utils/tts");
 const meStore = require("../../utils/me");
 const { EMOJI_GROUPS, EMOJIS } = require("../../utils/emoji");
 const reminder = require("../../utils/reminder"); // 消息提醒（v1.415.0，微信长按消息→提醒 同构）
-const redexp = require("../../utils/redexp"); // 红包/转账过期退回（v1.420.0 红包起步，v1.421.0 收口转账，微信 24h 未领取自动退回 同构）
 const chatSession = require("../../application/chatSession");
 const handoffs = require("../../application/handoffs");
 const messageComposer = require("../../application/messageComposer");
@@ -136,21 +134,7 @@ Page({
     plusPage: 0,
     plusPages: [0, 1, 2],
     // 心意红包面板（v1.232.0，微信 ⊕→红包 同构）：金额+留言，与 ⊕/表情/笑脸/贴表情互斥
-    redOpen: false,
-    redAmount: "",
-    redNote: "",
-    // 转账面板（v1.417.0，微信 ⊕→转账 同构）：金额+说明，与 ⊕/表情/红包面板互斥
-    transferOpen: false,
-    transferAmount: "",
-    transferNote: "",
-    transferKeys: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "."],
-    // 拆红包浮层（v1.264.0，微信拆红包 同构）：openRed 指她发的红包卡快照，openRedSt
-    // 空=封面「開」钮态，opened=金额落袋态
-    openRed: null,
-    openRedSt: "",
-    // 文件预览浮层（v1.409.0，微信文件预览页 同构）：openFileCard 指她发的文件卡快照
-    //（name/kind/sizeKB/ts），点卡开浮层看详情，点遮罩收起；不真开文档（个人小程序
-    // openDocument 要真文件），浮层即完整反馈
+    // 文件和链接预览
     openFileCard: null,
     openLinkCard: null, // 她转的链接卡浮层（v1.416.0）：标题+来源+时间，点遮罩收起
     // 表情包面板（v1.191.0）：贴纸路径清单，面板打开时从 storage 刷新；与加号面板互斥
@@ -214,10 +198,7 @@ Page({
     const opened = chatFlow.pageOpen();
     this.mood = opened.mood;
     // 载入历史并重排 id（保证页面内唯一、可恢复滚动锚点）
-    let history = store.loadHistory().map((m, i) => Object.assign({}, m, { id: "m" + (i + 1) }));
-    // 红包过期退回（v1.420.0）：开屏先扫一遍（离开期间过期的直接带着「已过期」装配，
-    // 落库+浮层状态字一气呵成，零微更新成本）
-    history = this.sweepExpired(history, true);
+    const history = store.loadHistory().map((m, i) => Object.assign({}, m, { id: "m" + (i + 1) }));
     this.msgSeq = history.length + 1;
     this.historyVersion = 0;
     this.unsubscribeClear = store.onHistoryCleared(() => {
@@ -346,7 +327,6 @@ Page({
     }
     this.refreshPin(); // 置顶聊天（v1.414.0）：回来校验一遍（置顶消息被删/清空则置顶条静默消失）
     this.refreshReminders(); // 消息提醒（v1.415.0）：离开期间到点的回来一并出（补扫）
-    this.sweepExpired(this.messages || []); // 红包过期退回（v1.420.0）：离开期间过期的回来一并翻（补扫；24h 级窗口，onShow 扫够，不挂定时器——同 reminder 30s 步长的分钟级量级不同）
     hisData.autoSync(); // 静默增量同步他的档案（限流 6h，失败零打扰，v1.181.0）
     // 夜间挂账补回（v1.303.0）：睡着时收的消息她没回，睡醒回到聊天页才看到，补回一次。
     // 账还在说明睡醒后没有正常回复接过它；账本尾条是他=确实有他睡前的消息等着她看。
@@ -464,10 +444,6 @@ Page({
     if (this._plusCloseTimer) clearTimeout(this._plusCloseTimer);
     if (this._sheetCloseTimer) clearTimeout(this._sheetCloseTimer);
     if (this._remTimer) { clearInterval(this._remTimer); this._remTimer = 0; } // 提醒扫描随页面销毁一并收（v1.415.0）
-    ["_redTimers", "_transferTimers"].forEach((key) => {
-      (this[key] || []).forEach((timer) => clearTimeout(timer));
-      this[key] = [];
-    });
     if (this._flashTimer) { clearTimeout(this._flashTimer); this._flashTimer = null; }
     this.clearTalkCountdown(); // 录音倒计时随页面销毁一并收（v1.223.0）
     if (this.data.recording && this.recorder) this.recorder.stop(); // 录到一半退出：停录，回调被 unloaded 守卫丢弃
@@ -532,14 +508,14 @@ Page({
       this._plusCloseTimer = null;
     }
     if (this.data.plusOpen) {
-      this.setData({ plusOpen: false, plusClosing: true, composerLifted: true, stickerOpen: false, smileOpen: false, reactOpen: false, redOpen: false, reactQuickOpen: false });
+      this.setData({ plusOpen: false, plusClosing: true, composerLifted: true, stickerOpen: false, smileOpen: false, reactOpen: false, reactQuickOpen: false });
       this._plusCloseTimer = setTimeout(() => {
         this._plusCloseTimer = null;
         if (!this.unloaded) this.setData({ plusClosing: false, composerLifted: false });
       }, 230);
       return;
     }
-    this.setData({ plusOpen: true, plusClosing: false, composerLifted: true, plusPage: 0, stickerOpen: false, smileOpen: false, reactOpen: false, redOpen: false, reactQuickOpen: false });
+    this.setData({ plusOpen: true, plusClosing: false, composerLifted: true, plusPage: 0, stickerOpen: false, smileOpen: false, reactOpen: false, reactQuickOpen: false });
   },
 
   closeSheet(kind, patch) {
@@ -572,7 +548,7 @@ Page({
     this.setData({ plusOpen: false, plusClosing: true, composerLifted: true });
     this._plusCloseTimer = setTimeout(() => {
       this._plusCloseTimer = null;
-      if (!this.unloaded) this.setData(Object.assign({ plusClosing: false, composerLifted: !!(next.redOpen || next.transferOpen || next.stickerOpen || next.smileOpen || next.reactOpen || next.editOpen) }, next));
+      if (!this.unloaded) this.setData(Object.assign({ plusClosing: false, composerLifted: !!(next.stickerOpen || next.smileOpen || next.reactOpen || next.editOpen) }, next));
     }, 230);
   },
 
@@ -612,14 +588,6 @@ Page({
     });
   },
 
-  // 心意红包（v1.232.0，微信 ⊕→红包 同构）：⊕ 第五格开面板，金额+留言落库成橙色
-  // 红包卡（纯本地模拟零支付）；模型看到 "[红包] 「留言」" 文字照常回应，content
-  // 承载与位置消息同策略。发出 2-5 秒后她「领取」state 翻转（unloaded 守卫），
-  // 领取只改卡零打扰不触发请求
-  onPlusRed() {
-    this.replacePlus({ redOpen: true, stickerOpen: false, smileOpen: false, reactOpen: false, reactQuickOpen: false });
-  },
-
   // 语音通话（v1.262.0，微信 →语音通话 同构）：⊕ 面板进全屏通话页；账本零直写，
   // 挂断整段走 callTranscript 交接回这里统一入账（onShow consumeCallTranscript）
   onPlusCall() {
@@ -644,175 +612,11 @@ Page({
     wx.navigateTo({ url: "/pages/favorites/favorites", fail() {} });
   },
 
-  goSport() {
-    this.dismissPlus();
-    wx.navigateTo({ url: "/pages/sport/sport", fail() {} });
-  },
-
-  goWallet() {
-    this.dismissPlus();
-    wx.navigateTo({ url: "/pages/wallet/wallet", fail() {} });
-  },
-
   goSettings() {
     this.dismissPlus();
     wx.navigateTo({ url: "/pages/settings/settings", fail() {} });
   },
 
-  onRedCancel() {
-    this.closeSheet("red", { redOpen: false });
-  },
-
-  onRedAmount(e) {
-    this.setData({ redAmount: e.detail.value });
-  },
-
-  onRedNote(e) {
-    this.setData({ redNote: e.detail.value });
-  },
-
-  onRedSend() {
-    const amt = parseFloat(this.data.redAmount);
-    if (!(amt > 0) || amt > 888) {
-      wx.showToast({ title: "金额要 0-888 元", icon: "none" });
-      return;
-    }
-    if (this.data.streaming) {
-      wx.showToast({ title: "她正在回复，稍等", icon: "none" });
-      return;
-    }
-    const red = messageComposer.redPacket({ id: "m" + this.msgSeq++, amount: amt, note: this.data.redNote, ts: Date.now() });
-    if (!red) return;
-    const messages = this.messages.concat(red);
-    store.saveHistory(messages);
-    this.closeSheet("red", { redOpen: false, redAmount: "", redNote: "" });
-    this.requestAi(messages);
-    const mid = messages[messages.length - 1].id;
-    if (!this._redTimers) this._redTimers = [];
-    this._redTimers.push(setTimeout(() => this.receiveRed(mid), 2000 + Math.floor(Math.random() * 3000)));
-  },
-
-  // 她打开红包（延时回调）：state 翻转落库，微更新该气泡卡片状态字
-  receiveRed(mid) {
-    if (this.unloaded) return;
-    const msg = this.messages.find((x) => x.id === mid);
-    if (!msg || !msg.red || msg.red.state !== "sent") return;
-    msg.red.state = "got";
-    store.saveHistory(this.messages);
-    const path = "renderList[" + this._renderIndex[mid] + "].msg.red.state";
-    this.setData({ [path]: "got" });
-  },
-
-  // 红包/转账过期退回（v1.420.0 红包起步，v1.421.0 收口转账，微信「24 小时未领取自动退回」
-  // 同构）：扫 state==="sent" 且超 24h 的红包/转账卡翻成 "expired"（红包卡状态字「已过期」
-  // 点开浮层「已过期 · 金额已退回」，转账卡状态字「已过期」）。两侧都收口：红包我发的她没
-  // 拆退回我，她发的我没拆退回她；转账我发的她没收（unloaded 守卫拦下的）退回我，她发的我
-  // 没收退回她——纯账本翻转零注入零打扰（钱是我发她收的模拟账，退回各回各家，她无感同置顶
-  // 窗口私有态先例；手动退还不同，那是他当面拒收要让她知道，见 onPayReturn）。
-  // silent=true（onLoad 场景）：纯数据翻转返回新数组，装配时零微更新成本；
-  // silent=false（onShow 补扫场景）：原地翻 this.messages + 落库 + 微更新 renderList 路径
-  //（窗口外消息由 _renderIndex 守卫自然跳过，重进页面从全量账本带出）
-  sweepExpired(list, silent) {
-    const hits = redexp.scan(list, Date.now());
-    if (!hits.length) return silent ? list : hits.length;
-    const flipped = new Map(hits.map((h) => [h.id, h.field]));
-    if (silent) {
-      const out = (list || []).map((m) => {
-        if (!m || !flipped.has(m.id)) return m;
-        const field = flipped.get(m.id);
-        const card = m[field];
-        if (!card || card.state !== "sent") return m;
-        return Object.assign({}, m, { [field]: Object.assign({}, card, { state: "expired" }) });
-      });
-      store.saveHistory(out);
-      return out;
-    }
-    for (const h of hits) {
-      const msg = this.messages.find((x) => x.id === h.id);
-      if (!msg || !msg[h.field] || msg[h.field].state !== "sent") continue;
-      msg[h.field].state = "expired";
-      const ri = this._renderIndex[h.id];
-      if (ri == null) continue;
-      const path = "renderList[" + ri + "].msg." + h.field + ".state";
-      this.setData({ [path]: "expired" });
-    }
-    store.saveHistory(this.messages);
-    return hits.length;
-  },
-
-  // 转账（v1.417.0，微信 ⊕→转账 同构）：⊕ 第七格开面板，金额+说明落库成橙色转账卡
-  //（镜像她侧 v1.271 herpay 卡样式，纯本地模拟零支付）；模型看到 "[转账] ¥xx" 文字照常
-  // 回应（她收了钱自然会说点什么）。发出 2-5 秒后她「收钱」state 翻转（unloaded 守卫），
-  // 收钱只改卡零打扰不触发请求——话由模型对 [转账] 文字层的回应来带
-  onPlusTransfer() {
-    // Compatibility contract: plusOpen: false, transferOpen: true, redOpen: false });
-    this.replacePlus({ transferOpen: true, stickerOpen: false, smileOpen: false, reactOpen: false, reactQuickOpen: false, redOpen: false });
-  },
-
-  onTransferCancel() {
-    this.closeSheet("transfer", { transferOpen: false });
-  },
-
-  onTransferAmount(e) {
-    this.setTransferAmount(e.detail && e.detail.value);
-  },
-
-  setTransferAmount(value) {
-    let next = String(value == null ? "" : value).replace(/[^0-9.]/g, "");
-    const dot = next.indexOf(".");
-    if (dot >= 0) next = next.slice(0, dot + 1) + next.slice(dot + 1).replace(/\./g, "").slice(0, 2);
-    if (next.length > 1 && next[0] === "0" && next[1] !== ".") next = next.slice(1);
-    if (parseFloat(next) > 888) next = "888";
-    this.setData({ transferAmount: next });
-  },
-
-  onTransferKey(e) {
-    const key = e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.key;
-    if (key) this.setTransferAmount(String(this.data.transferAmount || "") + key);
-  },
-
-  onTransferDelete() {
-    this.setData({ transferAmount: String(this.data.transferAmount || "").slice(0, -1) });
-  },
-
-  onTransferNote(e) {
-    this.setData({ transferNote: e.detail.value });
-  },
-
-  onTransferSend() {
-    const amt = parseFloat(this.data.transferAmount);
-    if (!(amt > 0) || amt > 888) {
-      wx.showToast({ title: "金额要 0-888 元", icon: "none" });
-      return;
-    }
-    if (this.data.streaming) {
-      wx.showToast({ title: "她正在回复，稍等", icon: "none" });
-      return;
-    }
-    const transfer = messageComposer.transfer({ id: "m" + this.msgSeq++, amount: amt, note: this.data.transferNote, ts: Date.now() });
-    if (!transfer) return;
-    const messages = this.messages.concat(transfer);
-    store.saveHistory(messages);
-    this.closeSheet("transfer", { transferOpen: false, transferAmount: "", transferNote: "" });
-    this.requestAi(messages);
-    const mid = messages[messages.length - 1].id;
-    if (!this._transferTimers) this._transferTimers = [];
-    this._transferTimers.push(setTimeout(() => this.receiveTransfer(mid), 2000 + Math.floor(Math.random() * 3000)));
-  },
-
-  // 她收钱（延时回调）：state 翻转落库，微更新该气泡卡片状态字（同她拆红包收口）
-  receiveTransfer(mid) {
-    if (this.unloaded) return;
-    const msg = this.messages.find((x) => x.id === mid);
-    if (!msg || !msg.transfer || msg.transfer.state !== "sent") return;
-    msg.transfer.state = "got";
-    store.saveHistory(this.messages);
-    const path = "renderList[" + this._renderIndex[mid] + "].msg.transfer.state";
-    this.setData({ [path]: "got" });
-  },
-
-  // 点红包卡：她发的进拆红包浮层（微信拆红包同构：封面「開」钮→点开→金额落袋），
-  // 我发的看金额详情（自己发的不用拆）
   // 点她发的名片卡（v1.268.0，微信推荐名片同构）：名片在微信里点开只是换个更大的展示，
   // 这里点卡翻转展开她的一句导语（人物志 friends 卷原文级）再点收起；per-item 翻转同
   // thinkOpen 先例（md 挂 item 层不进 msg，ctOpen 同理不入账本防持久化垃圾）。
@@ -821,45 +625,6 @@ Page({
     const it = this.data.renderList[idx];
     if (!it || !it.msg || !it.msg.contact) return;
     this.setData({ ["renderList[" + idx + "].ctOpen"]: !it.ctOpen });
-  },
-
-  onRedTap(e) {
-    const m = this.messages.find((x) => x.id === e.currentTarget.dataset.id);
-    if (!m || !m.red) return;
-    if (m.role !== "user") {
-      this.setData({ openRed: { id: m.id, amount: m.red.amount, note: m.red.note || "恭喜发财，大吉大利", state: m.red.state }, openRedSt: "" });
-      return;
-    }
-    wx.showModal({
-      title: "心意红包",
-      content: "金额 ¥" + m.red.amount + " · " + (m.red.state === "got" ? "已领取" : m.red.state === "expired" ? "已过期 · 金额已退回" : "待领取") + "（个人自用模拟，不动真钱）",
-      showCancel: false
-    });
-  },
-
-  // 拆红包浮层点「開」（v1.264.0，微信拆红包同构）：未拆才翻转——state 落 got（唯一写
-  // 入门 saveHistory），浮层翻出金额与落袋字；已拆过再点直接看金额不重复落账
-  onRedOpen() {
-    const o = this.data.openRed;
-    if (!o) return;
-    if (o.state === "got") {
-      this.setData({ openRedSt: "opened" });
-      return;
-    }
-    o.state = "got";
-    const msg = this.messages.find((x) => x.id === o.id);
-    if (msg && msg.red) {
-      msg.red.state = "got";
-      store.saveHistory(this.messages);
-      const path = "renderList[" + (this._renderIndex[o.id] != null ? this._renderIndex[o.id] : -1) + "].msg.red.state";
-      this.setData({ openRed: o, openRedSt: "opened", [path]: "got" });
-    } else {
-      this.setData({ openRed: o, openRedSt: "opened" });
-    }
-  },
-
-  onRedClose() {
-    this.setData({ openRed: null, openRedSt: "" });
   },
 
   // 点她发的文件卡（v1.409.0，微信文件预览页 同构）：浮层看类型角标+文件名+大小+时间，
@@ -892,49 +657,6 @@ Page({
 
   onLinkClose() {
     this.setData({ openLinkCard: null });
-  },
-
-  // 她的转账卡收钱（v1.271.0，微信转账点「收钱」同构）：未收才落 state=got（唯一写入
-  // 门 saveHistory），状态字变「已收钱」；已收过/已退还/已过期再点只是确认不重复落账
-  //（守卫收紧成 sent-only，v1.421.0——expired/returned 卡不该再被拆开，同红包过期守卫）。
-  // 点卡收钱不弹层（转账收钱就是点确认，卡上状态字变化已是完整反馈，同红包浮层区分——
-  // 红包有留言和感谢语才值得一层）
-  onPayTap(e) {
-    const m = this.messages.find((x) => x.id === e.currentTarget.dataset.id);
-    if (!m || !m.pay || m.pay.state !== "sent") return;
-    m.pay.state = "got";
-    store.saveHistory(this.messages);
-    const path = "renderList[" + (this._renderIndex[m.id] != null ? this._renderIndex[m.id] : -1) + "].msg.pay.state";
-    this.setData({ [path]: "got" });
-    wx.showToast({ title: "已收下 ¥" + Number(m.pay.amount).toFixed(2), icon: "none" });
-  },
-
-  // 退还她的转账（v1.421.0，微信转账「立即退还」同构）：她转来的钱长按卡出「退还转账」
-  //（onAiMsgLongPress 菜单项，点卡仍直收不动 v1.271 手感），弹确认后翻 state=returned，
-  // 卡状态字「已退还」。退还和过期不同：过期是没人碰的自动收尾（她无感，见 sweepExpired），
-  // 退还是他当面拒收——真实微信她会收到「对方退还了你的转账」通知，这里用 _payReturn 一次性
-  // 轻锚并进下一轮 sysExtra 让她自然接住（愣一下/嘴硬一句，不追问到底），同 _patPending
-  // 用后即清管道。守卫 sent-only（收过/退过/过期都退不动）；退还只翻卡零其它打扰，不触发请求。
-  onPayReturn(m) {
-    if (!m || !m.pay || m.pay.state !== "sent") return;
-    wx.showModal({
-      title: "退还转账",
-      content: "确定退还 ¥" + Number(m.pay.amount).toFixed(2) + " 吗？",
-      success: (res) => {
-        if (!res.confirm) return;
-        m.pay.state = "returned";
-        store.saveHistory(this.messages);
-        const path = "renderList[" + (this._renderIndex[m.id] != null ? this._renderIndex[m.id] : -1) + "].msg.pay.state";
-        this.setData({ [path]: "returned" });
-        wx.showToast({ title: "已退还 ¥" + Number(m.pay.amount).toFixed(2), icon: "none" });
-        // 退还轻锚（用后即清，同 _patPending）：她下一轮自然接住，不写台词只给方向
-        this._payReturn = (this._payReturn || "") +
-          "\n\n【他退还了你的转账】你转的 " + Number(m.pay.amount).toFixed(2) +
-          " 元刚被他点了退还（微信上你会收到退还通知）。钱被退回来你会愣一下：不是客气就是" +
-          "他真不想收。轻描淡写接住就好——嘴硬一句「不要拉倒」或者嘀咕一句为什么，别追问" +
-          "到底，想给的东西下次换个由头再给。";
-      }
-    });
   },
 
   goProfile() {
@@ -1076,7 +798,7 @@ Page({
     const stickers = store.loadStickers();
     // 存储卫生：清单里已不存在的贴纸文件清掉（同收藏页 onShow 模式，拷贝只增不删会吃配额）
     cleanDir(STICKER_DIR, new Set(stickers));
-    this.replacePlus({ sheetClosing: false, sheetKind: "", stickerOpen: true, smileOpen: false, reactOpen: false, redOpen: false, reactQuickOpen: false, stickers });
+    this.replacePlus({ sheetClosing: false, sheetKind: "", stickerOpen: true, smileOpen: false, reactOpen: false, reactQuickOpen: false, stickers });
   },
 
   // ---- 经典表情面板（v1.205.0，微信输入栏笑脸同构）：emoji 网格点选插入输入栏，与 ⊕/表情包面板互斥 ----
@@ -1093,7 +815,6 @@ Page({
       sheetKind: "",
       stickerOpen: false,
       reactOpen: false,
-      redOpen: false,
       reactQuickOpen: false,
       recentEmojis: store.loadRecentEmojis()
     });
@@ -1119,7 +840,7 @@ Page({
   // ---- 贴表情（v1.225.0，微信长按消息→贴表情同构）：气泡右下角挂回执表情，替换式（再贴换新），
   // 点贴纸撤销；模型侧由 chatPayload 双侧注入「他贴了个表情 X」，她看得见
   openReact(id) {
-    this.replacePlus({ reactOpen: true, sheetClosing: false, sheetKind: "", reactTargetId: id, stickerOpen: false, smileOpen: false, editOpen: false, redOpen: false, reactQuickOpen: false });
+    this.replacePlus({ reactOpen: true, sheetClosing: false, sheetKind: "", reactTargetId: id, stickerOpen: false, smileOpen: false, editOpen: false, reactQuickOpen: false });
   },
 
   onReactClose() {
@@ -1172,7 +893,6 @@ Page({
       stickerOpen: false,
       smileOpen: false,
       editOpen: false,
-      redOpen: false,
       reactTargetId: id,
       reactCur: m.reaction || ""
     });
@@ -1193,7 +913,7 @@ Page({
 
   // 输入栏左侧话筒：按住说话/文字两态切换（微信同款），切走时互收全部面板
   toggleVoice() {
-    this.dismissPlus({ voiceMode: !this.data.voiceMode, stickerOpen: false, smileOpen: false, reactOpen: false, redOpen: false, reactQuickOpen: false });
+    this.dismissPlus({ voiceMode: !this.data.voiceMode, stickerOpen: false, smileOpen: false, reactOpen: false, reactQuickOpen: false });
   },
 
   // 按下开录（60s 上限同微信单条语音），松开走 recorder.onStop → onVoiceRecorded
@@ -1710,10 +1430,8 @@ Page({
   // 地点全从她的人物志来（燕子合租的家/公司工位/茶水间/老城区肠粉店/江边/地铁）。守卫
   // 同家族：重答轮/续写轮/变体挂账/自动重试不演；骰子局优先；24h 冷却账 store 独立键。
   let songSys = ""; // 声明前置：位置局门（下一行 if）引用它，放歌曲块前会 TDZ
-  let paySys = ""; // 同上：转账门也在位置局门后被引用，一并前置防 TDZ
-  let redSys = ""; // 同上：文件门（v1.409）/链接门（v1.416）守卫引用它，放红包块前会 TDZ（chat-page 实跑抓回）
   let locSys = "";
-  if (tailMsg && tailMsg.role === "user" && tailMsg.content && !diceSys && !contactSys && !locSys && !songSys && !paySys) {
+  if (tailMsg && tailMsg.role === "user" && tailMsg.content && !diceSys && !contactSys && !locSys && !songSys) {
     const hl = chatFlow.maybeHerloc({ rand: Math.random(), pick: Math.random(), lastAt: store.loadHerlocAt(), rounds: hist.length, content: tailMsg.content });
     if (hl) {
       hist = hist.concat({
@@ -1734,7 +1452,7 @@ Page({
   // 到坂本龙一/画画单曲循环/失眠雨声歌单）。双轨：他聊到歌语境命中概率翻倍，没聊低频
   // 自发（听歌是状态外露）。守卫同家族：重答轮/续写轮/变体挂账/自动重试不演；骰子局/
   // 名片局/位置局优先；36h 冷却账 store 独立键。
-  if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys && !paySys) {
+  if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys) {
     const sg = chatFlow.maybeSong({ rand: Math.random(), pick: Math.random(), lastAt: store.loadSongAt(), rounds: hist.length, content: (tailMsg && tailMsg.content) || "" });
     if (sg) {
       hist = hist.concat({
@@ -1749,34 +1467,13 @@ Page({
       songSys = sg.note;
     }
   }
-  // 她发起转账（v1.271.0，微信「对方发起转账」同构）：他哭穷/说没钱吃饭时，她偶尔直接
-  // 转一笔过来——转账卡 role:"ai" 带 pay 进 LLM 历史（她真实转过要被记住，同红包先例），
-  // 落账立即 saveHistory，content 文字层「[转账] ¥52.00」给模型看。金额全是有含义的数字
-  // 且不超 200（她的规矩：急用给五百以下不用还）。双轨：他哭穷语境命中概率翻倍，没聊低频
-  // 自发；气头上恒 0（这时候转账=「拿钱打发我」）。守卫同家族：重答轮/续写轮/变体挂账/
-  // 自动重试不演；骰子局/名片局/位置局/分享歌优先；72h 冷却账 store 独立键。
-  if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys && !paySys) {
-    const py = chatFlow.maybeHerpay({ rand: Math.random(), pick: Math.random(), lastAt: store.loadHerpayAt(), rounds: hist.length, content: (tailMsg && tailMsg.content) || "" });
-    if (py) {
-      hist = hist.concat({
-        id: "m" + this.msgSeq++,
-        role: "ai",
-        pay: { amount: py.pay.amount, note: py.pay.note, state: "sent" },
-        content: py.text,
-        ts: Date.now()
-      });
-      store.saveHistory(hist); // 转账先入账：她真的转了，后面说什么都不影响这张卡存在
-      store.saveHerpayAt(Date.now());
-      paySys = py.note;
-    }
-  }
   // 她发文件卡（v1.409.0，微信「对方发送文件」同构）：小概率在这轮回复前先落一张她发的
   // 文件卡（role:"ai" 带 file，进 LLM 历史——她真实发过的文件要被记住），content
   // "[文件] 名字" 是给模型/搜索看的文字层。工作/画稿语境（他先提了画稿/合同/作业）命中
   // 概率翻倍，没聊低频自发。落卡立即 saveHistory（流式失败文件卡也在账），24h 冷却账在
-  // store；守卫排她发红包同轮双卡（同为 ai 卡片，文件和红包同条挂是两种语言）。
+  // store。
   let fileSys = "";
-  if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys && !paySys && !redSys) {
+  if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys) {
     const f = chatFlow.maybeHerFile({ rand: Math.random(), pick: Math.random(), lastAt: store.loadHerFileAt(), rounds: hist.length, content: (tailMsg && tailMsg.content) || "" });
     if (f) {
       hist = hist.concat({
@@ -1795,9 +1492,9 @@ Page({
   // 一张她转的链接卡（role:"ai" 带 link，进 LLM 历史——她真实转过要被记住），content
   // "[链接] 标题" 是给模型/搜索看的文字层。文章/教程语境（他先提了教程/攻略）命中概率
   // 翻倍，没聊低频自发（分享欲驱动）。落卡立即 saveHistory（流式失败链接卡也在账），48h
-  // 冷却账在 store；守卫排前面家族卡同轮双卡（同为 ai 卡片，链接和红包同条挂是两种语言）。
+  // 冷却账在 store。
   let linkSys = "";
-  if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys && !paySys && !redSys && !fileSys) {
+  if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys && !fileSys) {
     const lk = chatFlow.maybeHerLink({ rand: Math.random(), pick: Math.random(), lastAt: store.loadHerlinkAt(), rounds: hist.length, content: (tailMsg && tailMsg.content) || "" });
     if (lk) {
       hist = hist.concat({
@@ -1818,7 +1515,7 @@ Page({
   // 家族：重答轮/续写轮/变体挂账/自动重试不演；骰子局（diceSys）优先——她接了就专心玩，
   // 不来电；24h 冷却账 store 独立键。接听→通话页（mode=incoming，她先开口），拒接→落灰字
   // 「未接听」（pat 家族不进 LLM，微信拒接也只留一条通话记录行没人拿它聊天）。
-  if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys && !paySys) {
+  if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys) {
     const ci = chatFlow.maybeCallin({ rand: Math.random(), pick: Math.random(), lastAt: store.loadCallinAt(), rounds: hist.length });
     if (ci) {
       store.saveCallinAt(Date.now());
@@ -1831,7 +1528,7 @@ Page({
     // 不知道（戏票不入账，复述不出=穿不了帮）。重答轮（变体挂账认 [-2] 位是他，灰字插队
     // 会顶掉）/续写轮/自动重试（同一轮不双票）都不演；4h 冷却账在 store，跨开关页仍有效。
     let unsayNote = "";
-    if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys && !paySys) {
+    if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys) {
       const u = chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length });
       if (u) {
         hist = hist.concat(messageComposer.pat({ id: "m" + this.msgSeq++, content: "她撤回了一条消息", ts: Date.now() }));
@@ -1839,31 +1536,12 @@ Page({
         store.saveUnsayAt(u.at);
       }
     }
-    // 她发红包（v1.264.0，微信 对方发红包 同构）：小概率在这轮回复前先落一张她发的红包卡
-    // （role:"ai" 带 red，进 LLM 历史——她真实做的事要被记住；与用户红包同款橙卡，她拆/我拆
-    // 状态字各说各话）。落卡立即 saveHistory（流式失败红包也在账），72h 冷却账在 store；
-    // 同 unsay 守卫：重答轮/续写轮/自动重试不重演。
-    if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys && !paySys) {
-      const r = chatFlow.maybeRedpacket({ rand: Math.random(), pick: Math.random(), lastAt: store.loadRedpacketAt(), rounds: hist.length });
-      if (r) {
-        hist = hist.concat({
-          id: "m" + this.msgSeq++,
-          role: "ai",
-          red: { amount: r.amount, note: r.note, state: "sent" },
-          content: "[红包] 「" + r.note + "」",
-          ts: Date.now()
-        });
-        store.saveHistory(hist); // 红包先入账：她真的发了，后面说什么都不影响这张卡存在
-        store.saveRedpacketAt(r.at);
-        redSys = rp.NOTE;
-      }
-    }
     // 她拍了拍你（v1.265.0，微信「对方拍了拍你」同构）：小概率在这轮回复前先伸手拍他一下，
     // 灰字行落账（pat 家族，不进 LLM 历史），sysExtra 轻锚让她自然接住。他拍她早就有
     //（v1.8.1 语义+v1.204 后缀），这里补双向的另一侧。同 unsay 守卫：重答轮/续写轮/
     // 自动重试不重演；6h 冷却账在 store，跨开关页仍有效。
     let patSys = "";
-    if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys && !paySys) {
+    if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys) {
       const p = chatFlow.maybeHerpat({ rand: Math.random(), pick: Math.random(), lastAt: store.loadHerpatAt(), rounds: hist.length });
       if (p) {
         hist = hist.concat(messageComposer.pat({ id: "m" + this.msgSeq++, content: p.text, ts: Date.now() }));
@@ -1879,7 +1557,7 @@ Page({
     // 挂 aiMsg 在流式开笔之前，首帧气泡就先出引用块再打字（微信观感：引用块先于正文）；
     // 轻锚 herQuoteSys 告诉她内容对准被引用的那句说，随 extra 注入本轮
     let herQuoteSys = "";
-    const familyRound = unsayNote || redSys || patSys || diceSys || contactSys || locSys || songSys || paySys || fileSys || linkSys; // 家族戏码任一在演，这轮就不是纯文本轮
+    const familyRound = unsayNote || patSys || diceSys || contactSys || locSys || songSys || fileSys || linkSys; // 家族戏码任一在演，这轮就不是纯文本轮
     if (!cont && attempt0 === 0 && !this._variantsPending && !familyRound) {
       let lastUser = null;
       for (let i = hist.length - 1; i >= 0; i -= 1) {
@@ -1936,9 +1614,8 @@ Page({
     // 滚动摘要（v1.257.0，SillyTavern Summarize 同构）：窗口外旧对话的脉络每轮常驻注入，
     // 账本有摘要才拼（pickDigest 空串零影响），补上「今天聊了一天的整体线索」
     const digestBlock = chatFlow.pickDigest(store.loadDigestState());
-    const extra = (sysExtra || "") + (this._patPending || "") + (this._payReturn || "") + (this._cityShift || "")  + unsayNote + redSys + patSys + diceSys + contactSys + locSys + songSys + paySys + fileSys + linkSys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + herQuoteSys + lore + digestBlock;
+    const extra = (sysExtra || "") + (this._patPending || "") + (this._cityShift || "")  + unsayNote + patSys + diceSys + contactSys + locSys + songSys + fileSys + linkSys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + herQuoteSys + lore + digestBlock;
     this._patPending = "";
-    this._payReturn = ""; // 退还轻锚用后即清（v1.421.0，同 _patPending 管道）
     this._cityShift = "";
     const version = this.historyVersion;
     const lifecycle = chatSession.createRequestLifecycle(version, () => this.historyVersion);
@@ -2153,9 +1830,6 @@ Page({
     const m = this.messages.find((x) => x.id === id);
     if (!m || m.role !== "ai" || m.failed || !m.content) return;
     const items = ["复制", "收藏"];
-    // 退还转账（v1.421.0，微信转账「立即退还」同构）：她转来的钱未收时出项，挂在收藏后
-    // 不挪既有位次（微信转账详情就是收钱/退还两钮并列，这里点卡直收、长按退还在菜单）
-    if (m.pay && m.pay.state === "sent") items.push("退还转账");
     const last = this.messages[this.messages.length - 1];
     if (!this.data.streaming) {
       items.push("引用");
@@ -2189,7 +1863,6 @@ Page({
         const pick = items[res.tapIndex];
         if (pick === "重新生成") this.regenerateReply(m);
         else if (pick === "继续") this.continueReply(m);
-        else if (pick === "退还转账") this.onPayReturn(m);
         else if (pick === "引用") this.setQuote(m);
         else if (pick === "翻译") this.translateMsg(m);
         else if (pick === "不翻译") this.untranslateMsg(m);
@@ -2400,7 +2073,7 @@ Page({
   // 中途退出/流式中保存一律静默取消不落库
   onEditMsg(m) {
     // Contract: editOpen: true, editId: m.id, editDraft: m.content
-    this.setData({ editOpen: true, sheetClosing: false, sheetKind: "", editId: m.id, editDraft: m.content, redOpen: false, reactQuickOpen: false });
+    this.setData({ editOpen: true, sheetClosing: false, sheetKind: "", editId: m.id, editDraft: m.content, reactQuickOpen: false });
   },
 
   onEditInput(e) {
@@ -2484,7 +2157,6 @@ Page({
       reactOpen: false,
       reactQuickOpen: false,
       editOpen: false,
-      redOpen: false
     });
   },
 

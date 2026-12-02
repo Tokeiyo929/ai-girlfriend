@@ -8,8 +8,6 @@
     "pages/search/search",
     "pages/favorites/favorites",
     "pages/call/call",
-    "pages/sport/sport",
-    "pages/wallet/wallet",
     "pages/meinfo/meinfo"
   ],
   "window": {

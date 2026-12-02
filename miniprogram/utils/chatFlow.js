@@ -1,59 +1,46 @@
-// 编排层（v1.4.9 逻辑/渲染分离）：页面只做渲染和 wx 胶水（流式 UI/相册/剪贴板），
-// 所有引擎调度（情绪/地理/热点/记忆）收在这里——Node 无头可测，页面再也不长业务逻辑。
-// 调用约定：页面持有 moodState（渲染无关，纯透传），chatFlow 负责落库与状态迁移。
+// 聊天编排：协调情绪、记忆、档案和天气，生成 bridge 请求所需的上下文。
 "use strict";
 
-// 目录 require 必须写到文件：微信模块系统不做 Node 式 index.js 目录解析（v1.426.1
-// 实修——require("../domain/memory") 在 Node/smoke 全绿，真机/IDE 编译期 module
-// 'domain/memory.js' is not defined，首页注册失败白屏）
-const memoryDomain = require("../domain/memory/index");
-const conversationDomain = require("../domain/conversation/index");
-const relationshipDomain = require("../domain/relationship/index");
-const worldDomain = require("../domain/world/index");
-const socialDomain = require("../domain/social/index");
-const messageDomain = require("../domain/message/index");
-const mood = relationshipDomain.mood;
-const persona = memoryDomain.persona;
-const trending = worldDomain.trending;
+const mood = require("./mood");
+const persona = require("./persona");
+const trending = require("./trending");
 // 朋友圈/日记/朋友/日程的惰性补记（v1.431.0）：只喂 moments 页 UI 展示，不进 prompt
 //（prompt 注入链已全线退役这四家的块）——编排层保留绑定让补记照跑，删除待她侧退役。
-const diary = memoryDomain.diary;
-const feed = socialDomain.feed;
-const followup = relationshipDomain.followup;
-const photoMemory = memoryDomain.photoMemory;
-const tact = relationshipDomain.tact;
+const diary = require("./diary");
+const feed = require("./feed");
+const followup = require("./followup");
+const photoMemory = require("./photoMemory");
+const tact = require("./tact");
 const will = require("./will");
-const repair = relationshipDomain.repair;
+const repair = require("./repair");
 const rhythm = require("./rhythm");
-const pledge = relationshipDomain.pledge;
+const pledge = require("./pledge");
 const residue = require("./residue");
 const roles = require("./roles");
 const config = require("./config");
 const store = require("./store");
 const style = require("./style");
 const birthday = require("./birthday");
-const festivals = worldDomain.festivals;
+const festivals = require("./festivals");
 const petname = require("./petname");
 const correct = require("./correct");
-const geo = worldDomain.geo;
-const memory = memoryDomain.memory;
+const geo = require("./geo");
+const memory = require("./memory");
 const hisData = require("./hisData");
-const historySearch = conversationDomain.historySearch;
-const promises = relationshipDomain.promises;
-const { recentUserMessages } = require("./topics/recentMessages");
-const digest = conversationDomain.digest;
+const historySearch = require("./historySearch");
+const promises = require("./promises");
+const { recentUserMessages } = require("./recentMessages");
+const digest = require("./digest");
 const unsay = require("./unsay");
-const redpacket = messageDomain.redpacket;
-const herpat = messageDomain.herpat;
-const dice = messageDomain.dice;
-const callin = messageDomain.callin;
-const contact = messageDomain.contact;
-const herloc = messageDomain.herloc;
-const song = messageDomain.song;
-const herpay = messageDomain.herpay;
-const herfile = messageDomain.herfile;
-const herlink = messageDomain.herlink;
-const { buildApiMessages } = conversationDomain.chatPayload;
+const herpat = require("./herpat");
+const dice = require("./dice");
+const callin = require("./callin");
+const contact = require("./contact");
+const herloc = require("./herloc");
+const song = require("./song");
+const herfile = require("./herfile");
+const herlink = require("./herlink");
+const { buildApiMessages } = require("./chatPayload");
 const { nowBlock, shouldGreet } = require("./timeGroup");
 const http = require("../platform/http");
 
@@ -224,23 +211,6 @@ function maybeUnsay(opts) {
   });
 }
 
-// 她发红包（v1.264.0，微信 对方发红包 同构）：小概率在这轮回复前先落一张她发的红包卡
-// （role:"ai" 带 red，进 LLM 历史——她真实做过的事要被记住），note 并进本轮 sysExtra
-// 轻锚「发了、等拆、别把钱挂嘴边」。门控与概率在 redpacket.decide（档位/轮数/72h 冷却），
-// 档位取她当前心情（moodTier 同 pat 取法）。
-function maybeRedpacket(opts) {
-  const o = opts || {};
-  const m = mood.loadMood(o.now || Date.now());
-  return redpacket.decide({
-    tier: mood.moodTier(m).key,
-    rand: o.rand,
-    pick: o.pick,
-    lastAt: o.lastAt,
-    now: o.now,
-    rounds: o.rounds
-  });
-}
-
 // 她拍了拍你（v1.265.0，微信「对方拍了拍你」同构）：小概率在这轮回复前先伸手拍他一下——
 // 页面落一条灰字行（pat 家族，不进 LLM 历史），note 并进本轮 sysExtra 让她自然接住。
 // 他拍她早就有（v1.8.1/v1.204），这里补的是双向的另一侧。门控与概率在 herpat.decide
@@ -346,23 +316,6 @@ function maybeSong(opts) {
   });
 }
 
-// 她发起转账（v1.271.0，微信「对方发起转账」同构）：他哭穷/说没钱吃饭时，她偶尔直接转
-// 一笔过来——「给你别推」的动作不是施舍。语境检测（他哭穷概率翻倍）与门控（档位/轮数/
-// 72h 冷却）在 herpay.decide，编排层只管落转账卡和轻锚。
-function maybeHerpay(opts) {
-  const o = opts || {};
-  const m = mood.loadMood(o.now || Date.now());
-  return herpay.decide({
-    tier: mood.moodTier(m).key,
-    rand: o.rand,
-    pick: o.pick,
-    lastAt: o.lastAt,
-    now: o.now,
-    rounds: o.rounds,
-    content: o.content
-  });
-}
-
 // 她发文件卡（v1.409.0，微信「对方发送文件」同构）：工作/画稿语境小概率甩个文件过来
 //（分镜/设定稿/合同，画师人设的「活」），或者日常琐事清单。门控与概率（情绪档位/轮数/
 // 24h 冷却/语境双轨）在 herfile.decide，编排层只管落文件卡和轻锚。
@@ -402,16 +355,25 @@ function maybeHerLink(opts) {
 async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
   const now0 = now || Date.now();
   const limit = Math.max(2, settings.contextLimit || 20);
-  const usable = (history || []).filter((m) => !m.failed);
-  const recent = usable.slice(-limit);
+  const messages = history || [];
+  const windowSize = Math.trunc(limit) || messages.length;
+  const recent = [];
+  for (let i = messages.length - 1; i >= 0 && recent.length < windowSize; i -= 1) {
+    const message = messages[i];
+    if (message && !message.failed) recent.push(message);
+  }
+  recent.reverse();
   const apiRecent = await buildApiMessages(recent, readPhotoBase64, 3);
   const cur = mood.loadMood(now0);
   const recentUsers = recentUserMessages(history);
-  const triggerText = recentUsers.map((m) => m.content).join(" ");
+  const recentTexts = recentUsers.map((m) => m.content);
+  const triggerText = recentTexts.join(" ");
+  const facts = triggerText ? hisData.currentFacts(hisData.loadFacts()) : [];
   // v1.431.0 去虚构：spot 推断/动线事件退役（模拟日程×模拟定位推「她此刻在哪」，
   // 与「AI=档案主人本人、信息只来自数据库」矛盾）——记忆空间标签/照片回指的 spot
   // 一律空串；她的世界 loreBlock 已于 v1.430.0 退役，persona.js 只剩 isTrivial 门控。
   const location = geo.loadGeo(now0);
+  const weather = geo.loadWeather(now0);
   // 她翻聊天记录（v1.10.0，Hermes session_search 精神）：用最近 3 条用户消息作
   // query 静默检索全量历史（不只上下文窗口），命中原始消息以围栏注入防编造；
   // 已落上下文窗口的近段排除不重复（ST 移除重排同构）。零命中/零废话门控跳过。
@@ -437,26 +399,21 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     settings.personaPrompt +
     roles.roleBlock() + // 你们的关系（v1.430.0 身份预设，sysCore 身份层绝不裁）
     trending.block(now0) +
-    geo.weatherBlock(now0) + // 此刻天气：实测数据直报（真实城市+实测温+体感）
-    geo.hisWeatherBlock(location, now0) + // 他那边天气：对方真实城市实测
+    geo.weatherBlock(now0, weather) + // 此刻天气：实测数据直报（真实城市+实测温+体感）
+    geo.hisWeatherBlock(location, now0, weather) + // 他那边天气：对方真实城市实测
     nowBlock(new Date(now0));
   // 文章注入（v1.431.0）：档案事实里带链接的（他写过的文章/收藏的文本资料），本轮对话
   // 踩到相关话题时经 bridge /fetch 抓正文注入——正文不在库里，不抓不注，AI 不许编。
   let articleBlk = "";
   try {
-    articleBlk = await hisData.articleBlock(triggerText);
+    articleBlk = await hisData.articleBlock(triggerText, facts);
   } catch (e) {
     articleBlk = "";
   }
-  // sysSofts 有序软块（v1.431.0 去虚构收口）：真实互动账（记忆/档案事实/聊天史检索/
-  // 风格/称呼/细节回应/惦记/承诺/纠正/残留/照片回指）+ 真数据块（温度直报/他的生日/
-  // 真实节日）+ 对方世界书。原「她的生活模拟」全家退役——topics 话题种子 143 域/
-  // schedule 45+ 她的一天账/diary 小日记/jokes 翻梗/meal 今日饭况/milestone 纪念日/
-  // friends 朋友圈账/feed 朋友圈动态/sport·herpin 她的互动账/geo 生活账（晴天效率/
-  // 初雪/感冒/运动/晾晒/雨天如果/日落）——那些是代码编出来的人生，不是数据库里的真话。
+  // 软块按优先级排列，由 bridge 按 token 预算裁剪。
   const sysSofts = [
     memory.memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast(), undefined, "", now0),
-    hisData.hisLoreBlock(recentUsers.map((m) => m.content).filter(Boolean), hisData.loadFacts()),
+    hisData.hisLoreBlock(recentTexts, facts),
     articleBlk,
     histBlock,
     style.block(history),
@@ -472,7 +429,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     correct.block(now0),
     residue.block(now0),
     photoMemory.selectPhoto(triggerText, now0, ""),
-    geo.tempAnswer(triggerText, geo.loadWeather(now0)), // 温度直报：实测数字直报，没缓存不注
+    geo.tempAnswer(triggerText, weather), // 温度直报：实测数字直报，没缓存不注
     birthday.note(now0), // 他的生日账（v1.321.0）：今天/临近的日历触发常驻软块
     festivals.block(now0),
     (sysExtra || "")
@@ -626,7 +583,7 @@ function pickHerQuote(rand, lastUser) {
 }
 
 module.exports = {
-  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay, maybeRedpacket, maybeHerpat, maybeDice, maybeCallin, maybeContact, maybeHerloc, maybeSong, maybeHerpay, maybeHerFile, maybeHerLink, typingLag, typingJitter, pickHerQuote,
+  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay, maybeHerpat, maybeDice, maybeCallin, maybeContact, maybeHerloc, maybeSong, maybeHerFile, maybeHerLink, typingLag, typingJitter, pickHerQuote,
   buildPayload, consolidateRound, nextUndescribedPhoto, digestRound,
   pickDigest: digest.pickDigest
 };

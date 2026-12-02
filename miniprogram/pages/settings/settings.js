@@ -136,17 +136,6 @@ Page({
     });
   },
 
-  // 微信运动（v1.413.0，微信运动·步数排行榜 同构）：两人今日步数榜 + 给她点赞
-  goSport() {
-    wx.navigateTo({ url: "/pages/sport/sport" });
-  },
-
-  // 钱包·零钱（v1.419.0，微信 我→服务→钱包 同构）：红包/转账/她的转账三账本汇总成
-  // 余额+流水，wallet 页只读展示（账源在聊天记录，落账即真话）
-  goWallet() {
-    wx.navigateTo({ url: "/pages/wallet/wallet" });
-  },
-
   // 拍一拍后缀（v1.204.0，微信 我→头像→拍一拍 同构）：输入即存（微信也是即时保存），
   // 拍对方时灰字「你拍了拍『TA』+ 后缀」（TA=personaName）直接跟在名字后
   onPatSuffix(e) {

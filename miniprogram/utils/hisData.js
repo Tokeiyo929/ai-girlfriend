@@ -263,9 +263,8 @@ const MONTH = (ts) => {
 
 // 组卷：facts 按 category 分桶、桶内 ts 降序，产出 {category, label, lines}
 function buildVolumes(facts) {
-  const cur = currentFacts(facts || []);
   const buckets = {};
-  cur.forEach((f) => {
+  facts.forEach((f) => {
     if (!buckets[f.category]) buckets[f.category] = [];
     buckets[f.category].push(f);
   });
@@ -320,11 +319,12 @@ function matchedFacts(question, facts) {
     .map((x) => x.f);
 }
 
+// facts 是本轮去重后的档案快照。
 function hisLoreBlock(recentTexts, facts) {
   const text = (recentTexts || []).join(" ");
   if (!facts || !facts.length || !text) return "";
   const volumes = buildVolumes(facts);
-  const matched = matchedFacts((recentTexts && recentTexts.length ? recentTexts[recentTexts.length - 1] : "") || "", currentFacts(facts));
+  const matched = matchedFacts((recentTexts && recentTexts.length ? recentTexts[recentTexts.length - 1] : "") || "", facts);
   if (!volumes.length && !matched.length) return "";
   const hit = volumes.filter((v) => {
     if (v.category === "misc") return false;
@@ -395,8 +395,8 @@ function fetchViaBridge(path) {
 }
 
 // 返回系统提示词块；零命中/抓不到返回空串。question 传最近用户消息拼接文本。
-async function articleBlock(question) {
-  const cands = pickLinkFacts(question, currentFacts(loadFacts()))
+async function articleBlock(question, facts) {
+  const cands = pickLinkFacts(question, facts)
     .sort((a, b) => (b.ts || 0) - (a.ts || 0))
     .slice(0, ART_PICK);
   if (!cands.length) return "";
@@ -442,6 +442,5 @@ module.exports = {
   mergeProfile,
   clearFacts,
   currentFacts,
-  buildVolumes,
   hisLoreBlock
 };

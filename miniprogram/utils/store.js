@@ -101,26 +101,6 @@ function saveUnsayAt(ts) {
   }
 }
 
-// 她发红包冷却账（v1.264.0）：独立键跨开关页仍有效，72h 内最多一次
-const REDPACKET_KEY = "aigf_chat_redpacket";
-
-function loadRedpacketAt() {
-  try {
-    const v = storage.get(REDPACKET_KEY);
-    return typeof v === "number" && v > 0 ? v : 0;
-  } catch (e) {
-    return 0;
-  }
-}
-
-function saveRedpacketAt(ts) {
-  try {
-    storage.set(REDPACKET_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
-  } catch (e) {
-    // storage 异常静默
-  }
-}
-
 // 她拍一拍冷却账（v1.265.0）：独立键跨开关页仍有效，6h 内最多一次
 const HERPAT_KEY = "aigf_chat_herpat";
 
@@ -284,26 +264,6 @@ function loadSongAt() {
 function saveSongAt(ts) {
   try {
     storage.set(SONG_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
-  } catch (e) {
-    // storage 异常静默
-  }
-}
-
-// 她发起转账冷却账（v1.271.0）：独立键跨开关页仍有效，72h 内最多一次
-const HERPAY_KEY = "aigf_chat_herpay";
-
-function loadHerpayAt() {
-  try {
-    const v = storage.get(HERPAY_KEY);
-    return typeof v === "number" && v > 0 ? v : 0;
-  } catch (e) {
-    return 0;
-  }
-}
-
-function saveHerpayAt(ts) {
-  try {
-    storage.set(HERPAY_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
   } catch (e) {
     // storage 异常静默
   }
@@ -556,7 +516,6 @@ module.exports = {
   loadStickers, saveStickers,
   loadPatSuffix, savePatSuffix,
   loadUnsayAt, saveUnsayAt,
-  loadRedpacketAt, saveRedpacketAt,
   loadHerFileAt, saveHerFileAt,
   loadHerlinkAt, saveHerlinkAt,
   loadHerpatAt, saveHerpatAt,
@@ -565,7 +524,6 @@ module.exports = {
   loadContactAt, saveContactAt,
   loadHerlocAt, saveHerlocAt,
   loadSongAt, saveSongAt,
-  loadHerpayAt, saveHerpayAt,
   loadAuthorNote, saveAuthorNote,
   loadLorebook, saveLorebook, loadLoreSticky, saveLoreSticky,
   loadDigestState, saveDigestState,

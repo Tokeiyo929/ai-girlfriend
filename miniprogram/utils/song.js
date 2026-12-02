@@ -22,7 +22,7 @@ function decide(opts) {
   if (o.lastAt && now - o.lastAt < COOLDOWN_MS) return null;
   const text = String(o.content || "");
   const hit = TRIGGERS.some((t) => text.indexOf(t) >= 0);
-  const base = o.tier && CHANCE[o.tier] != null ? CHANCE[o.tier] : CHANCE.flat; // 同 herpay：防某档概率为 0 时 falsy 落坑
+  const base = o.tier && CHANCE[o.tier] != null ? CHANCE[o.tier] : CHANCE.flat;
   const rand = typeof o.rand === "number" ? o.rand : Math.random();
   if (rand >= (hit ? base * 2 : base)) return null;
   const prand = typeof o.pick === "number" ? o.pick : Math.random();

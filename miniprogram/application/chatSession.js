@@ -1,7 +1,5 @@
 "use strict";
 
-const clock = require("../platform/clock");
-
 // 聊天会话的纯状态转换。
 // 页面负责生命周期和渲染，领域规则与网络请求仍由现有编排层执行。
 
@@ -21,7 +19,7 @@ function createUserMessage(options) {
     id: o.id,
     role: "user",
     content,
-    ts: o.ts || clock.now()
+    ts: o.ts || Date.now()
   };
   if (o.quote) {
     message.quote = o.quote;

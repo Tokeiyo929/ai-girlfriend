@@ -2,7 +2,7 @@
 
 个人使用的微信陪伴聊天小程序。AI 是由「他的档案」里的真实数据定义的数字人：饮食、学历、家人朋友、穿搭足迹都是它本人的亲身经历，第一人称自然记得；聊天另一端的身份可以换预设（女朋友/哥哥/弟弟/爸爸/妈妈/朋友）。回复只依据档案事实、真实天气节日热点与长期记忆，不内置任何虚构人设语料；档案里带链接的文本资料（写过的文章等），聊到相关话题时经服务端抓取正文注入。聊天支持流式文字和照片，识图需要支持 `image_url` 的模型。
 
-从聊天页右上角「···」进入资料页，可以查看朋友圈、点赞评论，也可以打开心动相册，在手机上保存和预览照片。设置页可调整对话参数、查看情绪与长期记忆，选择自己的聊天身份预设。相册原图另存。
+点击聊天头像进入资料页，可以查看朋友圈、点赞评论，也可以打开心动相册，在手机上保存和预览照片。设置页可调整对话参数、查看情绪与长期记忆，选择自己的聊天身份预设。相册原图另存。
 
 ## 本地运行
 
@@ -21,19 +21,15 @@ module.exports = {
 
 ## 架构与维护
 
-- 页面入口位于 `miniprogram/pages/`，只处理微信生命周期、事件和视图更新。
-- 用户动作进入 `miniprogram/application/`。聊天会话、消息构造、页面交接和搜索历史分别由对应用例维护。
-- 领域规则位于 `miniprogram/domain/`，旧 `miniprogram/utils/` 路径继续作为兼容入口，新增业务优先使用领域入口。
-- 微信存储、网络、文件和时钟能力集中在 `miniprogram/platform/`，业务模块不直接依赖平台 API。
-- Node bridge 与 Cloudflare Worker 共享 `bridge/shared/` 的聊天和事实协议，跨端变更需要同步契约测试。
-- 新增话题时，在 `miniprogram/utils/topics/` 编写规则并注册到 `index.js`，再补充 `test/topics.js` 或 `test/smoke.js` 的断言。
-- 过时入口先完成依赖审计和测试覆盖，再删除文件。历史数据读取和兼容路径需要保留到迁移完成。
+- 微信页面位于 `miniprogram/pages/`，会话与消息用例位于 `miniprogram/application/`。
+- `miniprogram/utils/chatFlow.js` 直接调用档案、记忆、检索和天气模块，组装聊天请求。微信存储、网络和文件适配位于 `miniprogram/platform/`。
+- Node bridge 与 Cloudflare Worker 共用聊天与事实协议。模型密钥由 bridge 管理。
 
-详细分层、状态边界和迁移记录见 [`docs/architecture.md`](docs/architecture.md)。
+运行路径和数据边界见 [架构说明](docs/architecture.md)。
 
 ## 验证
 
-在仓库根目录运行以下命令，离线检查平台适配器、bridge 契约、页面逻辑、话题规则、情绪和记忆。
+在仓库根目录运行以下命令，离线检查平台适配器、bridge 契约、页面逻辑、聊天规则、情绪和记忆。
 
 ```sh
 npm --prefix test test
@@ -94,4 +90,4 @@ node ci/upload-miniprogram.js --version 1.429.14 --desc "本次改动说明" --r
 
 ## 版本记录
 
-当前版本为 v1.431.10。完整的历史实现记录见 [`docs/changelog.md`](docs/changelog.md)。
+当前版本为 v1.431.11。完整的历史实现记录见 [`docs/changelog.md`](docs/changelog.md)。

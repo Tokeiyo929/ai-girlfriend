@@ -328,41 +328,6 @@
   max-width: 100%;
 }
 
-/* 心意红包卡（v1.232.0，微信 ⊕→红包 同构）：橙底白字（红包橙亮暗通用），点卡看详情 */
-.red-card {
-  display: flex;
-  align-items: center;
-  margin-bottom: 10rpx;
-  padding: 20rpx 24rpx;
-  min-width: 360rpx;
-  background: #f0a23c;
-  border-radius: 12rpx;
-}
-.red-emoji {
-  width: 56rpx;
-  height: 56rpx;
-  margin-right: 20rpx;
-  flex-shrink: 0;
-}
-.red-main {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.red-note {
-  font-size: 30rpx;
-  line-height: 1.3;
-  color: #fff;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.red-state {
-  margin-top: 8rpx;
-  font-size: 24rpx;
-  color: rgba(255, 255, 255, 0.85);
-}
-
 /* 她发的名片卡（v1.268.0，微信推荐名片同构）：灰白卡+首字头像块+名字/身份行+右侧「名片」
    徽标，点卡展开她的一句导语（ct-line 小字气泡）；同宽 320rpx 对齐红包卡 */
 .ct-card {
@@ -596,212 +561,6 @@
   border-top: 1rpx solid var(--wx-line);
   font-size: 22rpx;
   color: var(--wx-fg-sub);
-}
-
-/* 她发起的转账卡（v1.271.0，微信「对方发起转账」同构）：橙卡（微信转账同款暖橙底白字，
-   与红包卡 🧧 实体图标区分——转账卡是文字排版卡）+「微信转账」小字+大金额+底部收钱状态
-   行，点卡收钱状态字变「已收钱」；宽度对齐红包/名片/歌卡 320rpx 家族 */
-.pay-card {
-  width: 320rpx;
-  padding: 24rpx 28rpx;
-  background: #f0a550;
-  border-radius: 14rpx;
-  color: #fff;
-}
-.pay-label {
-  font-size: 22rpx;
-  opacity: 0.9;
-}
-.pay-amount {
-  margin-top: 10rpx;
-  font-size: 44rpx;
-  font-weight: 600;
-  line-height: 1.2;
-}
-.pay-foot {
-  margin-top: 14rpx;
-  padding-top: 12rpx;
-  border-top: 1rpx solid rgba(255, 255, 255, 0.35);
-  font-size: 22rpx;
-  opacity: 0.9;
-}
-.pay-got {
-  opacity: 0.85;
-}
-
-/* 心意红包面板（v1.232.0，微信 ⊕→红包 同构）：金额+留言输入，橙色「塞钱」主按钮 */
-.red-panel .red-title {
-  margin-bottom: 24rpx;
-  text-align: center;
-  font-size: 32rpx;
-  color: var(--wx-fg);
-}
-.red-panel .red-amount,
-.red-panel .red-note {
-  margin-bottom: 20rpx;
-  padding: 0 24rpx;
-  height: 80rpx;
-  background: var(--wx-card);
-  border-radius: 12rpx;
-  font-size: 28rpx;
-  color: var(--wx-fg);
-}
-.red-panel .red-send {
-  margin-top: 12rpx;
-  height: 88rpx;
-  line-height: 88rpx;
-  text-align: center;
-  background: #f0a23c;
-  border-radius: 12rpx;
-  font-size: 32rpx;
-  color: #fff;
-}
-
-/* WeChat红包/转账 are full-screen flows after entering from the chat + panel. */
-page .full-sheet-active .chat-dock {
-  visibility: hidden;
-  pointer-events: none;
-}
-page .red-fullscreen,
-page .transfer-fullscreen {
-  position: fixed !important;
-  inset: 0 !important;
-  width: 100% !important;
-  height: 100% !important;
-  min-height: 100vh !important;
-  max-height: none !important;
-  padding: 0 32rpx calc(48rpx + env(safe-area-inset-bottom)) !important;
-  overflow: hidden !important;
-  border-radius: 0 !important;
-  z-index: 80 !important;
-  background: #f7f7f7 !important;
-  box-sizing: border-box;
-}
-page .red-fullscreen { background: #ededed !important; }
-.full-sheet-nav {
-  position: relative;
-  height: 136rpx;
-  padding-top: 44px;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-}
-.transfer-nav { color: var(--wx-fg); }
-.red-nav { color: var(--wx-fg); }
-.full-sheet-back {
-  position: absolute;
-  left: 0;
-  bottom: 8rpx;
-  width: 64rpx;
-  height: 64rpx;
-  line-height: 64rpx;
-  font-size: 12px;
-  font-weight: 400;
-  z-index: 2;
-}
-.full-sheet-back .weui-icon-back-arrow-thin {
-  display: block;
-  width: 12px;
-  height: 24px;
-  margin: 20rpx 0 0 8rpx;
-  background-color: currentColor;
-}
-.full-sheet-title {
-  font-size: 34rpx;
-  line-height: 64rpx;
-}
-.full-sheet-more { position: absolute; right: 0; bottom: 12rpx; font-size: 34rpx; letter-spacing: 6rpx; }
-.red-form { margin-top: 32rpx; }
-.red-form-row { display: flex; align-items: center; background: #fff; border-radius: 12rpx; margin-bottom: 20rpx; padding: 0 32rpx; box-sizing: border-box; }
-.red-money-row { height: 132rpx; }
-.red-note-row { height: 128rpx; }
-.red-cover-row { height: 128rpx; font-size: 34rpx; }
-.red-field-label { font-size: 34rpx; color: #222; flex: 1; }
-.red-money-row .red-amount { flex: 1; text-align: right; font-size: 42rpx; color: #bbb; }
-.red-note-row .red-note { flex: 1; margin: 0; }
-.red-note-face { width: 40rpx; height: 40rpx; opacity: .58; }
-.red-cover-choice { margin-left: auto; color: #777; font-size: 28rpx; }
-.red-dot { color: #fa5151; font-size: 20rpx; }
-.red-cover-arrow { width: 22rpx; height: 22rpx; margin-left: 12rpx; background-color: #999; }
-.red-total { margin-top: 90rpx; text-align: center; font-size: 72rpx; font-weight: 600; color: #111; }
-.red-refund-hint { position: absolute; left: 0; right: 0; bottom: 80rpx; text-align: center; color: #777; font-size: 28rpx; }
-page .red-fullscreen .red-amount,
-page .red-fullscreen .red-note,
-page .transfer-fullscreen .red-amount,
-page .transfer-fullscreen .red-note {
-  height: 92rpx;
-  margin-bottom: 16rpx;
-  border-radius: 8rpx;
-  background: #fff;
-}
-page .red-fullscreen .red-send,
-page .transfer-fullscreen .red-send {
-  position: absolute;
-  left: 50%;
-  right: auto;
-  transform: translateX(-50%);
-  width: 360rpx;
-  bottom: calc(48rpx + env(safe-area-inset-bottom));
-  height: 92rpx;
-  line-height: 92rpx;
-  border-radius: 8rpx;
-  font-size: 32rpx;
-}
-page .red-fullscreen .red-send {
-  background: #ff6146;
-  bottom: 680rpx;
-}
-.transfer-summary {
-  margin: 64rpx 0 56rpx;
-  text-align: center;
-}
-.transfer-avatar {
-  width: 112rpx;
-  height: 112rpx;
-  margin: 0 auto 20rpx;
-  border-radius: 12rpx;
-  background: #9be87a;
-  color: #fff;
-  line-height: 112rpx;
-  font-size: 54rpx;
-}
-.transfer-recipient { font-size: 34rpx; color: var(--wx-fg); }
-.transfer-fullscreen { background: #ededed !important; }
-.transfer-recipient-head { display: flex; align-items: center; margin: 110rpx 0 70rpx; }
-.transfer-recipient-copy { flex: 1; }
-.transfer-recipient-title { font-size: 36rpx; color: #222; }
-.transfer-wechat-id { margin-top: 12rpx; color: #777; font-size: 28rpx; }
-.transfer-recipient-avatar { width: 84rpx; height: 84rpx; border-radius: 8rpx; background: #ddd; }
-.transfer-form { background: #fff; border-radius: 18rpx; padding: 34rpx 32rpx 20rpx; }
-.transfer-amount-label { display: block; font-size: 34rpx; color: #222; }
-.transfer-amount-input { display: flex; align-items: center; margin-top: 38rpx; border-bottom: 1rpx solid #ddd; padding-bottom: 20rpx; }
-.transfer-yen { font-size: 76rpx; font-weight: 600; color: #111; }
-.transfer-amount-input .red-amount { flex: 1; height: 92rpx; font-size: 70rpx; margin: 0; }
-.transfer-note-row { margin-top: 28rpx; }
-.transfer-note-row .red-note { width: 100%; height: 72rpx; margin: 0; font-size: 30rpx; }
-.transfer-keypad { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12rpx; padding: 18rpx 16rpx calc(16rpx + env(safe-area-inset-bottom)); background: #f5f5f5; }
-.keypad-key { height: 96rpx; display: flex; align-items: center; justify-content: center; border-radius: 8rpx; background: #fff; font-size: 46rpx; color: #111; }
-.keypad-delete { font-size: 42rpx; }
-.keypad-send { grid-column: 4; grid-row: 2 / span 2; display: flex; align-items: center; justify-content: center; border-radius: 8rpx; background: #07c160; color: #fff; font-size: 34rpx; }
-.transfer-keypad .keypad-key:nth-child(1) { grid-column: 1; grid-row: 1; }
-.transfer-keypad .keypad-key:nth-child(2) { grid-column: 2; grid-row: 1; }
-.transfer-keypad .keypad-key:nth-child(3) { grid-column: 3; grid-row: 1; }
-.transfer-keypad .keypad-key:nth-child(4) { grid-column: 1; grid-row: 2; }
-.transfer-keypad .keypad-key:nth-child(5) { grid-column: 2; grid-row: 2; }
-.transfer-keypad .keypad-key:nth-child(6) { grid-column: 3; grid-row: 2; }
-.transfer-keypad .keypad-key:nth-child(7) { grid-column: 1; grid-row: 3; }
-.transfer-keypad .keypad-key:nth-child(8) { grid-column: 2; grid-row: 3; }
-.transfer-keypad .keypad-key:nth-child(9) { grid-column: 3; grid-row: 3; }
-.transfer-keypad .keypad-key:nth-child(10) { grid-column: 1 / span 2; grid-row: 4; }
-.transfer-keypad .keypad-key:nth-child(11) { grid-column: 3; grid-row: 4; }
-.transfer-keypad .keypad-delete { grid-column: 4; grid-row: 1; }
-page .transfer-fullscreen .red-title {
-  margin-bottom: 20rpx;
-  text-align: left;
-  color: var(--wx-fg);
-  font-size: 28rpx;
 }
 
 /* 长按翻译（v1.199.0，微信长按→翻译同构）：气泡内原文下方的灰字译文块，细线分隔 */
@@ -1748,7 +1507,7 @@ page .transfer-fullscreen .red-title {
   }
 }
 
-/* 拆红包浮层（v1.264.0，微信拆红包 同构）：橙红全屏卡+封面「開」金钮+金额落袋 */
+/* 文件、链接预览共用遮罩与容器 */
 .rp-mask {
   position: fixed;
   left: 0;
@@ -1768,50 +1527,6 @@ page .transfer-fullscreen .red-title {
   background: linear-gradient(180deg, #e6543c, #c9402c);
   border-radius: 24rpx;
   text-align: center;
-}
-.rp-avatar {
-  width: 96rpx;
-  height: 96rpx;
-  border-radius: 16rpx;
-}
-.rp-avatar-fb {
-  background: var(--wx-panel);
-}
-.rp-name {
-  margin-top: 16rpx;
-  color: rgba(255, 255, 255, 0.92);
-  font-size: 30rpx;
-}
-.rp-title {
-  margin-top: 10rpx;
-  color: #ffe9b8;
-  font-size: 32rpx;
-  font-weight: 500;
-}
-.rp-flip {
-  width: 176rpx;
-  height: 176rpx;
-  margin: 70rpx auto 30rpx;
-  border-radius: 50%;
-  background: linear-gradient(180deg, #ffd884, #e8a63c);
-  color: #8c3b1f;
-  font-size: 76rpx;
-  font-weight: 700;
-  line-height: 176rpx;
-  box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.28);
-}
-.rp-got {
-  margin: 50rpx 0 20rpx;
-}
-.rp-amt {
-  color: #ffe9b8;
-  font-size: 72rpx;
-  font-weight: 600;
-}
-.rp-tip {
-  margin-top: 16rpx;
-  color: rgba(255, 255, 255, 0.72);
-  font-size: 24rpx;
 }
 .rp-close {
   margin-top: 30rpx;
@@ -2115,7 +1830,6 @@ page .chat-dock .plus-panel.open {
 }
 /* Content sheets end where the lifted composer begins, matching the native
    WeChat stack instead of sliding behind the input row. */
-page .plus-panel.red-panel,
 page .plus-panel.sticker-panel,
 page .plus-panel.smile-panel,
 page .plus-panel.react-panel,
