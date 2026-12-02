@@ -3867,7 +3867,7 @@ asyncTests.push(async function testSavePhoto() {
   // v1.220.0 长按图片保存到相册（微信长按图片→保存图片同构）：纯图消息菜单收窄成
   // 收藏/保存图片（无字可复制不出复制项），saveImageToPhotosAlbum 直存原图
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
-  ok("sp.menu", src.indexOf('items = ["收藏", "保存图片"];') >= 0 && src.indexOf("} else if (m.imgPath) {") >= 0, "纯图分支在复制/收藏前拦截");
+  ok("sp.menu", src.indexOf('items = ["收藏", "保存图片", "提取文字"];') >= 0 && src.indexOf("} else if (m.imgPath) {") >= 0, "纯图分支在复制/收藏前拦截（v1.445.0 起带提取文字项，ocr.wire 同域）");
   ok("sp.handler", src.indexOf("saveChatPhoto(m);") >= 0 && src.indexOf("wx.saveImageToPhotosAlbum") >= 0 && src.indexOf("filePath: m.imgPath") >= 0, "菜单命中走直存原图");
   ok("sp.feedback", src.indexOf('title: "已保存"') >= 0 && src.indexOf('err.errMsg.indexOf("auth deny") < 0') >= 0 && src.indexOf("wx.openSetting()") >= 0, "成功 toast，拒授权才弹引导去设置");
 });
@@ -3879,7 +3879,7 @@ asyncTests.push(async function testTranslate() {
   ok("tr.menu", src.indexOf('items.push("翻译")') >= 0 && src.indexOf('if (m.translated) items.push("不翻译");') >= 0 && src.indexOf("/[\\u4e00-\\u9fff]/.test(m.content)") >= 0, "外文出翻译项，含 CJK 不出，译过换不翻译");
   ok("tr.glue", src.indexOf("translateMsg(m)") >= 0 && src.indexOf("ai.translateText(this.settings, m.content)") >= 0 && src.indexOf("untranslateMsg(m)") >= 0 && src.indexOf('[path + ".translated"]: text') >= 0, "一次性调用+路径补丁渲染，失败 toast");
   const aiSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/ai.js", "utf-8");
-  ok("tr.ai", aiSrc.indexOf("function translateText(settings, text)") >= 0 && aiSrc.indexOf("你是翻译") >= 0 && aiSrc.indexOf("module.exports = { chatStream, describePhoto, translateText };") >= 0, "ai 层非流式翻译，失败 resolve(null) 零打扰");
+  ok("tr.ai", aiSrc.indexOf("function translateText(settings, text)") >= 0 && aiSrc.indexOf("你是翻译") >= 0 && aiSrc.indexOf("module.exports = { chatStream, describePhoto, translateText, transcribeImage };") >= 0, "ai 层非流式翻译，失败 resolve(null) 零打扰（导出表 v1.445.0 起带 transcribeImage）");
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   ok("tr.wxml", wxml.indexOf('wx:if="{{item.msg.translated}}"') >= 0 && wxml.indexOf('class="translated"') >= 0, "气泡内译文块，原文下方");
   const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
@@ -4070,6 +4070,12 @@ asyncTests.push(async function testAiVoice() {
   ok("rd.mod", src.indexOf("async maybeSpeak(m, text, force)") >= 0 && src.indexOf("(!force && !store.loadAiVoice())") >= 0 && src.indexOf("playVoiceOf(m) {") >= 0 && src.indexOf("playVoiceOf(m);") >= 0 && src.indexOf("this.maybeSpeak(aiMsg, finalText)") >= 0, "maybeSpeak 加 force 绕开关+返回落盘路径（自动转链不传 force 语义不变），playVoice 抽出 playVoiceOf 共用播放核心（chip 点击与朗读自动播走同一条链零分叉）");
   ok("rd.demand", src.indexOf("async speakOnDemand(m)") >= 0 && src.indexOf("if (!m || m.voicePath) {") >= 0 && src.indexOf('wx.showLoading({ title: "正在读…", mask: true })') >= 0 && src.indexOf('String(m.content || "").slice(0, 200), true') >= 0 && src.indexOf("没合成出来（语音 key 未配置或网络不通）") >= 0, "speakOnDemand 主动动作要有反馈：已是语音条直接播、loading「正在读…」、截 200 字合成（CosyVoice2 长文本易超时，微信语音 60s 上限同道理）、失败 toast 明示（不像自动转链全程静默）、成功自动播");
   ok("rd.ui", src.indexOf('if (!m.voicePath) items.push("朗读");') >= 0 && src.indexOf('pick === "朗读"') >= 0 && src.indexOf("this.speakOnDemand(m);") >= 0, "长按菜单「朗读」项（已是语音条不出——点气泡即播），pick 分支接 speakOnDemand；流式中也可出（播放不进流式约束）");
+  // v1.445.0 图片提取文字（微信长按图片→提取文字 同构）：截图发她之前先自查图里写了什么
+  const aiOcrSrc = read("utils/ai.js");
+  const ocrWxss = read("pages/chat/chat.wxss");
+  ok("ocr.mod", aiOcrSrc.indexOf("function transcribeImage(settings, photo)") >= 0 && aiOcrSrc.indexOf("temperature: 0") >= 0 && aiOcrSrc.indexOf("detail: \"original\"") >= 0 && aiOcrSrc.indexOf("/^无字[。.\\s]*$/.test(text)") >= 0 && aiOcrSrc.indexOf("translateText, transcribeImage") >= 0, "ai 层识图逐字转录（describePhoto 同款请求形状+容错）：temperature 0 逐字精确，返回三态 null=失败/\"\"=无字哨兵/非空=转录全文，导出成对");
+  ok("ocr.wire", src.indexOf('const items = m.imgPath && !m.recalled ? ["复制", "收藏", "保存图片", "提取文字"] : ["复制", "收藏"];') >= 0 && src.indexOf('items = ["收藏", "保存图片", "提取文字"];') >= 0 && src.indexOf("async extractText(m)") >= 0 && src.indexOf("ai.transcribeImage(this.settings, photo)") >= 0 && src.indexOf('title: "正在识别…"') >= 0 && src.indexOf("提取失败（需要识图模型）") >= 0 && src.indexOf('title: "图里没有字"') >= 0 && src.indexOf("this.extractText(m);") >= 0 && src.indexOf("composerLifted: true") >= 0, "两处长按菜单出提取文字（她图复制描述+保存+提取、他图收藏+保存+提取）+extractText 链（读图复用 readPhotoData→loading→三态明示：失败/无字 toast、有字开面板），识图链与 describeLatestPhoto 同源零新配置，流式中拦");
+  ok("ocr.ui", wxml.indexOf('class="plus-panel ocr-panel') >= 0 && wxml.indexOf('<text class="ocr-text" user-select>{{ocrText}}</text>') >= 0 && wxml.indexOf('bindtap="onOcrCopy"') >= 0 && wxml.indexOf("复制全文") >= 0 && ocrWxss.indexOf(".ocr-panel {") >= 0 && ocrWxss.indexOf(".ocr-body {") >= 0 && ocrWxss.indexOf("user-select: text;") >= 0 && src.indexOf('this.closeSheet("ocr", { ocrOpen: false, ocrText: "" });') >= 0, "结果面板复用 plus-panel 半屏骨架与 edit-actions 按钮族（同家族零新样式族）：全文 user-select 可长按自选复制 + 「复制全文」一键 + 关闭/点遮罩走 closeSheet 动画家族");
 });
 
 asyncTests.push(async function testVoiceWave() {

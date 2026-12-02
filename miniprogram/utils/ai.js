@@ -260,4 +260,54 @@ function translateText(settings, text) {
   });
 }
 
-module.exports = { chatStream, describePhoto, translateText };
+// 长按图片提取文字（v1.445.0，微信长按图片→提取文字 同构）：识图模型逐字转录图内文字
+//（截图/手写/路牌，保持换行不翻译）。返回值三态：null=失败（模型不支持识图/网络不通），
+// ""=图里没有字，非空串=转录全文——调用方据此 toast 明示或开结果面板。temperature 0
+//（转录要逐字精确，不是创作），其余请求形状与 describePhoto 同款容错。
+function transcribeImage(settings, photo) {
+  return new Promise((resolve) => {
+    const base64 = photo && typeof photo === "object" ? photo.base64 : photo;
+    const mime = photo && typeof photo === "object" ? (photo.mime || "image/jpeg") : "image/jpeg";
+    http.request({
+      url: settings.apiBase,
+      method: "POST",
+      timeout: 60000,
+      header: {
+        "content-type": "application/json",
+        "X-Pin": settings.bridgePin || ""
+      },
+      data: {
+        model: settings.model,
+        stream: false,
+        temperature: 0,
+        messages: [
+          {
+            role: "user",
+            content: [
+              {
+                type: "text",
+                text: "逐字转录这张图片里的全部文字（含屏幕截图、手写、路牌、菜单），保持原有换行与段落，不要翻译、不要总结、不要加任何前缀或说明。图里没有任何文字时只输出四个字：无字。"
+              },
+              { type: "image_url", image_url: { url: "data:" + mime + ";base64," + base64, detail: "original" } }
+            ]
+          }
+        ]
+      },
+      success(res) {
+        try {
+          const text = (res.data.choices[0].message.content || "").trim();
+          if (!text) resolve(null);
+          else if (/^无字[。.\s]*$/.test(text)) resolve("");
+          else resolve(text);
+        } catch (e) {
+          resolve(null);
+        }
+      },
+      fail() {
+        resolve(null);
+      }
+    });
+  });
+}
+
+module.exports = { chatStream, describePhoto, translateText, transcribeImage };

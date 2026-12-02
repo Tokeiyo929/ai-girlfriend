@@ -380,6 +380,18 @@
     </view>
   </view>
 
+  <!-- 提取文字结果（v1.445.0，微信长按图片→提取文字 同构）：识图转录全文半屏面板，
+       user-select 全文可长按自选复制 + 「复制全文」一键，点遮罩/关闭收起 -->
+  <view wx:if="{{ocrOpen || (sheetClosing && sheetKind === 'ocr')}}" class="plus-mask {{sheetClosing && sheetKind === 'ocr' ? 'closing' : ''}}" bindtap="onOcrClose"></view>
+  <view wx:if="{{ocrOpen || (sheetClosing && sheetKind === 'ocr')}}" class="plus-panel ocr-panel {{ocrOpen ? 'open' : ''}} {{sheetClosing && sheetKind === 'ocr' ? 'closing' : ''}}" style="{{ocrOpen ? 'transform:translate3d(0,0,0);animation:weuiSlideUp .22s cubic-bezier(.22,.61,.36,1) both;' : 'animation:weuiSlideDown .22s cubic-bezier(.22,.61,.36,1) both;'}}">
+    <view class="ocr-title">提取的文字</view>
+    <scroll-view scroll-y class="ocr-body"><text class="ocr-text" user-select>{{ocrText}}</text></scroll-view>
+    <view class="edit-actions">
+      <view class="edit-cancel" bindtap="onOcrClose">关闭</view>
+      <view class="edit-save" bindtap="onOcrCopy">复制全文</view>
+    </view>
+  </view>
+
   <!-- 文件预览浮层（v1.409.0，微信文件预览页 同构收窄）：彩色后缀角标+文件名+大小行+发送时间，
        点遮罩或关闭收起；不真开文档（个人小程序 openDocument 要真文件），浮层即完整反馈 -->
   <view wx:if="{{openFileCard}}" class="rp-mask" bindtap="onFileClose">

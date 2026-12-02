@@ -145,6 +145,9 @@ Page({
     // 经典表情面板（v1.205.0，微信输入栏笑脸同构）：emoji 网格 + 最近使用，与 ⊕/表情包面板互斥
     smileOpen: false,
     recentEmojis: [],
+    // 提取文字结果面板（v1.445.0，微信长按图片→提取文字 同构）：识图转录全文半屏展示
+    ocrOpen: false,
+    ocrText: "",
     // 编辑她的回复（v1.211.0，SillyTavern Edit message 同构）：半屏改稿面板，editId 指向改哪条
     editOpen: false,
     editId: "",
@@ -1846,7 +1849,8 @@ Page({
     const id = e.currentTarget.dataset.id;
     const m = this.messages.find((x) => x.id === id);
     if (!m || m.role !== "ai" || m.failed || !m.content) return;
-    const items = ["复制", "收藏"];
+    // 图片消息（v1.445.0，微信长按图片→保存图片/提取文字 同构）：她的图描述可复制，出微信同款保存+提取
+    const items = m.imgPath && !m.recalled ? ["复制", "收藏", "保存图片", "提取文字"] : ["复制", "收藏"];
     const last = this.messages[this.messages.length - 1];
     if (!this.data.streaming) {
       items.push("引用");
@@ -1895,6 +1899,8 @@ Page({
         else if (pick === "提醒") this.onRemind(m);
         else if (pick === "搜一搜") this.searchMsg(m);
         else if (pick === "收藏") this.favoriteMsg(m);
+        else if (pick === "保存图片") this.saveChatPhoto(m);
+        else if (pick === "提取文字") this.extractText(m);
         else wx.setClipboardData({ data: m.content });
       }
     });
@@ -1914,8 +1920,9 @@ Page({
     } else if (m.voicePath) {
       if (m.content && m.content !== "[语音]") items = ["复制"];
     } else if (m.imgPath) {
-      // 纯图消息（v1.220.0）：无字可复制不出复制项，出微信长按图片→保存图片
-      items = ["收藏", "保存图片"];
+      // 纯图消息（v1.220.0）：无字可复制不出复制项，出微信长按图片→保存图片；
+      // 提取文字（v1.445.0，微信长按图片→提取文字 同构）：截图发她看之前先自查图里写了什么
+      items = ["收藏", "保存图片", "提取文字"];
     } else {
       items = ["复制", "收藏"];
     }
@@ -1940,6 +1947,7 @@ Page({
         else if (pick === "搜一搜") this.searchMsg(m);
         else if (pick === "收藏") this.favoriteMsg(m);
         else if (pick === "保存图片") this.saveChatPhoto(m);
+        else if (pick === "提取文字") this.extractText(m);
         else wx.setClipboardData({ data: m.content || "" });
       }
     });
@@ -2065,6 +2073,41 @@ Page({
 
   // 保存图片到相册（v1.220.0，微信长按图片→保存图片同构）：saveImageToPhotosAlbum 直存
   // 原图；拒授权弹 modal 引导去设置开「添加到相册」（微信同款），其他失败零打扰
+  // 提取文字（v1.445.0，微信长按图片→提取文字 同构）：识图转录结果开半屏面板（edit-panel
+  // 同族骨架），user-select 全文可长按选复制+「复制全文」一键。三态明示：失败（识图模型
+  // 不支持/网络不通）「提取失败（需要识图模型）」、图里没字「图里没有字」、有字才开面板；
+  // 读图失败「图片已清理」。识图链与 describeLatestPhoto 同源（settings.model+bridgePin 零新配置）
+  async extractText(m) {
+    if (!m || !m.imgPath || this.data.streaming) return;
+    wx.showLoading({ title: "正在识别…", mask: true });
+    const photo = await this.readPhotoData(m.imgPath, m.imageMime);
+    if (!photo.base64) {
+      wx.hideLoading();
+      wx.showToast({ title: "图片已清理", icon: "none" });
+      return;
+    }
+    const text = await ai.transcribeImage(this.settings, photo);
+    wx.hideLoading();
+    if (this.unloaded) return;
+    if (text === null) {
+      wx.showToast({ title: "提取失败（需要识图模型）", icon: "none" });
+      return;
+    }
+    if (!text) {
+      wx.showToast({ title: "图里没有字", icon: "none" });
+      return;
+    }
+    this.setData({ ocrOpen: true, ocrText: text, sheetClosing: false, sheetKind: "", composerLifted: true });
+  },
+
+  onOcrCopy() {
+    wx.setClipboardData({ data: this.data.ocrText || "" });
+  },
+
+  onOcrClose() {
+    this.closeSheet("ocr", { ocrOpen: false, ocrText: "" });
+  },
+
   saveChatPhoto(m) {
     wx.saveImageToPhotosAlbum({
       filePath: m.imgPath,

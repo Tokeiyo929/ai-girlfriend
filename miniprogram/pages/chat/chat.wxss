@@ -1002,6 +1002,36 @@
   font-size: 28rpx;
 }
 
+/* 提取文字结果（v1.445.0，微信长按图片→提取文字 同构）：复用 plus-panel 半屏骨架与
+   edit-actions 按钮族，正文可滚动+user-select 全文自选复制 */
+.ocr-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.ocr-title {
+  font-size: 26rpx;
+  color: var(--wx-fg-sub);
+  margin-bottom: 16rpx;
+}
+
+.ocr-body {
+  width: 100%;
+  box-sizing: border-box;
+  height: 420rpx;
+  background: var(--wx-card);
+  border-radius: 10rpx;
+  padding: 16rpx 20rpx;
+}
+
+.ocr-text {
+  font-size: 28rpx;
+  color: var(--wx-fg);
+  line-height: 1.6;
+  word-break: break-all;
+  user-select: text;
+}
+
 /* 语音条 chip（微信语音气泡同款）：转写字在气泡正文，chip 点按回放/停止 */
 .voice-chip {
   display: inline-flex;
