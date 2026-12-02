@@ -1,5 +1,7 @@
 "use strict";
 
+const highlight = require("./highlight");
+
 // 消息 markdown 渲染（v1.236.0，SillyTavern/ChatGPT-Web 同构）：AI 回复常带 **粗体**、
 // `行内码`、``` 代码围栏、标题、列表、引用——微信气泡纯文本插值原样裸露符号，本模块把
 // markdown 源解析成 rich-text nodes 富文本块。只吃 AI 高频输出子集（粗体/斜体/行内码/
@@ -139,7 +141,9 @@ function parse(src) {
         i += 1;
       }
       i += 1; // 跳过闭合围栏；无闭合时已到尾
-      push({ type: "code", lang: fence[1] || "", text: body.join("\n") });
+      const codeText = body.join("\n");
+      // 语法高亮分段（v1.435.0，ChatGPT-Web 同构）：渲染层逐行嵌套 text 上色，text 原文留复制
+      push({ type: "code", lang: fence[1] || "", text: codeText, tokens: highlight.lines(codeText, fence[1]) });
       continue;
     }
     if (!line.trim()) {

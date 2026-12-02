@@ -4494,6 +4494,7 @@ asyncTests.push(async function testMarkdown() {
 
   const code = md.parse("```js\nconst a = 1;\n**b**;\n```").blocks[0];
   ok("md.codefence", code.type === "code" && code.lang === "js" && code.text === "const a = 1;\n**b**;", "代码围栏保真（码内符号不再解析，语言标签单独出）");
+  ok("md.hltok", code.tokens && code.tokens[0][0].t === "const" && code.tokens[0][0].c === "kw" && code.tokens[0].some((s) => s.t === "1" && s.c === "num") && code.tokens.length === 2, "代码块随解析出逐行分段（markdown.js 接 highlight.lines，kw/num 类名就位）");
   const open = md.parse("```js\nconst a").blocks[0];
   ok("md.fenceopen", open.type === "code" && open.text === "const a", "未闭合围栏吃尾即停——流式半截渲染安全");
 
@@ -4513,6 +4514,36 @@ asyncTests.push(async function testMarkdown() {
   const tb0 = md.parse("| 周 | 事 |\n|---|---|").blocks[0];
   ok("md.table-stream", tb0.type === "table" && tb0.rows.length === 0, "表头+分隔行即成表——流式半截安全，行到了自然补");
   ok("md.table-style", wxss.indexOf(".md-table") >= 0 && wxss.indexOf(".md-td") >= 0 && wxss.indexOf(".md-tr-h") >= 0, "表格样式族亮暗双色 token 收口");
+
+  // ---- 代码语法高亮（v1.435.0，ChatGPT-Web/SillyTavern highlight.js 同构，轻量自绘）----
+  const hl = require("../miniprogram/utils/highlight");
+  ok("hl.js", (() => {
+    const ls = hl.lines('const a = "hi"; // 注释\nif (a === 42) return null;', "js");
+    const l0 = ls[0].map((s) => s.t + (s.c ? ":" + s.c : "")).join("|");
+    const l1 = ls[1].map((s) => s.t + (s.c ? ":" + s.c : "")).join("|");
+    return l0.indexOf("const:kw") >= 0 && l0.indexOf('"hi":str') >= 0 && l0.indexOf("// 注释:com") >= 0 &&
+      l1.indexOf("if:kw") >= 0 && l1.indexOf("42:num") >= 0 && l1.indexOf("return:kw") >= 0 && l1.indexOf("null:kw") >= 0;
+  })(), "js 档：关键字/字符串/行注释/数字各上各色（标识符内数字不吃，var a2 的 2 不染）");
+  ok("hl.py", (() => {
+    const ls = hl.lines("def f(x):\n    # 你好\n    return x * 2.5", "python");
+    const l2 = ls[2].map((s) => s.t + (s.c ? ":" + s.c : "")).join("|");
+    return ls[0][0].t === "def" && ls[0][0].c === "kw" && ls[1].some((s) => s.t === "# 你好" && s.c === "com") && l2.indexOf("return:kw") >= 0 && l2.indexOf("2.5:num") >= 0;
+  })(), "py 档：# 注释/None-True-False 关键字/浮点数（python 别名归位）");
+  ok("hl.json", (() => {
+    const ls = hl.lines('{\n  "name": "团子",\n  "count": 3,\n  "on": true\n}', "json");
+    const l1 = ls[1].map((s) => s.t + (s.c ? ":" + s.c : "")).join("|");
+    const l2 = ls[2].map((s) => s.t + (s.c ? ":" + s.c : "")).join("|");
+    return l1.indexOf('"name":prop') >= 0 && l1.indexOf('"团子":str') >= 0 && l2.indexOf("3:num") >= 0 && ls[3].some((s) => s.t === "true" && s.c === "kw");
+  })(), "json 档：引号后接冒号的是键（prop 红），值是字符串，true/false 走关键字");
+  ok("hl.generic", (() => {
+    const ls = hl.lines('echo "hi"  # 注释\nx=42', "bash");
+    return ls[0].some((s) => s.t === '"hi"' && s.c === "str") && ls[0].some((s) => s.c === "com") && ls[1].some((s) => s.t === "42" && s.c === "num");
+  })(), "通用档兜底：语言认不全仍有字符串/数字/# 注释三件套（bash 归位）");
+  ok("hl.crossline", (() => {
+    const ls = hl.lines("/* 块注释\n第一行 */\ncode", "js");
+    return ls[0][0].c === "com" && ls[1][0].c === "com" && ls[2].every((s) => !s.c);
+  })(), "块注释跨行状态保持——第二行仍灰，闭合后回到普通");
+  ok("hl.render", wxml.indexOf('class="{{s.c ? \'md-tok-\' + s.c : \'\'}}"') >= 0 && wxml.indexOf('wx:else class="md-code-t"') >= 0 && wxss.indexOf(".md-tok-kw") >= 0 && wxss.indexOf(".md-tok-str") >= 0 && wxss.indexOf(".md-tok-com") >= 0 && wxss.indexOf(".md-tok-prop") >= 0, "渲染装配：逐行 view+嵌套 text 上色、tokens 缺失退回纯文本、五类色样式全落");
 
   // ---- 任务列表 + 分隔线（v1.240.0，GFM/SillyTavern 同构补全）----
   const tk = md.parse("- [ ] 买菜\n- [x] 回消息\n- 普通项").blocks[0];

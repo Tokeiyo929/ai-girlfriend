@@ -184,7 +184,12 @@
               <!-- markdown 渲染（v1.236.0，SillyTavern/ChatGPT-Web 同构）：AI 气泡吃富文本块，无 md 退回纯文本 -->
               <block wx:if="{{item.md}}">
                 <block wx:for="{{item.md.blocks}}" wx:for-item="b" wx:key="k">
-                  <view wx:if="{{b.type === 'code'}}" class="md-code"><text wx:if="{{b.lang}}" class="md-lang">{{b.lang}}</text><text class="md-copy" data-code="{{b.text}}" catchtap="onCopyCode">复制</text><text class="md-code-t">{{b.text}}</text></view>
+                  <!-- 代码块（v1.435.0 语法高亮）：逐行 view 分行 + 行内嵌套 text 段上色（零注入面），
+                       b.text 原文留复制；tokens 缺失（旧缓存）退回整块纯文本 -->
+                  <view wx:if="{{b.type === 'code'}}" class="md-code"><text wx:if="{{b.lang}}" class="md-lang">{{b.lang}}</text><text class="md-copy" data-code="{{b.text}}" catchtap="onCopyCode">复制</text>
+                    <view wx:if="{{b.tokens}}" class="md-code-body"><view wx:for="{{b.tokens}}" wx:for-item="line" wx:for-index="li" wx:key="li" class="md-code-line"><text><text wx:for="{{line}}" wx:for-item="s" wx:for-index="si" wx:key="si" class="{{s.c ? 'md-tok-' + s.c : ''}}">{{s.t}}</text></text></view></view>
+                    <text wx:else class="md-code-t">{{b.text}}</text>
+                  </view>
                   <view wx:elif="{{b.type === 'h'}}" class="md-h md-h{{b.level}}"><rich-text nodes="{{b.nodes}}" /></view>
                   <view wx:elif="{{b.type === 'ul'}}" class="md-list"><view wx:for="{{b.items}}" wx:for-item="li" wx:key="k" class="md-li"><text wx:if="{{li.done !== null && li.done !== undefined}}" class="md-task {{li.done ? 'md-task-done' : ''}}">{{li.done ? '✓' : ''}}</text><text wx:else class="md-dot">•</text><rich-text class="md-li-t" nodes="{{li.nodes}}" /><view wx:if="{{li.children.length}}" class="md-sub"><view wx:for="{{li.children}}" wx:for-item="sub" wx:key="k" class="md-li"><text wx:if="{{sub.done !== null && sub.done !== undefined}}" class="md-task {{sub.done ? 'md-task-done' : ''}}">{{sub.done ? '✓' : ''}}</text><text wx:else class="md-dot md-dot-sub">◦</text><rich-text class="md-li-t" nodes="{{sub.nodes}}" /></view></view></view></view>
                   <view wx:elif="{{b.type === 'ol'}}" class="md-list"><view wx:for="{{b.items}}" wx:for-item="li" wx:key="k" class="md-li"><text class="md-ol-n">{{(b.start || 1) + li.k}}.</text><rich-text class="md-li-t" nodes="{{li.nodes}}" /><view wx:if="{{li.children.length}}" class="md-sub"><view wx:for="{{li.children}}" wx:for-item="sub" wx:key="k" class="md-li"><text class="md-ol-n md-ol-n-sub">{{sub.k + 1}}.</text><rich-text class="md-li-t" nodes="{{sub.nodes}}" /></view></view></view></view>

@@ -1353,6 +1353,32 @@
   word-break: break-all;
   white-space: pre-wrap;
 }
+/* 语法高亮（v1.435.0，ChatGPT-Web 同构 One Light 档）：逐行 view 分行自然换行，行内嵌套
+   text 段上色；五类色只认代码常见语法，同浅灰块底对比够 */
+.md-code-body {
+  font-size: 0.9em;
+  line-height: 1.5;
+  word-break: break-all;
+}
+.md-code-line {
+  display: block;
+  white-space: pre-wrap;
+}
+.md-tok-kw {
+  color: #a626a4;
+}
+.md-tok-str {
+  color: #50a14f;
+}
+.md-tok-num {
+  color: #986801;
+}
+.md-tok-com {
+  color: #9da3ad;
+}
+.md-tok-prop {
+  color: #e45649;
+}
 .md-list {
   margin: 4rpx 0;
 }
