@@ -5001,6 +5001,27 @@ asyncTests.push(async function testHerFile() {
   ok("hf.chatpage", chatpage.indexOf("maybeHerFile: () => null") >= 0, "chat-page 概率门家族第十员钉死（stub 保确定性，接线锚点归 smoke）");
 });
 
+asyncTests.push(async function testMyFile() {
+  // v1.450.0 我发文件卡（微信 ⊕→文件 同构）：她甩文件过来了（v1.409.0），他这边一直没有
+  // 文件形态——想把一份作业/合同/素材发给她只能念文件名。⊕ 面板加「文件」格选真文件落卡。
+  const uf = require("../miniprogram/utils/myfile.js");
+  // 后缀 → 角标 kind：微信文件卡按后缀分色同款，认不全统一 other 不猜
+  ok("uf.kind", uf.extKind("报价单.pdf") === "pdf" && uf.extKind("合同.DOCX") === "docx" && uf.extKind("采购.xlsx") === "xlsx" && uf.extKind("清单.csv") === "xlsx" && uf.extKind("讲稿.pptx") === "pptx" && uf.extKind("素材.zip") === "zip" && uf.extKind("包.7z") === "zip" && uf.extKind("随手拍.jpg") === "img" && uf.extKind("demo.mp3") === "audio" && uf.extKind("vlog.mkv") === "video" && uf.extKind("说明.txt") === "txt" && uf.extKind("无后缀") === "other" && uf.extKind("证书.pem") === "other", "extKind 后缀角标：pdf/docx(含 doc)/xlsx(含 xls+csv)/pptx/zip(zip+rar+7z)/img/audio/video/txt，大写后缀也认（微信按后缀分色同款），无后缀/认不全统一 other 不猜");
+  // 本轮注入 sysExtra 的轻锚（她发文件 NOTE 同口径反转：他知道她发了个什么，她也该知道）
+  const nt = uf.note("作业终稿.pdf", 2048);
+  ok("uf.note", nt.indexOf("他发了一个文件给你") >= 0 && nt.indexOf("作业终稿.pdf") >= 0 && nt.indexOf("2MB") >= 0 && nt.indexOf("别报文件格式细节") >= 0, "note 轻锚：模型知道他刚发了什么文件（名字+MB/KB 自适应可读化，2048KB→2MB），可以自然接住（问这是什么/让他讲讲/顺嘴带过），别报文件格式细节——同她发文件 NOTE 反转口径");
+  ok("uf.note-kb", uf.note("x.txt", 512).indexOf("512KB") >= 0, "KB 档不换算 MB（<1024 直读，511 四舍五入 512 同口径）");
+  const cp = require("fs").readFileSync(__dirname + "/../miniprogram/application/messageComposer.js", "utf-8");
+  ok("uf.compose", cp.indexOf("function userFile(") >= 0 && cp.indexOf('file: { name, kind: o.kind || "other", sizeKB') >= 0 && cp.indexOf('content: "[文件] " + name') >= 0 && cp.indexOf("userFile,") >= 0, "messageComposer.userFile：role:\"user\" 带 file {name,kind,sizeKB,path} 进 LLM 历史（他真实发过的文件要被记住），content [文件] 名字 是给模型/搜索看的文字层，空名 null 拒发");
+  const chatjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("uf.wire", chatjs.indexOf('require("../../utils/myfile")') >= 0 && chatjs.indexOf('const MYFILE_DIR = files.root() + "/aigf_file"') >= 0 && chatjs.indexOf("onPlusFile() {") >= 0 && chatjs.indexOf("wx.chooseMessageFromFile({") >= 0 && chatjs.indexOf("myfile.extKind(name)") >= 0 && chatjs.indexOf("messageComposer.userFile({") >= 0 && chatjs.indexOf("this.requestAi(messages, myfile.note(name, sizeKB))") >= 0, "chat.onPlusFile 接线：chooseMessageFromFile 从会话选文件（小程序进不了系统文件管理器，微信「文件」入口同款）→ 拷进 /aigf_file（独立目录，视频语音同理由：账本 keepSet 只收照片，清账本不清文件）→ userFile 落账 → requestAi 带 note 轻锚进本轮 sysExtra");
+  ok("uf.guard", chatjs.indexOf("if (this.data.streaming) { fsm.unlink({ filePath: dest, fail() {} }); return; }") >= 0 && chatjs.indexOf('fail: () => wx.showToast({ title: "没发出去", icon: "none" })') >= 0, "取消/流式中零落库（微信同款零打扰，拷完发现流式已开就撤文件不装作发成功）；没拷下来 toast 明示不静默");
+  const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  ok("uf.wxml", wxml.indexOf('bindtap="onPlusFile"') >= 0 && wxml.indexOf("plus-icon-file") >= 0 && wxml.indexOf("文件</view>") >= 0 && wxml.indexOf('!item.msg.videoPath && !item.msg.file && !item.msg.location') >= 0, "⊕ 面板文件格（CSS 文档图标，无位图资产不硬凑 emoji）+ 他侧文件卡复用 file-card 家族（同一 onFileTap 按 id 查不分角色）+ 他侧 content 文字层避让 !item.msg.file 防 [文件] 占位双份出（对齐她侧 193 行口径，插在 videoPath/location 之间不破 vd/vt/lc 既有锚）");
+  ok("uf.wxss", wxss.indexOf(".fi-pptx") >= 0 && wxss.indexOf(".fi-zip") >= 0 && wxss.indexOf(".fi-img") >= 0 && wxss.indexOf(".fi-audio") >= 0 && wxss.indexOf(".fi-video") >= 0 && wxss.indexOf(".fi-txt") >= 0 && wxss.indexOf(".fi-other") >= 0 && wxss.indexOf(".plus-icon-file") >= 0, "wxss：七新后缀角标色（ppt橙/zip黄褐/图蓝/音紫/视频青/文本与未识别灰——她的固定文件表只有三色，他发的是真文件后缀任意）+ CSS 文档图标落位");
+});
+
 asyncTests.push(async function testHerLink() {
   // v1.416.0 她转发链接卡（微信「对方分享文章/链接卡」同构）：她刷到好文章顺手转给他——
   // 不是乐评投稿式的状态外露（song 卡），是「这篇你用得上/这篇说到我了」的动作。画师人设

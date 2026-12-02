@@ -456,6 +456,16 @@
 .fi-pdf { background: #e2574c; }
 .fi-docx { background: #2b579a; }
 .fi-xlsx { background: #217346; }
+/* 我发文件角标扩展（v1.450.0）：她的固定文件表只有上排三种，他发的是真文件后缀任意，
+   myfile.extKind 认得的类再多也要有落色——ppt 橙/压缩黄褐/图蓝/音紫/视频青/文本与
+   未识别灰（微信文件卡按后缀分色同思路，认不全统一灰不猜） */
+.fi-pptx { background: #d24b26; }
+.fi-zip { background: #c9922e; }
+.fi-img { background: #1485ee; }
+.fi-audio { background: #9b59b6; }
+.fi-video { background: #26a69a; }
+.fi-txt { background: #7a7a7a; }
+.fi-other { background: #b2b2b2; }
 .file-main {
   flex: 1;
   min-width: 0;
@@ -1878,6 +1888,37 @@ page .plus-icon-weui.weui-icon-camera {
   height: 60rpx;
   font-size: 20px;
   color: rgba(0, 0, 0, .55);
+}
+/* ⊕ 文件格图标（v1.450.0）：无现成位图资产（image 组件不渲染 svg），CSS 画文档块——
+   深蓝圆角矩形+两行白杠+一行短杠，读作「文档」不歧义；色走 --wx-link token（dk.token
+   同口径：聊天页不硬编码链接蓝，暗色自适） */
+page .plus-icon-file {
+  position: relative;
+  width: 50rpx;
+  height: 62rpx;
+  background: var(--wx-link);
+  border-radius: 8rpx;
+}
+page .plus-icon-file::before {
+  content: "";
+  position: absolute;
+  top: 16rpx;
+  left: 10rpx;
+  right: 10rpx;
+  height: 4rpx;
+  border-radius: 2rpx;
+  background: rgba(255, 255, 255, .9);
+  box-shadow: 0 12rpx 0 rgba(255, 255, 255, .9);
+}
+page .plus-icon-file::after {
+  content: "";
+  position: absolute;
+  top: 40rpx;
+  left: 10rpx;
+  right: 24rpx;
+  height: 4rpx;
+  border-radius: 2rpx;
+  background: rgba(255, 255, 255, .55);
 }
 
 /* The first action page is a short bottom sheet, like the native chat composer. */

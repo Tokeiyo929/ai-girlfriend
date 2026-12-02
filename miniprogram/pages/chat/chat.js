@@ -15,6 +15,7 @@ const meStore = require("../../utils/me");
 const { EMOJI_GROUPS, EMOJIS } = require("../../utils/emoji");
 const reminder = require("../../utils/reminder"); // 消息提醒（v1.415.0，微信长按消息→提醒 同构）
 const days = require("../../utils/days"); // 纪念日账（v1.442.0）；v1.443.0 当天提醒条走 banner()
+const myfile = require("../../utils/myfile"); // 我发文件（v1.450.0，微信 ⊕→文件 同构）：kind 角标+注入语
 const chatSession = require("../../application/chatSession");
 const handoffs = require("../../application/handoffs");
 const messageComposer = require("../../application/messageComposer");
@@ -101,6 +102,10 @@ const VIDEO_DIR = files.root() + "/aigf_video";
 
 // 语音消息持久化目录（v1.206.0）：录音拷进来（temp 路径会失效），独立于 /aigf_chat 同视频理由
 const VOICE_DIR = files.root() + "/aigf_voice";
+
+// 我发文件持久化目录（v1.450.0）：chooseMessageFromFile 的 temp 路径会失效必须拷，
+// 独立于 /aigf_chat 同视频理由（清账本 keepSet 只收照片路径）
+const MYFILE_DIR = files.root() + "/aigf_file";
 
 // 分页渲染窗口（v1.210.0，微信翻聊天记录同构）：首屏与每次上滑装载的消息条数
 const PAGE_SIZE = 60;
@@ -602,6 +607,46 @@ Page({
   onPlusCall() {
     this.dismissPlus({ stickerOpen: false, smileOpen: false, reactOpen: false, reactQuickOpen: false });
     wx.navigateTo({ url: "/pages/call/call", fail() {} });
+  },
+
+  // 我发文件卡（v1.450.0，微信 ⊕→文件 同构）：小程序进不了系统文件管理器，微信「文件」
+  // 入口同款从聊天会话选文件（wx.chooseMessageFromFile，转发给文件传输助手的文件就能选）。
+  // 拷进 /aigf_file 落账 role:"user" 带 file（进 LLM 历史——他真实发过的文件要被记住），
+  // content "[文件] 名字" 文字层；本轮 sysExtra 注入她能接住的轻锚（myfile.note，她主动
+  // 发文件 NOTE 同口径反转）。点卡进文件预览浮层与她的卡同一 onFileTap（按 id 查不分角色）。
+  // 取消/流式中零落库（微信同款零打扰）；没拷下来 toast 明示不装作发成功
+  onPlusFile() {
+    this.dismissPlus();
+    if (this.data.streaming || !this.checkApiKey()) return;
+    wx.chooseMessageFromFile({
+      count: 1,
+      type: "file",
+      success: (res) => {
+        const f = res.tempFiles && res.tempFiles[0];
+        if (!f || !f.path) return;
+        const name = (f.name || f.path.split("/").pop() || "文件").trim();
+        const sizeKB = Math.max(1, Math.round((f.size || 0) / 1024));
+        const kind = myfile.extKind(name);
+        const m = /\.([a-z0-9]+)$/i.exec(name);
+        const dest = MYFILE_DIR + "/c" + Date.now() + (m ? "." + m[1].toLowerCase() : "");
+        fsm.mkdir({ dirPath: MYFILE_DIR, recursive: true, complete: () => {
+          fsm.copyFile({
+            srcPath: f.path,
+            destPath: dest,
+            success: () => {
+              if (this.data.streaming) { fsm.unlink({ filePath: dest, fail() {} }); return; }
+              const userMsg = messageComposer.userFile({ id: "m" + this.msgSeq++, name, kind, sizeKB, path: dest, ts: Date.now() });
+              if (!userMsg) return;
+              const messages = this.messages.concat(userMsg);
+              store.saveHistory(messages);
+              this.requestAi(messages, myfile.note(name, sizeKB));
+            },
+            fail: () => wx.showToast({ title: "没发出去", icon: "none" })
+          });
+        } });
+      },
+      fail() {}
+    });
   },
 
   // 特有功能收编进 ⊕ 面板（v1.429.2）：正版微信没有的功能不再散在设置页/资料页做

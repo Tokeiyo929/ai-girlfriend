@@ -42,6 +42,19 @@ function userMedia(options) {
   return message;
 }
 
+function userFile(options) {
+  const o = options || {};
+  const name = String(o.name || "").trim();
+  if (!name) return null;
+  return {
+    id: o.id,
+    role: "user",
+    file: { name, kind: o.kind || "other", sizeKB: Math.max(1, Math.round((o.sizeKB || 0))) , path: o.path || "" },
+    content: "[文件] " + name,
+    ts: timestamp(o.ts)
+  };
+}
+
 function voice(options) {
   const o = options || {};
   return {
@@ -71,4 +84,4 @@ function pat(options) {
   return { id: o.id, role: "pat", content: o.content || "", ts: timestamp(o.ts) };
 }
 
-module.exports = { location, missedCall, userMedia, voice, game, pat };
+module.exports = { location, missedCall, userMedia, userFile, voice, game, pat };

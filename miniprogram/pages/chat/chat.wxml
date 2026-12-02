@@ -85,6 +85,16 @@
                 binderror="onImgErr"
               />
             </block>
+            <!-- 我发的文件卡（v1.450.0，微信 ⊕→文件 同构）：白卡+彩色后缀角标块+文件名/大小行，
+                 点卡进文件预览浮层（与她的卡同一 onFileTap 按 id 查不分角色）；content "[文件] 名字"
+                 是给模型/搜索看的文字层，卡在就不渲染防双份 -->
+            <view wx:if="{{item.msg.file && !item.msg.recalled}}" class="file-card" data-id="{{item.msg.id}}" bindtap="onFileTap">
+              <view class="file-ico fi-{{item.msg.file.kind}}">{{item.msg.file.kind}}</view>
+              <view class="file-main">
+                <view class="file-name">{{item.msg.file.name}}</view>
+                <view class="file-size">{{item.msg.file.sizeKB}} KB</view>
+              </view>
+            </view>
             <!-- 骰子/猜拳（v1.266.0，微信表情面板彩蛋同构）：骰面走 CSS 九宫点点亮（无图标库依赖，
                  同线稿笑脸思路），猜拳直接系统 emoji 三态；撤回灰字时不渲染 -->
             <view wx:if="{{item.msg.type === 'dice' && !item.msg.recalled}}" class="dice-face">
@@ -105,7 +115,7 @@
                  content 占位「[语音]」（转写降级）不渲染；点收起收回，只内存不落库重进即消 -->
             <view wx:if="{{item.msg.voicePath && !item.msg.recalled && item.msg.content !== '[语音]' && showTranscript === item.msg.id}}" class="vt-block" data-id="{{item.msg.id}}" catchtap="onHideTranscript">{{item.msg.content}} <text class="vt-fold">收起</text></view>
             <block wx:if="{{item.msg.recalled}}">你撤回了一条消息 <text wx:if="{{item.msg.editBack}}" class="re-edit" data-id="{{item.msg.id}}" catchtap="onRecallEdit">重新编辑</text></block>
-            <block wx:elif="{{item.msg.content && !item.msg.voicePath && !item.msg.videoPath && !item.msg.location && !item.msg.type}}">{{item.msg.content}}</block>
+            <block wx:elif="{{item.msg.content && !item.msg.voicePath && !item.msg.videoPath && !item.msg.file && !item.msg.location && !item.msg.type}}">{{item.msg.content}}</block>
           </view>
           <!-- 贴表情（v1.225.0，微信贴表情同构）：气泡右下角挂回执贴纸，点击撤销 -->
           <view wx:if="{{item.msg.reaction}}" class="react-tag" data-id="{{item.msg.id}}" catchtap="onReactRemove">{{item.msg.reaction}}</view>
@@ -302,6 +312,10 @@
                 </view>
               <view class="plus-cell" bindtap="goGallery">
                   <image class="plus-icon-image" src="/assets/wechat-chat/wx-image.png" /><view class="plus-label">心动相册</view>
+                </view>
+              <!-- 文件（v1.450.0，微信 ⊕→文件 同构）：从会话选文件落他侧文件卡，链路见 onPlusFile -->
+              <view class="plus-cell" bindtap="onPlusFile">
+                  <view class="plus-icon-file"></view><view class="plus-label">文件</view>
                 </view>
         </view>
       </swiper-item>
