@@ -255,6 +255,20 @@ function delReply(id, idx) {
   return 1;
 }
 
+// 楼主删除她的评论/回回（v1.494.0，微信自己动态长按别人评论→删除 楼主特权 同构）：只删她的行
+// （无 reply / reply:2）——我的回复（reply:1）走 delReply，别在这误删。返回 1 成功 / 0 没删。
+function delHerComment(id, idx) {
+  const list = load();
+  const p = list.find((x) => x.id === id);
+  if (!p || !p.hr || !Array.isArray(p.hr.comments)) return 0;
+  const i = Number(idx);
+  const c = p.hr.comments[i];
+  if (!c || c.reply === 1) return 0;
+  p.hr.comments.splice(i, 1);
+  save(list);
+  return 1;
+}
+
 module.exports = {
   KEY: KEY,
   DIR: DIR,
@@ -266,5 +280,6 @@ module.exports = {
   addReply: addReply,
   setPinned: setPinned,
   edit: edit,
-  delReply: delReply
+  delReply: delReply,
+  delHerComment: delHerComment
 };

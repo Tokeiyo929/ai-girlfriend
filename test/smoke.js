@@ -5856,6 +5856,21 @@ asyncTests.push(async function testV1303() {
     && momentsMine.load()[0].hr.comments[0].text === "她评"
     && momentsMine.load()[0].hr.comments[1].text === "她回回"
     && momentsMine.delReply("me999", 0) === 0, "长按删除自己的回复（momentsMine.delReply）：idx=0 她的评论/idx=2 她的回回都拒删（别人的话删不得），idx=1 我的回复行真删剩她评/她回回两条，找不到动态返回 0");
+  // 楼主删除她的评论（v1.494.0，微信自己动态长按别人评论→删除 楼主特权 同构）：只删她的行
+  // （无 reply / reply:2）——我的回复（reply:1）归 delReply，别在这误删
+  storage.aigf_moments_mine = [{ id: "me494", at: 1, text: "我的动态", images: [], hr: { ts: 1, like: 1, comments: [
+    { text: "她评", ts: 1 },
+    { text: "我回", ts: 2, reply: 1 },
+    { text: "她回回", ts: 3, reply: 2 }
+  ] } }];
+  ok("mm.del-hercmt", momentsMine.delHerComment("me494", 1) === 0
+    && momentsMine.delHerComment("me494", 0) === 1
+    && momentsMine.load()[0].hr.comments.length === 2
+    && momentsMine.load()[0].hr.comments[0].text === "我回"
+    && momentsMine.delHerComment("me494", 1) === 1
+    && momentsMine.load()[0].hr.comments.length === 1
+    && momentsMine.load()[0].hr.comments[0].text === "我回"
+    && momentsMine.delHerComment("me999", 0) === 0, "楼主删除她的评论（momentsMine.delHerComment）：idx=1 我的回复拒删（reply:1 归 delReply 不误删），idx=0 她的评论真删、再 idx=1 她的回回真删剩我回一条（楼主特权两种她的行都能清），找不到动态返回 0");
   delete storage.aigf_moments_mine;
   // 决策器重建保真（v1.477.0）：hermoments.react/herreply.herAnswer 决策落账重建 post 时
   // 原来只挑 {id,at,text,images,hr}，把 video（v1.469）/loc（v1.474）在她互动那一刷全洗掉、
@@ -5925,7 +5940,8 @@ asyncTests.push(async function testV1303() {
   // 我的相册（v1.482.0，微信点自己朋友圈封面头像→自己的相册 同构）：复用 album 机制三钉
   ok("pm.album-mine-js", mJs.indexOf('options.album === "mine"') >= 0 && mJs.indexOf('!this.data.album || this.data.album === "mine"') >= 0 && mJs.indexOf("onCoverAvatarTap() {") >= 0 && mJs.indexOf('"/pages/moments/moments?album=mine"') >= 0 && mJs.indexOf("if (this.data.album) return;") >= 0 && mJs.indexOf('!this.data.album || this.data.album === "mine"') >= 0, "我的相册账路（moments.js album=mine 模式）：onLoad 只认 mine 合法值，refresh 我的动态全量入列（showMine=混合流或 mine 相册，含置顶——置顶分桶照跑），心里话只在混合流（微信相册只有朋友圈动态），onCoverAvatarTap 混合流跳 ?album=mine、相册里点不动（TA 相册守卫同口径）——决策器照跑 toast 静默通知账照记与 TA 相册同款");
   ok("pm.album-mine-wxml", mWxml.indexOf('catchtap="onCoverAvatarTap"') >= 0 && mWxml.indexOf("{{album === 'her' ? name : meName}}") >= 0 && mWxml.indexOf('<block wx:if="{{album === \'her\'}}">') >= 0, "我的相册渲染+入口（moments.wxml）：封面头像块 catchtap onCoverAvatarTap（断冒泡点头像不触发换封面），封面署名/头像块 album==='her' 三态——我的相册署名照旧我名我头像（微信自己的相册封面=自己的封面），混合流点头像进相册微信同款入口");
-  ok("pm.reply-del-wire", mJs.indexOf('if (e.currentTarget.dataset.hers)') >= 0 && mJs.indexOf('"删除这条回复？"') >= 0 && mJs.indexOf("momentsMine.delReply(id, idx)") >= 0 && mWxml.indexOf('data-hers="{{c.hers}}"') >= 0 && mWxml.indexOf('bindlongpress="onHerCmtPress"') >= 0, "我的动态楼中楼行长按（moments.js onHerCmtPress + wxml）：她的评论/回回行（hers）保持「回复/复制」菜单零改，我的回复行改弹「删除」确认后 momentsMine.delReply 真删——自己的楼自己清，别人的话删不得");
+  ok("pm.reply-del-wire", mJs.indexOf('if (e.currentTarget.dataset.hers)') >= 0 && mJs.indexOf('"删除这条回复？"') >= 0 && mJs.indexOf("momentsMine.delReply(id, idx)") >= 0 && mWxml.indexOf('data-hers="{{c.hers}}"') >= 0 && mWxml.indexOf('bindlongpress="onHerCmtPress"') >= 0, "我的动态楼中楼行长按（moments.js onHerCmtPress + wxml）：她的评论/回回行（hers）菜单「回复/复制/删除」（v1.494.0 楼主特权加删除），我的回复行弹「删除」确认后 momentsMine.delReply 真删——自己的楼自己清");
+  ok("pm.owner-del-wire", mJs.indexOf('itemList: ["回复", "复制", "删除"]') >= 0 && mJs.indexOf('"删除这条评论？"') >= 0 && mJs.indexOf("momentsMine.delHerComment(id, idx)") >= 0, "楼主删她的评论接线（moments.js onHerCmtPress hers 支，v1.494.0）：她的行菜单三态「回复/复制/删除」，删除态同她侧确认弹窗「删除这条评论？」红钮，确认后 momentsMine.delHerComment 真删 refresh——微信楼主长按别人评论可删 同构");
   // 相册时间轴年份分组（v1.483.0，微信翻相册跨年显年份行 同构）：相册模式跨年挂 showYear
   ok("pm.year-js", mJs.indexOf("if (this.data.album) {") >= 0 && mJs.indexOf("const y = new Date(it.at || Date.now()).getFullYear();") >= 0 && mJs.indexOf("it.showYear = y;") >= 0 && mJs.indexOf("it.showYear = 0;") >= 0, "相册年份分组映射（moments.js）：相册模式（TA 相册/我的相册）refresh 按最终 view 顺序逐条与前一条比年份，变化处（含首条）挂 showYear、同年清 0，混合流不分组（showYear 不置位）——纯时间流微信同款，置顶/心里话统一顺序不分家");
   ok("pm.year-wxml", mWxml.indexOf('<block wx:for="{{items}}" wx:key="key">') >= 0 && mWxml.indexOf('wx:if="{{item.showYear}}" class="year-line"') >= 0 && mWxml.indexOf('<view wx:if="{{item.showYear}}" class="year-line">{{item.showYear}}</view>') >= 0, "相册年份行渲染（moments.wxml）：wx:for 包 block，跨年处渲染灰字年份行（同年 showYear=0 自隐藏），post 容器通知跳转锚 id=p+动态id 不受影响");

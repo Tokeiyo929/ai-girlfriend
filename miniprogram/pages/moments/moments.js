@@ -506,13 +506,25 @@ Page({
     const c = post && post.herComments ? post.herComments[idx] : null;
     if (!c) return;
     if (e.currentTarget.dataset.hers) {
+      // v1.494.0 楼主特权：我的动态长按她的评论/回回加「删除」（微信楼主可删自己动态下的
+      // 别人评论 同构），回复/复制旧链零改
       wx.showActionSheet({
-        itemList: ["回复", "复制"],
+        itemList: ["回复", "复制", "删除"],
         success: (res) => {
           if (res.tapIndex === 0) {
             this.setData({ commentKey: id, draft: "", menuKey: "" });
           } else if (res.tapIndex === 1 && c.text) {
             wx.setClipboardData({ data: c.text });
+          } else if (res.tapIndex === 2) {
+            wx.showModal({
+              title: "删除这条评论？",
+              confirmText: "删除",
+              confirmColor: "#fa5151",
+              success: (r) => {
+                if (!r.confirm || !momentsMine.delHerComment(id, idx)) return;
+                this.refresh();
+              }
+            });
           }
         }
       });
