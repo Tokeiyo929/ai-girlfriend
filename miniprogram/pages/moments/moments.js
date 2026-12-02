@@ -225,6 +225,14 @@ Page({
     wx.navigateTo({ url: "/pages/moments/moments?album=mine", fail() {} });
   },
 
+  // 点评论人昵称进 TA 相册（v1.508.0，微信点评论人名字打开对方朋友圈 同构）：她的行进
+  // 她的相册、我的行进我的相册（navigateTo 页面实例返回原生，onCoverAvatarTap 同款）；
+  // catchtap 断 tap 冒泡，长按菜单（bindlongpress 在 cmt-line 容器）不受影响
+  onCmtName(e) {
+    const her = e.currentTarget.dataset.her;
+    wx.navigateTo({ url: "/pages/moments/moments?album=" + (her ? "her" : "mine"), fail() {} });
+  },
+
   // 透明导航压封面：封面快滚没时标题+灰底浮现（微信原生交互）；滚动即收「··」浮层
   onPageScroll(e) {
     const solid = e.scrollTop > 240; // 封面 560rpx ≈ 280px(375 画布)，留些余量提前切
@@ -311,19 +319,20 @@ Page({
     const mine = answered.list.slice(-this.data.renderN).reverse(); // 截断吃 renderN（v1.489.0 滚动加载）
     const items = [];
     posts.forEach((p) => {
-      // 楼中楼 label（v1.412.0）：她的回复行是「她 回复 我：」，普通评论行「我：」；
-      // 我的回复行「我 回复 她：」（v1.480.0）；her=她的行（v1.479.0 长按删除分岔——
-      // 我的行可删、她的行长按回复/复制）；cidx=账层真实下标（v1.505.0 折叠切片后
-      // wx:for index 会错位，回复/删除都以 cidx 打账层）
+      // 楼中楼 label（v1.412.0，v1.508.0 拆 nameSeg/restSeg 供点名字进相册）：她的回复行
+      // 是「她 回复 我：」，普通评论行「我：」；我的回复行「我 回复 她：」（v1.480.0）；
+      // her=她的行（v1.479.0 长按删除分岔——我的行可删、她的行长按回复/复制）；
+      // cidx=账层真实下标（v1.505.0 折叠切片后 wx:for index 会错位，回复/删除都以 cidx 打账层）
       const cmtsAll = (p.comments || []).map((c, i) => ({
         text: c.text,
         her: c.reply === 1 ? 1 : 0,
         cidx: i,
-        label: c.reply === 1
-          ? this.data.name + " 回复 " + this.data.meName + "："
+        nameSeg: c.reply === 1 ? this.data.name : this.data.meName,
+        restSeg: c.reply === 1
+          ? " 回复 " + this.data.meName + "："
           : c.reply === 2
-            ? this.data.meName + " 回复 " + this.data.name + "："
-            : this.data.meName + "："
+            ? " 回复 " + this.data.name + "："
+            : "："
       }));
       items.push({
         kind: "post",
@@ -367,12 +376,13 @@ Page({
         // 她的评论行「她：」；hers=她的行才可长按回复
         herComments: ((p.hr && p.hr.comments) || []).map((c, i) => ({
           text: c.text,
-          label:
+          nameSeg: c.reply === 1 ? this.data.meName : this.data.name,
+          restSeg:
             c.reply === 1
-              ? this.data.meName + " 回复 " + this.data.name + "："
+              ? " 回复 " + this.data.name + "："
               : c.reply === 2
-                ? this.data.name + " 回复 " + this.data.meName + "："
-                : this.data.name + "：",
+                ? " 回复 " + this.data.meName + "："
+                : "：",
           hers: c.reply !== 1 ? 1 : 0,
           cidx: i // 账层真实下标（v1.505.0 同她侧口径：全显无切片恒等于 index，统一语义）
         }))
