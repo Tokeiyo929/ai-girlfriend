@@ -5975,6 +5975,18 @@ asyncTests.push(async function testBackup() {
   ok("fg.mod", read("utils/hisData.js").indexOf("function groupFacts(facts)") >= 0 && read("utils/hisData.js").indexOf('"solo|" + (f.id || f.source + "|" + f.fact + "|" + f.ts)') >= 0 && factsJs.indexOf(".groupFacts(hisData.loadFacts())") >= 0, "hisData.groupFacts 纯函数导出：分组键 source+key、key 空退 solo 键逐条独立（没给主题键没法判断是不是同一件事）；页面渲染改走分组");
   ok("fg.ui", factsWxml.indexOf('wx:key="groupKey"') >= 0 && factsWxml.indexOf("还有 \" + g.versions.length + \" 个旧版本") >= 0 && factsWxml.indexOf('data-v="{{vi + 1}}"') >= 0 && factsWxss.indexOf(".fact-old") >= 0 && factsWxss.indexOf(".fact-toggle") >= 0, "时间线 UI：组卡题头（卷·key·N 条）+旧版本折叠 toggle+展开行灰字，旧版本行尾小删除钮（data-v 编码 0=最新/vi+1=旧版本）");
   ok("fg.del", factsJs.indexOf("vi === 0 ? g.latest : g.versions[vi - 1]") >= 0 && factsJs.indexOf('["list[" + gi + "].open"]: !item.open') >= 0, "组内删除语义：最新/任一旧版本都可删（removeFact 幂等键定位照旧），删后 reload；展开态走路径 setData 不整页重排");
+  // 纪念日账（v1.442.0，倒数日 App 同构）：生日有聊天自动提取，恋爱纪念日/发工资日
+  // 这类没有——手动记下来，到点/前 3 天她自然提起。与生日拼同一注入块（零 LABELS 改动）
+  const daysMod = require("../miniprogram/utils/days");
+  const cfDays = read("utils/chatFlow.js");
+  ok("dy.mod", appJsonM.indexOf('"pages/days/days"') >= 0 && cfDays.indexOf('require("./days")') >= 0 && cfDays.indexOf("birthday.note(now0) + (birthday.note(now0) && days.note(now0) ? \"\\n\" : \"\") + days.note(now0)") >= 0, "days.js 四件套+app.json 注册：纪念日 note 与生日 note 拼同一日历软块（双空整块空不占预算），零 LABELS 改动");
+  const daysFix = new Date(2026, 5, 10).getTime();
+  ok("dy.until", daysMod.daysUntil({ m: 6, d: 10 }, daysFix) === 0 && daysMod.daysUntil({ m: 6, d: 12 }, daysFix) === 2 && daysMod.daysUntil({ m: 6, d: 8 }, daysFix) > 350, "daysUntil 直测：当天=0、明天=2 内、今年过了看明年（gap 明显进三百多位）");
+  const addOk = daysMod.add([], "恋爱纪念日", 5, 20);
+  ok("dy.add", addOk.ok && addOk.list.length === 1 && addOk.list[0].m === 5 && addOk.list[0].d === 20 && addOk.list[0].yearly === true && !daysMod.add([], "", 5, 20).ok && !daysMod.add([], "x", 13, 1).ok && !daysMod.add([], "x", 4, 31).ok, "add 直测：合法入账（yearly 年年重复），空名/月越界/4-31 笔误全拦（dim 月天校验，JS 静默滚日会让她对不上你填的）");
+  ok("dy.note", daysMod.note(new Date(2026, 5, 10).getTime()) === "" && daysMod.add.length === 4, "note 平时返回空串不占预算（当月无临近纪念日）");
+  ok("dy.ui", read("pages/days/days.wxml").indexOf('bindtap="onAdd"') >= 0 && read("pages/days/days.wxml").indexOf('bindtap="onDelete"') >= 0 && read("pages/days/days.wxml").indexOf("就是今天") >= 0 && read("pages/days/days.wxss").indexOf(".day-del") >= 0 && read("pages/days/days.wxss").indexOf(".day-empty") >= 0, "纪念日页 UI 落位：倒计时右侧列（今天绿色高亮）+红字删除+空态+底部添加表单（名称/月/日三格即存）");
+  ok("dy.wire", settingsWxml.indexOf('bindtap="onDays"') >= 0 && settingsWxml.indexOf("记下她该惦记的日子") >= 0 && settingsSrc.indexOf('wx.navigateTo({ url: "/pages/days/days" })') >= 0, "设置页「更多」区新增「纪念日」行（倒数日同构入口），点行进管理页");
   // 心情可见化（v1.438.0，微信头像状态标同构）：两轴引擎一直在算但界面零透出——系统知道
   // 的，人也要知道（v1.434.0 备份可见化同族）。资料页朋友资料行挂 emoji+人话，点行看说明
   const moodM = require("../miniprogram/utils/mood");

@@ -275,6 +275,11 @@ Page({
     wx.navigateTo({ url: "/pages/facts/facts" });
   },
 
+  // 纪念日管理（v1.442.0，倒数日 App 同构）：点行进纪念日页记她该惦记的日子
+  onDays() {
+    wx.navigateTo({ url: "/pages/days/days" });
+  },
+
   // ---- 聊天数据统计（v1.436.0，QQ/微信年度报告同构）：运行状态区点行开半屏面板， ----
   // 与我的状态面板同款开合动画家族（230ms closing）。面板每次打开都重算（刚聊完回来数据是新的）
 

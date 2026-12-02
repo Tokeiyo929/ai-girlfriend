@@ -21,6 +21,7 @@ const config = require("./config");
 const store = require("./store");
 const style = require("./style");
 const birthday = require("./birthday");
+const days = require("./days");
 const festivals = require("./festivals");
 const petname = require("./petname");
 const correct = require("./correct");
@@ -433,7 +434,9 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
     residue.block(now0),
     photoMemory.selectPhoto(triggerText, now0, ""),
     geo.tempAnswer(triggerText, weather), // 温度直报：实测数字直报，没缓存不注
-    birthday.note(now0), // 他的生日账（v1.321.0）：今天/临近的日历触发常驻软块
+    // 生日+纪念日日历块（v1.321.0 生日账 / v1.442.0 纪念日账）：今天/临近的日历触发
+    // 常驻软块，两段拼同一块（都不为空时换行隔开），双空整块空不占预算
+    (birthday.note(now0) + (birthday.note(now0) && days.note(now0) ? "\n" : "") + days.note(now0)),
     festivals.block(now0),
     (sysExtra || "")
   ];

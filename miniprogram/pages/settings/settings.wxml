@@ -156,6 +156,11 @@
       <view class="weui-cell__hd"><view class="weui-label">聊天备份</view></view>
       <view class="weui-cell__bd tap-value">导出到微信 / 从微信恢复</view>
     </view>
+    <!-- 纪念日（v1.442.0，倒数日 App 同构）：手动记她该惦记的日子，到点/临近她自然提起 -->
+    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="onDays">
+      <view class="weui-cell__hd"><view class="weui-label">纪念日</view></view>
+      <view class="weui-cell__bd tap-value">记下她该惦记的日子</view>
+    </view>
   </view>
 
   <view class="weui-btn-area">

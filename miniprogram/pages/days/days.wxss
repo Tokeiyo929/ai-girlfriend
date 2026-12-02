@@ -1,0 +1,32 @@
+/* 纪念日管理页（v1.442.0）：壳走全局 WeUI（memories/facts 页同族），本文件只剩
+   倒计时右侧列 / 红字删除 / 空态专属样式 */
+.day-cell {
+  align-items: flex-start;
+}
+
+.day-name {
+  font-size: 30rpx;
+  color: var(--weui-FG-0);
+}
+
+.day-meta {
+  margin-top: 4rpx;
+  font-size: 22rpx;
+  color: var(--wx-fg-weak);
+}
+
+.day-today {
+  color: var(--wx-brand);
+}
+
+.day-del {
+  font-size: 26rpx;
+  color: #fa5151;
+  padding-left: 16rpx;
+  flex-shrink: 0;
+}
+
+.day-empty {
+  font-size: 26rpx;
+  color: var(--wx-fg-weak);
+}
