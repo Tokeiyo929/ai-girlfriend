@@ -41,6 +41,17 @@
   display: block;
 }
 
+/* 视频收藏条（v1.453.0）：聊天页气泡视频同款原生 video 直接回放，宽度撑满内容区
+   16:9 视野比 240 方图更贴视频形态，圆角同图块 */
+.fav-video {
+  width: 320rpx;
+  height: 180rpx;
+  border-radius: 8rpx;
+  margin-bottom: 12rpx;
+  display: block;
+  background: #000;
+}
+
 .content {
   font-size: 30rpx;
   line-height: 1.55;

@@ -5145,6 +5145,19 @@ asyncTests.push(async function testFavVoice() {
   ok("fw.wxss", favwxss.indexOf(".fav-voice {") >= 0 && favwxss.indexOf(".fav-voice.on .fv-bar") >= 0 && favwxss.indexOf("background: var(--wx-brand);") >= 0, "收藏页 wxss：语音条样式落位，播放态波形转品牌绿同聊天页播放中口径");
 });
 
+asyncTests.push(async function testFavVideo() {
+  const chatjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const favjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.js", "utf-8");
+  const favwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.wxml", "utf-8");
+  const favwxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.wxss", "utf-8");
+  ok("fq.fav", chatjs.indexOf("videoPath: \"\", voicePath: \"\"") >= 0 && chatjs.indexOf("if (m.videoPath) {\n      // 视频分支（v1.453.0）") >= 0 && chatjs.indexOf("const dest = DIR + \"/f\" + Date.now() + \".mp4\";") >= 0 && chatjs.indexOf("success: () => { fav.videoPath = dest; done(); },") >= 0, "收藏视频落库（chat.js favoriteMsg）：视频分支把片拷进 /aigf_fav/f{ts}.mp4，分支序同长按菜单链（video→voice→img），拷不下来仍收藏占位字不让收藏空手而归（同图/语音口径）");
+  ok("fq.menu", chatjs.indexOf('items = ["收藏"];\n    } else if (m.voicePath) {') >= 0, "我的视频长按菜单：[视频] 占位无字可复制，只出「收藏」——此前我的视频连收藏入口都没有（视频菜单注释同步升级）");
+  ok("fq.wire", chatjs.indexOf("if (fav.videoPath) {\n      const dest = VIDEO_DIR + \"/v\" + Date.now() + \".mp4\";") >= 0 && chatjs.indexOf("success: () => this.sendFavVideo(dest),") >= 0 && chatjs.indexOf('kind: "video", path, content: "[视频]"') >= 0, "收藏视频再发一次（chat.js consumeFavResend）：片拷回 /aigf_video 回归聊天文件生命周期走 sendFavVideo 常规链（userMedia kind:video 同 ⊕ 相册口径），不传 mode 防 photoShare 错结算");
+  ok("fq.page", favjs.indexOf("videoPath: f.videoPath || \"\",") >= 0 && favjs.indexOf("if (f.videoPath) keep.add(f.videoPath);") >= 0 && favjs.indexOf("videoPath: target.videoPath || \"\",") >= 0, "收藏页接线（favorites.js）：refresh 映射 videoPath，onShow 存储卫生 keepSet 收 videoPath 防孤儿误删（同 v1.452.0 voicePath/merged 图的隐形坑），resend 交接 videoPath");
+  ok("fq.wxml", favwxml.indexOf('<video wx:if="{{item.videoPath}}" class="fav-video"') >= 0 && favwxml.indexOf("controls object-fit=\"contain\"") >= 0, "收藏页 wxml：视频条原生 video 直接回放（聊天页气泡视频同款口径，controls 自带拖动），语音条后文字前");
+  ok("fq.wxss", favwxss.indexOf(".fav-video {") >= 0 && favwxss.indexOf("background: #000;") >= 0, "收藏页 wxss：视频条 16:9 视野（320×180rpx 比 240 方图贴视频形态），黑底圆角同图块");
+});
+
 asyncTests.push(async function testFavorite() {
   // v1.189.0 收藏（微信长按→收藏同构）：消息副本独立留存，清空聊天记录不动它
   const store = require("../miniprogram/utils/store");

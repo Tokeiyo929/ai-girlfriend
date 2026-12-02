@@ -17,6 +17,7 @@
         <view class="fv-bar"></view>
         <text class="fv-sec">{{item.voiceSec}}″</text>
       </view>
+      <video wx:if="{{item.videoPath}}" class="fav-video" src="{{item.videoPath}}" controls object-fit="contain"></video>
       <view wx:if="{{item.content}}" class="content">{{item.content}}</view>
       <view wx:if="{{item.merged}}" class="merge-hint">点开查看 ›</view>
     </view>

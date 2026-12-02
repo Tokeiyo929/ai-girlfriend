@@ -33,6 +33,7 @@ Page({
     favs.forEach((f) => {
       if (f.imgPath) keep.add(f.imgPath);
       if (f.voicePath) keep.add(f.voicePath);
+      if (f.videoPath) keep.add(f.videoPath);
       (f.merged || []).forEach((x) => { if (x.imgPath) keep.add(x.imgPath); });
     });
     cleanDir(DIR, keep);
@@ -48,6 +49,7 @@ Page({
       imgPath: f.imgPath,
       imageMime: f.imageMime || "",
       voicePath: f.voicePath || "",
+      videoPath: f.videoPath || "",
       voiceSec: f.voiceSec || 0,
       merged: f.merged || null,
       mergeCount: f.merged ? f.merged.length : 0
@@ -147,6 +149,7 @@ Page({
       content: target.content,
       imgPath: target.imgPath,
       imageMime: target.imageMime,
+      videoPath: target.videoPath || "",
       voicePath: target.voicePath || "",
       voiceSec: target.voiceSec || 0
     });
