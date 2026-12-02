@@ -23,7 +23,7 @@
 /* 分类 tab 行：微信搜索结果上方同款，选中项深色加粗+绿短线 */
 .tabs {
   display: flex;
-  gap: 48rpx;
+  gap: 28rpx;
   padding: 16rpx 32rpx;
   background: var(--wx-panel);
   border-bottom: 1rpx solid var(--wx-line);
@@ -225,4 +225,25 @@
   line-height: 1.5;
   color: var(--wx-fg-sub);
   word-break: break-all;
+}
+
+/* 链接/文件分类（v1.447.0，微信搜索页同款卡片行）：白卡片行，标题加粗，来源/大小弱灰 */
+.card-cell {
+  padding: 26rpx 32rpx;
+  border-bottom: 1rpx solid var(--wx-line);
+  background: var(--wx-card);
+}
+
+.card-title {
+  font-size: 30rpx;
+  color: var(--wx-fg);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.card-sub {
+  font-size: 24rpx;
+  color: var(--wx-fg-weak);
+  margin-right: auto;
 }

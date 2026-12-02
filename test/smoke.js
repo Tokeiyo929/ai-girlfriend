@@ -3964,6 +3964,12 @@ asyncTests.push(async function testSearchHistory() {
   ok("vs.play", spage.indexOf("wx.createInnerAudioContext()") >= 0 && spage.indexOf("audio.src = m.voicePath") >= 0 && spage.indexOf("onEnded") >= 0 && spage.indexOf("this.audio.stop()") >= 0 && spage.indexOf("this.audio.destroy()") >= 0, "行内播放单例：src 指账本 voicePath，播完/出错复位，停止销毁收口");
   ok("vs.wxml", searchWxml.indexOf('data-tab="voice"') >= 0 && searchWxml.indexOf("wx:elif=\"{{tab === 'date'}}\"") >= 0 && searchWxml.indexOf('catchtap="playVoice"') >= 0 && searchWxml.indexOf('bindtap="onVoiceTap"') >= 0, "第四 tab+date 改显式 elif+新语音块收尾，chip catchtap 播放与整行跳回互不串扰");
   ok("vs.wxss", searchWxss.indexOf(".search-voice-chip") >= 0 && searchWxss.indexOf(".search-voice-chip.playing") >= 0 && searchWxss.indexOf("var(--wx-brand)") >= 0, "语音胶囊样式，播放中绿底高亮");
+  // 查找聊天记录「链接/文件」分类（v1.447.0，微信搜索页链接/文件 tab 同构）：她转的文章卡
+  // 和发来的文件卡此前翻旧只能滚，列表出标题/名字点行跳回原消息（浮层是聊天页职责不重复做）
+  ok("lf.tab", spage.indexOf('if (tab === "link") this.collectLinks()') >= 0 && spage.indexOf('if (tab === "file") this.collectFiles()') >= 0 && spage.indexOf("links: []") >= 0 && spage.indexOf("files: []") >= 0, "链接/文件 tab 切换即收集");
+  ok("lf.collect", spage.indexOf("keep: m.link && !m.recalled") >= 0 && spage.indexOf("keep: m.file && !m.recalled") >= 0 && spage.indexOf("(m.link && m.link.title) || \"\"") >= 0 && spage.indexOf("(m.file && m.file.sizeKB) || 0") >= 0, "卡片列表收 link/file 消息（撤回排除），安全取字段倒序最新在前");
+  ok("lf.wxml", searchWxml.indexOf('data-tab="link"') >= 0 && searchWxml.indexOf('data-tab="file"') >= 0 && searchWxml.indexOf('bindtap="onLinkTap"') >= 0 && searchWxml.indexOf('bindtap="onFileTap"') >= 0 && searchWxml.indexOf("card-title") >= 0, "第六/七 tab+两列表块，点行跳回同一通道");
+  ok("lf.wxss", searchWxss.indexOf(".card-cell") >= 0 && searchWxss.indexOf(".card-title") >= 0 && searchWxss.indexOf("text-overflow: ellipsis") >= 0, "卡片行白底+标题超长省略");
   // 搜一搜（v1.263.0，微信长按→搜一搜 同构）：纯文字消息长按菜单带「搜一搜」，带词跳搜索页
   // 自动查一发（q 参数进页即查+按确认同款入历史）；纯图/视频/[语音]占位不出词不演
   ok("ss.menu", src.split('pick === "搜一搜"').length - 1 === 2 && src.split("this.searchMsg(m)").length - 1 === 2 && src.split('items.push("搜一搜")').length - 1 === 2, "她/他的长按菜单各挂一个搜一搜，统一 items.push 挂菜单末尾（引用/重新生成/撤回位次不动）");

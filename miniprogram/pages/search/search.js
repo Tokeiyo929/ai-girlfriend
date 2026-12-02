@@ -5,6 +5,8 @@
 // v1.200.0 补「日期」分类（微信搜索页 全部/图片/日期 三分类齐）：列出有消息的日子，点某天跳回那天第一条。
 // v1.446.0 补「语音」分类（微信查找聊天内容语音 tab 同构）：账本里她念的 TTS 和我发的录音
 // 想再听只能滚回原位，语音条此刻才有处翻——列表行内直接可播（点行跳回原消息）。
+// v1.447.0 补「链接」「文件」分类（微信搜索页链接/文件 tab 同构）：她转的文章卡和发来的
+// 文件卡点开只有浮层，翻旧卡同样只能滚——列表出标题/名字，点行跳回原消息再点开看。
 const store = require("../../utils/store");
 const config = require("../../utils/config");
 const hs = require("../../utils/historySearch");
@@ -14,13 +16,15 @@ const searchSession = require("../../application/searchSession");
 
 Page({
   data: {
-    tab: "all", // all=全部（文字搜索） img=图片（照片墙） date=日期（日子列表） voice=语音（语音列表）
+    tab: "all", // all=全部（文字搜索） img=图片（照片墙） date=日期（日子列表） voice=语音（语音列表） link=链接（文章卡列表） file=文件（文件卡列表）
     keyword: "",
     results: [],
     searched: false,
     photos: [],
     dates: [],
     voices: [],
+    links: [],
+    files: [],
     playingVoice: "",
     hist: []
   },
@@ -82,7 +86,7 @@ Page({
   },
 
   // 微信搜索分类同构：tab 切换，点「图片」收照片墙、点「日期」收日子列表、
-  // 点「语音」收语音列表（均无需关键词）。离开语音 tab 停掉播放
+  // 点「语音」收语音列表、点「链接/文件」收卡片列表（均无需关键词）。离开语音 tab 停掉播放
   onTabTap(e) {
     const tab = e.currentTarget.dataset.tab;
     if (tab === this.data.tab) return;
@@ -91,6 +95,8 @@ Page({
     if (tab === "img") this.collectPhotos();
     if (tab === "date") this.collectDates();
     if (tab === "voice") this.collectVoices();
+    if (tab === "link") this.collectLinks();
+    if (tab === "file") this.collectFiles();
   },
 
   // 照片墙：账本里所有带图消息倒序（最新在前）。表情包不算图片（sticker 标志排除），
@@ -231,6 +237,50 @@ Page({
   // 点语音行跳回原消息（与结果/照片/日子同一跳转通道），播放中先停
   onVoiceTap(e) {
     this.stopVoice();
+    this.jumpBack(e.currentTarget.dataset.index);
+  },
+
+  // 链接分类（v1.447.0，微信搜索页链接 tab 同构）：她转的链接卡倒序列出，
+  // 标题+来源；点行跳回原消息（浮层看详情是聊天页职责，搜索页不重复做）
+  collectLinks() {
+    const history = store.loadHistory();
+    const links = history
+      .map((m, index) => ({
+        index,
+        title: (m.link && m.link.title) || "",
+        from: (m.link && m.link.from) || "",
+        who: m.role === "user" ? "我" : (config.loadSettings().personaName || "TA"),
+        when: exporter.fmtTime(m.ts),
+        keep: m.link && !m.recalled
+      }))
+      .filter((l) => l.keep)
+      .reverse();
+    this.setData({ links });
+  },
+
+  // 文件分类（v1.447.0，微信搜索页文件 tab 同构）：文件卡倒序列出，名字+大小
+  collectFiles() {
+    const history = store.loadHistory();
+    const files = history
+      .map((m, index) => ({
+        index,
+        name: (m.file && m.file.name) || "",
+        sizeKB: (m.file && m.file.sizeKB) || 0,
+        who: m.role === "user" ? "我" : (config.loadSettings().personaName || "TA"),
+        when: exporter.fmtTime(m.ts),
+        keep: m.file && !m.recalled
+      }))
+      .filter((f) => f.keep)
+      .reverse();
+    this.setData({ files });
+  },
+
+  // 点链接/文件行跳回原消息（同一 jumpBack 通道）
+  onLinkTap(e) {
+    this.jumpBack(e.currentTarget.dataset.index);
+  },
+
+  onFileTap(e) {
     this.jumpBack(e.currentTarget.dataset.index);
   },
 

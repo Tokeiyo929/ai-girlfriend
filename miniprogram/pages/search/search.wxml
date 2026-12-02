@@ -30,12 +30,14 @@
     </view>
   </view>
 
-  <!-- 分类 tab（v1.197.0 图片 + v1.200.0 日期 + v1.446.0 语音，微信搜索页 全部/图片/日期/语音 同构）：选中项加粗+绿短线 -->
+  <!-- 分类 tab（v1.197.0 图片 + v1.200.0 日期 + v1.446.0 语音 + v1.447.0 链接/文件，微信搜索页 tab 家族同构）：选中项加粗+绿短线 -->
   <view class="tabs">
     <view class="tab {{tab === 'all' ? 'on' : ''}}" data-tab="all" bindtap="onTabTap">全部</view>
     <view class="tab {{tab === 'img' ? 'on' : ''}}" data-tab="img" bindtap="onTabTap">图片</view>
     <view class="tab {{tab === 'date' ? 'on' : ''}}" data-tab="date" bindtap="onTabTap">日期</view>
     <view class="tab {{tab === 'voice' ? 'on' : ''}}" data-tab="voice" bindtap="onTabTap">语音</view>
+    <view class="tab {{tab === 'link' ? 'on' : ''}}" data-tab="link" bindtap="onTabTap">链接</view>
+    <view class="tab {{tab === 'file' ? 'on' : ''}}" data-tab="file" bindtap="onTabTap">文件</view>
   </view>
 
   <!-- 全部 tab：文字搜索结果列表 -->
@@ -97,7 +99,7 @@
 
   <!-- 语音 tab（v1.446.0，微信查找聊天内容语音 tab 同构）：全部语音消息倒序，
        行内 chip 直接播（播放中变「停止」），点行其余处跳回原消息；转写文字灰字随行 -->
-  <block wx:else>
+  <block wx:elif="{{tab === 'voice'}}">
     <view class="voice-list">
       <view
         wx:for="{{voices}}"
@@ -118,6 +120,47 @@
         <view wx:if="{{item.text}}" class="voice-transcript">{{item.text}}</view>
       </view>
       <view wx:if="{{!voices.length}}" class="empty">还没有语音</view>
+    </view>
+  </block>
+
+  <!-- 链接 tab（v1.447.0，微信搜索页链接 tab 同构）：她转的链接卡倒序，标题+来源灰字，
+       点行跳回原消息再点卡看浮层（浮层是聊天页职责不重复做） -->
+  <block wx:elif="{{tab === 'link'}}">
+    <view class="card-list">
+      <view
+        wx:for="{{links}}"
+        wx:key="index"
+        class="card-cell"
+        data-index="{{item.index}}"
+        bindtap="onLinkTap"
+      >
+        <view class="card-title">{{item.title}}</view>
+        <view class="head-row">
+          <text class="card-sub">{{item.from}}</text>
+          <text class="who">{{item.who}} · {{item.when}}</text>
+        </view>
+      </view>
+      <view wx:if="{{!links.length}}" class="empty">还没有链接</view>
+    </view>
+  </block>
+
+  <!-- 文件 tab（v1.447.0，微信搜索页文件 tab 同构）：文件卡倒序，名字+大小灰字 -->
+  <block wx:else>
+    <view class="card-list">
+      <view
+        wx:for="{{files}}"
+        wx:key="index"
+        class="card-cell"
+        data-index="{{item.index}}"
+        bindtap="onFileTap"
+      >
+        <view class="card-title">{{item.name}}</view>
+        <view class="head-row">
+          <text class="card-sub">{{item.sizeKB}} KB</text>
+          <text class="who">{{item.who}} · {{item.when}}</text>
+        </view>
+      </view>
+      <view wx:if="{{!files.length}}" class="empty">还没有文件</view>
     </view>
   </block>
 </view>
