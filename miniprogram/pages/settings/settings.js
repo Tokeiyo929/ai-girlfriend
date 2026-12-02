@@ -4,8 +4,12 @@ const memory = require("../../utils/memory");
 const trending = require("../../utils/trending");
 const hisData = require("../../utils/hisData");
 const roles = require("../../utils/roles");
+const backup = require("../../utils/backup");
 const { cleanDir } = require("../../utils/cleanup");
 const files = require("../../platform/files");
+const storage = require("../../platform/storage");
+
+const fsm = files.manager();
 
 const EFFORTS = ["low", "high", "max"];
 const EFFORT_LABELS = { low: "快", high: "均衡", max: "深想" };
@@ -235,5 +239,92 @@ Page({
   onStatusClear() {
     store.saveMyStatus(null);
     this.setData({ myStatus: null });
+  },
+
+  // ---- 聊天备份（v1.433.0，微信「聊天记录备份与迁移」同构；ChatGPT-Web/LobeChat 导出导入同款）：
+  // 全部 aigf_* 数据键（聊天记录/记忆/档案/世界书/收藏清单…）打包 JSON 转发到微信，从聊天
+  // 记录选回文件覆盖恢复。图片等用户目录文件不包含（JSON 装不下二进制），确认弹窗写明——
+  // 文字与清单是丢不起的资产，聊天记录/记忆只存在手机，换机或误删全靠这一份。
+  onBackup() {
+    wx.showActionSheet({
+      itemList: ["导出备份到微信", "从微信导入备份"],
+      success: (res) => {
+        if (res.tapIndex === 0) this.backupExport();
+        else this.backupImport();
+      }
+    });
+  },
+
+  backupExport() {
+    const info = wx.getStorageInfoSync();
+    const data = {};
+    backup.pickDataKeys(info.keys).forEach((k) => {
+      data[k] = wx.getStorageSync(k);
+    });
+    const d = new Date();
+    const two = (n) => (n < 10 ? "0" + n : "" + n);
+    const stamp =
+      d.getFullYear() + two(d.getMonth() + 1) + two(d.getDate()) + "_" + two(d.getHours()) + two(d.getMinutes());
+    const dir = files.root() + "/aigf_backup";
+    const name = "aigf_backup_" + stamp + ".json";
+    fsm.mkdir({
+      dirPath: dir,
+      recursive: true,
+      complete: () => {
+        fsm.writeFile({
+          filePath: dir + "/" + name,
+          data: JSON.stringify(backup.packPayload(data, d.toISOString())),
+          success: () => {
+            wx.shareFileMessage({
+              filePath: dir + "/" + name,
+              fileName: name,
+              fail: () => wx.showToast({ title: "没发出去（文件已留在手机）", icon: "none" })
+            });
+          },
+          fail: () => wx.showToast({ title: "备份写盘失败", icon: "none" })
+        });
+      }
+    });
+  },
+
+  backupImport() {
+    wx.chooseMessageFromFile({
+      count: 1,
+      type: "file",
+      success: (res) => {
+        const f = res.tempFiles && res.tempFiles[0];
+        if (!f) return;
+        fsm.readFile({
+          filePath: f.path,
+          encoding: "utf8",
+          success: (r) => {
+            const parsed = backup.parsePayload(r.data);
+            if (!parsed.ok) {
+              wx.showToast({ title: parsed.error, icon: "none" });
+              return;
+            }
+            const plan = backup.planRestore(parsed.data, wx.getStorageInfoSync().keys);
+            const when = parsed.exportedAt ? "，备份时间 " + parsed.exportedAt.slice(0, 10) : "";
+            wx.showModal({
+              title: "导入备份",
+              content:
+                "将覆盖现有全部数据（聊天记录、记忆、收藏等 " + parsed.count + " 类" + when +
+                "），图片文件不包含。确定导入？",
+              confirmText: "覆盖导入",
+              confirmColor: "#fa5151",
+              success: (m) => {
+                if (!m.confirm) return;
+                Object.keys(plan.write).forEach((k) => storage.set(k, plan.write[k]));
+                plan.remove.forEach((k) => storage.remove(k));
+                wx.showToast({ title: "已恢复", icon: "success" });
+                setTimeout(() => wx.reLaunch({ url: "/pages/chat/chat" }), 600); // 全页重载，各页回开屏读新账
+              }
+            });
+          },
+          fail: () => wx.showToast({ title: "文件读不出来", icon: "none" })
+        });
+      },
+      fail() {}
+    });
   }
 });

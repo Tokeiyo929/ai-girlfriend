@@ -5822,6 +5822,23 @@ asyncTests.push(async function testHerlink() {
   ok("rq.dir-require-none", bad.length === 0, "relative require 不得指向目录——微信无 index.js 目录解析，Node 能过但真机/IDE 编译期 module not defined 白屏。当前违例：" + (bad.join(", ") || "无"));
 }
 
+asyncTests.push(async function testBackup() {
+  // v1.433.0 聊天备份（微信「聊天记录备份与迁移」同构；ChatGPT-Web/LobeChat 导出导入同款思路）：
+  // 纯逻辑模块 + 设置页入口——全部 aigf_* 数据键打包 JSON shareFileMessage 转发出去，
+  // chooseMessageFromFile 选回覆盖恢复（图片文件不包含，确认弹窗写明）。文字与清单才是丢不起的。
+  const read = (p) => require("fs").readFileSync(__dirname + "/../miniprogram/" + p, "utf-8");
+  const bkSrc = read("utils/backup.js");
+  const settingsSrc = read("pages/settings/settings.js");
+  const settingsWxml = read("pages/settings/settings.wxml");
+  ok("bk.mod", bkSrc.indexOf('const APP = "aigf"') >= 0 && bkSrc.indexOf("const SCHEMA = 1") >= 0 && bkSrc.indexOf("pickDataKeys") >= 0 && bkSrc.indexOf("packPayload") >= 0 && bkSrc.indexOf("parsePayload") >= 0 && bkSrc.indexOf("planRestore") >= 0, "备份纯逻辑模块：app/schema 版本戳 + 数据键收集 + 打包/解析/恢复计划全纯函数（Node 可测，exporter.js 同家族）");
+  ok("bk.pack", bkSrc.indexOf("app: APP") >= 0 && bkSrc.indexOf("schema: SCHEMA") >= 0 && bkSrc.indexOf("exportedAt") >= 0, "打包带 app/schema/exportedAt 版本戳，schema 升版本时 parse 拒旧拒新明示");
+  ok("bk.parse", bkSrc.indexOf("文件不是合法的 JSON") >= 0 && bkSrc.indexOf("不是本应用的备份文件") >= 0 && bkSrc.indexOf("备份文件版本不兼容") >= 0 && bkSrc.indexOf("备份内容缺失") >= 0 && bkSrc.indexOf("pickDataKeys(Object.keys(obj.data))") >= 0, "解析四类不合法各有明示错误文案，外星键过滤（只收 aigf_* + girlfriend 遗留键）");
+  ok("bk.plan", bkSrc.indexOf("planRestore(data, currentKeys)") >= 0 && bkSrc.indexOf("!inBackup[k]") >= 0, "恢复计划：备份有→写回，现在有备份没有→删（完整迁移不留残键，备份时的清空态恢复出来也是清空态）");
+  ok("bk.ui", settingsWxml.indexOf('bindtap="onBackup"') >= 0 && settingsWxml.indexOf("聊天备份") >= 0 && settingsSrc.indexOf('require("../../utils/backup")') >= 0 && settingsSrc.indexOf("wx.getStorageInfoSync()") >= 0 && settingsSrc.indexOf("backup.pickDataKeys(info.keys)") >= 0, "设置页「更多」备份入口：全量收集 storage 键（键随版本增减不维护手写清单），actionSheet 二选一");
+  ok("bk.export", settingsSrc.indexOf("aigf_backup") >= 0 && settingsSrc.indexOf("wx.shareFileMessage") >= 0 && settingsSrc.indexOf("backup.packPayload(data") >= 0 && settingsSrc.indexOf("没发出去（文件已留在手机）") >= 0, "导出：JSON 落盘用户目录 aigf_backup → shareFileMessage 转发（发文件传输助手=上电脑留存），发送取消不误导");
+  ok("bk.import", settingsSrc.indexOf("wx.chooseMessageFromFile") >= 0 && settingsSrc.indexOf("backup.parsePayload(r.data)") >= 0 && settingsSrc.indexOf("backup.planRestore(parsed.data") >= 0 && settingsSrc.indexOf("覆盖导入") >= 0 && settingsSrc.indexOf("wx.reLaunch") >= 0, "导入：从聊天记录选文件 → 解析校验 → 红字确认覆盖 → 写回+删残键 → reLaunch 全页重载各页重读新账");
+});
+
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：
   // v1.2.7 修「收尾丢断言」；v1.3.0 起改串行——原来 push 已启动的 IIFE，同步段立刻执行，

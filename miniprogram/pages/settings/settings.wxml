@@ -122,6 +122,12 @@
 
   <view class="weui-cells__title">更多</view>
   <view class="weui-cells">
+    <!-- 聊天备份（v1.433.0，微信「聊天记录备份与迁移」同构）：全部本地数据打包转发到微信，
+         从聊天记录选回恢复——聊天记录/记忆/档案只存在手机，换机或误删全靠这一份 -->
+    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="onBackup">
+      <view class="weui-cell__hd"><view class="weui-label">聊天备份</view></view>
+      <view class="weui-cell__bd tap-value">导出到微信 / 从微信恢复</view>
+    </view>
   </view>
 
   <view class="weui-btn-area">
