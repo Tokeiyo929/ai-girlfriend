@@ -18,6 +18,13 @@
         <text class="fv-sec">{{item.voiceSec}}″</text>
       </view>
       <video wx:if="{{item.videoPath}}" class="fav-video" src="{{item.videoPath}}" controls object-fit="contain"></video>
+      <view wx:if="{{item.file}}" class="fav-file">
+        <view class="ff-badge {{item.file.kind}}">{{item.file.kind === "other" ? "文" : item.file.kind.toUpperCase()}}</view>
+        <view class="ff-meta">
+          <text class="ff-name">{{item.file.name}}</text>
+          <text class="ff-size">{{item.file.sizeKB}}KB</text>
+        </view>
+      </view>
       <view wx:if="{{item.content}}" class="content">{{item.content}}</view>
       <view wx:if="{{item.merged}}" class="merge-hint">点开查看 ›</view>
     </view>

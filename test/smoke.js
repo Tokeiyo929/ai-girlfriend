@@ -5127,7 +5127,7 @@ asyncTests.push(async function testMultiMerge() {
   const favwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.wxml", "utf-8");
   const favwxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.wxss", "utf-8");
   ok("mu.keep", favjs.indexOf("(f.merged || []).forEach((x) => { if (x.imgPath) keep.add(x.imgPath); });") >= 0 && favjs.indexOf("cleanDir(DIR, keep);") >= 0, "cleanDir keepSet 收聊天记录卡内图（图挂在 merged[].imgPath 不在 f.imgPath，不收进来会被当孤儿误删——存储卫生的隐形坑）");
-  ok("mu.page", favjs.indexOf("openMerge(e) {") >= 0 && favjs.indexOf("if (!target || !target.merged) return;") >= 0 && favjs.indexOf('itemList: merged ? ["删除"] : ["再发一次", "删除"]') >= 0 && favjs.indexOf("previewMergeImg") >= 0 && favjs.indexOf("wx.previewImage({ urls, current:") >= 0, "收藏页接线：点 merged 卡 openMerge 进浮层（非卡点开无效），长按菜单整卡只出删除（整卡重发会原样灌回一遍对话没有价值），卡内图 previewMergeImg 全屏预览（urls 收本卡全部图 current 指当前，同聊天页照片墙）");
+  ok("mu.page", favjs.indexOf("openMerge(e) {") >= 0 && favjs.indexOf("if (!target || !target.merged) return;") >= 0 && favjs.indexOf("const merged = !!target.merged;") >= 0 && favjs.indexOf("onlyDelete ? [\"删除\"] : [\"再发一次\", \"删除\"]") >= 0 && favjs.indexOf("previewMergeImg") >= 0 && favjs.indexOf("wx.previewImage({ urls, current:") >= 0, "收藏页接线：点 merged 卡 openMerge 进浮层（非卡点开无效），长按菜单整卡只出删除（整卡重发会原样灌回一遍对话没有价值；v1.454.0 收窄扩到她发文件无本体卡），卡内图 previewMergeImg 全屏预览（urls 收本卡全部图 current 指当前，同聊天页照片墙）");
   ok("mu.fwxml", favwxml.indexOf("class=\"cell {{item.merged ? 'merge' : ''}}\"") >= 0 && favwxml.indexOf('class="merge-mask" bindtap="closeMerge"') >= 0 && favwxml.indexOf("merge-bubble {{item.role === 'user' ? 'me' : ''}}") >= 0 && favwxml.indexOf('wx:if="{{item.text}}"') >= 0 && favwxml.indexOf('catchtap="previewMergeImg"') >= 0, "收藏页 wxml：merged 卡可点+「点开查看 ›」链色提示，浮层 role 左右分侧同聊天页（她左他右），纯图行空气泡不渲染（text 有值才出泡），卡内图 catchtap 阻冒泡防点图收浮层");
   ok("mu.fwxss", favwxss.indexOf(".merge-panel") >= 0 && favwxss.indexOf(".merge-bubble.me {") >= 0 && favwxss.indexOf("background: var(--wx-brand);") >= 0 && favwxss.indexOf(".merge-img {") >= 0, "收藏页 wxss：merge-* 全套落位（白卡浮层/他侧品牌绿泡同聊天页 token/图块 aspectFit），卡描边区分普通收藏");
 });
@@ -5156,6 +5156,18 @@ asyncTests.push(async function testFavVideo() {
   ok("fq.page", favjs.indexOf("videoPath: f.videoPath || \"\",") >= 0 && favjs.indexOf("if (f.videoPath) keep.add(f.videoPath);") >= 0 && favjs.indexOf("videoPath: target.videoPath || \"\",") >= 0, "收藏页接线（favorites.js）：refresh 映射 videoPath，onShow 存储卫生 keepSet 收 videoPath 防孤儿误删（同 v1.452.0 voicePath/merged 图的隐形坑），resend 交接 videoPath");
   ok("fq.wxml", favwxml.indexOf('<video wx:if="{{item.videoPath}}" class="fav-video"') >= 0 && favwxml.indexOf("controls object-fit=\"contain\"") >= 0, "收藏页 wxml：视频条原生 video 直接回放（聊天页气泡视频同款口径，controls 自带拖动），语音条后文字前");
   ok("fq.wxss", favwxss.indexOf(".fav-video {") >= 0 && favwxss.indexOf("background: #000;") >= 0, "收藏页 wxss：视频条 16:9 视野（320×180rpx 比 240 方图贴视频形态），黑底圆角同图块");
+});
+
+asyncTests.push(async function testFavFile() {
+  const chatjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const favjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.js", "utf-8");
+  const favwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.wxml", "utf-8");
+  const favwxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.wxss", "utf-8");
+  ok("ff.fav", chatjs.indexOf("file: null, role: m.role") >= 0 && chatjs.indexOf("if (m.file) {\n      // 文件分支（v1.454.0）") >= 0 && chatjs.indexOf('const ext = /\\.([a-z0-9]+)$/i.exec(m.file.name);') >= 0 && chatjs.indexOf("success: () => { fav.file.path = dest; done(); },") >= 0 && chatjs.indexOf("if (!m.file.path) { done(); return; }") >= 0, "收藏文件落库（chat.js favoriteMsg）：file {name,kind,sizeKB,path} 落收藏记录，我发的本体拷进 /aigf_fav（后缀从名字取同 ⊕ 正则），她发的卡无本体只落名字角标（v1.409.0 同构收窄）；拷不下来仍收藏名字卡");
+  ok("ff.wire", chatjs.indexOf("if (fav.file && fav.file.path) {") >= 0 && chatjs.indexOf("const dest = MYFILE_DIR + \"/c\" + Date.now()") >= 0 && chatjs.indexOf("success: () => this.sendFavFile(dest, fav.file),") >= 0 && chatjs.indexOf("this.requestAi(messages, myfile.note(file.name, file.sizeKB));") >= 0, "收藏文件再发一次（chat.js consumeFavResend）：本体拷回 /aigf_file 走 sendFavFile 常规链（userFile 落账 + myfile.note 轻锚同 ⊕ 发文件口径），她的卡无本体长按已收窄成只删除到不了这里");
+  ok("ff.page", favjs.indexOf("file: f.file || null,") >= 0 && favjs.indexOf("if (f.file && f.file.path) keep.add(f.file.path);") >= 0 && favjs.indexOf("const deadFile = !!(target.file && !target.file.path);") >= 0 && favjs.indexOf("file: target.file || null") >= 0, "收藏页接线（favorites.js）：refresh 映射 file 且 content 排除文件占位（文件名走文件条同语音占位不冒充文字口径），onShow 存储卫生 keepSet 收 file.path 防孤儿误删，resend 交接 file，长按菜单她发文件（无本体）收窄成只删除");
+  ok("ff.wxml", favwxml.indexOf('class="ff-badge {{item.file.kind}}"') >= 0 && favwxml.indexOf('item.file.kind === "other" ? "文" : item.file.kind.toUpperCase()') >= 0 && favwxml.indexOf("{{item.file.name}}") >= 0 && favwxml.indexOf("{{item.file.sizeKB}}KB") >= 0, "收藏页 wxml：文件条聊天页文件卡同款形态——kind 色块字标（other 降级「文」）+名字+大小灰字");
+  ok("ff.wxss", favwxss.indexOf(".fav-file {") >= 0 && favwxss.indexOf(".ff-badge.pdf") >= 0 && favwxss.indexOf(".ff-badge.docx") >= 0 && favwxss.indexOf(".ff-badge.xlsx") >= 0, "收藏页 wxss：文件条样式落位，pdf红/docx蓝/xlsx绿三色角标同聊天页她发文件色板，未识别灰底");
 });
 
 asyncTests.push(async function testFavorite() {
@@ -5195,7 +5207,7 @@ asyncTests.push(async function testFavorite() {
 asyncTests.push(async function testFavResend() {
   // v1.194.0 收藏转发回聊天（微信收藏→转发到聊天同构）：长按菜单升级为 [再发一次, 删除]
   const favSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.js", "utf-8");
-  ok("fr.sheet", favSrc.indexOf('itemList: merged ? ["删除"] : ["再发一次", "删除"]') >= 0 && favSrc.indexOf("if (!merged && res.tapIndex === 0) this.resend(target);") >= 0 && favSrc.indexOf("res.tapIndex === (merged ? 0 : 1)") >= 0, "长按菜单 [再发一次, 删除]；聊天记录卡（v1.451.0 多选合并收藏）只出删除——整卡重发会原样灌回一遍对话，没有再发一次的价值");
+  ok("fr.sheet", favSrc.indexOf("const onlyDelete = merged || deadFile;") >= 0 && favSrc.indexOf('itemList: onlyDelete ? ["删除"] : ["再发一次", "删除"]') >= 0 && favSrc.indexOf("if (!onlyDelete && res.tapIndex === 0) this.resend(target);") >= 0 && favSrc.indexOf("res.tapIndex === (onlyDelete ? 0 : 1)") >= 0, "长按菜单 [再发一次, 删除]；聊天记录卡（v1.451.0 多选合并收藏）与她发文件卡（v1.454.0，无本体再发只会发出空卡）只出删除——没有再发一次的价值");
   ok("fr.handoff", (favSrc.indexOf('setStorageSync("favResend"') >= 0 || favSrc.indexOf('handoffs.put("favResend"') >= 0) && favSrc.indexOf("wx.navigateBack()") >= 0 && favSrc.indexOf("content: target.content") >= 0 && favSrc.indexOf("imgPath: target.imgPath") >= 0, "只交接不落库，回聊天页消费");
   ok("fr.del", favSrc.indexOf("this.removeItem(index)") >= 0 && favSrc.indexOf("favs.splice(index, 1)") >= 0, "删除仍只删收藏副本");
   const chat = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");

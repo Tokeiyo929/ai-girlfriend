@@ -34,6 +34,7 @@ Page({
       if (f.imgPath) keep.add(f.imgPath);
       if (f.voicePath) keep.add(f.voicePath);
       if (f.videoPath) keep.add(f.videoPath);
+      if (f.file && f.file.path) keep.add(f.file.path);
       (f.merged || []).forEach((x) => { if (x.imgPath) keep.add(x.imgPath); });
     });
     cleanDir(DIR, keep);
@@ -45,11 +46,12 @@ Page({
       index: i,
       who: f.role === "user" ? "我" : (config.loadSettings().personaName || "TA"),
       when: exporter.fmtTime(f.savedAt || f.ts),
-      content: f.content === "[语音]" ? "" : f.content, // 占位不冒充文字（v1.446 语音分类页同口径），有转写才显字
+      content: f.content === "[语音]" || f.file ? "" : f.content, // 占位不冒充文字（v1.446 语音分类页同口径），文件名走文件条、语音有转写才显字
       imgPath: f.imgPath,
       imageMime: f.imageMime || "",
       voicePath: f.voicePath || "",
       videoPath: f.videoPath || "",
+      file: f.file || null,
       voiceSec: f.voiceSec || 0,
       merged: f.merged || null,
       mergeCount: f.merged ? f.merged.length : 0
@@ -125,17 +127,20 @@ Page({
   },
 
   // 长按菜单（v1.194.0，微信长按菜单形态）：再发一次（转发回聊天）/ 删除。
-  // 聊天记录卡（v1.451.0）只出删除——整卡重发会原样灌回一遍对话，没有再发一次的价值
+  // 聊天记录卡（v1.451.0）只出删除——整卡重发会原样灌回一遍对话，没有再发一次的价值；
+  // 她发的文件卡（v1.454.0）无本体（v1.409.0 同构收窄），再发只会发出一张空卡，同收窄
   onItemLongPress(e) {
     const index = e.currentTarget.dataset.index;
     const target = this.data.items[index];
     if (!target) return;
     const merged = !!target.merged;
+    const deadFile = !!(target.file && !target.file.path);
+    const onlyDelete = merged || deadFile;
     wx.showActionSheet({
-      itemList: merged ? ["删除"] : ["再发一次", "删除"],
+      itemList: onlyDelete ? ["删除"] : ["再发一次", "删除"],
       success: (res) => {
-        if (!merged && res.tapIndex === 0) this.resend(target);
-        if (res.tapIndex === (merged ? 0 : 1)) this.removeItem(index);
+        if (!onlyDelete && res.tapIndex === 0) this.resend(target);
+        if (res.tapIndex === (onlyDelete ? 0 : 1)) this.removeItem(index);
       }
     });
   },
@@ -151,7 +156,8 @@ Page({
       imageMime: target.imageMime,
       videoPath: target.videoPath || "",
       voicePath: target.voicePath || "",
-      voiceSec: target.voiceSec || 0
+      voiceSec: target.voiceSec || 0,
+      file: target.file || null
     });
     wx.navigateBack();
   },

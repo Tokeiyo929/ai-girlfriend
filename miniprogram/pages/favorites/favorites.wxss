@@ -52,6 +52,55 @@
   background: #000;
 }
 
+/* 文件收藏条（v1.454.0）：聊天页文件卡同款形态——色块字标（kind 大写，other 降级「文」）
+   +名字+大小灰字，白卡描边同聊天页文件卡 */
+.fav-file {
+  display: flex;
+  align-items: center;
+  padding: 16rpx 20rpx;
+  border: 1rpx solid #e5e5e5;
+  border-radius: 8rpx;
+  margin-bottom: 12rpx;
+}
+
+.ff-badge {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 8rpx;
+  color: #fff;
+  font-size: 22rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 20rpx;
+  background: #9aa0a6;
+}
+
+.ff-badge.pdf { background: #e05d44; }
+.ff-badge.docx { background: #4a89dc; }
+.ff-badge.xlsx { background: #3cba7c; }
+
+.ff-meta {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ff-name {
+  font-size: 28rpx;
+  color: #333;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ff-size {
+  font-size: 22rpx;
+  color: #999;
+  margin-top: 6rpx;
+}
+
 .content {
   font-size: 30rpx;
   line-height: 1.55;

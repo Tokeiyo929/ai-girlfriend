@@ -403,6 +403,24 @@ Page({
     const fav = handoffs.take("favResend");
     if (!fav) return;
     if (this.data.streaming || this.unloaded || !this.checkApiKey()) return;
+    // 文件收藏再发一次（v1.454.0，微信收藏文件→转发到聊天同构）：本体拷回 /aigf_file
+    // 走 sendFavFile 常规链（userFile 落账 + myfile.note 轻锚同 ⊕ 发文件口径）；
+    // 她发的卡无本体，收藏夹长按已收窄成只删除，到不了这里
+    if (fav.file && fav.file.path) {
+      const ext = /\.([a-z0-9]+)$/i.exec(fav.file.name);
+      const dest = MYFILE_DIR + "/c" + Date.now() + (ext ? "." + ext[1].toLowerCase() : "");
+      fsm.mkdir({
+        dirPath: MYFILE_DIR,
+        recursive: true,
+        complete: () => fsm.copyFile({
+          srcPath: fav.file.path,
+          destPath: dest,
+          success: () => this.sendFavFile(dest, fav.file),
+          fail: () => wx.showToast({ title: "文件没存下来", icon: "none" })
+        })
+      });
+      return;
+    }
     // 视频收藏再发一次（v1.453.0，微信收藏视频→转发到聊天同构）：视频拷回 /aigf_video
     // （收藏视频在 /aigf_fav 独立存活，发出的视频回归聊天文件生命周期）走 sendFavVideo 常规链
     if (fav.videoPath) {
@@ -475,6 +493,17 @@ Page({
     this._absenceSettledAt = turn.absenceSettledAt;
     if (turn.cityShift) this._cityShift = turn.cityShift;
     this.requestAi(messages);
+  },
+
+  // 收藏文件再发（v1.454.0，微信收藏文件→转发到聊天同构）：userFile 落账走常规链，
+  // sysExtra 带 myfile.note 轻锚同 ⊕ 发文件口径（她主动接住这文件聊起来）
+  sendFavFile(path, file) {
+    if (this.unloaded || !file) return;
+    const userMsg = messageComposer.userFile({ id: "m" + this.msgSeq++, name: file.name, kind: file.kind, sizeKB: file.sizeKB, path, ts: Date.now() });
+    if (!userMsg) return;
+    const messages = this.messages.concat(userMsg);
+    store.saveHistory(messages);
+    this.requestAi(messages, myfile.note(file.name, file.sizeKB));
   },
 
   // 语音通话交接（v1.262.0）：通话页挂断把整段放 callTranscript（单条 storage 交接，
@@ -2460,10 +2489,13 @@ Page({
   // 语音收藏（v1.452.0，微信长按语音→收藏同构）：音同样拷进 /aigf_fav——此前她的语音
   // 收藏只剩转写字、我的语音连收藏入口都没有；想反复听的那句话得把声音留住。
   // 视频收藏（v1.453.0，微信长按视频→收藏同构）：视频拷进 /aigf_fav——收藏夹里视频
-  // 同样断形：只剩 [视频] 占位字，画面没处看。分支序同长按菜单链（video→voice→img）。
+  // 同样断形：只剩 [视频] 占位字，画面没处看。媒体分支序 video→file→voice→img。
+  // 文件收藏（v1.454.0，微信长按文件→收藏同构）：file {name,kind,sizeKB,path} 落收藏
+  // 记录——我发的文件本体在 /aigf_file，拷进 /aigf_fav 收藏夹里能再发；她发的卡只是
+  // 展示（v1.409.0 同构收窄，无本体），收藏只落名字角标，path 空收藏夹不出再发。
   favoriteMsg(m) {
     if (m.recalled) return;
-    const fav = { content: m.content || "", imgPath: "", imageMime: m.imageMime || "", videoPath: "", voicePath: "", voiceSec: 0, role: m.role, ts: m.ts, savedAt: Date.now() };
+    const fav = { content: m.content || "", imgPath: "", imageMime: m.imageMime || "", videoPath: "", voicePath: "", voiceSec: 0, file: null, role: m.role, ts: m.ts, savedAt: Date.now() };
     const done = () => {
       const favs = store.loadFavorites();
       favs.push(fav);
@@ -2482,6 +2514,27 @@ Page({
           srcPath: m.videoPath,
           destPath: dest,
           success: () => { fav.videoPath = dest; done(); },
+          fail: done
+        })
+      });
+      return;
+    }
+    if (m.file) {
+      // 文件分支（v1.454.0）：本体在的（我发的）拷进 /aigf_fav，后缀从名字取（⊕ 同款正则）；
+      // 拷不下来仍收藏名字卡，不让收藏空手而归
+      fav.file = { name: m.file.name, kind: m.file.kind, sizeKB: m.file.sizeKB, path: "" };
+      if (!m.file.path) { done(); return; }
+      const fsm = files.manager();
+      const DIR = files.root() + "/aigf_fav";
+      const ext = /\.([a-z0-9]+)$/i.exec(m.file.name);
+      const dest = DIR + "/f" + Date.now() + (ext ? "." + ext[1].toLowerCase() : "");
+      fsm.mkdir({
+        dirPath: DIR,
+        recursive: true,
+        complete: () => fsm.copyFile({
+          srcPath: m.file.path,
+          destPath: dest,
+          success: () => { fav.file.path = dest; done(); },
           fail: done
         })
       });
