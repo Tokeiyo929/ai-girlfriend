@@ -322,6 +322,10 @@
               <view class="plus-cell" bindtap="onPlusContact">
                   <view class="plus-icon-contact"></view><view class="plus-label">名片</view>
                 </view>
+              <!-- 音乐（v1.459.0，微信 ⊕→音乐 同构）：分享人物志歌单给她，链路见 onPlusMusic -->
+              <view class="plus-cell" bindtap="onPlusMusic">
+                  <view class="plus-icon-music"></view><view class="plus-label">音乐</view>
+                </view>
         </view>
       </swiper-item>
       <swiper-item>
@@ -422,6 +426,23 @@
         <view class="ctpick-main">
           <view class="ctpick-name">{{item.name}}</view>
           <view class="ctpick-role">{{item.role}}</view>
+        </view>
+      </view>
+    </view>
+    <view class="ctpick-hint">点选即发 · 点空白处取消</view>
+  </view>
+
+  <!-- 音乐选择浮层（v1.459.0，微信 ⊕→音乐→选歌 同构）：人物志歌单四首列表，点选即发歌卡
+       到当前对话；点遮罩取消零落库（微信选歌页取消同款零打扰） -->
+  <view wx:if="{{musicPickOpen}}" class="plus-mask" bindtap="closeMusicPick"></view>
+  <view wx:if="{{musicPickOpen}}" class="plus-panel contact-panel open">
+    <view class="ctpick-title">分享音乐</view>
+    <view class="ctpick-list">
+      <view wx:for="{{songList}}" wx:key="title" class="ctpick-cell" data-index="{{index}}" bindtap="pickSong">
+        <view class="ctpick-ava music-ava">♪</view>
+        <view class="ctpick-main">
+          <view class="ctpick-name">{{item.title}}</view>
+          <view class="ctpick-role">{{item.artist}}</view>
         </view>
       </view>
     </view>

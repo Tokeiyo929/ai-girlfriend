@@ -17,6 +17,7 @@ const reminder = require("../../utils/reminder"); // 消息提醒（v1.415.0，�
 const days = require("../../utils/days"); // 纪念日账（v1.442.0）；v1.443.0 当天提醒条走 banner()
 const myfile = require("../../utils/myfile"); // 我发文件（v1.450.0，微信 ⊕→文件 同构）：kind 角标+注入语
 const contactBook = require("../../utils/contact"); // 我推荐名片（v1.458.0，微信 ⊕→名片 同构）：可推的人就是人物志 friends 卷五人
+const songBook = require("../../utils/song"); // 我分享歌曲（v1.459.0，微信 ⊕→音乐 同构）：可发的就是人物志歌单四首，同名片双向用卷宗口径
 const chatSession = require("../../application/chatSession");
 const handoffs = require("../../application/handoffs");
 const messageComposer = require("../../application/messageComposer");
@@ -157,6 +158,8 @@ Page({
     // 名片选择浮层（v1.458.0，微信推荐名片→选联系人同构收窄）：可推的人就是 friends 卷五人
     contactPickOpen: false,
     contactList: [],
+    musicPickOpen: false,
+    songList: [],
     // 表情包面板（v1.191.0）：贴纸路径清单，面板打开时从 storage 刷新；与加号面板互斥
     stickers: [],
     stickerOpen: false,
@@ -763,6 +766,33 @@ Page({
 
   closeContactPick() {
     this.setData({ contactPickOpen: false });
+  },
+
+  // 我分享歌曲（v1.459.0，微信 ⊕→音乐 同构）：她能分享她的单曲循环（v1.270.0 她→他），
+  // 他也能把音乐分享给她——同一份人物志歌单双向用，同名片 v1.458.0 双向口径。浮层列出
+  // 四首点选即发：userSong 落账 role:"user" 带 song 进 LLM 历史（他真实分享过的歌要被
+  // 记住），content "[歌曲] 标题" 文字层；本轮 sysExtra 注入她能接住的轻锚（音乐分享卡
+  // 上只有歌名和歌手，why 是她的口吻循环理由不给模型——他知道的是「你把歌分享给他」）。
+  // 点遮罩取消零落库（微信选歌页取消同款零打扰）
+  onPlusMusic() {
+    this.dismissPlus();
+    if (this.data.streaming || !this.checkApiKey()) return;
+    this.setData({ musicPickOpen: true, songList: songBook.SONGS });
+  },
+
+  pickSong(e) {
+    const s = songBook.SONGS[e.currentTarget.dataset.index];
+    if (!s) return;
+    this.setData({ musicPickOpen: false });
+    const userMsg = messageComposer.userSong({ id: "m" + this.msgSeq++, title: s.title, artist: s.artist, ts: Date.now() });
+    if (!userMsg) return;
+    const messages = this.messages.concat(userMsg);
+    store.saveHistory(messages);
+    this.requestAi(messages, "【他给你分享了一首歌】" + s.title + "（" + s.artist + "）——他主动把这首歌分享给你，自然接话就好：音乐分享卡上只有歌名和歌手，想知道他为什么推你自己问。");
+  },
+
+  closeMusicPick() {
+    this.setData({ musicPickOpen: false });
   },
 
   // 特有功能收编进 ⊕ 面板（v1.429.2）：正版微信没有的功能不再散在设置页/资料页做

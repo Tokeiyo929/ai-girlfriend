@@ -1960,6 +1960,40 @@ page .plus-icon-contact::after {
   border-radius: 7rpx 7rpx 0 0;
   background: rgba(255, 255, 255, .9);
 }
+/* 音乐格图标（v1.459.0）：同纯 css 块家族——八分音符（竖杆微斜+左下圆头） */
+page .plus-icon-music {
+  position: relative;
+  width: 56rpx;
+  height: 62rpx;
+  background: var(--wx-link);
+  border-radius: 8rpx;
+}
+page .plus-icon-music::before {
+  content: "";
+  position: absolute;
+  top: 12rpx;
+  right: 22rpx;
+  width: 4rpx;
+  height: 32rpx;
+  border-radius: 2rpx;
+  background: rgba(255, 255, 255, .9);
+  transform: rotate(10deg);
+}
+page .plus-icon-music::after {
+  content: "";
+  position: absolute;
+  top: 40rpx;
+  left: 16rpx;
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .9);
+}
+/* 音乐浮层复用 contact-panel/ctpick-* 骨架（v1.459.0）：歌条封面块换 ♪ 字符，同她发歌卡
+   sg-cover 灰蓝色板——名片青绿圆头像是通讯录语义，音乐这里换音乐语义色 */
+page .music-ava {
+  background: #6b7f8f;
+}
 
 /* 名片选择浮层（v1.458.0）：微信通讯录选人同构——首字圆头像 + 名字/身份，点选即发 */
 page .contact-panel {

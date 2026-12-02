@@ -70,6 +70,21 @@ function userContact(options) {
   };
 }
 
+// 我分享歌曲（v1.459.0，微信 ⊕→音乐 同构）：微信音乐分享卡上只有歌名和歌手，推荐语是
+// 发的人随卡配的聊天文字——why 不给模型，点卡浮层同理（同 userContact line 恒空口径）
+function userSong(options) {
+  const o = options || {};
+  const title = String(o.title || "").trim();
+  if (!title) return null;
+  return {
+    id: o.id,
+    role: "user",
+    song: { title, artist: String(o.artist || "") },
+    content: "[歌曲] " + title,
+    ts: timestamp(o.ts)
+  };
+}
+
 function voice(options) {
   const o = options || {};
   return {
@@ -99,4 +114,4 @@ function pat(options) {
   return { id: o.id, role: "pat", content: o.content || "", ts: timestamp(o.ts) };
 }
 
-module.exports = { location, missedCall, userMedia, userFile, userContact, voice, game, pat };
+module.exports = { location, missedCall, userMedia, userFile, userContact, userSong, voice, game, pat };

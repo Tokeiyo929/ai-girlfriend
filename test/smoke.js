@@ -5179,6 +5179,20 @@ asyncTests.push(async function testUserContactSend() {
   ok("uc.wxss", chatWxss.indexOf(".plus-icon-contact {") >= 0 && chatWxss.indexOf(".contact-panel {") >= 0 && chatWxss.indexOf(".ctpick-ava {") >= 0, "浮层样式（chat.wxss）：plus-icon-contact 同 plus-icon-file 纯 css 块家族（名片卡上人形，头圆+肩弧）；contact-panel 首字圆头像（同聊天名片卡 ct-ava 青绿）+ 名字/身份两行，微信通讯录选人同构");
 });
 
+asyncTests.push(async function testUserSongSend() {
+  // v1.459.0 我侧发歌（微信 ⊕→音乐→选歌 同构）：她能分享她的单曲循环（v1.270.0 她→他），
+  // 他也能把音乐分享给她——同一份人物志歌单双向用，同名片 v1.458.0 双向口径整链复刻
+  const composeSrc = require("fs").readFileSync(__dirname + "/../miniprogram/application/messageComposer.js", "utf-8");
+  ok("us.compose", composeSrc.indexOf("function userSong(options)") >= 0 && composeSrc.indexOf("song: { title, artist: String(o.artist || \"\") }") >= 0 && composeSrc.indexOf('content: "[歌曲] " + title') >= 0 && composeSrc.indexOf("userSong,") >= 0, "消息构造（messageComposer.js userSong）：song {title, artist} 纯结构落他侧歌卡——微信音乐分享卡上只有歌名和歌手，推荐语（song.js why）是发的人随卡配的聊天文字不给模型（同 userContact line 恒空口径）；content 保留「[歌曲] 标题」占位给文字层/预览/搜索");
+  const chatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("us.plus", chatSrc.indexOf("onPlusMusic() {") >= 0 && chatSrc.indexOf("musicPickOpen: true, songList: songBook.SONGS") >= 0 && chatSrc.indexOf('require("../../utils/song")') >= 0, "⊕ 音乐格接线（chat.js onPlusMusic）：dismissPlus 收 ⊕ 面板后开音乐选择浮层，数据源就是 utils/song.js 的 SONGS 四首（她分享什么、我分享什么同一份人物志歌单）；streaming 与无密钥守卫同 onPlusContact 家族");
+  ok("us.send", chatSrc.indexOf("messageComposer.userSong({") >= 0 && chatSrc.indexOf('requestAi(messages, "【他给你分享了一首歌】" + s.title') >= 0 && chatSrc.indexOf("closeMusicPick() {") >= 0, "点选即发（chat.js pickSong）：userSong 落账 role:\"user\" 带 song 进 LLM 历史（他真实分享过的歌要被记住），本轮 sysExtra 注入她能接住的轻锚（音乐分享卡上只有歌名和歌手，why 是她的口吻循环理由不给模型）；点遮罩 closeMusicPick 零落库（微信选歌页取消同款零打扰）");
+  const chatWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  ok("us.wxml", chatWxml.indexOf('bindtap="onPlusMusic"') >= 0 && chatWxml.indexOf('wx:if="{{musicPickOpen}}"') >= 0 && chatWxml.indexOf('bindtap="pickSong"') >= 0 && chatWxml.indexOf('bindtap="closeMusicPick"') >= 0, "⊕ 音乐格 + 选择浮层（chat.wxml）：plus-cell 音乐格挂 onPlusMusic；浮层同 contact 浮层骨架（复用 plus-mask/plus-panel/ctpick-* 家族），人物志歌单四首点选即发（data-index 定位），♪ 封面块，点遮罩取消");
+  const chatWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  ok("us.wxss", chatWxss.indexOf(".plus-icon-music {") >= 0 && chatWxss.indexOf(".music-ava {") >= 0 && chatWxss.indexOf("#6b7f8f") >= 0, "浮层样式（chat.wxss）：plus-icon-music 同纯 css 块家族（八分音符，竖杆微斜+左下圆头）；music-ava ♪ 封面块换她发歌卡 sg-cover 灰蓝色板（名片青绿是通讯录语义，音乐换音乐语义色），骨架复用 ctpick-* 零新增");
+});
+
 asyncTests.push(async function testFavorite() {
   // v1.189.0 收藏（微信长按→收藏同构）：消息副本独立留存，清空聊天记录不动它
   const store = require("../miniprogram/utils/store");
