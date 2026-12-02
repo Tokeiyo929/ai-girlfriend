@@ -2266,3 +2266,18 @@ page .plus-panel.edit-panel {
 .voice-chip.unread {
   opacity: 0.72;
 }
+
+/* 拍一拍头像抖动（v1.524.0，微信拍一拍对方头像弹两下 同构）：她侧组尾头像上下弹跳两拍后复位，
+   透明占位 ghost 头像同挂类但不可见无副作用 */
+@keyframes patShake {
+  0% { transform: translateY(0); }
+  18% { transform: translateY(-12rpx); }
+  36% { transform: translateY(0); }
+  54% { transform: translateY(-8rpx); }
+  72% { transform: translateY(0); }
+  86% { transform: translateY(-4rpx); }
+  100% { transform: translateY(0); }
+}
+.avatar.pat-shake {
+  animation: patShake 0.7s ease-in-out;
+}

@@ -145,6 +145,7 @@ Page({
     streaming: false,
     muteVideoId: "", // 长按视频→静音播放（v1.464.0，微信同构）：命中的消息 id，播完/暂停即收
     ghostTyping: false, // 输入中抖动（v1.406.0）：迟滞期标题亮熄变奏的页面态，与 streaming 共用标题三元
+    patShake: false, // 拍一拍头像抖动（v1.524.0，微信拍一拍对方头像弹两下 同构）：true 期间她侧组尾头像 pat-shake 动画
     scrollInto: "",
     scrollAnim: false,
     follow: true,
@@ -1047,6 +1048,14 @@ Page({
   patHer() {
     if (this.data.streaming) return;
     wx.vibrateShort({ type: "light", fail() {} }); // 拍一拍触感（v1.231.0，微信拍一拍同款）
+    // 头像抖动（v1.524.0，微信拍一拍对方头像弹两下 同构）：她侧组尾头像上下弹跳一拍后复位，
+    // 连拍先清旧 timer 再抖新（灰字行照常追加，抖动只是视觉反馈不落账）
+    if (this._patShakeTimer) clearTimeout(this._patShakeTimer);
+    this.setData({ patShake: true });
+    this._patShakeTimer = setTimeout(() => {
+      this._patShakeTimer = null;
+      this.setData({ patShake: false });
+    }, 700);
     const res = chatFlow.pat();
     this.mood = res.mood;
     this._patPending = (this._patPending || "") + res.note;

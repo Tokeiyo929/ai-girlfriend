@@ -162,6 +162,10 @@ async function run() {
   page.onAvatarTap();
   assert.equal(rows().at(-1).kind, "pat");
   assert.equal(store.loadHistory().at(-1).role, "pat");
+  for (const tick of [...timers]) {
+    timers.delete(tick);
+    tick();
+  } // v1.524.0 拍一拍抖动窗（700ms 假 timer）跑完复位，patShake 回 false
 
   sendText(page, "你好");
   await settle();

@@ -5440,6 +5440,11 @@ asyncTests.push(async function testPatSuffix() {
   ok("pt.float", miWxml.indexOf('wx:if="{{patOpen}}"') >= 0 && miWxml.indexOf('class="pat-mask" bindtap="onPatClose"') >= 0 && miWxml.indexOf('catchtap="onPatPanelTap"') >= 0 && miSrc.indexOf('onPatSave()') >= 0 && miSrc.indexOf('String(this.data.patDraft || "").trim()') >= 0 && miSrc.indexOf("setData({ patSuffix: v, patOpen: false })") >= 0, "meinfo 拍一拍编辑浮层（v1.523.0 同 v1.518 备注浮层族）：底部滑入面板 mask 点关/面板拦冒泡/取消/保存，保存 trim 落库空串=不带尾巴（原口径），预填当前后缀+maxlength 10");
   const chatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   ok("pt.glue", chatSrc.indexOf('content: "你拍了拍『" + (this.settings.personaName || "TA") + "』" + (store.loadPatSuffix() || "")') >= 0, "拍一拍灰字尾巴直接跟在名字后，留空=不带；名字取 personaName（v1.431.0 去虚构）");
+  const chatWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const chatWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  ok("pt.shake-wire", chatSrc.indexOf("patShake: false, // 拍一拍头像抖动") >= 0 && chatSrc.indexOf("if (this._patShakeTimer) clearTimeout(this._patShakeTimer);") >= 0 && chatSrc.indexOf("this.setData({ patShake: true });") >= 0 && chatSrc.indexOf("this.setData({ patShake: false });") >= 0, "拍一拍头像抖动接线（v1.524.0，微信拍一拍对方头像弹两下 同构）：patHer 振感后开 700ms 抖动窗，连拍先清旧 timer 再抖新，灰字行照常追加抖动只是视觉反馈不落账");
+  ok("pt.shake-ui", chatWxml.indexOf("{{patShake ? 'pat-shake' : ''}}") >= 0 && chatWxml.indexOf('class="avatar ai-avatar') >= 0, "她侧组尾头像挂 pat-shake 条件类（ghost 透明占位同挂不可见无副作用）");
+  ok("pt.shake-css", chatWxss.indexOf("@keyframes patShake") >= 0 && chatWxss.indexOf("animation: patShake 0.7s ease-in-out;") >= 0 && chatWxss.indexOf(".avatar.pat-shake") >= 0, "抖动动画（v1.524.0）：上下弹跳两拍 keyframes（-12/-8/-4rpx 递减收尾）0.7s ease-in-out 复位");
 });
 
 asyncTests.push(async function testWxInputbar() {
