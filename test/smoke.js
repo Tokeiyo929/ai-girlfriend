@@ -5950,6 +5950,19 @@ asyncTests.push(async function testBackup() {
   ok("mm.past", memJs.indexOf("memory.loadPast()") >= 0 && memJs.indexOf("memory.savePast(next)") >= 0 && memWxml.indexOf("onTogglePast") >= 0 && memWxml.indexOf("为止") >= 0, "过去账本可视面：折叠收纳 AI 封存的旧事实（until 展示），可删同款真删");
   ok("mm.ui", memWxml.indexOf('bindtap="onDelete"') >= 0 && memWxml.indexOf("教她记住") >= 0 && memWxml.indexOf('bindtap="onAdd"') >= 0 && memWxss.indexOf(".mem-del") >= 0 && memWxss.indexOf(".mem-add") >= 0, "记忆条目删除钮+输入区「记下」按钮样式落位（红字删除同 multiDelete 家族）");
   ok("mm.wire", settingsWxml.indexOf('bindtap="onMemories"') >= 0 && settingsWxml.indexOf("上限 240") >= 0 && settingsWxml.indexOf("上限 120") < 0 && settingsSrc.indexOf('wx.navigateTo({ url: "/pages/memories/memories" })') >= 0, "设置页长期记忆行改导航入口（ChatGPT 记忆管理同构），顺路修陈旧口径 120→240（v1.178.0 起就是 240）");
+  // 他的档案管理页（v1.440.0，ChatGPT 记忆管理同构姊妹篇）：她了解的他此前只有设置页
+  // 一行条数——2176 条事实整本黑箱。新页卷筛选+搜索逐条可见可删，铁律沿 hisData
+  // 零虚构零改写；删除=真删本地这一条（档案只增不改无封存），重推同事实会再进来
+  const factsJs = read("pages/facts/facts.js");
+  const factsWxml = read("pages/facts/facts.wxml");
+  const factsWxss = read("pages/facts/facts.wxss");
+  ok("hf.mod", appJsonM.indexOf('"pages/facts/facts"') >= 0 && factsJs.indexOf('require("../../utils/hisData")') >= 0 && factsJs.indexOf("onShow() {\n    this.reload();") >= 0, "档案页四件套+app.json 注册（memories 同族骨架）：onShow 即载账本，回页刷新");
+  ok("hf.cat", factsJs.indexOf('hisData.CATALOG[f.category] || { label: "你的近况" }') >= 0 && factsWxml.indexOf('bindtap="onCat"') >= 0 && factsJs.indexOf('const cats = ["全部"].concat(Object.keys(buckets))') >= 0, "卷筛选 chips：label 与注入组卷同源 CATALOG，未知卷兜底「你的近况」，全部+实际有事实的卷");
+  ok("hf.filter", factsJs.indexOf('cat === "全部" || label === cat') >= 0 && factsJs.indexOf("String(f.fact).indexOf(q) >= 0") >= 0 && factsWxml.indexOf('bindinput="onQuery"') >= 0, "卷 chips+关键词双通道过滤：关键词只搜 fact 原文（来源/时间不搜——零加工）");
+  ok("hf.del", factsJs.indexOf("hisData.removeFact(hisData.loadFacts(), item)") >= 0 && factsJs.indexOf("if (r.ok) hisData.saveFacts(r.list);") >= 0 && factsWxml.indexOf('bindtap="onDelete"') >= 0, "删除单条=真删本地（removeFact 幂等键定位纯函数，ok 才直存），删后 reload 回页即刷新");
+  ok("hf.ui", factsWxml.indexOf("还没有——他的项目推送后这里就有了") >= 0 && factsWxss.indexOf(".fact-chip") >= 0 && factsWxss.indexOf(".fact-search") >= 0 && factsWxss.indexOf(".fact-del") >= 0, "空态+卷 chips/搜索框/红字删除样式落位（红字同 multiDelete 家族）");
+  ok("hf.his", read("utils/hisData.js").indexOf("function saveFacts(list)") >= 0 && read("utils/hisData.js").indexOf("function removeFact(facts, target)") >= 0 && read("utils/hisData.js").indexOf("f.source === t.source && f.key === t.key && f.fact === t.fact") >= 0, "hisData 配套：saveFacts 直写不动同步水位（删的条目 ts 小于水位不会回拉），removeFact id 优先/退化组合键定位");
+  ok("hf.wire", settingsWxml.indexOf('bindtap="onFacts"') >= 0 && settingsWxml.indexOf("他项目推送的真实事实") >= 0 && settingsSrc.indexOf('wx.navigateTo({ url: "/pages/facts/facts" })') >= 0 && settingsSrc.indexOf("factsCount: hisData.loadFacts().length") >= 0, "设置页运行状态新增「他的档案」行（点行进档案页），条数 factsCount 随回页刷新");
   // 心情可见化（v1.438.0，微信头像状态标同构）：两轴引擎一直在算但界面零透出——系统知道
   // 的，人也要知道（v1.434.0 备份可见化同族）。资料页朋友资料行挂 emoji+人话，点行看说明
   const moodM = require("../miniprogram/utils/mood");

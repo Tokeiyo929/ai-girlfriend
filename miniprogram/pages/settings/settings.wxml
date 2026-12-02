@@ -9,6 +9,11 @@
       <view class="weui-cell__bd">长期记忆</view>
       <view class="weui-cell__ft stat">{{stats.memoryCount}} 条 · 每轮自动提炼 · 上限 240</view>
     </view>
+    <!-- 他的档案入口（v1.440.0，ChatGPT 记忆管理同构姊妹篇）：她了解的他逐条可见可搜可删 -->
+    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="onFacts">
+      <view class="weui-cell__bd">他的档案</view>
+      <view class="weui-cell__ft stat">{{stats.factsCount}} 条 · 他项目推送的真实事实</view>
+    </view>
     <view class="weui-cell"><view class="weui-cell__bd">心动相册</view><view class="weui-cell__ft stat">{{stats.galleryCount}} 张 · 只在手机本地</view></view>
     <view class="weui-cell"><view class="weui-cell__bd">刷到的热点</view><view class="weui-cell__ft stat">{{stats.trendingCount}} 条 · {{stats.trendingWhen}}刷到</view></view>
     <!-- 聊天数据行（v1.436.0，QQ/微信年度报告同构）：点行开半屏统计面板 -->

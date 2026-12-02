@@ -147,6 +147,35 @@ function clearFacts() {
   storage.remove(AUTO_KEY);
 }
 
+// 本地账本直写（v1.440.0 档案管理页配套）：removeFact 纯函数产的新数组直存。
+// 只删不改（档案铁律：事实只增不改，删除整条移除），不动同步水位——删掉的条目
+// ts 小于水位，增量同步不会再拉回来；他的项目重推同事实（新 ts）当新事实进，合理。
+function saveFacts(list) {
+  if (!Array.isArray(list)) return false;
+  try {
+    storage.set(SYNC_KEY, list);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+// 单条真删（v1.440.0 档案管理页，ChatGPT 记忆管理删除同构）：按幂等键定位——id 优先，
+// 无 id 退化 source+key+fact 组合键（与 mergeProfile 合并键同款）。纯函数返回新数组，
+// 未命中不动账。页面删的是本地这一条；档案只增不改，无封存语义，不走红字二次确认。
+function removeFact(facts, target) {
+  const t = target || {};
+  const list = Array.isArray(facts) ? facts : [];
+  const idx = list.findIndex((f) => {
+    if (t.id) return f.id && f.id === t.id;
+    return f.source === t.source && f.key === t.key && f.fact === t.fact;
+  });
+  if (idx < 0) return { ok: false, list: list, removed: 0 };
+  const next = list.slice();
+  next.splice(idx, 1);
+  return { ok: true, list: next, removed: 1 };
+}
+
 // 增量合并（v1.180.0）：全量/增量统一入口——本地空时等价全量替换，有数据时按
 // factId 幂等合并（id 相同取 ts 新者；无 id 退化用 source+key+fact 当键）。
 // 返回 {ok, added, total, maxTs}：added 给设置页提示用，maxTs 是下次 ?since= 水位。
@@ -442,5 +471,7 @@ module.exports = {
   mergeProfile,
   clearFacts,
   currentFacts,
+  saveFacts,
+  removeFact,
   hisLoreBlock
 };

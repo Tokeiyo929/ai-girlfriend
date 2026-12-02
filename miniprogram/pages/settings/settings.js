@@ -57,7 +57,7 @@ Page({
     injectAt: "",
     myStatus: null,
     statusPresets: STATUS_PRESETS,
-    stats: { historyCount: 0, memoryCount: 0, galleryCount: 0 }
+    stats: { historyCount: 0, memoryCount: 0, factsCount: 0, galleryCount: 0 }
   },
 
   onUnload() {
@@ -103,6 +103,7 @@ Page({
       stats: {
         historyCount: hist.length,
         memoryCount: entries.length,
+        factsCount: hisData.loadFacts().length,
         galleryCount: store.loadGallery().length,
         trendingCount: trend.count,
         trendingWhen: trend.when
@@ -267,6 +268,11 @@ Page({
   // 长期记忆管理（v1.437.0，ChatGPT 记忆管理同构）：点行进记忆页看全部/删错的/补新的
   onMemories() {
     wx.navigateTo({ url: "/pages/memories/memories" });
+  },
+
+  // 他的档案管理（v1.440.0，ChatGPT 记忆管理同构姊妹篇）：点行进档案页看全部/搜/删
+  onFacts() {
+    wx.navigateTo({ url: "/pages/facts/facts" });
   },
 
   // ---- 聊天数据统计（v1.436.0，QQ/微信年度报告同构）：运行状态区点行开半屏面板， ----

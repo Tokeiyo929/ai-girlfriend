@@ -1,0 +1,59 @@
+/* 他的档案管理页（v1.440.0）：壳走全局 WeUI（memories 页同族），本文件只剩卷筛选
+   chips / 搜索框 / 条目元信息行专属样式 */
+.fact-chips {
+  white-space: nowrap;
+  padding: 0 16rpx 8rpx;
+}
+
+.fact-chips-row {
+  display: inline-flex;
+  gap: 12rpx;
+}
+
+.fact-chip {
+  display: inline-block;
+  padding: 8rpx 22rpx;
+  border-radius: 999rpx;
+  font-size: 24rpx;
+  color: var(--weui-FG-1);
+  background: var(--wx-bg-2, #f7f7f7);
+}
+
+.fact-chip.on {
+  background: var(--wx-brand);
+  color: #ffffff;
+}
+
+.fact-search {
+  font-size: 28rpx;
+  color: var(--weui-FG-0);
+}
+
+.fact-cell {
+  align-items: flex-start;
+}
+
+.fact-text {
+  font-size: 30rpx;
+  color: var(--weui-FG-0);
+  line-height: 1.6;
+  word-break: break-all;
+}
+
+.fact-meta {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: var(--wx-fg-weak);
+}
+
+.fact-del {
+  font-size: 26rpx;
+  color: #fa5151;
+  padding-left: 16rpx;
+  flex-shrink: 0;
+}
+
+.fact-empty {
+  font-size: 26rpx;
+  color: var(--wx-fg-weak);
+}

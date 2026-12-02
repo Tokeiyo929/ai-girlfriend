@@ -9,7 +9,8 @@
     "pages/favorites/favorites",
     "pages/call/call",
     "pages/meinfo/meinfo",
-    "pages/memories/memories"
+    "pages/memories/memories",
+    "pages/facts/facts"
   ],
   "window": {
     "navigationBarTitleText": "小雅",
