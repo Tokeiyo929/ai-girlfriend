@@ -403,6 +403,22 @@ Page({
     const fav = handoffs.take("favResend");
     if (!fav) return;
     if (this.data.streaming || this.unloaded || !this.checkApiKey()) return;
+    // 语音收藏再发一次（v1.452.0，微信收藏语音→转发到聊天同构）：音拷回 /aigf_voice
+    // （收藏音在 /aigf_fav 独立存活，发出的语音回归聊天文件生命周期）再走 pushVoice 常规链
+    if (fav.voicePath) {
+      const dest = VOICE_DIR + "/v" + Date.now() + ".mp3";
+      fsm.mkdir({
+        dirPath: VOICE_DIR,
+        recursive: true,
+        complete: () => fsm.copyFile({
+          srcPath: fav.voicePath,
+          destPath: dest,
+          success: () => this.pushVoice(dest, (fav.voiceSec || 1) * 1000, fav.content || "[语音]"),
+          fail: () => wx.showToast({ title: "语音没存下来", icon: "none" })
+        })
+      });
+      return;
+    }
     const imageMime = fav.imageMime || (fav.imgPath ? photoMime(fav.imgPath) : "");
     const send = (imgPath) => {
       if (this.unloaded) return;
@@ -1971,13 +1987,14 @@ Page({
     const id = e.currentTarget.dataset.id;
     const m = this.messages.find((x) => x.id === id);
     if (!m || m.role !== "user" || m.recalled) return;
-    // 视频（v1.203.0）/语音（v1.206.0）消息菜单收窄：收藏不拷媒体文件；[视频] 占位与
-    // [语音] 占位（转写失败）无字可复制，语音带转写文字时可复制
+    // 视频（v1.203.0）/语音（v1.206.0）消息菜单收窄：[视频] 占位与
+    // [语音] 占位（转写失败）无字可复制，语音带转写文字时可复制；语音可收藏（v1.452.0，
+    // 微信长按语音→收藏同构：音拷进 /aigf_fav 收藏夹里能点播——此前我的语音连收藏入口都没有）
     let items = [];
     if (m.videoPath) {
       // [视频] 占位没有复制价值，只留引用与撤回
     } else if (m.voicePath) {
-      if (m.content && m.content !== "[语音]") items = ["复制"];
+      items = m.content && m.content !== "[语音]" ? ["复制", "收藏"] : ["收藏"];
     } else if (m.imgPath) {
       // 纯图消息（v1.220.0）：无字可复制不出复制项，出微信长按图片→保存图片；
       // 提取文字（v1.445.0，微信长按图片→提取文字 同构）：截图发她看之前先自查图里写了什么
@@ -2407,15 +2424,36 @@ Page({
   // 清空聊天记录不清收藏（留存的贴心话不该跟着清场），撤回灰字没有收藏价值。
   // 照片收藏把图拷进 /aigf_fav（聊天图挂在 /aigf_chat 下，清账本 cleanDir 会删），
   // 收藏夹因此自带原图，不随聊天文件生死；纯文字消息直接收藏。
+  // 语音收藏（v1.452.0，微信长按语音→收藏同构）：音同样拷进 /aigf_fav——此前她的语音
+  // 收藏只剩转写字、我的语音连收藏入口都没有；想反复听的那句话得把声音留住。
   favoriteMsg(m) {
     if (m.recalled) return;
-    const fav = { content: m.content || "", imgPath: "", imageMime: m.imageMime || "", role: m.role, ts: m.ts, savedAt: Date.now() };
+    const fav = { content: m.content || "", imgPath: "", imageMime: m.imageMime || "", voicePath: "", voiceSec: 0, role: m.role, ts: m.ts, savedAt: Date.now() };
     const done = () => {
       const favs = store.loadFavorites();
       favs.push(fav);
       store.saveFavorites(favs);
       wx.showToast({ title: "已收藏", icon: "success" });
     };
+    if (m.voicePath) {
+      // 语音分支（v1.452.0）：voiceSec 同 messageComposer.voice 口径（>=1 整秒），
+      // 拷不下来仍收藏转写字，不让收藏空手而归（同图口径）
+      fav.voiceSec = m.voiceSec || 1;
+      const fsm = files.manager();
+      const DIR = files.root() + "/aigf_fav";
+      const dest = DIR + "/f" + Date.now() + ".mp3";
+      fsm.mkdir({
+        dirPath: DIR,
+        recursive: true,
+        complete: () => fsm.copyFile({
+          srcPath: m.voicePath,
+          destPath: dest,
+          success: () => { fav.voicePath = dest; done(); },
+          fail: done
+        })
+      });
+      return;
+    }
     if (!m.imgPath) {
       done();
       return;

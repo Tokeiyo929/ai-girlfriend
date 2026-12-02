@@ -144,3 +144,41 @@
   border-radius: 10rpx;
   display: block;
 }
+
+/* 收藏语音条（v1.452.0，微信收藏列表语音条同构）：胶囊+秒数，播放中品牌绿高亮同聊天页 */
+.fav-voice {
+  display: inline-flex;
+  align-items: center;
+  min-width: 96rpx;
+  padding: 10rpx 20rpx;
+  border-radius: 999rpx;
+  background: var(--wx-card);
+  border: 1rpx solid var(--wx-line);
+  margin-bottom: 12rpx;
+}
+
+.fav-voice.on {
+  background: var(--wx-brand);
+  border-color: var(--wx-brand);
+}
+
+.fv-bar {
+  width: 3rpx;
+  height: 22rpx;
+  margin-right: 12rpx;
+  border-radius: 2rpx;
+  background: var(--wx-fg-sub);
+}
+
+.fav-voice.on .fv-bar {
+  background: #ffffff;
+}
+
+.fv-sec {
+  font-size: 26rpx;
+  color: var(--wx-fg);
+}
+
+.fav-voice.on .fv-sec {
+  color: #ffffff;
+}

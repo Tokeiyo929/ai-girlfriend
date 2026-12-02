@@ -4057,7 +4057,7 @@ asyncTests.push(async function testVoice() {
   const pushFn = src.slice(src.indexOf("pushVoice(dest"), src.indexOf("playVoice(e)"));
   ok("vo.glue", (pushFn.indexOf('content: text || "[语音]"') >= 0 && pushFn.indexOf("voicePath: dest") >= 0 || (pushFn.indexOf("messageComposer.voice") >= 0 && composer.indexOf("function voice") >= 0)) && (pushFn.indexOf("chatFlow.onUserText(userMsg.content)") >= 0 || (pushFn.indexOf("chatLifecycle.applyUserTurn") >= 0 && lifecycle.indexOf("chatFlow.onUserText") >= 0)) && pushFn.indexOf("this.requestAi(messages);") >= 0, "转写落库进上下文（她听到文字），空转写 [语音] 占位同表情包语义；城市变迁轻锚经 onUserText 返回值带走（v1.312.0）");
   ok("vo.guard", src.indexOf("if (this.unloaded || !this.checkApiKey()) return;") >= 0 && src.indexOf('"语音没存下来"') >= 0 && src.indexOf('"没录上，再试一次"') >= 0, "退出守卫+落盘失败/没录上 toast");
-  ok("vo.menu", src.indexOf('if (m.content && m.content !== "[语音]") items = ["复制"];') >= 0 && src.indexOf('const editBack = m.videoPath || m.voicePath ? "" : m.content || "";') >= 0 && src.indexOf('m.voicePath = "";') >= 0, "语音菜单收窄（收藏不拷录音），撤回清 voicePath 无重新编辑");
+  ok("vo.menu", src.indexOf('items = m.content && m.content !== "[语音]" ? ["复制", "收藏"] : ["收藏"];') >= 0 && src.indexOf('const editBack = m.videoPath || m.voicePath ? "" : m.content || "";') >= 0 && src.indexOf('m.voicePath = "";') >= 0, "语音菜单收窄：带转写可复制、语音可收藏（v1.452.0 音拷进收藏夹），撤回清 voicePath 无重新编辑");
   ok("vo.play", src.indexOf("createInnerAudioContext") >= 0 && src.indexOf('playingVoice: ""') >= 0 && src.indexOf('"语音已清理"') >= 0, "回放单例+播放态切换，被清 onError 提示同视频灰块语义");
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   ok("vo.wxml", wxml.indexOf('class="voice-btn {{voiceMode') >= 0 && wxml.indexOf("hold-talk") >= 0 && wxml.indexOf("按住 说话") >= 0 && wxml.indexOf('catchtap="playVoice"') >= 0 && wxml.indexOf("voiceSec") >= 0, "话筒切换+按住说话按钮+气泡回放 chip（时长 N″）");
@@ -5130,6 +5130,19 @@ asyncTests.push(async function testMultiMerge() {
   ok("mu.page", favjs.indexOf("openMerge(e) {") >= 0 && favjs.indexOf("if (!target || !target.merged) return;") >= 0 && favjs.indexOf('itemList: merged ? ["删除"] : ["再发一次", "删除"]') >= 0 && favjs.indexOf("previewMergeImg") >= 0 && favjs.indexOf("wx.previewImage({ urls, current:") >= 0, "收藏页接线：点 merged 卡 openMerge 进浮层（非卡点开无效），长按菜单整卡只出删除（整卡重发会原样灌回一遍对话没有价值），卡内图 previewMergeImg 全屏预览（urls 收本卡全部图 current 指当前，同聊天页照片墙）");
   ok("mu.fwxml", favwxml.indexOf("class=\"cell {{item.merged ? 'merge' : ''}}\"") >= 0 && favwxml.indexOf('class="merge-mask" bindtap="closeMerge"') >= 0 && favwxml.indexOf("merge-bubble {{item.role === 'user' ? 'me' : ''}}") >= 0 && favwxml.indexOf('wx:if="{{item.text}}"') >= 0 && favwxml.indexOf('catchtap="previewMergeImg"') >= 0, "收藏页 wxml：merged 卡可点+「点开查看 ›」链色提示，浮层 role 左右分侧同聊天页（她左他右），纯图行空气泡不渲染（text 有值才出泡），卡内图 catchtap 阻冒泡防点图收浮层");
   ok("mu.fwxss", favwxss.indexOf(".merge-panel") >= 0 && favwxss.indexOf(".merge-bubble.me {") >= 0 && favwxss.indexOf("background: var(--wx-brand);") >= 0 && favwxss.indexOf(".merge-img {") >= 0, "收藏页 wxss：merge-* 全套落位（白卡浮层/他侧品牌绿泡同聊天页 token/图块 aspectFit），卡描边区分普通收藏");
+});
+
+asyncTests.push(async function testFavVoice() {
+  const chatjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const favjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.js", "utf-8");
+  const favwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.wxml", "utf-8");
+  const favwxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.wxss", "utf-8");
+  ok("fw.fav", chatjs.indexOf("voicePath: \"\", voiceSec: 0") >= 0 && chatjs.indexOf("if (m.voicePath) {") >= 0 && chatjs.indexOf("const dest = DIR + \"/f\" + Date.now() + \".mp3\";") >= 0 && chatjs.indexOf("success: () => { fav.voicePath = dest; done(); },") >= 0 && chatjs.indexOf("fail: done") >= 0, "收藏语音落库（chat.js favoriteMsg）：语音分支把音拷进 /aigf_fav/f{ts}.mp3，voiceSec 同 messageComposer.voice 口径（>=1 整秒），拷不下来仍收藏转写字不让收藏空手而归（同图口径）");
+  ok("fw.menu", chatjs.indexOf("items = m.content && m.content !== \"[语音]\" ? [\"复制\", \"收藏\"] : [\"收藏\"];") >= 0, "我的语音长按菜单：带转写出「复制+收藏」，占位无字只出「收藏」——此前我的语音连收藏入口都没有");
+  ok("fw.wire", chatjs.indexOf("if (fav.voicePath) {") >= 0 && chatjs.indexOf("const dest = VOICE_DIR + \"/v\" + Date.now() + \".mp3\";") >= 0 && chatjs.indexOf("success: () => this.pushVoice(dest, (fav.voiceSec || 1) * 1000, fav.content || \"[语音]\"),") >= 0, "收藏语音再发一次（chat.js consumeFavResend）：音拷回 /aigf_voice 回归聊天文件生命周期再走 pushVoice 常规链，转写随语走");
+  ok("fw.page", favjs.indexOf("playFavVoice(e) {") >= 0 && favjs.indexOf("if (this.data.playingFav === index) {") >= 0 && favjs.indexOf("this.audio = wx.createInnerAudioContext();") >= 0 && favjs.indexOf("if (f.voicePath) keep.add(f.voicePath);") >= 0 && favjs.indexOf("voicePath: target.voicePath || \"\",") >= 0, "收藏页语音条（favorites.js）：点条即播再点即停，InnerAudioContext 惰性单例播完/出错收态；onShow 存储卫生 keepSet 收 voicePath 防孤儿误删，resend 交接 voicePath/voiceSec/转写");
+  ok("fw.wxml", favwxml.indexOf("class=\"fav-voice {{playingFav === index ? 'on' : ''}}\"") >= 0 && favwxml.indexOf('catchtap="playFavVoice"') >= 0 && favwxml.indexOf("fv-bar") >= 0 && favwxml.indexOf("{{item.voiceSec}}″") >= 0, "收藏页 wxml：语音条 catchtap 阻冒泡（防触发长按菜单/点卡），条+秒数同聊天页语音泡形态，播放态 on 类点亮");
+  ok("fw.wxss", favwxss.indexOf(".fav-voice {") >= 0 && favwxss.indexOf(".fav-voice.on .fv-bar") >= 0 && favwxss.indexOf("background: var(--wx-brand);") >= 0, "收藏页 wxss：语音条样式落位，播放态波形转品牌绿同聊天页播放中口径");
 });
 
 asyncTests.push(async function testFavorite() {

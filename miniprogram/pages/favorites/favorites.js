@@ -2,6 +2,7 @@
 // 清空聊天记录不清收藏；长按条目弹菜单（v1.194.0）：再发一次转发回聊天 / 删除（只删收藏副本，账本不动）。
 // v1.451.0 多选合并收藏：聊天页多选「收藏」合成一张「[聊天记录]」卡收进来，点卡浮层逐条回看
 // （微信多选「合并转发」同构收窄：项目内没有第二个会话可转，收藏夹当落点）。
+// v1.452.0 语音收藏：长按语音→收藏把音拷进来（微信收藏列表语音条同款），点条即播再点即停。
 const store = require("../../utils/store");
 const config = require("../../utils/config");
 const exporter = require("../../utils/exporter");
@@ -18,17 +19,20 @@ Page({
     mergeOpen: false,
     mergeWho: "",
     mergeCount: 0,
-    mergeItems: []
+    mergeItems: [],
+    playingFav: -1
   },
 
   onShow() {
     this.refresh();
     // 存储卫生：清单里已不存在的收藏图清掉（长按删除只删记录会留下孤儿文件）。
-    // 聊天记录卡（v1.451.0）的图挂在 merged[].imgPath，不收进 keepSet 会被当孤儿误删
+    // 聊天记录卡（v1.451.0）的图挂在 merged[].imgPath，语音（v1.452.0）的音挂在
+    // f.voicePath——都不在 f.imgPath 上，不收进 keepSet 会被当孤儿误删
     const favs = store.loadFavorites();
     const keep = new Set();
     favs.forEach((f) => {
       if (f.imgPath) keep.add(f.imgPath);
+      if (f.voicePath) keep.add(f.voicePath);
       (f.merged || []).forEach((x) => { if (x.imgPath) keep.add(x.imgPath); });
     });
     cleanDir(DIR, keep);
@@ -40,13 +44,56 @@ Page({
       index: i,
       who: f.role === "user" ? "我" : (config.loadSettings().personaName || "TA"),
       when: exporter.fmtTime(f.savedAt || f.ts),
-      content: f.content,
+      content: f.content === "[语音]" ? "" : f.content, // 占位不冒充文字（v1.446 语音分类页同口径），有转写才显字
       imgPath: f.imgPath,
       imageMime: f.imageMime || "",
+      voicePath: f.voicePath || "",
+      voiceSec: f.voiceSec || 0,
       merged: f.merged || null,
       mergeCount: f.merged ? f.merged.length : 0
     }));
     this.setData({ items });
+  },
+
+  // 点收藏语音条即播（微信收藏语音条同款）：再点同一条即停；InnerAudioContext 惰性单例，
+  // 播完/出错收态同聊天页 playVoiceOf 口径；文件被清时 toast 明示
+  playFavVoice(e) {
+    const index = e.currentTarget.dataset.index;
+    const target = this.data.items[index];
+    if (!target || !target.voicePath) return;
+    if (this.data.playingFav === index) {
+      this.stopAudio();
+      this.setData({ playingFav: -1 });
+      return;
+    }
+    if (!this.audio) {
+      this.audio = wx.createInnerAudioContext();
+      this.audio.onEnded(() => this.setData({ playingFav: -1 }));
+      this.audio.onError(() => {
+        this.setData({ playingFav: -1 });
+        wx.showToast({ title: "语音已清理", icon: "none" });
+      });
+    }
+    this.audio.stop();
+    this.audio.src = target.voicePath;
+    this.audio.play();
+    this.setData({ playingFav: index });
+  },
+
+  stopAudio() {
+    if (!this.audio) return;
+    this.audio.stop();
+    this.audio.destroy();
+    this.audio = null;
+  },
+
+  onHide() {
+    this.stopAudio();
+    this.setData({ playingFav: -1 });
+  },
+
+  onUnload() {
+    this.stopAudio();
   },
 
   // 点开聊天记录卡（v1.451.0，微信合并转发卡点开同构）：浮层逐条回看，role 左右分侧同聊天页；
@@ -92,9 +139,17 @@ Page({
   },
 
   // 再发一次（微信收藏→转发到聊天同构）：内容存进一次性交接键返回聊天页，
-  // 由聊天页 onShow 消费发出；这里只交接不落库
+  // 由聊天页 onShow 消费发出；这里只交接不落库。
+  // 语音（v1.452.0）：交接 voicePath/voiceSec/转写，聊天页拷回 /aigf_voice 走 pushVoice 常规链——
+  // 想让她「再听一遍我念的这段话」，收藏音回到聊天文件生命周期
   resend(target) {
-    handoffs.put("favResend", { content: target.content, imgPath: target.imgPath, imageMime: target.imageMime });
+    handoffs.put("favResend", {
+      content: target.content,
+      imgPath: target.imgPath,
+      imageMime: target.imageMime,
+      voicePath: target.voicePath || "",
+      voiceSec: target.voiceSec || 0
+    });
     wx.navigateBack();
   },
 
