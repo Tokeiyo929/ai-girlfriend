@@ -26,6 +26,9 @@
     <view class="row friend-info-title"><text class="label strong">朋友资料</text><text class="chevron weui-icon-arrow"></text></view>
     <view class="row detail-row"><text class="label">电话</text><text class="value link-value">{{profile.phone || '未设置'}}</text></view>
     <view class="row detail-row"><text class="label">照片</text><text class="value link-value">{{photoCount}}张照片</text></view>
+    <!-- 心情行（v1.438.0，微信头像状态标同构）：两轴情绪引擎一直在算但此前界面不透出，
+         点行看全文说明（从聊天里来，会慢慢回到她自己的底色） -->
+    <view class="row detail-row" bindtap="onMoodTap"><text class="label">心情</text><text class="value link-value">{{moodFace.emoji}} {{moodFace.line}}</text></view>
   </view>
 
   <view class="cell link moments-entry" bindtap="goMoments">

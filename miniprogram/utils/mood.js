@@ -310,6 +310,24 @@ function energyWord(e) {
   return "现在人有点累";
 }
 
+// 心情可见化（v1.438.0，微信头像状态标同构）：两轴引擎一直在算但从没透出到界面——
+// 系统知道的，人也要知道（v1.434.0 备份可见化同族）。纯函数翻成一个 emoji + 一句人话：
+// 先走时间账看她此刻的（decay 复制上不看 tier——滞回是聊天里的防抖，看板按纯 valence
+// 定档，两处语义分开），档位 emoji 走 TIER_FACE，活力 energyWord 修饰；closeness 不裸露
+// 数字（游戏化穿帮），只当描述里的熟度底料。
+const TIER_FACE = { happy: "😄", good: "🙂", flat: "😌", low: "😞", upset: "😔" };
+
+function moodFace(m, now) {
+  const cur = decayMood(Object.assign({}, m, { tier: -1 }), now);
+  const tier = moodTier(cur);
+  const word = energyWord(cur.energy);
+  return {
+    emoji: TIER_FACE[tier.key] || "🙂",
+    label: tier.name,
+    line: tier.name + (word ? " · " + word : "")
+  };
+}
+
 const TIER_BLOCK = {
   happy:
     "挺高兴、有精神。\n" +
@@ -646,6 +664,7 @@ module.exports = {
   circadian,
   applyDelta,
   moodTier,
+  moodFace,
   closenessShift,
   relativeTime,
   memorableEvents,

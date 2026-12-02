@@ -5,6 +5,7 @@
 const config = require("../../utils/config");
 const store = require("../../utils/store");
 const me = require("../../utils/me");
+const mood = require("../../utils/mood");
 
 Page({
   data: {
@@ -27,13 +28,23 @@ Page({
   onShow() {
     const name = config.loadSettings().personaName || "TA";
     const photos = store.loadGallery();
+    // 心情可见化（v1.438.0，微信头像状态标同构）：两轴引擎一直在算但界面从没透出，
+    // 这里把此刻心情翻成 emoji+人话挂朋友资料行；点行看一句说明（系统知道的，人也要知道）
+    const face = mood.moodFace(mood.loadMood(), Date.now());
     this.setData({
       profile: { name: name, nickname: name, wechatId: "aigf", phone: "未设置" },
       meAvatar: me.displayMe().avatar,
       city: "未设置",
       photoThumbs: photos.slice(0, 3),
-      photoCount: photos.length
+      photoCount: photos.length,
+      moodFace: face
     });
+  },
+
+  // 点心情行：全文+一句说明（会随聊天起落、也会慢慢回到她自己的底色）
+  onMoodTap() {
+    const f = this.data.moodFace || {};
+    wx.showToast({ title: (f.line || "平静") + "（从你们聊天里来，会慢慢回到她自己的底色）", icon: "none", duration: 2600 });
   },
 
   goBack() {

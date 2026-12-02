@@ -5914,6 +5914,20 @@ asyncTests.push(async function testBackup() {
   ok("mm.past", memJs.indexOf("memory.loadPast()") >= 0 && memJs.indexOf("memory.savePast(next)") >= 0 && memWxml.indexOf("onTogglePast") >= 0 && memWxml.indexOf("为止") >= 0, "过去账本可视面：折叠收纳 AI 封存的旧事实（until 展示），可删同款真删");
   ok("mm.ui", memWxml.indexOf('bindtap="onDelete"') >= 0 && memWxml.indexOf("教她记住") >= 0 && memWxml.indexOf('bindtap="onAdd"') >= 0 && memWxss.indexOf(".mem-del") >= 0 && memWxss.indexOf(".mem-add") >= 0, "记忆条目删除钮+输入区「记下」按钮样式落位（红字删除同 multiDelete 家族）");
   ok("mm.wire", settingsWxml.indexOf('bindtap="onMemories"') >= 0 && settingsWxml.indexOf("上限 240") >= 0 && settingsWxml.indexOf("上限 120") < 0 && settingsSrc.indexOf('wx.navigateTo({ url: "/pages/memories/memories" })') >= 0, "设置页长期记忆行改导航入口（ChatGPT 记忆管理同构），顺路修陈旧口径 120→240（v1.178.0 起就是 240）");
+  // 心情可见化（v1.438.0，微信头像状态标同构）：两轴引擎一直在算但界面零透出——系统知道
+  // 的，人也要知道（v1.434.0 备份可见化同族）。资料页朋友资料行挂 emoji+人话，点行看说明
+  const moodM = require("../miniprogram/utils/mood");
+  const nowF = Date.now();
+  const fHappy = moodM.moodFace({ valence: 0.8, energy: 0.7, closeness: 40, updatedAt: nowF }, nowF);
+  const fLow = moodM.moodFace({ valence: -0.4, energy: 0.2, closeness: 30, updatedAt: nowF }, nowF);
+  const fFlat = moodM.moodFace({ valence: 0.2, energy: 0.4, closeness: 30, updatedAt: nowF }, nowF);
+  const fUpset = moodM.moodFace({ valence: -0.9, energy: 0.1, closeness: 30, updatedAt: nowF }, nowF);
+  const fDecay = moodM.moodFace({ valence: 0.9, energy: 0.9, closeness: 30, updatedAt: nowF - 30 * 24 * 3600e3 }, nowF);
+  ok("mf.face", fHappy.emoji === "😄" && fHappy.line.indexOf("挺高兴") >= 0 && fHappy.line.indexOf("挺有精神") >= 0 && fLow.emoji === "😞" && fLow.line.indexOf("人有点累") >= 0 && fUpset.emoji === "😔", "moodFace 纯函数：五档 emoji+活力修饰逐档对（happy 挺高兴·挺有精神 / low 有点低落·人有点累 / upset 有情绪），closeness 不裸露数字");
+  ok("mf.decay", fFlat.line === "心情不错" && fDecay.emoji !== "😄" && fDecay.emoji !== "😔", "看板按此刻算：先走时间账（30 天前的兴奋衰减回底色不再挂 😄），活力中段不修饰（心情不错 裸档位）；tier 滞回是聊天防抖、看板按纯 valence 定档（tier:-1 传入）");
+  const profileJsM = read("pages/profile/profile.js");
+  const profileWxmlM = read("pages/profile/profile.wxml");
+  ok("mf.wire", profileJsM.indexOf('require("../../utils/mood")') >= 0 && profileJsM.indexOf("mood.moodFace(mood.loadMood(), Date.now())") >= 0 && profileJsM.indexOf("onMoodTap") >= 0 && profileWxmlM.indexOf('bindtap="onMoodTap"') >= 0 && profileWxmlM.indexOf("心情") >= 0 && profileJsM.indexOf("herStatus") < 0, "资料页朋友资料行接线：心情行点开说明 toast，沿用 detail-row 家族零新样式族；herStatus 退役钉保持干净（心情是真算的状态，不是虚构状态档）");
 });
 
 (async () => {
