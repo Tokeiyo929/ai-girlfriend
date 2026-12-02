@@ -57,6 +57,13 @@ Page({
     cmtPh: "评论", // 评论框占位（v1.480.0，微信回复时显「回复 xxx」同构）
     cmtFocus: false, // 底部评论栏自动聚焦（v1.500.0，微信点评论即弹键盘 同构）
     kbH: 0, // 键盘高度（v1.500.0）：评论栏 padding-bottom 顶起贴键盘
+    detailKey: "", // 她的动态详情页（v1.510.0）：正文/「查看全部 N 条评论」进详情，空=关
+    detail: null, // 详情视图对象（buildDetail 出：全文+时间+赞态+全量评论，列表同源）
+    detailDraft: "",
+    detailPh: "评论", // 详情页评论框占位（长按她的回复行→「回复 她」同 v1.480.0 口径）
+    detailReplyIdx: null, // 详情页楼中楼回复目标（账层下标，null=普通评论）
+    detailFocus: false,
+    detailKbH: 0,
     playKey: "", // 视频全屏播放页（v1.495.0，微信点视频封面进全屏 同构）：空=feed 封面态
     playSrc: "",
     // 头像图源：assets/avatar.png 存在即启用，加载失败回退灰人像 SVG（换头像只需丢一张图进 assets）
@@ -345,12 +352,11 @@ Page({
         open: 0,
         liked: p.liked ? 1 : 0,
         // 评论区折叠（v1.505.0，微信「查看全部 N 条评论」同构）：超 2 条只显最新 2 条
-        // （时间正序账取尾部），cmtOpen=1 展开全量；cmtsAll 留全量供 onCmtAll 重切
+        // （时间正序账取尾部）；v1.510.0「查看全部」钮跳详情页，cmtsAll 全量供详情全显
         comments: cmtsAll.length > CMT_FOLD ? cmtsAll.slice(-CMT_FOLD) : cmtsAll,
         cmtsAll: cmtsAll,
         cmtCount: cmtsAll.length,
-        cmtMore: cmtsAll.length > CMT_FOLD ? 1 : 0,
-        cmtOpen: 0
+        cmtMore: cmtsAll.length > CMT_FOLD ? 1 : 0
       });
     });
     // 我的动态：混合流混排；我的相册（v1.482.0，微信点自己封面头像→自己的相册 同构）
@@ -423,6 +429,13 @@ Page({
       });
     }
     this.setData({ items: view, empty: !view.length });
+    // 详情页活着就同步重建（v1.510.0）：评论/赞落账后 refresh 重建列表，detail 跟着同源
+    // 刷新（微信详情页停留时评论/赞即时可见同款）；动态没了（不该发生）顺手关门
+    if (this.data.detailKey) {
+      const d = this.buildDetail(this.data.detailKey);
+      if (d) this.setData({ detail: d });
+      else this.setData({ detailKey: "", detail: null });
+    }
   },
 
   // "2026-11-25" → 当天中午的时间戳（心里话存档只有日期，取中午避免时区/临界）
@@ -516,7 +529,9 @@ Page({
     const id = e.currentTarget.dataset.id;
     const idx = e.currentTarget.dataset.cidx;
     const post = this.data.items.find((x) => x.kind === "post" && x.key === id);
-    const c = post && post.comments ? post.comments[idx] : null;
+    // v1.510.0 改吃 cmtsAll：折叠切片（comments）用账层下标会错位——列表折叠态长按
+    // 最新行拿不到菜单/旧行菜单错行，cmtsAll 全量才是 cidx 的正确坐标系
+    const c = post && post.cmtsAll ? post.cmtsAll[idx] : null;
     if (!c) return;
     if (e.currentTarget.dataset.her) {
       wx.showActionSheet({
@@ -848,15 +863,115 @@ Page({
     this.setData({ items: items });
   },
 
-  // 评论区折叠（v1.505.0，微信「查看全部 N 条评论」同构）：翻 cmtOpen 并重切 comments——
-  // 折叠显最新 2 条（账时间正序取尾部），展开显全量；refresh 重建回折叠态（同长文折叠口径）
+  // 评论区折叠（v1.505.0 折叠语义保留，v1.510.0 钮改跳详情）：「查看全部 N 条评论」
+  // 在微信同场景是打开动态详情页（详情页全显评论+底部评论框），不是原地展开——
+  // cmtOpen 原地展开态退役，折叠仍显最新 2 条（refresh 重建回折叠态口径不变）
   onCmtAll(e) {
-    const items = this.data.items;
-    const idx = items.findIndex((x) => x.key === e.currentTarget.dataset.id);
-    if (idx < 0 || !items[idx].cmtMore) return;
-    items[idx].cmtOpen = items[idx].cmtOpen ? 0 : 1;
-    items[idx].comments = items[idx].cmtOpen ? items[idx].cmtsAll : items[idx].cmtsAll.slice(-CMT_FOLD);
-    this.setData({ items: items });
+    this.openDetail(e.currentTarget.dataset.id);
+  },
+
+  // ===== 她的动态详情页（v1.510.0，微信点动态正文/「查看全部 N 条评论」进详情 同构）=====
+  // 详情 = 全文（无折叠）+ 时间 + 赞行 + 全量评论（无折叠）+ 底部固定评论框（发送即
+  // feed.comment/addReply 落账）。视图对象从 items（kind==='post'）同源构建，refresh
+  // 尾部同步重建——列表与详情永远一份账层
+
+  // 详情视图对象：评论吃 cmtsAll 全量（折叠语义只在列表层），时间沿用 fmtTime 文案
+  buildDetail(key) {
+    const it = this.data.items.find((x) => x.kind === "post" && x.key === key);
+    if (!it) return null;
+    return { key: it.key, text: it.text, time: it.time, liked: it.liked, comments: it.cmtsAll, cmtCount: it.cmtCount };
+  },
+
+  // 进详情：点正文（onPostText）/「查看全部 N 条评论」（onCmtAll）都走这；浮层/评论栏收净
+  openDetail(id) {
+    const d = this.buildDetail(id);
+    if (!d) return;
+    this.setData({
+      detailKey: id, detail: d, detailDraft: "", detailPh: "评论", detailReplyIdx: null,
+      detailFocus: false, detailKbH: 0, menuKey: "", commentKey: "", draft: "", replyIdx: null, cmtFocus: false
+    });
+  },
+
+  // 关详情：全量复位（微信左上返回同款，列表停留原位）
+  closeDetail() {
+    this.setData({
+      detailKey: "", detail: null, detailDraft: "", detailPh: "评论", detailReplyIdx: null,
+      detailFocus: false, detailKbH: 0
+    });
+  },
+
+  // 点正文空白进详情（微信点动态文字开详情 同构）：只她侧动态（kind==='post'）——
+  // 我的动态/心里话不涉（我的动态相册形态即详情态，心里话无评论区）；fold-btn/图集/
+  // 视频封面/定位是 post-text 兄弟节点各自有自己的 tap，不冒泡进这里
+  onPostText(e) {
+    if (e.currentTarget.dataset.kind !== "post") return;
+    this.openDetail(e.currentTarget.dataset.id);
+  },
+
+  // 详情页长按评论行（同列表 onCmtPress 口径）：我的评论行「删除」确认连删楼中楼，
+  // 她的回复行「回复/复制」——回复目标落 detailReplyIdx，详情框占位「回复 她」
+  onDetailPress(e) {
+    const idx = e.currentTarget.dataset.cidx;
+    const c = this.data.detail && this.data.detail.comments ? this.data.detail.comments[idx] : null;
+    if (!c) return;
+    if (e.currentTarget.dataset.her) {
+      wx.showActionSheet({
+        itemList: ["回复", "复制"],
+        success: (res) => {
+          if (res.tapIndex === 0) {
+            this.setData({ detailReplyIdx: idx, detailPh: "回复 " + this.data.name, detailDraft: "", detailFocus: true });
+          } else if (res.tapIndex === 1 && c.text) {
+            wx.setClipboardData({ data: c.text });
+          }
+        }
+      });
+      return;
+    }
+    wx.showActionSheet({
+      itemList: ["删除"],
+      success: (res) => {
+        if (res.tapIndex !== 0) return;
+        wx.showModal({
+          title: "删除这条评论？",
+          confirmText: "删除",
+          confirmColor: "#fa5151",
+          success: (r) => {
+            if (!r.confirm || !feed.removeComment(this.data.detailKey, idx)) return;
+            this.refresh();
+          }
+        });
+      }
+    });
+  },
+
+  // 详情页点赞/取消（赞行点击切换，微信详情页 ❤ 热区同款）：feed.like 内已处理
+  // likeNote 撤回，refresh 尾部同步重建 detail 赞态
+  onDetailLike() {
+    if (!this.data.detailKey) return;
+    feed.like(this.data.detailKey);
+    this.refresh();
+  },
+
+  onDetailDraft(e) {
+    this.setData({ detailDraft: e.detail.value });
+  },
+
+  // 详情页评论框键盘高度（列表 cmt-bar v1.500.0 同款口径：栏自己贴键盘）
+  onDetailKbH(e) {
+    this.setData({ detailKbH: (e.detail && e.detail.height) || 0 });
+  },
+
+  // 详情页发送评论：replyIdx 有值=楼中楼回复（feed.addReply），否则普通评论（feed.comment）；
+  // 空文案不入账；发送后清占位/回复目标/聚焦（微信发送后输入框复位同款），refresh 同步
+  // 列表与 detail（键盘高度归零）
+  onDetailSend() {
+    const t = (this.data.detailDraft || "").trim();
+    if (this.data.detailKey && t) {
+      if (this.data.detailReplyIdx != null) feed.addReply(this.data.detailKey, this.data.detailReplyIdx, t);
+      else feed.comment(this.data.detailKey, t);
+    }
+    this.setData({ detailDraft: "", detailPh: "评论", detailReplyIdx: null, detailFocus: false, detailKbH: 0 });
+    this.refresh();
   },
 
   // 视频动态点开（v1.495.0，微信点视频封面进全屏播放 同构）：feed 里 video 只当封面

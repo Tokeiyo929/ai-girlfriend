@@ -74,8 +74,10 @@
       <!-- 长文折叠（v1.478.0，微信朋友圈长文 同构）：超阈值正文 line-clamp 六行折起，
            「全文/收起」钮翻 open 位；短文不渲染钮 -->
       <!-- 长按正文复制（v1.502.0，微信长按朋友圈文字弹复制 同构）：catchlongpress 断容器
-           冒泡——文字区长按=复制（微信同款），置顶/编辑/删除菜单仍由容器空白区/图区长按承接 -->
-      <view class="post-text {{item.long && !item.open ? 'fold' : ''}}" catchlongpress="onTextCopy" data-key="{{item.key}}">{{item.text}}</view>
+           冒泡——文字区长按=复制（微信同款），置顶/编辑/删除菜单仍由容器空白区/图区长按承接；
+           轻点正文进她的动态详情页（v1.510.0，微信点动态文字开详情 同构），只她侧动态，
+           fold-btn/图集/视频封面/定位是兄弟节点各有 tap 不冒泡 -->
+      <view class="post-text {{item.long && !item.open ? 'fold' : ''}}" catchlongpress="onTextCopy" catchtap="onPostText" data-kind="{{item.kind}}" data-id="{{item.key}}" data-key="{{item.key}}">{{item.text}}</view>
       <view wx:if="{{item.long}}" class="fold-btn" data-key="{{item.key}}" bindtap="onFoldTap">{{item.open ? '收起' : '全文'}}</view>
 
       <!-- 视频动态（v1.469.0，微信视频动态同构）：feed 里封面态（video 静帧无控件）+点开
@@ -154,8 +156,9 @@
           >
             <text class="cmt-name" catchtap="onCmtName" data-her="{{c.her}}">{{c.nameSeg}}</text><text class="cmt-name">{{c.restSeg}}</text><text class="cmt-text">{{c.text}}</text>
           </view>
-          <!-- 评论区折叠（v1.505.0，微信「查看全部 N 条评论」同构）：超 2 条收其余，翻位展开/收起 -->
-          <view class="cmt-more" wx:if="{{item.cmtMore}}" data-id="{{item.key}}" bindtap="onCmtAll">{{item.cmtOpen ? "收起" : "查看全部 " + item.cmtCount + " 条评论"}}</view>
+          <!-- 评论区折叠（v1.505.0 折叠语义，v1.510.0 钮改跳详情）：超 2 条收其余，
+               「查看全部 N 条评论」在微信同场景是打开动态详情页（全显评论+底部评论框） -->
+          <view class="cmt-more" wx:if="{{item.cmtMore}}" data-id="{{item.key}}" bindtap="onCmtAll">查看全部 {{item.cmtCount}} 条评论</view>
         </view>
       </block>
 
@@ -184,6 +187,62 @@
     </view>
   </view>
   </block>
+
+  <!-- 她的动态详情页（v1.510.0，微信点动态正文/「查看全部 N 条评论」进详情 同构）：
+       全屏白页 overlay——返回导航 + 全文（无折叠）+ 时间 + 互动灰块（❤ 赞行点切换 +
+       全量评论长按同列表口径：我的行删除、她的行回复/复制，点名字进相册）+ 底部固定
+       评论框（键盘贴齐同 v1.500.0 口径，发送 feed.comment/addReply 落账） -->
+  <view wx:if="{{detail}}" class="dt-page">
+    <view class="dt-nav" style="padding-top: {{statusBarH}}px;">
+      <view class="dt-row">
+        <view class="nav-back dark" bindtap="closeDetail"><text class="weui-icon-back-arrow-thin"></text></view>
+        <view class="dt-title">详情</view>
+      </view>
+    </view>
+    <scroll-view class="dt-body" scroll-y>
+      <view class="dt-card">
+        <view class="dt-head">
+          <image wx:if="{{avatarSrc}}" class="dt-ava" src="{{avatarSrc}}" mode="aspectFill" />
+          <view class="dt-name">{{name}}</view>
+        </view>
+        <view class="dt-text">{{detail.text}}</view>
+        <view class="dt-time">{{detail.time}}</view>
+        <view class="interact dt-interact">
+          <view class="like-line" bindtap="onDetailLike">
+            <text class="dt-heart {{detail.liked ? 'on' : ''}}">❤</text>
+            <block wx:if="{{detail.liked}}">
+              <image wx:if="{{meAvatar}}" class="like-ava" src="{{meAvatar}}" mode="aspectFill" />{{meName}}觉得赞
+            </block>
+          </view>
+          <view
+            class="cmt-line"
+            wx:for="{{detail.comments}}"
+            wx:for-item="c"
+            wx:key="index"
+            data-cidx="{{c.cidx}}"
+            data-her="{{c.her}}"
+            bindlongpress="onDetailPress"
+          >
+            <text class="cmt-name" catchtap="onCmtName" data-her="{{c.her}}">{{c.nameSeg}}</text><text class="cmt-name">{{c.restSeg}}</text><text class="cmt-text">{{c.text}}</text>
+          </view>
+        </view>
+      </view>
+    </scroll-view>
+    <view class="cmt-bar dt-bar" style="{{detailKbH ? 'padding-bottom:' + detailKbH + 'px;' : ''}}">
+      <input
+        class="cmt-bar-input"
+        value="{{detailDraft}}"
+        placeholder="{{detailPh}}"
+        confirm-type="send"
+        focus="{{detailFocus}}"
+        adjust-position="{{false}}"
+        bindinput="onDetailDraft"
+        bindkeyboardheightchange="onDetailKbH"
+        bindconfirm="onDetailSend"
+      />
+      <view class="cmt-bar-send {{detailDraft ? '' : 'dim'}}" bindtap="onDetailSend">发送</view>
+    </view>
+  </view>
 
   <!-- 发动态面板（v1.303.0，微信「发表文字/图片」同构）：取消/发表 + 想法框 + 九宫格选图 -->
   <view wx:if="{{pubOpen || pubClosing}}" class="pub-mask {{pubClosing ? 'closing' : ''}}" bindtap="onPubCancel"></view>
