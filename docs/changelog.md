@@ -4,6 +4,8 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+- v1.520.0 资料页右上 ⋯ 菜单 + 笔形死钮退役：接用户目标「参考成熟的开源项目，不断迭代」——微信 好友资料页右上 ⋯ 是活的 同构，断形：资料页导航两个死钮（profile-more ⋯ 与 profile-edit 笔形图）都无 handler 点了没反应——微信资料页右上 ⋯ 点开菜单，第一项「设置备注和标签」与备注编辑同位。profile-more 挂 bindtap="onMoreTap" 开 ActionSheet，第一项「设置备注和标签」复用 v1.518.0 onEditRemark 备注浮层同链（微信 ⋯ 菜单第一项同位），加入黑名单/投诉无真账不造；笔形死钮退役——微信资料页没有笔形钮（那是朋友圈个人主页元素，v1.429 时代残留），wxml 删 profile-edit 视图、wxss 并 profile-edit/profile-edit-icon 规则进 profile-more 单条（right:62px 不动）。测试钉：smoke 2273→2275（+2 钉 mn.wire/mn.wxml，含 profile-edit 退役口径），README/changelog 同步 v1.520.0。
+
 - v1.519.0 资料页点头像开大图预览：接用户目标「参考成熟的开源项目，不断迭代」——微信 点好友头像进头像大图 同构，断形：资料页头像本体无 tap 点了没反应（尾巴 tap 是 v1.514.0 挂的，头像原点一直裸着）——微信同场景点头像开大图全屏预览可保存。profile.js onAvatarPreview：meAvatar（我的资料）优先、avatarSrc（真账图）兜底取真 URL 开 wx.previewImage（urls=[src] current=src 单图全屏，系统组件同微信头像大图形态），灰人像 SVG 回退态无 URL 静默不动（微信头像总有大图，这里按真账不造）；wxml 头像本体挂 bindtap（status-tail 尾巴兄弟节点自带 onMoodTap 不冲突——点尾巴开状态卡、点头像开大图各走各链）。测试钉：smoke 2271→2273（+2 钉 av.wire/av.wxml），README/changelog 同步 v1.519.0。
 
 - v1.518.0 资料页设置备注和标签：接用户目标「参考成熟的开源项目，不断迭代」——微信 好友资料页「设置备注和标签」改称呼 同构，断形比预期硬：personaName（她的称呼=聊天顶标题/朋友圈她侧署名）此前全局没有任何编辑入口——设置页无输入框，全仓只有 config.js 默认值，v1.431.0 虚构卡面退役后称呼就死了改不了；微信里改称呼本来就在资料页设备注，正是同构位。profile 页：头像区下挂「设置备注和标签」独立白条（cell link 复用底座+chevron，微信同位），点开底部滑入编辑浮层（黑罩+面板 remarkUp 动画同 cmtEmojiUp 族，textarea 预填当前备注 maxlength=30 自动聚焦，提示行「改完她的称呼，聊天和朋友圈的署名都会跟着变」，取消/保存双钮绿底保存）；onRemarkSave trim 落 config.saveSettings（personaName 唯一写入口从此就在这里），资料页名字/昵称行即时跟上（setData profile.name/nickname），聊天顶/朋友圈署名零新接线——chat/moments onShow 本就重读 personaName setData，返回即全局同步；清空备注保存=回默认 TA（微信清备注恢复昵称同款语义，页面侧 || "TA" 口径），面板 catchtap 拦冒泡只有点遮罩关；标签没有数据链，第一版只做备注，入口文案保留微信全称。测试钉：smoke 2269→2271（+2 钉 rk.wire/rk.ui），README/changelog 同步 v1.518.0。

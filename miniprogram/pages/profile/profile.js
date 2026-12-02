@@ -113,6 +113,18 @@ Page({
     this.setData({ remarkOpen: false });
   },
 
+  // 资料页右上 ⋯ 菜单（v1.520.0，微信好友资料页 同构）：第一项「设置备注和标签」走
+  // onEditRemark 同链（微信 ⋯ 菜单第一项同位）；加入黑名单/投诉无真账不造
+  onMoreTap() {
+    wx.showActionSheet({
+      itemList: ["设置备注和标签"],
+      success: (r) => {
+        if (r.tapIndex === 0) this.onEditRemark();
+      },
+      fail() {}
+    });
+  },
+
   // 浮层面板拦冒泡（catchtap 空处理）：只有点遮罩才关
   onRemarkPanelTap() {},
 

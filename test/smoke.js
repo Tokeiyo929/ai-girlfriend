@@ -6575,6 +6575,11 @@ asyncTests.push(async function testBackup() {
   // meAvatar（我的资料）优先，avatarSrc（真账图）兜底，灰人像 SVG 无 URL 静默不动
   ok("av.wire", profileJsM.indexOf("onAvatarPreview() {") >= 0 && profileJsM.indexOf("const src = this.data.meAvatar || this.data.avatarSrc;") >= 0 && profileJsM.indexOf("if (!src) return;") >= 0 && profileJsM.indexOf("wx.previewImage({ urls: [src], current: src });") >= 0, "头像大图接线：onAvatarPreview 取 meAvatar/avatarSrc 真 URL 开 wx.previewImage（current=src 单图全屏），无图静默不动");
   ok("av.wxml", profileWxmlM.indexOf('<view class="avatar" bindtap="onAvatarPreview">') >= 0, "头像本体挂 tap（status-tail 尾巴兄弟节点自带 onMoodTap 不冲突，点尾巴开状态卡/点头像开大图各走各链）");
+  // 资料页右上 ⋯ 菜单（v1.520.0，微信好友资料页 同构）：⋯ 此前死钮——微信资料页右上 ⋯
+  // 是活的，菜单第一项「设置备注和标签」与 v1.518.0 备注浮层同链；加入黑名单/投诉无真账
+  // 不造；笔形死钮退役（微信资料页无笔形钮，那是朋友圈个人主页元素，v1.429 时代残留）
+  ok("mn.wire", profileJsM.indexOf("onMoreTap() {") >= 0 && profileJsM.indexOf('itemList: ["设置备注和标签"]') >= 0 && profileJsM.indexOf("if (r.tapIndex === 0) this.onEditRemark();") >= 0, "⋯ 菜单接线：onMoreTap 开 ActionSheet，第一项设置备注和标签复用 onEditRemark 同链（微信 ⋯ 菜单第一项同位）");
+  ok("mn.wxml", profileWxmlM.indexOf('class="profile-more" bindtap="onMoreTap"') >= 0 && profileWxmlM.indexOf("profile-edit") < 0 && profileWxmlM.indexOf("user-edit-outline.svg") < 0, "⋯ 挂 tap 活钮 + 笔形死钮退役（profile-edit/user-edit-outline.svg 不在资料页 wxml）");
 });
 
 (async () => {

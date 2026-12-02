@@ -29,10 +29,7 @@
   font-weight: 500;
   color: var(--wx-fg);
 }
-.profile-edit, .profile-more { position: absolute; top: 50%; transform: translateY(-50%); color: var(--wx-fg); font-size: 34rpx; }
-.profile-edit { right: 108px; }
-.profile-more { right: 62px; letter-spacing: 6rpx; }
-.profile-edit-icon { width: 38rpx; height: 38rpx; display: block; opacity: .9; }
+.profile-more { position: absolute; top: 50%; transform: translateY(-50%); color: var(--wx-fg); font-size: 34rpx; right: 62px; letter-spacing: 6rpx; }
 
 .profile-back {
   position: absolute;

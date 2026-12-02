@@ -3,8 +3,10 @@
     <view class="profile-nav-bar">
       <view class="profile-back" bindtap="goBack"><text class="weui-icon-back-arrow-thin"></text></view>
       <view class="profile-title"></view>
-      <view class="profile-edit"><image class="profile-edit-icon" src="/assets/wechat-chat/user-edit-outline.svg" /></view>
-      <view class="profile-more"><text class="weui-icon-more"></text></view>
+      <!-- ⋯ 菜单（v1.520.0，微信好友资料页右上 ⋯ 同构）：第一项「设置备注和标签」复用备注
+           浮层（v1.518.0 同链）；加入黑名单/投诉无真账不造；笔形死钮退役（微信资料页无笔，
+           那是朋友圈个人主页元素，v1.429 时代残留） -->
+      <view class="profile-more" bindtap="onMoreTap"><text class="weui-icon-more"></text></view>
     </view>
   </view>
   <!-- 微信联系人资料头部：头像、昵称、微信号、地区，按原生资料页纵向节奏排列 -->
