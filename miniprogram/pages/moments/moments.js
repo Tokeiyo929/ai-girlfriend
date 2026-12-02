@@ -271,6 +271,7 @@ Page({
         images: p.images || [],
         video: p.video || "",
         loc: p.loc || null,
+        pinned: p.pinned ? 1 : 0,
         herLike: (p.hr && p.hr.like) || 0,
         // 楼中楼 label（v1.412.0）：我的回复行「我 回复 她：」、她的回回行「她 回复 我：」、
         // 她的评论行「她：」；hers=她的行才可长按回复
@@ -290,10 +291,14 @@ Page({
       items.push({ kind: "diary", key: "d" + d.date, at: this.tsOfDay(d.date), text: d.text });
     });
     items.sort((a, b) => b.at - a.at);
-    items.forEach((it) => {
+    // 置顶动态排最上（v1.477.0，微信长按自己朋友圈→置顶 同构）：时间序排完后稳定分桶，
+    // 置顶的我的动态提到列表头、桶内保持时间倒序；微信同款置顶无任何标记只挪序
+    const pinnedTop = items.filter((x) => x.pinned);
+    const view = pinnedTop.length ? pinnedTop.concat(items.filter((x) => !x.pinned)) : items;
+    view.forEach((it) => {
       it.time = this.fmtTime(it.at);
     });
-    this.setData({ items, empty: !items.length });
+    this.setData({ items: view, empty: !view.length });
   },
 
   // "2026-11-25" → 当天中午的时间戳（心里话存档只有日期，取中午避免时区/临界）
@@ -480,14 +485,27 @@ Page({
       });
   },
 
-  // 长按热区上移整行（v1.476.0 修 v1.429.x 起的断形）：del-zone 绝对定位铺满整行，把我侧
+  // 长按热区上移整行（v1.476.0 修 v1.429.x 起的断形）：旧绝对定位铺满整行的删除热区把我侧
   // 点图预览（v1.472.0）/点位置地图（v1.474.0）/点头像全挡成死区——tap 命中最上层兄弟节点，
   // 子节点 handler 根本不触发。长按挂 .post 容器后 tap 天然落子节点；她侧长按无菜单 kind
-  // 守卫 return（微信长按别人动态同款零动作）
+  // 守卫 return（微信长按别人动态同款零动作）。mine 长按弹菜单（v1.477.0，微信长按自己
+  // 朋友圈同款）：置顶（已置顶显「取消置顶」）/ 删除，删除走原确认链零改
   onPostLongPress(e) {
     const it = this.data.items.find((x) => x.key === e.currentTarget.dataset.key);
     if (!it || it.kind !== "mine") return;
-    this.onDelMine({ currentTarget: { dataset: { id: it.key } } });
+    const pinned = !!it.pinned;
+    wx.showActionSheet({
+      itemList: [pinned ? "取消置顶" : "置顶", "删除"],
+      success: (res) => {
+        if (res.tapIndex === 0) {
+          momentsMine.setPinned(it.key, !pinned);
+          this.refresh();
+        } else if (res.tapIndex === 1) {
+          this.onDelMine({ currentTarget: { dataset: { id: it.key } } });
+        }
+      },
+      fail() {}
+    });
   },
 
   // 动态头像/署名进资料页（v1.476.0，微信朋友圈点头像进 TA 资料页 同构）：她的动态进她

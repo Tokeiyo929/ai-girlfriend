@@ -5764,6 +5764,15 @@ asyncTests.push(async function testV1303() {
   ok("mm.add-loc-dirty", pl2 && pl2.loc && pl2.loc.name === "极点" && pl2.loc.lat === undefined && pl2.loc.lon === undefined); // 越界/非数坐标丢整块
   const pl3 = await momentsMine.add("无名", [], 1700000007000, "", { address: "只有地址", lat: "", lon: 0 });
   ok("mm.add-loc-noname", pl3 && !pl3.loc); // 缺名/空串坐标（防 Number("")===0 伪造 (0,0)）整块丢弃
+  // 置顶（v1.477.0，微信长按自己朋友圈→置顶 同构）：setPinned 落/删 pinned 字段（取消即删，
+  // 账形归一），load 白名单只收 1
+  ok("mm.pin", momentsMine.setPinned("me1700000005000", true) === 1 && momentsMine.load().find((x) => x.id === "me1700000005000").pinned === 1 && momentsMine.setPinned("me1700000005000", false) === 1 && momentsMine.load().find((x) => x.id === "me1700000005000").pinned === undefined, "置顶/取消置顶（momentsMine.setPinned）：置顶落 pinned:1、取消 delete 字段（sanitize 只收 1，未置顶无 pinned 账形归一），找不到 id 返回 0");
+  // 决策器重建保真（v1.477.0）：hermoments.react/herreply.herAnswer 决策落账重建 post 时
+  // 原来只挑 {id,at,text,images,hr}，把 video（v1.469）/loc（v1.474）在她互动那一刷全洗掉、
+  // 动态掉成纯文字——改为 Object.assign({}, p, {...}) 全量带过只覆盖决策账
+  const hmSrc = fsV.readFileSync(__dirname + "/../miniprogram/utils/hermoments.js", "utf8");
+  const hrSrc = fsV.readFileSync(__dirname + "/../miniprogram/utils/herreply.js", "utf8");
+  ok("mm.wash-keep", hmSrc.indexOf("Object.assign({}, p,") >= 0 && hmSrc.indexOf("return { id: p.id, at: at, text: p.text, images: p.images") < 0 && hrSrc.indexOf("Object.assign({}, p,") >= 0 && hrSrc.indexOf("return { id: p.id, at: p.at, text: p.text, images: p.images") < 0, "决策器重建保真（hermoments.react/herreply.herAnswer）：墓碑/反应/回回三处重建改 Object.assign({}, p, {决策账覆盖})——p 来自 load() 白名单，video/loc/pinned 等字段不再在她互动落账时被洗掉");
   // 脏数据白名单化：无 id 丢弃、空条目丢弃、图数组截 9
   storage.aigf_moments_mine = [
     { at: 1 },
@@ -5808,6 +5817,9 @@ asyncTests.push(async function testV1303() {
   ok("pm.avatar-wxml", mWxml.indexOf('class="post-avatar {{item.kind === \'mine\' ? \'post-avatar-me\' : \'\'}}" data-kind="{{item.kind}}" bindtap="onPostAvatarTap"') >= 0 && mWxml.indexOf('data-kind="{{item.kind}}" bindtap="onPostAvatarTap">{{item.kind === \'mine\' ? meName : name}}') >= 0, "头像/名字两处挂点（moments.wxml）：post-avatar 与 post-name 都带 data-kind + bindtap=onPostAvatarTap，点开即进 TA 资料页不落 toast 占位");
   ok("pm.long-wire", mJs.indexOf("onPostLongPress(e)") >= 0 && mJs.indexOf('if (!it || it.kind !== "mine") return;') >= 0 && mJs.indexOf("this.onDelMine({ currentTarget: { dataset: { id: it.key } } });") >= 0 && mWxml.indexOf('bindlongpress="onPostLongPress"') >= 0, "长按热区上移 .post 容器（moments.js onPostLongPress + wxml）：del-zone 绝对定位铺整行把我侧点图预览/点位置地图全挡成死区（tap 命中最上层兄弟节点子 handler 不触发）——长按挂容器 tap 天然落子节点，她侧长按 kind 守卫 return 零动作（微信长按别人动态同款），删除确认仍走 onDelMine 原链");
   ok("pm.long-clean", mWxml.indexOf("del-zone") < 0 && mWxss.indexOf(".del-zone") < 0 && mWxml.indexOf('catchlongpress="onCmtLongStop"') >= 0, "del-zone 退役（v1.476.0）：wxml/wxss 零残留，我的回复框 catchlongpress=onCmtLongStop 断容器冒泡——输入框长按是文本编辑不弹删除确认（微信同款）");
+  // 置顶（v1.477.0，微信长按自己朋友圈→置顶 同构）：长按弹菜单 + 置顶分桶排最上
+  ok("pm.pin-wire", mJs.indexOf('itemList: [pinned ? "取消置顶" : "置顶", "删除"]') >= 0 && mJs.indexOf("momentsMine.setPinned(it.key, !pinned)") >= 0 && mJs.indexOf("this.refresh();") >= 0, "长按菜单（moments.js onPostLongPress）：mine 长按 wx.showActionSheet 两项——置顶（已置顶显「取消置顶」，setPinned 翻转后 refresh）/ 删除（tapIndex 1 走原 onDelMine 确认链零改），她侧 kind 守卫 return 依旧零动作");
+  ok("pm.pin-sort", mJs.indexOf("pinned: p.pinned ? 1 : 0") >= 0 && mJs.indexOf("const pinnedTop = items.filter((x) => x.pinned)") >= 0 && mJs.indexOf("pinnedTop.concat(items.filter((x) => !x.pinned))") >= 0, "置顶排最上（moments.js refresh）：mine 映射带 pinned 字段，时间倒序排完后稳定分桶——置顶的我的动态提到列表头、桶内保持时间倒序，微信同款置顶无任何标记只挪序（空桶走原序零破坏）");
   // 朋友圈封面（v1.470.0，微信点封面可换同构）：store 账 + 页面选图链 + 只清封面目录旧图
   const storeV = require("../miniprogram/utils/store");
   delete storage.aigf_moment_cover;

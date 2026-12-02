@@ -60,7 +60,7 @@ function sanitizeLoc(v) {
 }
 
 // 入库结构白名单化：id/at/text/images（+v1.411.0 hr 她的互动账；+v1.469.0 video 视频动态；
-// +v1.474.0 loc 所在位置），防手改 storage 带进脏字段
+// +v1.474.0 loc 所在位置；+v1.477.0 pinned 置顶），防手改 storage 带进脏字段
 function sanitize(v) {
   if (!v || typeof v !== "object") return null;
   if (typeof v.id !== "string" || !v.id) return null;
@@ -76,6 +76,7 @@ function sanitize(v) {
   if (loc) post.loc = loc;
   const hr = sanitizeHr(v.hr);
   if (hr) post.hr = hr;
+  if (v.pinned === 1) post.pinned = 1; // 置顶（v1.477.0）只认 1，其余视作未置顶
   return post;
 }
 
@@ -205,6 +206,18 @@ function addReply(id, text, now) {
   return 1;
 }
 
+// 置顶/取消置顶（v1.477.0，微信长按自己朋友圈→置顶 同构）：pinned 只落 1，取消直接删字段
+// （sanitize 只收 1，账形归一=未置顶无 pinned）。只动账不动文件，返回 1 成功 / 0 没找到。
+function setPinned(id, pinned) {
+  const list = load();
+  const p = list.find((x) => x.id === id);
+  if (!p) return 0;
+  if (pinned) p.pinned = 1;
+  else delete p.pinned;
+  save(list);
+  return 1;
+}
+
 module.exports = {
   KEY: KEY,
   DIR: DIR,
@@ -213,5 +226,6 @@ module.exports = {
   save: save,
   add: add,
   remove: remove,
-  addReply: addReply
+  addReply: addReply,
+  setPinned: setPinned
 };

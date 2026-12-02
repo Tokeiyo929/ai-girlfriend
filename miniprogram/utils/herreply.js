@@ -154,7 +154,9 @@ function herAnswer(list, opts) {
       if (entry) cs.push(entry);
     }
     if (!dirty) return p;
-    return { id: p.id, at: p.at, text: p.text, images: p.images, hr: { ts: p.hr.ts, like: p.hr.like, comments: cs } };
+    // 重建保真（v1.477.0，同 hermoments 口径）：Object.assign 全量带过只覆盖决策账，
+    // video（v1.469）/loc（v1.474）/pinned 不再在她回回落账那一刷被洗掉
+    return Object.assign({}, p, { hr: { ts: p.hr.ts, like: p.hr.like, comments: cs } });
   });
   return { changed: count > 0, answerCount: count, notices: notices, list: out };
 }

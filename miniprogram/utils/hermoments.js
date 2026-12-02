@@ -85,7 +85,10 @@ function react(list, opts) {
     const doCmt = rCmt < chance;
     if (!like && !doCmt) {
       // 看过没互动：落墓碑账，之后永不重掷（她不会对旧帖突然感兴趣）
-      return { id: p.id, at: at, text: p.text, images: p.images, hr: { ts: 0, like: 0, comments: [] } };
+      // 重建保真（v1.477.0）：p 来自 load() 白名单，Object.assign 全量带过只覆盖决策账——
+      // 原来只挑 {id,at,text,images,hr} 会把我侧动态的 video（v1.469）/loc（v1.474）/pinned
+      // 在她互动落账那一刷全洗掉，动态掉成纯文字
+      return Object.assign({}, p, { at: at, hr: { ts: 0, like: 0, comments: [] } });
     }
     // 反应时刻：发出后 10 分钟 ~ 最长 6 小时内的某刻，且不晚于当前时刻
     const span = Math.min(REACT_SPAN_MS, age) - MIN_AGE_MS;
@@ -96,7 +99,7 @@ function react(list, opts) {
     if (comments.length) cmtCount += 1;
     if (like) notices.push({ postId: p.id, kind: "like", text: "", ts: ts });
     if (comments.length) notices.push({ postId: p.id, kind: "comment", text: comments[0].text, ts: comments[0].ts });
-    return { id: p.id, at: at, text: p.text, images: p.images, hr: { ts: ts, like: like, comments: comments } };
+    return Object.assign({}, p, { at: at, hr: { ts: ts, like: like, comments: comments } });
   });
   return { changed: likeCount + cmtCount > 0, likeCount: likeCount, cmtCount: cmtCount, notices: notices, list: out };
 }
