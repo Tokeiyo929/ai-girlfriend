@@ -50,7 +50,12 @@
        长按热区挂容器（v1.476.0）：旧绝对定位铺满整行的删除热区把我侧点图预览/点位置地图全挡成
        死区（tap 命中最上层兄弟节点不吃事件）——长按上移 .post，tap 天然落子节点；她侧长按
        handler kind 守卫 return（微信长按别人动态无菜单同款） -->
-  <view wx:for="{{items}}" wx:key="key" id="p{{item.key}}" class="post" data-key="{{item.key}}" bindlongpress="onPostLongPress">
+  <!-- 相册时间轴年份分组（v1.483.0，微信翻相册跨年显年份行 同构）：相册模式（TA 相册/
+       我的相册）跨年处渲染灰字年份行（含首条），混合流不分组（showYear 不置位自隐藏，
+       纯时间流微信同款）；block 包裹年份行+post 容器，通知跳转锚 id=p+动态id 不受影响 -->
+  <block wx:for="{{items}}" wx:key="key">
+  <view wx:if="{{item.showYear}}" class="year-line">{{item.showYear}}</view>
+  <view id="p{{item.key}}" class="post" data-key="{{item.key}}" bindlongpress="onPostLongPress">
     <!-- 头像/署名：我的动态用本人（灰底「我」兜底），她的用她；点头像/名字进 TA 资料页
          （v1.476.0，微信朋友圈点头像进 TA 资料页 同构：她侧→她资料页，我侧→meinfo） -->
     <view class="post-avatar {{item.kind === 'mine' ? 'post-avatar-me' : ''}}" data-kind="{{item.kind}}" bindtap="onPostAvatarTap">
@@ -178,6 +183,7 @@
 
     </view>
   </view>
+  </block>
 
   <!-- 发动态面板（v1.303.0，微信「发表文字/图片」同构）：取消/发表 + 想法框 + 九宫格选图 -->
   <view wx:if="{{pubOpen || pubClosing}}" class="pub-mask {{pubClosing ? 'closing' : ''}}" bindtap="onPubCancel"></view>

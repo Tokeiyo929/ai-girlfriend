@@ -348,6 +348,21 @@ Page({
     view.forEach((it) => {
       it.time = this.fmtTime(it.at);
     });
+    // 相册时间轴年份分组（v1.483.0，微信翻相册跨年显年份行 同构）：相册模式（TA 相册/
+    // 我的相册）按 view 顺序逐条与前一条比年份，变化处挂 showYear（含首条）；混合流
+    // 不分组——纯时间流微信同款，心里话/置顶不分家全走统一顺序
+    if (this.data.album) {
+      let prevY = null;
+      view.forEach((it) => {
+        const y = new Date(it.at || Date.now()).getFullYear();
+        if (y !== prevY) {
+          it.showYear = y;
+          prevY = y;
+        } else {
+          it.showYear = 0;
+        }
+      });
+    }
     this.setData({ items: view, empty: !view.length });
   },
 

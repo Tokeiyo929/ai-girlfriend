@@ -173,6 +173,14 @@
   color: var(--wx-chev);
 }
 
+/* 相册时间轴年份行（v1.483.0，微信翻相册跨年显年份 同构）：弱灰小字压在动态流跨年处，
+   仅相册模式渲染（混合流不分组），色走 --wx-chev 同 post-time 灰阶家族 */
+.year-line {
+  padding: 20rpx 32rpx 4rpx;
+  font-size: 26rpx;
+  color: var(--wx-chev);
+}
+
 /* 空态：微信式居中弱灰纯文字 */
 .empty {
   padding: 100rpx 60rpx 120rpx;
