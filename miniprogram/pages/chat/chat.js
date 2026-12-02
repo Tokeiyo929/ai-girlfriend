@@ -170,6 +170,7 @@ Page({
     voiceInputOpen: false, // ⊕→语音输入浮层（v1.465.0，微信 ⊕→语音输入 同构）：按住说话转文字进输入框
     chatBgSrc: "", // 聊天背景（v1.466.0，微信 右上角→聊天信息→设置当前聊天背景 同构）：空串即默认
     chatInfoOpen: false, // 聊天信息浮层（v1.466.0，微信 右上角→聊天信息 同构收窄）：设背景/恢复默认
+    stickerPreview: "", // 表情包大图预览（v1.522.0，微信长按表情→大图预览 同构）：非空开浮层，删除在预览里走
     // 表情包面板（v1.191.0）：贴纸路径清单，面板打开时从 storage 刷新；与加号面板互斥
     stickers: [],
     stickerOpen: false,
@@ -1705,9 +1706,23 @@ Page({
     this.requestAi(messages);
   },
 
-  removeSticker(e) {
+  // 长按表情→大图预览（v1.522.0，微信长按表情→大图预览 同构）：黑罩浮层先看原图，删除从预览里走
+  onStickerPreview(e) {
     wx.vibrateShort({ type: "light", fail() {} }); // 触感反馈（v1.231.0，微信长按菜单同款）
     const path = e.currentTarget.dataset.path;
+    if (!path) return;
+    this.setData({ stickerPreview: path });
+  },
+
+  closeStickerPreview() {
+    this.setData({ stickerPreview: "" });
+  },
+
+  // 点图不关浮层（微信预览态点图无动作），空 handler 只为拦冒泡
+  stickerPreviewTap() {},
+
+  removeSticker() {
+    const path = this.data.stickerPreview; // 路径来自预览态（v1.522.0 起删除入口在预览浮层里，长按不再直接弹确认）
     if (!path) return;
     wx.showModal({
       title: "删除表情",
@@ -1717,7 +1732,7 @@ Page({
         if (!r.confirm) return;
         const stickers = store.loadStickers().filter((p) => p !== path);
         store.saveStickers(stickers);
-        this.setData({ stickers });
+        this.setData({ stickers, stickerPreview: "" });
       }
     });
   },

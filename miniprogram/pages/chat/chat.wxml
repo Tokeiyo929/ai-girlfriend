@@ -395,14 +395,20 @@
   <view wx:if="{{stickerOpen || (sheetClosing && sheetKind === 'sticker')}}" class="plus-mask {{sheetClosing && sheetKind === 'sticker' ? 'closing' : ''}}" bindtap="toggleSticker"></view>
   <view wx:if="{{stickerOpen || (sheetClosing && sheetKind === 'sticker')}}" class="plus-panel sticker-panel {{stickerOpen ? 'open' : ''}} {{sheetClosing && sheetKind === 'sticker' ? 'closing' : ''}}" style="{{stickerOpen ? 'transform:translate3d(0,0,0);animation:weuiSlideUp .22s cubic-bezier(.22,.61,.36,1) both;' : 'animation:weuiSlideDown .22s cubic-bezier(.22,.61,.36,1) both;'}}">
     <view class="sticker-grid">
-      <view wx:for="{{stickers}}" wx:key="*this" class="sticker-cell" data-path="{{item}}" bindtap="sendSticker" bindlongpress="removeSticker">
+      <view wx:for="{{stickers}}" wx:key="*this" class="sticker-cell" data-path="{{item}}" bindtap="sendSticker" bindlongpress="onStickerPreview">
         <image src="{{item}}" mode="aspectFill" />
       </view>
       <view class="sticker-cell add" bindtap="addSticker">
         <view class="sticker-add">＋</view>
       </view>
     </view>
-    <view class="sticker-hint">长按表情可删除</view>
+    <view class="sticker-hint">长按表情可预览，预览里删除</view>
+  </view>
+
+  <!-- 表情包大图预览（v1.522.0，微信长按表情→大图预览 同构）：黑罩居中原图，删除从预览里走（此前长按直接弹删除确认，无预览态） -->
+  <view wx:if="{{stickerPreview}}" class="sticker-preview-mask" bindtap="closeStickerPreview">
+    <image class="sticker-preview-img" src="{{stickerPreview}}" mode="aspectFit" catchtap="stickerPreviewTap" />
+    <view class="sticker-preview-del" catchtap="removeSticker">删除</view>
   </view>
 
   <!-- 经典表情面板（v1.205.0，微信输入栏笑脸同构）：最近使用+分类 tab+分组网格，点选插入输入栏，与 ⊕/表情包面板互斥 -->

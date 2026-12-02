@@ -840,6 +840,35 @@
   text-align: center;
 }
 
+/* 表情包大图预览（v1.522.0，微信长按表情→大图预览 同构）：黑罩居中原图，删除白底红字钮在图下 */
+.sticker-preview-mask {
+  position: fixed;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.92);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.sticker-preview-img {
+  width: 70vw;
+  height: 70vw;
+}
+
+.sticker-preview-del {
+  margin-top: 48rpx;
+  padding: 16rpx 72rpx;
+  background: #ffffff;
+  color: #fa5151;
+  font-size: 30rpx;
+  border-radius: 12rpx;
+}
+
 /* 经典表情面板（v1.205.0，微信输入栏笑脸同构）：线稿笑脸与 ⊕ 同款 CSS 画，无图标库依赖；
    v1.428.0 控件抬到微信 40px 规格 */
 .smile-btn {

@@ -5488,11 +5488,13 @@ asyncTests.push(async function testSticker() {
   ok("st.glue", src.indexOf('"/aigf_sticker"') >= 0 && src.indexOf("toggleSticker") >= 0 && src.indexOf("addSticker") >= 0 && src.indexOf("sendSticker") >= 0 && src.indexOf("removeSticker") >= 0 && src.indexOf("store.loadStickers()") >= 0 && src.indexOf("store.saveStickers(stickers)") >= 0 && src.indexOf("cleanDir(STICKER_DIR") >= 0, "贴纸图拷独立目录，清单走 storage");
   ok("st.send", src.indexOf('content: "[表情]"') >= 0 && src.indexOf("sticker: true") >= 0 && src.indexOf("chatFlow.photoShare().mood") >= 0, "[表情] 占位内容，发表情=分享向互动");
   ok("st.mutual", src.indexOf("stickerOpen: false })") >= 0 && src.indexOf("plusOpen: false, stickerOpen: true") >= 0, "两个半屏面板互斥");
-  ok("st.remove", src.indexOf('title: "删除表情"') >= 0 && src.indexOf("filter((p) => p !== path)") >= 0, "长按删贴纸只删清单");
+  ok("st.remove", src.indexOf('title: "删除表情"') >= 0 && src.indexOf("filter((p) => p !== path)") >= 0, "删除只走清单不删文件（v1.522.0 起确认弹窗从长按第一步挪进预览浮层删除钮第二步，链路不变）");
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
-  ok("st.wxml", wxml.indexOf('bindtap="toggleSticker"') >= 0 && wxml.indexOf("表情包") >= 0 && wxml.indexOf('bindtap="sendSticker"') >= 0 && wxml.indexOf('bindlongpress="removeSticker"') >= 0 && wxml.indexOf('bindtap="addSticker"') >= 0 && wxml.indexOf("长按表情可删除") >= 0);
+  ok("st.wxml", wxml.indexOf('bindtap="toggleSticker"') >= 0 && wxml.indexOf("表情包") >= 0 && wxml.indexOf('bindtap="sendSticker"') >= 0 && wxml.indexOf('bindlongpress="onStickerPreview"') >= 0 && wxml.indexOf('bindtap="addSticker"') >= 0 && wxml.indexOf("长按表情可预览，预览里删除") >= 0);
+  ok("st.prev", wxml.indexOf('wx:if="{{stickerPreview}}" class="sticker-preview-mask" bindtap="closeStickerPreview"') >= 0 && wxml.indexOf('class="sticker-preview-img" src="{{stickerPreview}}" mode="aspectFit" catchtap="stickerPreviewTap"') >= 0 && wxml.indexOf('class="sticker-preview-del" catchtap="removeSticker"') >= 0 && src.indexOf("onStickerPreview(e)") >= 0 && src.indexOf("this.setData({ stickerPreview: path });") >= 0 && src.indexOf("const path = this.data.stickerPreview;") >= 0 && src.indexOf("this.setData({ stickers, stickerPreview: \"\" });") >= 0, "长按表情→大图预览（v1.522.0，微信长按表情→大图预览 同构）：黑罩浮层 aspectFit 居中原图（点图拦冒泡不关浮层，点罩关），删除白底红字钮从预览里走、确认后清预览态回面板");
   const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
   ok("st.wxss", wxss.indexOf(".sticker-panel") >= 0 && wxss.indexOf(".sticker-grid") >= 0 && wxss.indexOf("repeat(4, 1fr)") >= 0 && wxss.indexOf(".sticker-cell") >= 0);
+  ok("st.prev-css", wxss.indexOf(".sticker-preview-mask") >= 0 && wxss.indexOf(".sticker-preview-img") >= 0 && wxss.indexOf("rgba(0, 0, 0, 0.92)") >= 0 && wxss.indexOf(".sticker-preview-del") >= 0 && wxss.indexOf("color: #fa5151;") >= 0, "预览浮层样式：全屏深黑罩（z 60 盖住面板 mask z 10）、70vw 方形大图、删除钮白底红字在图下");
 });
 
 asyncTests.push(async function testQuoteReply() {
