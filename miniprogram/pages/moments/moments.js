@@ -25,6 +25,7 @@ const store = require("../../utils/store");
 const files = require("../../platform/files");
 
 const PUB_MAX = 9; // 一次最多 9 图（微信同款）
+const CMT_FOLD = 2; // 评论区折叠阈值（微信同款）：只显最新 2 条，多则「查看全部 N 条评论」
 const COVER_DIR = files.root() + "/aigf_cover"; // 封面独立目录（temp 会失效必须拷；清账不碰，v1.466.0 背景口径同款）
 
 Page({
@@ -309,6 +310,20 @@ Page({
     const mine = answered.list.slice(-this.data.renderN).reverse(); // 截断吃 renderN（v1.489.0 滚动加载）
     const items = [];
     posts.forEach((p) => {
+      // 楼中楼 label（v1.412.0）：她的回复行是「她 回复 我：」，普通评论行「我：」；
+      // 我的回复行「我 回复 她：」（v1.480.0）；her=她的行（v1.479.0 长按删除分岔——
+      // 我的行可删、她的行长按回复/复制）；cidx=账层真实下标（v1.505.0 折叠切片后
+      // wx:for index 会错位，回复/删除都以 cidx 打账层）
+      const cmtsAll = (p.comments || []).map((c, i) => ({
+        text: c.text,
+        her: c.reply === 1 ? 1 : 0,
+        cidx: i,
+        label: c.reply === 1
+          ? this.data.name + " 回复 " + this.data.meName + "："
+          : c.reply === 2
+            ? this.data.meName + " 回复 " + this.data.name + "："
+            : this.data.meName + "："
+      }));
       items.push({
         kind: "post",
         key: p.id,
@@ -319,18 +334,13 @@ Page({
         long: (p.text || "").length > 120,
         open: 0,
         liked: p.liked ? 1 : 0,
-        // 楼中楼 label（v1.412.0）：她的回复行是「她 回复 我：」，普通评论行「我：」；
-        // 我的回复行「我 回复 她：」（v1.480.0）；her=她的行（v1.479.0 长按删除分岔——
-        // 我的行可删、她的行长按回复/复制）
-        comments: (p.comments || []).map((c) => ({
-          text: c.text,
-          her: c.reply === 1 ? 1 : 0,
-          label: c.reply === 1
-            ? this.data.name + " 回复 " + this.data.meName + "："
-            : c.reply === 2
-              ? this.data.meName + " 回复 " + this.data.name + "："
-              : this.data.meName + "："
-        }))
+        // 评论区折叠（v1.505.0，微信「查看全部 N 条评论」同构）：超 2 条只显最新 2 条
+        // （时间正序账取尾部），cmtOpen=1 展开全量；cmtsAll 留全量供 onCmtAll 重切
+        comments: cmtsAll.length > CMT_FOLD ? cmtsAll.slice(-CMT_FOLD) : cmtsAll,
+        cmtsAll: cmtsAll,
+        cmtCount: cmtsAll.length,
+        cmtMore: cmtsAll.length > CMT_FOLD ? 1 : 0,
+        cmtOpen: 0
       });
     });
     // 我的动态：混合流混排；我的相册（v1.482.0，微信点自己封面头像→自己的相册 同构）
@@ -354,7 +364,7 @@ Page({
         herLike: (p.hr && p.hr.like) || 0,
         // 楼中楼 label（v1.412.0）：我的回复行「我 回复 她：」、她的回回行「她 回复 我：」、
         // 她的评论行「她：」；hers=她的行才可长按回复
-        herComments: ((p.hr && p.hr.comments) || []).map((c) => ({
+        herComments: ((p.hr && p.hr.comments) || []).map((c, i) => ({
           text: c.text,
           label:
             c.reply === 1
@@ -362,7 +372,8 @@ Page({
               : c.reply === 2
                 ? this.data.name + " 回复 " + this.data.meName + "："
                 : this.data.name + "：",
-          hers: c.reply !== 1 ? 1 : 0
+          hers: c.reply !== 1 ? 1 : 0,
+          cidx: i // 账层真实下标（v1.505.0 同她侧口径：全显无切片恒等于 index，统一语义）
         }))
       });
     });
@@ -797,6 +808,17 @@ Page({
     const idx = items.findIndex((x) => x.key === e.currentTarget.dataset.key);
     if (idx < 0 || !items[idx].long) return;
     items[idx].open = items[idx].open ? 0 : 1;
+    this.setData({ items: items });
+  },
+
+  // 评论区折叠（v1.505.0，微信「查看全部 N 条评论」同构）：翻 cmtOpen 并重切 comments——
+  // 折叠显最新 2 条（账时间正序取尾部），展开显全量；refresh 重建回折叠态（同长文折叠口径）
+  onCmtAll(e) {
+    const items = this.data.items;
+    const idx = items.findIndex((x) => x.key === e.currentTarget.dataset.id);
+    if (idx < 0 || !items[idx].cmtMore) return;
+    items[idx].cmtOpen = items[idx].cmtOpen ? 0 : 1;
+    items[idx].comments = items[idx].cmtOpen ? items[idx].cmtsAll : items[idx].cmtsAll.slice(-CMT_FOLD);
     this.setData({ items: items });
   },
 

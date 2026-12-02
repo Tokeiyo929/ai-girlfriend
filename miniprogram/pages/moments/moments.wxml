@@ -148,12 +148,14 @@
             wx:for-item="c"
             wx:key="index"
             data-id="{{item.key}}"
-            data-cidx="{{index}}"
+            data-cidx="{{c.cidx}}"
             data-her="{{c.her}}"
             bindlongpress="onCmtPress"
           >
             <text class="cmt-name">{{c.label}}</text><text class="cmt-text">{{c.text}}</text>
           </view>
+          <!-- 评论区折叠（v1.505.0，微信「查看全部 N 条评论」同构）：超 2 条收其余，翻位展开/收起 -->
+          <view class="cmt-more" wx:if="{{item.cmtMore}}" data-id="{{item.key}}" bindtap="onCmtAll">{{item.cmtOpen ? "收起" : "查看全部 " + item.cmtCount + " 条评论"}}</view>
         </view>
       </block>
 
@@ -168,7 +170,7 @@
           wx:for-item="c"
           wx:key="index"
           data-id="{{item.key}}"
-          data-cidx="{{index}}"
+          data-cidx="{{c.cidx}}"
           data-hers="{{c.hers}}"
           bindlongpress="onHerCmtPress"
         >
