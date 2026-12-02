@@ -108,6 +108,27 @@
               <view class="dice-grid pips-{{item.msg.value}}"><view class="d d1"/><view class="d d2"/><view class="d d3"/><view class="d d4"/><view class="d d5"/><view class="d d6"/><view class="d d7"/><view class="d d8"/><view class="d d9"/></view>
             </view>
             <view wx:elif="{{item.msg.type === 'rps' && !item.msg.recalled}}" class="rps-face">{{item.msg.value === 1 ? '✊' : item.msg.value === 2 ? '✌️' : '✋'}}</view>
+            <!-- 我推荐的名片（v1.475.0，微信 ⊕→名片 同构收尾）：v1.458.0 只落了结构没渲染卡，
+                 气泡一直裸文字 [名片] 名——复用她侧 ct-card/ct-ava/ct-main/ct-name/ct-role/ct-badge
+                 全套样式零新增；line 恒空（v1.458.0 口径）无 bindtap 纯展示，点开导语无物 -->
+            <view wx:if="{{item.msg.contact && !item.msg.recalled}}" class="ct-card">
+              <view class="ct-ava">{{item.msg.contact.name[0]}}</view>
+              <view class="ct-main">
+                <view class="ct-name">{{item.msg.contact.name}}</view>
+                <view class="ct-role">{{item.msg.contact.role}}</view>
+              </view>
+              <view class="ct-badge">名片</view>
+            </view>
+            <!-- 我分享的歌曲（v1.475.0，微信 ⊕→音乐 同构收尾）：v1.459.0 同款只落结构没渲染卡，
+                 气泡一直裸文字 [歌曲] 标——复用她侧 sg-card 全套样式零新增，纯展示不可点（她侧同款口径） -->
+            <view wx:if="{{item.msg.song && !item.msg.recalled}}" class="sg-card">
+              <view class="sg-cover">♪</view>
+              <view class="sg-main">
+                <view class="sg-title">{{item.msg.song.title}}</view>
+                <view class="sg-artist">{{item.msg.song.artist}}</view>
+              </view>
+              <view class="sg-badge">音乐</view>
+            </view>
             <!-- 位置消息（v1.224.0，微信 ⊕→位置 同构）：蓝字地名卡（名称+灰字地址），撤回灰字时不渲染；
                  点卡开地图（v1.473.0，微信点位置卡→地图详情 同构），带坐标才开，handler 自守卫 -->
             <view wx:if="{{item.msg.location && !item.msg.recalled}}" class="loc-card" data-id="{{item.msg.id}}" bindtap="onLocTap">
@@ -123,7 +144,7 @@
                  content 占位「[语音]」（转写降级）不渲染；点收起收回，只内存不落库重进即消 -->
             <view wx:if="{{item.msg.voicePath && !item.msg.recalled && item.msg.content !== '[语音]' && showTranscript === item.msg.id}}" class="vt-block" data-id="{{item.msg.id}}" catchtap="onHideTranscript">{{item.msg.content}} <text class="vt-fold">收起</text></view>
             <block wx:if="{{item.msg.recalled}}">你撤回了一条消息 <text wx:if="{{item.msg.editBack}}" class="re-edit" data-id="{{item.msg.id}}" catchtap="onRecallEdit">重新编辑</text></block>
-            <block wx:elif="{{item.msg.content && !item.msg.voicePath && !item.msg.videoPath && !item.msg.file && !item.msg.location && !item.msg.type}}">{{item.msg.content}}</block>
+            <block wx:elif="{{item.msg.content && !item.msg.voicePath && !item.msg.videoPath && !item.msg.file && !item.msg.contact && !item.msg.song && !item.msg.location && !item.msg.type}}">{{item.msg.content}}</block>
           </view>
           <!-- 贴表情（v1.225.0，微信贴表情同构）：气泡右下角挂回执贴纸，点击撤销 -->
           <view wx:if="{{item.msg.reaction}}" class="react-tag" data-id="{{item.msg.id}}" catchtap="onReactRemove">{{item.msg.reaction}}</view>
