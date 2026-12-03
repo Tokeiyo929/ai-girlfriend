@@ -112,6 +112,26 @@ Page({
       return;
     }
     this.ringTimer = setTimeout(() => this.connect(), 2000);
+    this.startRingback(); // 拨号回铃音（v1.535.0）：他拨的在等待接听里响铃，她接了即收
+  },
+
+  // 拨号回铃音（v1.535.0，微信拨号方回铃音同构）：他主动拨的语音/视频进页即响「嘟嘟」双音
+  //（与聊天页来电振铃同一段 ring.wav——微信两侧铃声同族同款），等她 2s 接起即收；她主动
+  // 打来的（mode=incoming 已在聊天页接听）不响——接听动作已发生，进页即聊同 v1.267 口径。
+  // 惰性即用即建即毁（2s 一响不常驻），起播前 stop 防重入叠音
+  startRingback() {
+    if (this._backAudio) return;
+    this._backAudio = wx.createInnerAudioContext();
+    this._backAudio.src = "/assets/wechat-chat/ring.wav";
+    this._backAudio.loop = true;
+    this._backAudio.play();
+  },
+  stopRingback() {
+    if (this._backAudio) {
+      try { this._backAudio.stop(); } catch (e) { /* 已停 */ }
+      this._backAudio.destroy();
+      this._backAudio = null;
+    }
   },
 
   // 返回手势兜底：同挂断收尾（交接照落，只是不 navigateBack）
@@ -121,6 +141,7 @@ Page({
 
   connect() {
     this.ringTimer = null;
+    this.stopRingback(); // 回铃音收口：她接了即停（通话中无声，接听铃声只属于拨号等待期）
     this.setData({ ringing: false });
     this.clock = setInterval(() => {
       const seconds = this.data.seconds + 1;
@@ -401,6 +422,7 @@ Page({
     this.destroyed = true;
     if (this.ringTimer) clearTimeout(this.ringTimer);
     if (this.clock) clearInterval(this.clock);
+    this.stopRingback(); // 回铃音同收：振铃等待中挂断/onUnload 兜底都停干净
     this.stopPhotoWheel(); // 视频轮播同收（onUnload 兜底走这里）
     if (this.streamHandle && this.data.thinking) {
       try { this.streamHandle.abort(); } catch (e) { /* 已结束 */ }
