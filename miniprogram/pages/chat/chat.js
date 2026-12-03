@@ -722,6 +722,15 @@ Page({
       try { this.audio.stop(); } catch (e) { /* 已隐没 */ }
       this.setData({ playingVoice: "", pausedVoice: "", voiceProg: 0 });
     }
+    if (this.data.callin && this.data.callin.open) {
+      // 来电振铃中切走先收铃（v1.596.0，切走收声家族）：浮条是页面内组件，navigateTo 压顶
+      // 后它看不见了（资料页/相册/搜索全摸不着接听钮），_ringAudio 循环铃声+1.2s 规律短振
+      // 却在背后继续——无主之声一路响进别的页面。收铃音+振动，横幅保留：回页静默挂着仍可
+      // 接/拒。stopCallinRing 连 30s 超时一并收走（那是接听/拒接的收口口径，横幅已落账才
+      // 敢全收）——切走只收声不收她的等待，重挂超时，到点 callinMiss 照常后台落「未接听」
+      this.stopCallinRing();
+      this._ringMissTimer = setTimeout(() => this.callinMiss(), 30000);
+    }
     if (this.data.follow) this.markUserSeen(); // 贴底离开=看到最新（v1.552.0）；翻历史离开=没看完，lastSeen 不动（微信红点语义同款）
     this.flushDraft(); // 防抖窗内的草稿在切走前落盘（v1.431.2）
     this.stopCallBar(); // 绿条轮询随页隐收（回前台 onShow 再起）

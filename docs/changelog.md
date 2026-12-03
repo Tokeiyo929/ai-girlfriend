@@ -4,6 +4,9 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.596.0
+- 来电振铃中切走先收铃 v1.596.0——她的来电铃声一路响进别的页面（切走收声家族第三员：v1.593 收播放、v1.595 收朗读落地） 断形：来电浮条（v1.542 全屏页）是页面内组件，navigateTo 压顶后（进资料页/相册/搜索/收藏/接听进行中通话）它**看不见也摸不着**接听钮，但 startCallinRing 的 `_ringAudio` 循环铃声+1.2s 规律短振在背后继续——无主之声一路响满 30s 干等超时；onUnload 有收（v1.532）、接听/拒接/超时有收，唯独「切走」入口裸漏，与 v1.593 撤回同款家族同一病根。修法（onHide 一处覆盖全部切走面）：onHide 守卫 `callin.open` 则 stopCallinRing 收铃音+振动，**横幅保留**——回页静默挂着仍可接/拒。收口有个暗坑：stopCallinRing 连 `_ringMissTimer` 一并清（那是接听/拒接的收口口径——横幅已落账才敢全收），直接复用会让横幅永远静默挂死、永不落「未接听」——切走只收声**不收她的等待**，收铃后重挂 30s 超时，到点 callinMiss 照常后台落「未接听」（setData 隐没页可写，回页见灰字，账面语义不变）；回页不重振（浮条在，接听即通）。smoke 2412→2413（+1 钉 ci.ringhide：onHide 守卫+收铃重挂超时 adjacency 合钉；ci.ringout「全家」枚举补第五收点），README/changelog 同步 v1.596.0
+
 ### v1.595.0
 - 朗读合成窗切走不落地播放 v1.595.0——她的话音从别的 app/桌面上漏出来（v1.593 只盖已在播，合成窗裸漏；call 页 v1.594 同窗同族） 断形：长按「朗读」（speakOnDemand）showLoading(mask:true) → await maybeSpeak（**1-3s 合成窗**）→ 落地自动 playVoiceOf。窗内切走：in-page 触碰全被 mask 挡死，能走的只有系统级路径（切后台/来电/通知下拉/负一屏）——onHide 触发时还没播，playingVoice 为假，v1.593 守卫（`playingVoice && audio`）**无可停**；合成落地 playVoiceOf 直接 `audio.play()`，她的话音从别的 app/桌面上漏出来（用户已走远，突然她开口），微信「语音离开会话即停」同构被破。自动转链（finish 收口 speak）无洞——maybeSpeak 本身只写盘挂 chip 不自动播；call 页同窗 v1.594.0 已用 _speakSeq 令牌封。修法（_hidden 实例旗标，零新机制）：onHide 首行 `this._hidden = true`（录音取消让位紧随其后仍在最前）、onShow 首行复位；speakOnDemand 落地守卫 `if (this.unloaded || this._hidden) return`——隐没即静默收，chip 已落（maybeSpeak 照常写盘挂条），回页想听再点/再长按；朗读链独此一处起播，playVoiceOf 核心与连播链零改（v1.593 已封播放中切走，onEnded 连播无隐没起点）。smoke 2411→2412（+1 钉 vo.read-hide：旗标置真/复位+落地守卫+注释锚合钉；vo.rec-hide 锚改——onHide 首行让位 _hidden，录音取消断言改单行全注释防再断），README/changelog 同步 v1.595.0
 
