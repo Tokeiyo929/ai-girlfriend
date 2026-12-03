@@ -7,6 +7,7 @@ const store = require("../../utils/store");
 const me = require("../../utils/me");
 const mood = require("../../utils/mood");
 const callBridge = require("../../utils/callBridge"); // 通话桥（v1.512.0）：通话收起中回那通电话
+const feed = require("../../utils/feed"); // 她的动态账（v1.540.0 朋友圈入口红点判新用，纯读不补发）
 
 // 状态赞 24h 生命周期（微信状态有效期同款口径）：同一条状态（同一 24h 窗口）赞过就不再响应
 const STATUS_LIKE_WINDOW = 24 * 3600e3;
@@ -53,6 +54,11 @@ Page({
     const m = mood.loadMood();
     const face = mood.moodFace(m, Date.now());
     const likeAt = store.loadStatusLikeAt();
+    // 朋友圈入口红点（v1.540.0，微信发现页「朋友圈」项红点 同构）：她发过新动态
+    //（feed 账最新条 at 晚于上次看过时刻）而我还没打开过朋友圈就亮；moments 打开即记
+    // lastRead 清点，回页 onShow 重判自然熄。feed.load 是纯读账（补发在 chatFlow 聊天轮）
+    const lastRead = store.loadMomentsLastRead();
+    const posts = feed.load();
     this.setData({
       profile: { name: name, nickname: name, wechatId: "aigf", phone: "未设置" },
       meAvatar: me.displayMe().avatar,
@@ -61,7 +67,8 @@ Page({
       photoCount: photos.length,
       moodFace: face,
       statusLiked: likeAt > 0 && Date.now() - likeAt < STATUS_LIKE_WINDOW,
-      statusTime: relTime(Number(m.updatedAt) || Date.now(), Date.now())
+      statusTime: relTime(Number(m.updatedAt) || Date.now(), Date.now()),
+      momentsRed: posts.length > 0 && posts[posts.length - 1].at > lastRead
     });
   },
 

@@ -518,6 +518,26 @@ function saveMomentsCover(path) {
   return c;
 }
 
+// 上次看过朋友圈的时刻（v1.540.0，微信发现页朋友圈入口红点的「看过」账）：资料页
+// 「朋友圈」行红点=她发过新动态（feed 账 at > lastRead）而我还没打开过朋友圈；打开即记
+// now 清点。存数字时间戳，非法/未设归 0（首次安装视为还没看过，点一次即清）
+const MOMENTS_LAST_READ_KEY = "aigf_moments_last_read";
+
+function loadMomentsLastRead() {
+  const v = storage.get(MOMENTS_LAST_READ_KEY);
+  return typeof v === "number" && v >= 0 ? v : 0;
+}
+
+function saveMomentsLastRead(ts) {
+  const t = typeof ts === "number" && ts > 0 ? Math.round(ts) : 0;
+  try {
+    storage.set(MOMENTS_LAST_READ_KEY, t);
+  } catch (e) {
+    // storage 异常静默
+  }
+  return t;
+}
+
 // ---- 我的状态（v1.234.0，微信 我→状态 同构）：emoji+文案+时间戳存对象，读时
 // 超 24h 惰性过期返回 null（微信同款自动结束）；saveMyStatus(null) 即清除 ----
 const MY_STATUS_KEY = "aigf_mystatus";
@@ -719,6 +739,7 @@ module.exports = {
   loadRingTone, saveRingTone,
   loadChatBg, saveChatBg,
   loadMomentsCover, saveMomentsCover,
+  loadMomentsLastRead, saveMomentsLastRead,
   loadMomentNotice, saveMomentNotice, appendMomentNotice, markMomentNoticeRead, dropMomentNoticeByPost,
   loadMyStatus, saveMyStatus,
   loadVoiceFast, saveVoiceFast,

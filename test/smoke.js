@@ -6648,6 +6648,19 @@ asyncTests.push(async function testBackup() {
   ok("mn.wxml", profileWxmlM.indexOf('class="profile-more" bindtap="onMoreTap"') >= 0 && profileWxmlM.indexOf("profile-edit") < 0 && profileWxmlM.indexOf("user-edit-outline.svg") < 0, "⋯ 挂 tap 活钮 + 笔形死钮退役（profile-edit/user-edit-outline.svg 不在资料页 wxml）");
 });
 
+// 朋友圈入口红点（v1.540.0，微信发现页「朋友圈」项红点 同构）：她发过新动态没看过
+// 才亮，点开朋友圈即算看过。资料页入口此前永远无新讯号——她发了新动态他不知道。
+{
+  const rdStore = require("../miniprogram/utils/store");
+  const rdProfileJs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/profile/profile.js", "utf-8");
+  const rdProfileWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/profile/profile.wxml", "utf-8");
+  const rdProfileWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/profile/profile.wxss", "utf-8");
+  const rdMomentsJs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/moments/moments.js", "utf-8");
+  ok("rd.store", typeof rdStore.loadMomentsLastRead === "function" && typeof rdStore.saveMomentsLastRead === "function" && rdStore.loadMomentsLastRead() === 0, "红点账本：loadMomentsLastRead/saveMomentsLastRead（aigf_moments_last_read，未读过返回 0 即「永远比新动态旧」，异常静默同家族口径）");
+  ok("rd.profile", rdProfileJs.indexOf('require("../../utils/feed")') >= 0 && rdProfileJs.indexOf("const lastRead = store.loadMomentsLastRead();") >= 0 && rdProfileJs.indexOf("const posts = feed.load();") >= 0 && rdProfileJs.indexOf("momentsRed: posts.length > 0 && posts[posts.length - 1].at > lastRead") >= 0 && rdProfileWxml.indexOf('wx:if="{{momentsRed}}" class="moments-dot"') >= 0 && rdProfileWxss.indexOf(".moments-dot") >= 0 && rdProfileWxss.indexOf("#fa5151") >= 0, "红点判新+落位：资料页 onShow 纯读 feed 账最新条 at 晚于上次看过才亮（feed.load 纯读不补发——补发归 chatFlow 聊天轮，红点只看账不造账），「朋友圈」标题右侧 16rpx 红圆点（#fa5151 同 moments 铃铛红点家族）");
+  ok("rd.clear", rdMomentsJs.indexOf("store.saveMomentsLastRead(Date.now());") >= 0 && rdMomentsJs.indexOf("onShow() {") >= 0 && rdMomentsJs.indexOf("store.saveMomentsLastRead(Date.now());") < rdMomentsJs.indexOf("const meInfo"), "打开即看过：moments onShow 进页第一件事记 lastRead 清点（微信点开朋友圈红点即熄同款口径，不细到刷到哪条），回资料页 onShow 重判自然熄");
+}
+
 // 关键词彩蛋（v1.531.0，微信聊天关键词特效同构）：文字命中「么么哒/生日快乐/想你了」
 // 全屏表情雨。纯视觉不落库不进模型上下文；三处触发（他发出/她落定/收藏再发）。
 {

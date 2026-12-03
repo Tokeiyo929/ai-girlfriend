@@ -4,6 +4,14 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.540.0 朋友圈入口红点
+
+断形：资料页「朋友圈」入口永远是一根死条——她发过新动态（feed 账在长）他不知道，微信同场景「发现页/资料页朋友圈」项有新内容会亮红点，提醒去看；红点这一格体感一直缺着。
+
+修法：store.js loadMomentsLastRead/saveMomentsLastRead（aigf_moments_last_read，未读过返回 0 即「永远比新动态旧」，异常静默同家族口径）。profile.js onShow 纯读 feed.load() 取最新条 at 晚于 lastRead 置 momentsRed（feed.load 纯读不补发——补发归 chatFlow 聊天轮，红点只看账不造账）；「朋友圈」标题右侧 16rpx 红圆点 #fa5151（同 moments 铃铛红点家族）。moments.js onShow 进页第一件事 saveMomentsLastRead(Date.now()) 清点——点开就算看过（微信同款口径，不细到刷到哪条），回资料页 onShow 重判自然熄。
+
+smoke 2312→2315（+3 钉 rd.store/rd.profile/rd.clear，零改锚），README/changelog 同步 v1.540.0。
+
 ### v1.539.0 视频通话翻转摄像头
 
 断形：通话页我画面 `<camera>` 小窗的 `device-position="front"` 是硬编码——视频态切过去之后只能看自己正脸，想拍拍桌面、看看身后或者换换角度没有任何办法，微信同场景点一下自己小窗就翻转前后摄，视频通话的标志性小交互一直缺着。

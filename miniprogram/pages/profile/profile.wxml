@@ -45,7 +45,8 @@
   </view>
 
   <view class="cell link moments-entry" bindtap="goMoments">
-    <view class="row moments-title"><text class="label strong">朋友圈</text><text class="chevron weui-icon-arrow"></text></view>
+    <!-- 入口红点（v1.540.0，微信发现页「朋友圈」项红点 同构）：她发过新动态没看过才亮 -->
+    <view class="row moments-title"><text class="label strong">朋友圈</text><view wx:if="{{momentsRed}}" class="moments-dot" /><text class="chevron weui-icon-arrow"></text></view>
     <view wx:if="{{photoThumbs.length}}" class="profile-thumbs"><image wx:for="{{photoThumbs}}" wx:key="*this" src="{{item}}" mode="aspectFill" /></view>
   </view>
 

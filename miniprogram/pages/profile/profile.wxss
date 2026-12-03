@@ -230,6 +230,17 @@
   color: var(--wx-chev);
   font-size: 32rpx;
 }
+
+/* 朋友圈入口红点（v1.540.0，微信发现页「朋友圈」项红点 同构）：文字右侧小圆点，
+   色同 moments 铃铛红点家族 #fa5151；16rpx 挂在标题行内随行高走 */
+.moments-dot {
+  flex: 0 0 16rpx;
+  width: 16rpx;
+  height: 16rpx;
+  margin-left: 10rpx;
+  border-radius: 50%;
+  background: #fa5151;
+}
 .chevron.weui-icon-arrow {
   width: 24rpx;
   height: 24rpx;

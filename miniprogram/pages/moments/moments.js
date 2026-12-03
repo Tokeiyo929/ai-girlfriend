@@ -120,6 +120,9 @@ Page({
   },
 
   onShow() {
+    // 打开即看过（v1.540.0，微信发现页朋友圈红点 同构）：记下 lastRead 清资料页入口红点，
+    // 点开就算看过（微信同款口径，不细到刷到哪条）
+    store.saveMomentsLastRead(Date.now());
     const meInfo = me.displayMe();
     const mine = momentsMine.load();
     // 封面（v1.470.0，微信点封面可换同构）：自选封面优先，空串回落自动取我最新
