@@ -1704,6 +1704,13 @@ Page({
     try { this._toneAudio.stop(); } catch (e) {}
     this._toneAudio.play();
   },
+  // 消息振动（v1.536.0，微信 设置→新消息通知→振动 同构）：她回复落定短振一下——微信
+  // 每条进来的消息带轻触感同款，与提示音（v1.534.0）独立两档各管各的；失败轮/继续续写
+  // 轮不振（没进来新消息，同 msgTone 口径），来电振铃（v1.532.0）独立不受它管
+  msgBuzz() {
+    if (!store.loadMsgVibrate() || this.unloaded) return;
+    wx.vibrateShort({ type: "light", fail() {} });
+  },
   callinMiss() {
     if (this.unloaded) return;
     const c = this.data.callin || {};
@@ -2228,7 +2235,7 @@ Page({
       // 一次命中一场雨）；她的语音转写同文同源照触发（文字层命中即触发口径）
       // 消息提示音（v1.534.0）：同一落定点——她回复到了响一声「嘟嘟」（微信每条进来的
       // 消息都带通知音同款），失败/继续续写轮不响（没进来新消息）
-      if (!failed && !cont) { this.runChatFx(content); this.msgTone(); }
+      if (!failed && !cont) { this.runChatFx(content); this.msgTone(); this.msgBuzz(); }
       this._continuePending = null; // 走到这里=本轮落定（重试分支已提前 return）
       this._typingId = null; // 光标随流式结束收掉
       // 思考落定（v1.246.0）：thinking 瞬态收掉（think 全文已在 msg.think 落库）；
