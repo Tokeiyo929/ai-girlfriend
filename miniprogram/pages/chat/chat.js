@@ -2428,9 +2428,13 @@ Page({
   // 直接打了个电话过来——气头上想当面说清楚，难过时想听听声音。来电是「这轮回复的替代」：
   // 弹来电浮条（接听/挂断），本轮她不再发文字消息（话在电话里说），直接 return。守卫同
   // 家族：重答轮/续写轮/变体挂账/自动重试不演；骰子局（diceSys）优先——她接了就专心玩，
-  // 不来电；24h 冷却账 store 独立键。接听→通话页（mode=incoming，她先开口），拒接→落灰字
-  // 「未接听」（pat 家族不进 LLM，微信拒接也只留一条通话记录行没人拿它聊天）。
-  if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys && !stickerSys) {
+  // 不来电；通话中不打（v1.607.0，callBridge.findCall 同款探针）：收起悬浮开了他边通话边
+  // 打字的路径，正和她通着话（绿条「通话中」还亮着）她再「主动打来电话」——微信同一个人
+  // 通话中不会再来第二通，真有话电话里说；接听虽有 backToCall 回正通话兜底（v1.512.0），
+  // 弹条/未接听灰字/振铃本身就不该发生；24h 冷却账 store 独立键。接听→通话页（mode=incoming，
+  // 她先开口），拒接→落灰字「未接听」（pat 家族不进 LLM，微信拒接也只留一条通话记录行
+  // 没人拿它聊天）。
+  if (!cont && attempt0 === 0 && !this._variantsPending && !callBridge.findCall() && !diceSys && !contactSys && !locSys && !songSys && !stickerSys) {
     const ci = chatFlow.maybeCallin({ rand: Math.random(), pick: Math.random(), vrand: Math.random(), lastAt: store.loadCallinAt(), rounds: hist.length });
     if (ci) {
       store.saveCallinAt(Date.now());
