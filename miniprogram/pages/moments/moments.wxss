@@ -616,7 +616,9 @@
   right: 0;
   bottom: 0;
   background: #000;
-  z-index: 60;
+  /* v1.546.0 详情页也能点视频封面进全屏：60 抬到 85——详情页 dt-page 80/dt-bar 81 之上，
+     铃铛通知浮层（90/95）之下，feed 里开全屏不受影响 */
+  z-index: 85;
 }
 .video-fs-v {
   width: 100%;

@@ -4,6 +4,12 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.546.0 她的动态详情页带媒体
+
+断形：她的动态详情页（v1.510.0）打开只有正文+时间+赞评——feed 里明明有图/视频的动态，点开详情反而看不到图，图文割裂；微信同场景详情页正文下方就是图组/视频/位置，想看全量评论进详情时是想顺便把图再看一遍的。
+
+修法：moments.js buildDetail 补 images/video/loc 直带账层同源字段（|| null/"" 兜底，图文互斥渲染视频优先同 feed 口径）；moments.wxml 详情正文下复用 feed 同款三件套——post-video-wrap 封面态（点开进 v1.495.0 全屏播放页）、imgs 九宫格（1 图大图 4 图两列，onPostImgTap 预览+双击红心 v1.544.0 同判定，heartKey 同键复用详情里也能双击赞）、post-loc 位置行（onPostLocTap 开地图 v1.474.0 同链）——详情 key 就是列表 key，四个 handler 按 key 找 items 原链零改，class 零新样式全复用。moments.wxss .video-fs z 60→85：详情里点视频封面，全屏层得盖住 dt-page 80/dt-bar 81（铃铛浮层 90/95 之下），feed 里开全屏不受影响。smoke 2324→2326（+2 钉 pm.dt-media/pm.dt-media-ui，零改锚；pm.video-fs-wxml 说明文字随层级如实改），README/changelog 同步 v1.546.0
+
 ### v1.545.0 全屏输入
 
 断形：聊天输入框 auto-height 到 200rpx 就封顶——想发一大段话，只能在两三行高的小框里挪光标，前文看不见、改起来费劲，微信同场景输入框折行后右侧浮出「全屏显示」钮，点开全屏白底大字接着写，这段长文输入的标志性出口一直缺着。

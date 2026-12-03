@@ -219,6 +219,36 @@
         </view>
         <view class="dt-text" catchlongpress="onTextCopy" data-key="{{detailKey}}">{{detail.text}}</view>
         <view class="post-trans dt-trans" wx:if="{{transMap[detailKey]}}">{{transMap[detailKey]}}</view>
+        <!-- 详情页媒体（v1.546.0，微信动态详情页 图组/视频/位置 同构）：feed 同款 class 零
+             新样式，key 同账层所以 onPostImgTap/onVideoTap/onPostLocTap/双击红心原链零改；
+             视频封面态点开进全屏播放页（v1.495.0 同链），图文/视频互斥渲染视频优先 -->
+        <view wx:if="{{detail.video}}" class="post-video-wrap">
+          <video
+            class="post-video"
+            src="{{detail.video}}"
+            object-fit="contain"
+            controls="{{false}}"
+            show-center-play-btn="{{false}}"
+            enable-progress-gesture="{{false}}"
+          />
+          <view class="video-cover" wx:if="{{playKey !== detail.key}}" data-id="{{detail.key}}" bindtap="onVideoTap"><view class="video-play">▶</view></view>
+        </view>
+        <view wx:elif="{{detail.images && detail.images.length}}" class="imgs {{detail.images.length === 1 ? 'one' : ''}} {{detail.images.length === 4 ? 'four' : ''}}">
+          <image
+            wx:for="{{detail.images}}"
+            wx:for-item="img"
+            wx:key="index"
+            class="imgs-item"
+            src="{{img}}"
+            mode="aspectFill"
+            data-key="{{detail.key}}"
+            data-ii="{{index}}"
+            bindtap="onPostImgTap"
+          />
+          <!-- 双击点赞红心（v1.544.0 同判定同款弹出）：详情页图组同样双击可赞 -->
+          <view wx:if="{{heartKey === detail.key}}" class="heart-pop">❤</view>
+        </view>
+        <view wx:if="{{detail.loc}}" class="post-loc" data-key="{{detail.key}}" bindtap="onPostLocTap">{{detail.loc.name}}</view>
         <view class="dt-time">{{detail.time}}</view>
         <view class="interact dt-interact">
           <view class="like-line" bindtap="onDetailLike">

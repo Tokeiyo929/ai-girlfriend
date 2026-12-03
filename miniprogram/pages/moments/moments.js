@@ -1007,7 +1007,10 @@ Page({
   buildDetail(key) {
     const it = this.data.items.find((x) => x.kind === "post" && x.key === key);
     if (!it) return null;
-    return { key: it.key, text: it.text, time: it.time, liked: it.liked, comments: it.cmtsAll, cmtCount: it.cmtCount };
+    // v1.546.0 详情页带媒体：images/video/loc 同账层字段直带（微信详情页 图组/视频/位置
+    // 同构）——详情 key 就是列表 key，onPostImgTap/onVideoTap/onPostLocTap 按 key 找 items
+    // 原链零改，双击红心 heartKey 同键复用
+    return { key: it.key, text: it.text, time: it.time, liked: it.liked, comments: it.cmtsAll, cmtCount: it.cmtCount, images: it.images || null, video: it.video || "", loc: it.loc || null };
   },
 
   // 进详情：点正文（onPostText）/「查看全部 N 条评论」（onCmtAll）都走这；浮层/评论栏收净
