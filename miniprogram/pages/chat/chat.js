@@ -3103,12 +3103,15 @@ Page({
   // 多选→合并收藏（v1.451.0，微信多选「合并转发」同构收窄）：微信多选后可把勾选条目
   // 合并转成一张「[聊天记录]」卡发往别处；项目内没有第二个会话可转，落点收窄成收藏夹——
   // 勾选条目按时间序合成一条聊天记录卡，收藏夹里点开浮层逐条回看。撤回灰字不进卡
-  // （同单项收藏口径，灰字没有收藏价值）；图片逐张拷进 /aigf_fav（聊天图挂在 /aigf_chat 下，
+  // （同单项收藏口径，灰字没有收藏价值）；失败重试气泡也不进卡（v1.565.0）——「点我重试」
+  // 是临时界面态不是她的话，长按侧对 failed 直接早退（onAiMsgLongPress 同守卫），冻进
+  // 永久收藏卡等于把重试按钮存档；全选皆失败时 picked 空，走既有「暂无可收藏内容」toast 兜底；
+  // 图片逐张拷进 /aigf_fav（聊天图挂在 /aigf_chat 下，
   // 清账本 cleanDir 会删，收藏图得独立存活），拷不下来的那张留占位不让整卡空手而归。
   multiMerge() {
     if (!this.data.multiOpen || !this.data.selCount) return;
     const picked = this.messages
-      .filter((m) => m.selected && !m.recalled && m.role !== "pat")
+      .filter((m) => m.selected && !m.recalled && !m.failed && m.role !== "pat")
       .sort((a, b) => a.ts - b.ts);
     if (!picked.length) { wx.showToast({ title: "所选消息暂无可收藏内容", icon: "none" }); return; }
     const items = [];
