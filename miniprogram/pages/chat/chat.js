@@ -675,9 +675,12 @@ Page({
   // 聊了什么），尾部落一条灰字「通话时长 xx:xx」（pat 家族不进 LLM，微信通话后只留
   // 一条通话记录同构）。流式中不插（交接键留着，下轮 onShow 再消费，零丢失）。
   consumeCallTranscript() {
+    // 挂断回页撞流式（v1.591.0）：守卫必须在 take 前——先 take 再守卫，流式中整段
+    // 转录被消费又静默丢弃，这通电话永远不进账本（onPlusCall/来电入口都不拦流式，
+    // 窗口真实存在）。守卫前置，交接键留在箱里，finish 收口/下一次 onShow 再收
+    if (this.data.streaming || this.unloaded) return;
     const call = handoffs.take("callTranscript");
     if (!call || !Array.isArray(call.messages) || !call.messages.length) return;
-    if (this.data.streaming || this.unloaded) return;
     let hist = this.messages.slice();
     call.messages.forEach((m) => {
       if (m && (m.role === "user" || m.role === "ai") && m.content) {
@@ -2512,6 +2515,9 @@ Page({
           digest: () => chatFlow.digestRound(this.settings, hist)
         });
       }
+      // 通话转录收口补消费（v1.591.0）：挂断回页撞流式时交接键留在箱里（守卫前置），
+      // 这轮落定后统一收——排在语音补答前，合并后的账本才是补答轮的完整上下文
+      this.consumeCallTranscript();
       // 挂起的语音轮补答（v1.590.0）：转写落地时她正在流式，这轮落定后补上——
       // 旗标消耗一次即清，失败/取消轮也在（下一轮收口照样补）；此刻 streaming 已
       // 落 false（同块 setMessages），守卫只防 cont 分支路径等异常时序重复起轮

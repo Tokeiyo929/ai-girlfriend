@@ -4,6 +4,9 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.591.0
+- 挂断回页撞流式不丢整通 v1.591.0——通话转录 take 先消费再守卫，一通电话被静默扔出账本（v1.590.0 转写撞流式同族） 参照成熟开源项目，断形：聊天页 ⊕→语音通话（onPlusCall）与来电接听（navigateTo call?mode=incoming）入口都不拦流式——她上一轮还在流式生成时进通话，通话整段（几分钟原话+时长灰字）挂断落 `callTranscript` 交接箱，返回聊天页 onShow 走 `consumeCallTranscript`：**`handoffs.take` 先把交接键消费掉，`if (this.data.streaming) return` 守卫才判**——streaming 还在跑（转写/长回复 15s+ 与通话 10s 重叠窗口真实存在），整段转录被拿走又静默丢弃，这通电话永远不进账本，后续任何消息落账都救不回；unloaded 撞上同病（take 走了实例却死了）。旧钉 call.consume 的钉文「流式中不插交接键留着下轮再消费零丢失」写的正是守卫前置的应然语义，代码顺序没兑现——钉是契约，代码欠账。修法（守卫前置+收口补消费，零新机制，与 v1.590.0 语音补答同族同口）：consumeCallTranscript 把 `if (this.data.streaming || this.unloaded) return;` 提到 take 前——交接键留在箱里（storage 持久，页面卸载也活着，下一次 onShow/新实例再收）；finish 收口体（成功/失败/取消/继续轮同口）在语音补答**前**补一行 `this.consumeCallTranscript()`——这轮落定统一收，且合并后的账本才是补答轮的完整上下文（先收转录再补答，补答轮上下文不缺通话内容）；重试分支提前 return 不触收口，转录等重试轮收口再收，零丢失。smoke 2407→2408（+1 钉 call.catchup：守卫/take 顺序断言+收口补消费与语音补答连排合钉），README/changelog 同步 v1.591.0
+
 ### v1.590.0
 - 转写落地撞流式不丢轮 v1.590.0——语音先落账、她永不回的静默断轮（v1.581/1.582 振铃/双轮并发同族） 参照成熟开源项目，断形：她上一轮还在流式生成时按住说话——onTalkStart 有「她在说话，稍等」守卫挡录音起手，但录音开始后 she 的旧回复落定、新一轮流式又开跑的时序不止一种：真正开的口是**转写上传窗**——sendVoice 的 `wx.showLoading({ mask: false })` 不挡手，转写 2–4 秒内用户可抢发一条草稿/收藏再发，等转写落地 `commitVoice → pushVoice` 时她已在流式：语音消息落账（气泡在）→ `requestAi` 进迟滞 → `awake()` 见 `streaming` **静默退出**——这条语音永远没人接，用户对着自己的语音气泡等她回，等到的是石沉大海。通话页同场景无洞（onSend thinking 守卫 + toggleInputMode/onTalkStart 的 transcribing 守卫把双轮并发窗口全封死，v1.582.0 口径），聊天页文本路径也无洞（sendMessage 流式守卫挡在落账前），唯独语音转写是「先落账后起轮」的异步链，静默丢的轮带着已入账的消息。修法（旗标挂起+收口补答，零新机制）：pushVoice 撞流式时 `if (this.data.streaming) { this._pendingVoiceReply = true; return; }`——不丢账不硬起轮；finish 收口体（成功/失败/取消/继续轮同口，streaming:false 同块落定）末尾统一补答 `requestAi(this.messages)`，旗标消耗一次即清——失败泡重试轮/后续消息的下一轮收口照样补，无双回（每次收口只消费一次）；跨 23:30 落进睡觉门挂账等睡醒补回是门的本意语义；requestAi 收 ai 尾巴账本仅 dice 尾检一处敏感且自带 user 守卫，LLM 层合法续轮。smoke 2406→2407（+1 钉 vo.pending-reply：pushVoice 守卫+旗标置真+finish 补答+旗标消耗四锚合钉），README/changelog 同步 v1.590.0
 
