@@ -1,7 +1,8 @@
 <view class="page">
   <!-- 右上「选择」（v1.548.0，微信图片管理页右上选择 同构）：进多选态，再点取消收 -->
   <view class="head">
-    <view class="tip">只存在手机本地，不上传任何服务器 · 点开预览 · 长按删除</view>
+    <!-- 提示随态切换（v1.549.0）：多选态点图=勾选、长按已守卫，旧提示「点开预览 · 长按删除」在多选态是误导 -->
+    <view class="tip">{{selMode ? "点图勾选 · 底条批量删除" : "只存在手机本地，不上传任何服务器 · 点开预览 · 长按删除"}}</view>
     <view wx:if="{{photos.length}}" class="mgmt" bindtap="onManage">{{selMode ? "取消" : "选择"}}</view>
   </view>
 

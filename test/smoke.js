@@ -2918,6 +2918,8 @@ asyncTests.push(async function testRetrieval() {
   // （同聊天多选 v1.226.0 守卫同款），底条一次确认批量删——文件+清单同清（与长按删除同口径），删完退多选
   ok("gl.sel", galjs.indexOf("onManage() {") >= 0 && galjs.indexOf("if (this.data.selMode) return this.toggleSel(e);") >= 0 && galjs.indexOf("if (this.data.selMode) return; // 多选态长按不弹单删") >= 0 && galjs.indexOf("store.saveGallery(list);") >= 0 && galjs.indexOf("wx.showModal({") >= 0 && galjs.indexOf("this.setData({ photos: list, selMode: false, selSet: [], selMap: {} });") >= 0, "右上「选择」进多选：点图切换勾选/长按守卫退给底条，批量删一次确认后文件 unlink+清单重存（onShow 回页同退多选），删完 toast 不留态");
   ok("gl.sel-ui", read("miniprogram/pages/gallery/gallery.wxml").indexOf('class="mgmt" bindtap="onManage"') >= 0 && read("miniprogram/pages/gallery/gallery.wxml").indexOf('class="sel-circle {{selMap[item] ? \'on\' : \'\'}}"') >= 0 && read("miniprogram/pages/gallery/gallery.wxml").indexOf('class="sel-del {{selSet.length ? \'on\' : \'\'}}" bindtap="onDeleteSel"') >= 0 && read("miniprogram/pages/gallery/gallery.wxss").indexOf("var(--wx-brand)") >= 0 && read("miniprogram/pages/gallery/gallery.wxss").indexOf("env(safe-area-inset-bottom)") >= 0, "多选态 UI：右上选择/取消钮、图上勾选圈（selMap 驱动点亮）+已选底条红字删除（--wx-brand/多选底条 token 同聊天 v1.226.0 家族），多选态收「＋传照片」格防误触");
+  // v1.549.0 提示随态切换：多选态点图=勾选、长按已守卫，旧提示在多选态是误导——selMode 三元换文案
+  ok("gl.tip", read("miniprogram/pages/gallery/gallery.wxml").indexOf('{{selMode ? "点图勾选 · 底条批量删除" : "只存在手机本地，不上传任何服务器 · 点开预览 · 长按删除"}}') >= 0, "顶栏提示随态切换：多选态「点图勾选 · 底条批量删除」，看图态原提示原样——提示不再描述不存在的行为");
 })();
 
 // ── v1.10.0 她翻聊天记录：historySearch 检索 + chatFlow 围栏注入 ──
