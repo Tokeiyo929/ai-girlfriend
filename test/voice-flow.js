@@ -88,7 +88,18 @@ Object.assign(flow, {
 });
 schedule.isAsleepAt = () => false;
 ai.chatStream = (callbacks) => {
-  const stream = { ...callbacks, aborted: false, abort() { this.aborted = true; if (this.onError) this.onError("已取消", ""); } };
+  // abort 语义对齐真 ai.js（v1.600.0）：已收到内容（gotAny）→ done() 走 onFinish 保留
+  // 已生成部分；一个字没到才 finishError("已取消")。旧的恒 onError 假语义盖不住挂断半截链
+  const stream = {
+    ...callbacks, aborted: false, _full: "",
+    abort() {
+      this.aborted = true;
+      if (this._full) { if (this.onFinish) this.onFinish(this._full); }
+      else if (this.onError) this.onError("已取消", "");
+    }
+  };
+  const origDelta = stream.onDelta;
+  if (origDelta) stream.onDelta = (piece, full) => { stream._full = full; origDelta(piece, full); };
   streams.push(stream);
   return stream;
 };
@@ -361,6 +372,25 @@ async function run() {
   assert.equal(handed.messages.at(-1).content, "好", "最后一轮（键盘态打字）入交接");
   assert.ok(handed.messages.some((m) => m.role === "user" && m.content === "还在吗"), "语音转写的话也在交接里");
   assert.equal(handed.duration, "00:01");
+
+  // 挂断打断她在说的话（v1.600.0）：流式半截时挂断，ai 层 abort 在已收到内容时走 done()
+  // 同步兑现 hangup 注释承诺的「账里是她已出口的话」——半截补进 transcript 再交接，
+  // 不随 destroyed 守卫蒸发（守卫原本只护 UI，顺带把账也吞了）
+  const call4 = openPage(callPage);
+  for (const tick of [...timers]) { timers.delete(tick); tick(); } // 接起
+  call4.toggleInputMode();
+  call4.onInput({ detail: { value: "说到一半我挂了啊" } });
+  call4.onSend();
+  await settle();
+  const midStream = streams.at(-1);
+  midStream.onDelta("我", "我");
+  midStream.onDelta("正想说", "我正想说");
+  call4.hangup(true); // 流式半截挂断
+  await settle();
+  const handed4 = storage.get("callTranscript");
+  assert.equal(handed4.messages.at(-1).role, "ai");
+  assert.equal(handed4.messages.at(-1).content, "我正想说", "半截回复入交接（abort 保留已生成部分）");
+  assert.ok(!spoken.includes("我正想说"), "挂断后半截不发声不写盘（UI/TTS 全跳）");
 
   // 她主动打来的电话：接听即聊 + 开场白上屏 + TTS（v1.267.0 链路语音页同口径）
   handoffs.put("callIncoming", { opener: "喂，睡了吗", note: "夜聊" });

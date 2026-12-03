@@ -467,8 +467,14 @@ Page({
         }
       },
       onFinish: (full) => {
-        if (this.destroyed) return;
         const text = (full || "").trim();
+        if (this.destroyed) {
+          // 挂断打断的落定（v1.600.0）：ai 层 abort 在已收到内容时走 done() 同步兑现
+          // 「账里是她已出口的话」——半截回复补进 transcript 再走交接，不随 destroyed
+          // 守卫蒸发（守卫原本只护 UI，顺带把账也吞了）；页面已亡，上屏/setData/speak 全跳
+          if (text) this.transcript.push({ role: "ai", content: text, ts: Date.now() });
+          return;
+        }
         if (text) {
           this.push("her", text);
           this.transcript.push({ role: "ai", content: text, ts: Date.now() });
