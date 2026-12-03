@@ -703,6 +703,7 @@ Page({
   },
 
   onHide() {
+    if (this.data.recording) this.onTalkCancel(); // 录音中切走先取消（v1.589.0，微信按住说话切后台=取消同构）：touchend 随页面隐没丢失，60s 满自动 onStop 会把用户没想发的话转写发出；走 onTalkCancel 同款丢弃链（点遮罩取消同口径先例）
     if (this.data.follow) this.markUserSeen(); // 贴底离开=看到最新（v1.552.0）；翻历史离开=没看完，lastSeen 不动（微信红点语义同款）
     this.flushDraft(); // 防抖窗内的草稿在切走前落盘（v1.431.2）
     this.stopCallBar(); // 绿条轮询随页隐收（回前台 onShow 再起）

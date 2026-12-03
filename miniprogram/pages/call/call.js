@@ -153,6 +153,13 @@ Page({
     }
   },
 
+  onHide() {
+    // 录音中切走先取消（v1.589.0，微信按住说话切后台=取消同构）：收起压顶（navigateTo
+    // 聊天实例）/切后台都经此，touchend 已丢——60s 满自动 onStop 会把用户没想发的话转写
+    // 发出；走 onTalkCancel 同款丢弃链只收录音，通话本体（时钟/流式/TTS）在底下继续跑
+    if (this.data.recording) this.onTalkCancel();
+  },
+
   // 返回手势兜底：同挂断收尾（交接照落，只是不 navigateBack）
   onUnload() {
     this.hangup(true);

@@ -4,6 +4,9 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.589.0
+- 录音中切走先取消 v1.589.0——onHide 裸放，60s 满自动发出没想发的一条（微信按住说话切后台=取消同构） 参照成熟开源项目，断形（聊天页/通话页两处同病）：按住说话录音中切后台/收起/跳页，onHide 不收录音——touchend 随页面隐没丢失，recorder 挂到 60s 上限自动 onStop，`onVoiceRecorded` 的 wasRecording 守卫只挡 unloaded（onUnload 销毁）不挡栈内存活页——**用户没想发的话被转写当消息发出**，且回前台语音条还卡录音红态；通话页连 onHide 都没有，收起压顶（v1.512.0 navigateTo 聊天实例，通话页 onHide 触发但实例存活通话继续跑）同样中招。微信原生行为：按住说话切后台=取消。修法（两页同刀，复用既有丢弃链零新逻辑）：onHide 首行 `if (this.data.recording) this.onTalkCancel();`——`_voiceCancel`（聊天）/`_voiceDrop`（通话）置真，onStop 回调丢弃不落账；点遮罩取消（聊天页 1027 同口径先例）同款链路；通话页只收录音不碰通话本体（时钟/流式/TTS 在底下继续跑），onUnload 挂断链零改；onHide 中 setData 合法（页面实例存活）。smoke 2404→2406（+2 钉 vo.rec-hide/call.rec-hide：onHide 守卫+onTalkCancel 连排+onUnload 挂断零改锚，两页各钉），README/changelog 同步 v1.589.0
+
 ### v1.588.0
 - 停播落态复位 v1.588.0——barge-in 自己的口：stop() 触发的是 onStop 不是 onEnded（recallMsg 撤回同款 stop+三态清零） 自查 v1.587.0 时发现，断形：barge-in 停播后播放态等 onEnded 复位，但微信 `InnerAudioContext.stop()` 触发的是 **onStop** 事件，onEnded 只在自然播完才来——清态回调永远不执行。后果：按住说话打断她的语音/朗读后，语音条 UI 卡在「播放中」亮态、进度色（voiceProg）冻在半路；再点同条先命中 `playingVoice === m.id` 走暂停分支（对一个已停止的 context 调 pause() 的空转怪链），再点一次才从零起播——自己的刀留了半截。全库其余 4 处 `audio.stop()`（删除/收藏删/删回复/撤回）都是 stop+三态清零连排（recallMsg 家族口径，v1.554/1.556 已收），barge-in 是唯一裸 stop 漏网；通话页同场景无播放态 UI（speak() 无进度条）不受影响。修法：onTalkStart 停播 try/catch 后同帧 `setData({ playingVoice/pausedVoice/voiceProg 清零 })`——撤回同款连排一步归位；勘误 v1.587.0 注释与钉文里「播放态由 onEnded 复位」的错误表述。smoke 2403→2404（+1 钉 vo.barge-reset：注释+try/catch 与 setData 连排合钉），README/changelog 同步 v1.588.0
 
