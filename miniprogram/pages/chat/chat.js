@@ -66,6 +66,7 @@ function recordTextOf(m) {
   if (m.videoPath) return "[视频]";
   if (m.file) return "[文件]";
   if (m.contact) return "[名片]";
+  if (m.song) return ""; // 歌卡不占字（v1.561.0，微信合并聊天记录音乐卡实卡渲染同构）："[歌曲] x" 是占位文本，title/artist 挂 it.song 卡面自带（同图行不占字口径）
   return (m.content || "").trim();
 }
 
@@ -3098,12 +3099,13 @@ Page({
       .sort((a, b) => a.ts - b.ts);
     if (!picked.length) { wx.showToast({ title: "所选消息暂无可收藏内容", icon: "none" }); return; }
     const items = [];
-    const jobs = []; // 媒体拷贝任务 {src, it, field}：图 v1.451.0 原链，语音/视频 v1.558.0 补收本体（拷不下来浮层少一条，收藏照落）
+    const jobs = []; // 媒体拷贝任务 {src, it, field}：图 v1.451.0 原链，语音/视频 v1.558.0 补收本体（拷不下来浮层少一条，收藏照落）；歌 v1.561.0 纯结构挂 it.song 不占拷贝位
     picked.forEach((m) => {
       const it = { role: m.role, text: recordTextOf(m), imgPath: "", ts: m.ts };
       if (m.imgPath) jobs.push({ src: m.imgPath, it, field: "imgPath" });
       else if (m.voicePath) { it.voiceSec = m.voiceSec || 1; jobs.push({ src: m.voicePath, it, field: "voicePath" }); }
       else if (m.videoPath) jobs.push({ src: m.videoPath, it, field: "videoPath" });
+      else if (m.song) it.song = { title: m.song.title, artist: m.song.artist }; // 歌卡纯结构落卡（v1.561.0，同单条收藏 v1.456.0 口径），无文件不用拷贝
       items.push(it);
     });
     const DIR = files.root() + "/aigf_fav";

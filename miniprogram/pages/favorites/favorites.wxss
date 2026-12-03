@@ -336,6 +336,52 @@
   display: block;
 }
 
+/* 合并卡内歌卡（v1.561.0，微信合并聊天记录音乐卡同构）：♪ 封面块灰蓝+歌名/歌手灰字，
+   色板同列表侧 sc-cover（收藏页歌卡同款），浮层行内小一号 */
+.merge-song {
+  display: flex;
+  align-items: center;
+  width: 320rpx;
+  padding: 14rpx 20rpx;
+  border: 1rpx solid #e5e5e5;
+  border-radius: 10rpx;
+  background: var(--wx-card);
+}
+
+.ms-cover {
+  flex: none;
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 10rpx;
+  background: #6b7f8f;
+  color: #fff;
+  font-size: 28rpx;
+  text-align: center;
+  line-height: 64rpx;
+  margin-right: 16rpx;
+}
+
+.ms-main {
+  flex: 1;
+  overflow: hidden;
+}
+
+.ms-title {
+  font-size: 26rpx;
+  color: var(--wx-fg);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ms-artist {
+  font-size: 22rpx;
+  color: var(--wx-fg-weak);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* 合并卡内语音条（v1.558.0，微信合并转发卡语音条同构）：形态同列表侧 fav-voice（胶囊+秒数，
    播放中品牌绿高亮），fv-bar/fv-sec 子件复用列表侧样式，只补播态白字 */
 .merge-voice {

@@ -94,6 +94,15 @@
         <!-- 合并卡内视频（v1.558.0）：原生 video 内联回放（列表侧 fav-video 同口径，controls 自带拖动） -->
         <video wx:if="{{item.videoPath}}" class="merge-video" src="{{item.videoPath}}" controls object-fit="contain"></video>
         <image wx:if="{{item.imgPath}}" class="merge-img" src="{{item.imgPath}}" mode="aspectFit" data-index="{{index}}" catchtap="previewMergeImg" />
+        <!-- 合并卡内歌卡（v1.561.0，微信合并聊天记录音乐卡实卡渲染 同构）：♪ 封面块+歌名/歌手
+             灰字（列表侧 fav-sg 同款色板），歌卡无音频本体不播不跳（浮层内没有播放去处，静卡同微信豁免口径） -->
+        <view wx:if="{{item.song}}" class="merge-song">
+          <view class="ms-cover">♪</view>
+          <view class="ms-main">
+            <view class="ms-title">{{item.song.title}}</view>
+            <view class="ms-artist">{{item.song.artist}}</view>
+          </view>
+        </view>
       </view>
     </scroll-view>
   </view>

@@ -4,6 +4,11 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.561.0 合并收藏卡补歌曲卡
+- **断形**：微信多选合并的聊天记录里音乐卡是实卡渲染（歌名歌手卡面自带）；项目多选「收藏」（v1.451.0）merged 数组只收 {role,text,imgPath,ts}，语音/视频本体 v1.558.0 补齐后歌曲还断着——两侧歌卡的 content 都是「[歌曲] 歌名」占位文本，合并卡里全降级成一行占位字，歌卡本身（歌名/歌手）没了；单条收藏侧歌曲（v1.456.0）是纯结构落卡，合并侧一直断着。
+- **修法**：chat.js multiMerge 补 song 分支——else-if 链挂 it.song {title,artist} 纯结构随卡收（无文件不用拷贝，同单条收藏口径），recordTextOf 补歌卡不占字（「[歌曲] x」是占位文本，卡面自带歌名，同图行不占字口径）；favorites.js openMerge 透传 song（x.song || null 旧卡兼容旧收藏照开），浮层 merge-row 补 ♪ 封面块+歌名/歌手灰字小卡（列表侧 fav-sg/sc-cover 同款色板浮层行内小一号）；歌卡无音频本体不播不跳（浮层内没有播放去处，静卡同微信豁免口径），无文件不进 cleanDir keepSet。
+- **验证**：smoke 2357→2359（+2 钉 mu.song/fm.song；mu.save 描述同步字段，零改锚零删钉），README/changelog 同步 v1.561.0。
+
 ### v1.560.0 搜索页补音乐分类
 - **断形**：微信搜索聊天记录的分类 tab 家族有「音乐」，点开收全部分享过的歌曲卡；项目歌曲分享链（v1.459.0 ⊕→音乐、聊天页歌卡）一直在发，搜索页 tab 家族（图片/视频/日期/语音/链接/文件）却没这条——分享过的歌想翻只能回聊天页滚，分类漏座。
 - **修法**：search.js 家族尾补 collectSongs——账本 song 消息倒序（撤回排除同 link/file 口径，安全取 song.title/artist，who/when 署名行同家族），onTabTap 补 music 分支、data 声明 songs、onLoad tab 参数白名单随家族扩收（聊天信息/搜一搜同参数链同生效）；search.wxml 第八 tab，家族尾文件块的 wx:else 拆成显式 wx:elif 防新 tab 误兜底，歌卡行 ♪ 封面块灰蓝（收藏页歌卡 sc-cover 同款色板）+歌名/歌手+署名行；歌卡无音频本体，点卡 jumpBack 跳回原消息（同文件 tab 口径——微信分类点卡播放，这里没有播放去处收窄成跳转）；search.wxss 补 sg-cover/sg-main/sg-row。

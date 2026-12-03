@@ -191,7 +191,7 @@ Page({
       mergeWho: config.loadSettings().personaName || "TA",
       mergeCount: target.mergeCount,
       playingFav: -1,
-      mergeItems: target.merged.map((x) => ({ role: x.role, text: x.text, imgPath: x.imgPath, voicePath: x.voicePath || "", voiceSec: x.voiceSec || 1, videoPath: x.videoPath || "", ts: x.ts }))
+      mergeItems: target.merged.map((x) => ({ role: x.role, text: x.text, imgPath: x.imgPath, voicePath: x.voicePath || "", voiceSec: x.voiceSec || 1, videoPath: x.videoPath || "", song: x.song || null, ts: x.ts }))
     });
   },
 
