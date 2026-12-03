@@ -6144,6 +6144,11 @@ asyncTests.push(async function testV1303() {
   // 同款 viewer 同构）：九宫格图挂点开 wx.previewMedia
   ok("pm.img-wire", mJs.indexOf("onPostImgTap(e)") >= 0 && mJs.indexOf("wx.previewMedia({ urls: imgs.map((u) => ({ url: u })), current: ii })") >= 0, "九宫格点图预览（moments.js onPostImgTap，v1.497.0）：previewImage 旧式 viewer 无计数，改 wx.previewMedia 微信朋友圈同款 viewer——左右滑看全套/双指缩放/顶部「N/N」计数条/长按保存原生（urls 吃 {url} 对象数组、current 吃下标），data-key 定位 items 拿整组 images 零改；封面大图（v1.496.0 单图）留 previewImage 无计数更贴微信封面预览形态");
   ok("pm.img-wxml", mWxml.indexOf('bindtap="onPostImgTap"') >= 0 && mWxml.indexOf('data-key="{{item.key}}"') >= 0 && mWxml.indexOf('data-ii="{{index}}"') >= 0); // 九宫格图挂点开事件
+  // 双击图片点赞（v1.544.0，微信朋友圈双击图片出红心 同构）：断形——她动态的九宫格图只能
+  // 单击开大图，微信同场景双击图片出红心+自动点赞，朋友圈的标志性小交互一直缺着。
+  // 判定与账（pm.heart-tap）+ 红心动画壳（pm.heart-ui）两钉
+  ok("pm.heart-tap", mJs.indexOf("onImgDoubleTap(key)") >= 0 && mJs.indexOf("now - this._imgTapAt < 300") >= 0 && mJs.indexOf('if (it.kind === "mine") {') >= 0 && mJs.indexOf("onImgDoubleTap(key) {") >= 0 && mJs.indexOf('if (it && it.kind === "post" && !it.liked) {') >= 0 && mJs.indexOf("feed.like(key);") >= 0 && mJs.indexOf("this._heartTimer = setTimeout(() => this.setData({ heartKey: \"\" }), 700);") >= 0 && mJs.indexOf('this.setData({ heartKey: key });') >= 0 && mJs.indexOf("if (this._imgTapTimer) clearTimeout(this._imgTapTimer);") >= 0 && mJs.indexOf("if (this._heartTimer) clearTimeout(this._heartTimer);") >= 0, "双击图片点赞·判定与账（moments.js onPostImgTap/onImgDoubleTap，v1.544.0）：微信朋友圈双击图片点赞 同构——300ms 内同图两击=双击，单击延迟 260ms 等双击判定后再开预览（微信同款时序：双击优先，单击微延迟换判定），我的动态（kind=mine）单击照旧零延迟直开预览（微信自己动态不能赞，双击无意义）；双击未赞即赞（走浮层「赞」同一条账 feed.like，likeNote 撤回口径不变，refresh 回账浮层态同步点亮），已赞只放动画不取消（微信双击不取消赞 同款）；红心态 heartKey 挂内存不落库，_imgTapTimer/_heartTimer onUnload 收尾不漏");
+  ok("pm.heart-ui", mWxml.indexOf('wx:if="{{heartKey === item.key}}" class="heart-pop"') >= 0 && mWxss.indexOf(".heart-pop {") >= 0 && mWxss.indexOf("animation: heart-pop 0.7s ease-out forwards;") >= 0 && mWxss.indexOf("@keyframes heart-pop {") >= 0 && mWxss.indexOf(".imgs {\n  position: relative; /* v1.544.0 双击红心定位基准 */") >= 0, "双击图片点赞·红心动画（moments.wxml/wxss，v1.544.0）：微信朋友圈双击图片出红心 同构——❤ 红心（#fa5151 同点赞红家族）在图组中央弹出放大消散 0.7s ease-out（0.4→1.25→1.6 缩放，微信同款一闪而过），pointer-events 不挡图点击、z-index 浮图上；.imgs 补 position:relative 做定位基准，九宫格与单图大图两形态都中央弹出");
 });
 
 

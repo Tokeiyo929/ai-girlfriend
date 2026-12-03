@@ -115,6 +115,8 @@
           data-ii="{{index}}"
           bindtap="onPostImgTap"
         />
+        <!-- 双击点赞红心（v1.544.0，微信朋友圈双击图片出红心 同构）：图组中央弹出 0.7s 消散 -->
+        <view wx:if="{{heartKey === item.key}}" class="heart-pop">❤</view>
       </view>
 
       <!-- 所在位置行（v1.474.0，微信动态正文下灰色地名 同构）：点行 wx.openLocation 开地图 -->

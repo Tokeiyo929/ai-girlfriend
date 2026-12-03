@@ -79,6 +79,7 @@ Page({
     transMap: {},
     playKey: "", // 视频全屏播放页（v1.495.0，微信点视频封面进全屏 同构）：空=feed 封面态
     playSrc: "",
+    heartKey: "", // 双击点赞红心动画挂的动态 key（v1.544.0，微信双击图片出红心 同构）：挂内存不落库
     // 头像图源：assets/avatar.png 存在即启用，加载失败回退灰人像 SVG（换头像只需丢一张图进 assets）
     avatarSrc: "",
     coverImage: "",
@@ -97,6 +98,8 @@ Page({
 
   onUnload() {
     if (this._pubCloseTimer) clearTimeout(this._pubCloseTimer);
+    if (this._imgTapTimer) clearTimeout(this._imgTapTimer);
+    if (this._heartTimer) clearTimeout(this._heartTimer);
   },
 
   onLoad(options) {
@@ -290,7 +293,41 @@ Page({
     const it = (this.data.items || []).find((x) => x.key === key);
     const imgs = it && it.images && it.images.length ? it.images : null;
     if (!imgs) return;
-    wx.previewMedia({ urls: imgs.map((u) => ({ url: u })), current: ii });
+    // 双击判定（v1.544.0，微信朋友圈双击图片点赞 同构）：只她的动态可双击（微信自己
+    // 动态不能赞，我的动态单击照旧零延迟直开预览），300ms 内同图两击=双击；单击延迟
+    // 260ms 等双击判定后再开预览（微信同款时序：双击优先，单击微延迟换判定）
+    if (it.kind === "mine") {
+      wx.previewMedia({ urls: imgs.map((u) => ({ url: u })), current: ii });
+      return;
+    }
+    const now = Date.now();
+    if (this._imgTapKey === key && now - this._imgTapAt < 300) {
+      this._imgTapKey = "";
+      clearTimeout(this._imgTapTimer);
+      this.onImgDoubleTap(key);
+      return;
+    }
+    this._imgTapKey = key;
+    this._imgTapAt = now;
+    clearTimeout(this._imgTapTimer);
+    this._imgTapTimer = setTimeout(() => {
+      this._imgTapKey = "";
+      wx.previewMedia({ urls: imgs.map((u) => ({ url: u })), current: ii });
+    }, 260);
+  },
+
+  // 双击图片点赞出红心（v1.544.0，微信朋友圈双击图片 同构）：红心从图组中央弹出放大
+  // 消散（CSS 动画 0.7s，微信同款一闪而过）；未赞即赞（走浮层「赞」同一条账 feed.like，
+  // likeNote 撤回口径不变），已赞只放动画不取消（微信双击不取消赞 同款）
+  onImgDoubleTap(key) {
+    const it = (this.data.items || []).find((x) => x.key === key);
+    if (it && it.kind === "post" && !it.liked) {
+      feed.like(key);
+      this.refresh();
+    }
+    this.setData({ heartKey: key });
+    clearTimeout(this._heartTimer);
+    this._heartTimer = setTimeout(() => this.setData({ heartKey: "" }), 700);
   },
 
   // 点动态位置行开地图（v1.474.0，微信朋友圈点「所在位置」同构）：wx.openLocation

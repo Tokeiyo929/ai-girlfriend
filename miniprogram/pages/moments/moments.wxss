@@ -523,10 +523,40 @@
 /* 我的动态九宫格：三列 200rpx 方图；1 图放大 320rpx，4 图两列（微信同款微调）
    （v1.476.0 长按热区上移 .post 容器，旧铺整行删除热区挡 tap 的 relative/热区退役） */
 .imgs {
+  position: relative; /* v1.544.0 双击红心定位基准 */
   display: grid;
   grid-template-columns: repeat(3, 192rpx);
   gap: 8rpx;
   margin-top: 12rpx;
+}
+
+/* 双击点赞红心（v1.544.0，微信朋友圈双击图片出红心 同构）：图组中央弹出放大消散，
+   0.7s 一闪而过（微信同款）；pointer-events 不挡图点击 */
+.heart-pop {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  color: #fa5151;
+  font-size: 120rpx;
+  line-height: 1;
+  z-index: 2;
+  pointer-events: none;
+  animation: heart-pop 0.7s ease-out forwards;
+}
+
+@keyframes heart-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+  35% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.25);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.6);
+  }
 }
 
 .imgs-item {
