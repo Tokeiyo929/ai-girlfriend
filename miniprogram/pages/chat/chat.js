@@ -2390,7 +2390,8 @@ Page({
       items = ["复制", "收藏"];
     }
     if (!m.videoPath && !this.data.streaming && m.content && m.content !== "[语音]") items.push("引用"); // 微信长按任意消息都可引用；纯图无文字无从摘录
-    if (Date.now() - m.ts < 2 * 60 * 1000) items.push("撤回");
+    if (Date.now() - m.ts < 2 * 60 * 1000) items.push("撤回"); // 微信 2 分钟撤回窗
+    else items.push("删除"); // v1.529.0（微信长按→删除 同构）：窗过后微信同位次出「删除」——8.x 撤回/删除同槽互换，窗内以撤回为主；此前窗后只剩多选批量删，单独入口一直缺着
     items.push("贴表情"); // v1.225.0（微信长按消息→贴表情同构）：任何未撤回消息都可贴
     if (!this.data.streaming) items.push("多选"); // v1.226.0（微信长按→多选 同构）：流式中不进选择态
     items.push(store.loadPin() === m.ts ? "取消置顶" : "置顶聊天"); // v1.414.0（微信长按消息→置顶聊天 同构）：置顶按 ts 定位；置顶条点击跳原文
@@ -2402,6 +2403,7 @@ Page({
       success: (res) => {
         const pick = items[res.tapIndex];
         if (pick === "撤回") this.recallMsg(m);
+        else if (pick === "删除") this.delUserMsg(m);
         else if (pick === "引用") this.setQuote(m, "self");
         else if (pick === "贴表情") this.openReact(m.id);
         else if (pick === "多选") this.enterMulti();
@@ -2427,6 +2429,32 @@ Page({
     wx.navigateTo({
       url: "/pages/search/search?q=" + encodeURIComponent(word),
       fail() {}
+    });
+  },
+
+  // 删除（v1.529.0，微信长按→删除 同构）：撤回窗过后自己消息的单独删除入口，与 delReply
+  // 同款口径——二次确认后整条移出账本（模型上下文/搜索/导出全然不见），媒体文件不删由
+  // onLoad 孤儿回收兜底，播放中的语音先停，置顶的那条被删置顶条静默消失（refreshPin 校验）
+  delUserMsg(m) {
+    if (this.unloaded || this.data.streaming) return;
+    wx.showModal({
+      title: "删除这条消息",
+      content: "删除后不再出现在聊天记录里，她的下一轮也看不到",
+      confirmText: "删除",
+      confirmColor: "#fa5151",
+      success: (res) => {
+        if (!res.confirm || this.unloaded || this.data.streaming) return;
+        if (this.data.playingVoice === m.id && this.audio) {
+          this.audio.stop();
+          this.setData({ playingVoice: "", voiceProg: 0 });
+        }
+        const idx = this.messages.findIndex((x) => x.id === m.id);
+        if (idx < 0) return;
+        this.messages.splice(idx, 1);
+        store.saveHistory(this.messages);
+        this.setMessages(this.messages); // 分页渲染下重装窗口（v1.210.0），时间条重算
+        this.refreshPin();
+      }
     });
   },
 

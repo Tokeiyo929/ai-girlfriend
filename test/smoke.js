@@ -3871,6 +3871,9 @@ asyncTests.push(async function testRecall() {
   ok("rc.two-min", src.indexOf("Date.now() - m.ts < 2 * 60 * 1000") >= 0);
   ok("rc.swap", src.indexOf('m.content = "你撤回了一条消息";') >= 0 && src.indexOf("m.recalled = true;") >= 0 && src.indexOf('m.imgPath = "";') >= 0 && src.indexOf('m.quote = "";') >= 0);
   ok("rc.persist", src.indexOf("store.saveHistory(this.messages);") >= 0 && src.indexOf('title: "已撤回"') >= 0);
+  // 删除（v1.529.0，微信长按→删除 同构）：2 分钟撤回窗过后长按自己消息同位次出「删除」
+  // （8.x 撤回/删除同槽互换，窗内以撤回为主不出删除）——此前窗后只剩多选批量删，单独入口缺着
+  ok("rc.del", src.indexOf('else items.push("删除");') >= 0 && src.indexOf('if (pick === "删除") this.delUserMsg(m);') >= 0 && src.indexOf("delUserMsg(m) {") >= 0 && src.indexOf('title: "删除这条消息"') >= 0 && src.indexOf('this.setMessages(this.messages); // 分页渲染下重装窗口（v1.210.0），时间条重算') >= 0 && src.indexOf("delReply(m) {") >= 0, "撤回槽位换删+delUserMsg 二次确认落账（delReply 同款口径：播放中语音先停、refreshPin 置顶校验、媒体文件不删由孤儿回收兜底），流式中拦");
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   ok("rc.wxml", wxml.indexOf('bindlongpress="onUserMsgLongPress"') >= 0 && wxml.indexOf("item.msg.recalled") >= 0 && wxml.indexOf("item.msg.imgPath && !item.msg.recalled") >= 0);
   // 重新编辑（v1.198.0，微信撤回灰字→重新编辑同构）：文字非空时原文另存 editBack+
