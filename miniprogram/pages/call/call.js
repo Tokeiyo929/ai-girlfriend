@@ -476,7 +476,18 @@ Page({
   async speak(text) {
     if (!text || this.destroyed) return;
     const buf = await tts.synthesize(text, this.settings.siliconKey || "", store.loadTtsVoice());
-    if (!buf || this.destroyed) return;
+    if (!buf) {
+      // 发声降级可见（v1.586.0，voiceReady 灰字同族）：key 齐但合成失败（网络不通/
+      // 服务端拒绝）——字幕照上声音整通静默，用户分不清网络断还是扬声器坏；一通只提示
+      // 一次（句句弹是骚扰），后续失败继续静默。key 没配时复用 voiceReady 灰字同文案
+      if (!this._ttsFailToasted && !this.destroyed) {
+        this._ttsFailToasted = true;
+        const vk = this.settings.siliconKey || "";
+        wx.showToast({ title: !vk || vk.indexOf("可选") >= 0 ? "她暂时发不出声音（语音 key 未配置）" : "她暂时发不出声音（网络不通）", icon: "none" });
+      }
+      return;
+    }
+    if (this.destroyed) return;
     const dir = files.root() + "/aigf_call";
     await new Promise((resolve) => {
       fsm.mkdir({ dirPath: dir, recursive: true, complete: resolve });

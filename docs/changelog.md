@@ -4,6 +4,9 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.586.0
+- 通话发声降级可见 v1.586.0——合成失败不再整通静默（voiceReady 灰字同族） 参照成熟开源项目，断形：通话页 `speak()` 合成失败（`tts.synthesize` 返回 null）直接静默 return——key 齐但网络断/服务端拒绝时，她「说」的每句字幕照上、声音整通没有，用户分不清是网络断还是扬声器坏了；v1.432.0 的 voiceReady 灰字只盖「进页时 key 没配」的静态面，通话中途的动态失败零痕迹（聊天页同链口径：自动转语音静默、朗读这类主通道动作失败要 toast）。修法：speak() 失败分支一通只提示一次（`_ttsFailToasted` 实例态，页面 navigateTo 每通新实例天然按通隔离；句句弹是骚扰，后续失败继续静默），key 没配复用灰字同文案「语音 key 未配置」、key 齐则明示「网络不通」，字幕照常不丢内容。smoke 2401→2402（+1 钉 call.tts-visible：失败分支守卫+一次性旗标+双文案合钉），README/changelog 同步 v1.586.0
+
 ### v1.585.0
 - 通话字幕贴底跟随 v1.585.0——流式尾巴出屏与上滑硬拽齐修（聊天页 chatgpt-web 模式同构） 参照成熟开源项目，断形：通话页字幕区是裸 `scroll-into-view` 锚 `call-l{lines.length-1}`——锚值只在 `lines.length` 变化时才变，scroll-into-view 属性值不变不重触发；流式期间 `curText`（v1.463.0 共用 chatStream）每增量 setData 长高而锚钉在最后一行**已上屏**文本，字幕尾巴持续顶出屏——通话字幕的存在意义是「听不清时的兜底」，她说的话正在流式生成而你只能看到开头；且用户上滑回看时新行 push 改变锚值被硬拽回底部，无取消跟随机制（聊天页同场景早已是 chatgpt-web 模式：上滑取消跟随、下滑近底恢复）。修法：聊天页 follow 体系同构到通话页——两个零高哨兵 `call-end-a/b` 交替当锚（翻转即重贴底，同位不跳动），`flipAnchor` 双挂点（push 新行 + onDelta 每增量），`onCallScroll` 镜像聊天页口径（上滑>10px 取消跟随、下滑>10px 且近底恢复，dist 520 保守折算小视口更宽松无害），follow=false 时 flipAnchor 早退不拽人。smoke 2400→2401（+1 钉 call.follow：wxml 哨兵/绑定+js flipAnchor/双挂点/滚动守卫+wxss 零高样式合钉），README/changelog 同步 v1.585.0
 
