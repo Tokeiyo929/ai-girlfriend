@@ -4,6 +4,9 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.604.0
+- 挂断返回栈深自适应 v1.604.0——资料页 goCall 是通话页第二入口（chat→profile→call 栈深 3），裸一弹层挂断落在资料页，callTranscript 挂回箱里等下次聊天 onShow 才兑现（fr.return 同族第三站） 断形：call.js head 注释承诺「挂断**回聊天页**整段原样入账」，但挂断返回是裸 `wx.navigateBack({ fail() {} })` 一弹层——通话页有第二个入口：资料页「语音通话」按钮（profile.js goCall，微信资料页通话按钮同构，v1.512.0 收起悬浮时代已并存）。从资料页进的电话（栈 chat→profile→call），挂断落在**资料页**：交接键挂回箱里（storage 持久），整通电话的原话+时长灰字等他哪天回到聊天页 onShow 才入账——刚在电话里说完的话，站在资料页上看账里没有（head 承诺破）；v1.602.0 收藏页、v1.603.0 搜索页同族已修，通话页是第三站。同族边界清点：返回手势兜底（silent）落点由手势定、交接照落等下次 onShow，不属断形（手势弹层不可控，与 favResend 的按钮路径本质不同）；绿条揭回（navigateBack 揭通话页）在压顶两流程下方都是通话页，零改；来电入口只挂聊天页绿条，单入口无恙。修法（零新机制，v1.603.0 backToChat 即为此收口）：挂断返回改 `handoffs.backToChat()`——getCurrentPages 反推 delta，资料页入口（delta 2）直达聊天页，聊天页入口（delta 1）同旧；head 承诺「挂断回聊天页」从每个入口兑现。smoke 2432→2433（+1 钉 hf.call-back：backToChat 整行+注释锚合钉+旧裸 navigateBack 反向断言），README/changelog 同步 v1.604.0
+
 ### v1.603.0
 - 交接返回栈深自适应 v1.603.0——delta-2 硬编码只盖栈深 ≤3，朋友圈中转的深栈（深度 5）搜索/收藏落在 moments，键挂回箱里延迟引爆（v1.602.0 fr.return 同族残留） 断形：v1.188.0 search jumpBack 与 v1.602.0 favorites resend 的三段式都把「回聊天页」写死为 `navigateBack({ delta: 2 })`——但入口不止资料页一个：朋友圈相册点她头像进资料页再进搜索/收藏（chat→profile→moments→profile→search/favorites，栈深 5，是微信同款路径）delta 2 只弹到 **moments**，searchJump/favResend 键挂回箱里（storage 持久），等他哪天回到聊天页 onShow 才无主兑现——fr.return 同族深栈残留换了个站重演。修法（零新机制，交接箱收口单点）：handoffs.js 新增 `backToChat()`——`getCurrentPages()` 找聊天页下标反推 delta（pages.length-1-idx），任意深度直达（中间页随弹随卸，状态都在 store 不丢）；栈里无聊天页（理论边界）退逐层弹+redirectTo 兜底（profile.js:157 同款尾）；search.jumpBack / favorites.resend 双站改调 `handoffs.backToChat()`，返回语义从各站手搓收进交接箱，下一个交接键的返回通道不再重新发明。smoke 2431→2432（+1 钉 hf.backchat：backToChat 整锚+聊天页路由匹配+delta 反推式合钉，search/favorites 双站收口锚）；sh.page-glue navigateBack 锚随返回通道语义变更同步改 backToChat；chat-page.js 沙箱补 getCurrentPages 空栈 mock（idx=-1 走 navigateBack 兜底），README/changelog 同步 v1.603.0
 

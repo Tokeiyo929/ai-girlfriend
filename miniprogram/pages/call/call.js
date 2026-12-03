@@ -549,6 +549,9 @@ Page({
       // v1.463.0 video 标志随段交接：聊天页灰字「视频通话时长」按这个分岔（微信通话记录行同构）
       handoffs.put("callTranscript", { messages: this.transcript, duration, video: this.data.video });
     }
-    if (!silent) wx.navigateBack({ fail() {} });
+    // 挂断返回（v1.604.0，栈深自适应）：资料页 goCall 是第二入口（chat→profile→call 栈深 3），
+    // 裸一弹层落在资料页——head 注释承诺「挂断回聊天页」，callTranscript 却挂回箱里等下次
+    // 聊天 onShow 才兑现（fr.return 同族换站重演）。backToChat 反推 delta 任意深度直达聊天页
+    if (!silent) handoffs.backToChat();
   }
 });
