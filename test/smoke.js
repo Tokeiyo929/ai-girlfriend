@@ -5823,7 +5823,7 @@ asyncTests.push(async function testV1303() {
   ok("me.ime-confirm-hold", chatWxml.indexOf("confirm-hold=\"{{true}}\"") >= 0 && chatWxml.indexOf("confirm-type=\"send\"") >= 0);
   // 用户气泡即时上屏（v1.431.3，微信同构）：send 内 setMessages(messages) 必须先于 requestAi——
   // 气泡渲染原来在 requestAi 深处，睡觉门静默 return 时消息「发出即蒸发」，迟滞期也有按了没反应的洞
-  ok("me.bubble-instant-send", chatJsInput.indexOf("this.setMessages(messages);\n    this.scrollBottom(true);\n    this.requestAi(messages, draft.quoteExtra);") >= 0);
+  ok("me.bubble-instant-send", chatJsInput.indexOf("this.setMessages(messages);\n    this.scrollBottom(true);\n    this.runChatFx(text); // 关键词彩蛋（v1.531.0）：发出即触发，不等她回（微信同款）\n    this.requestAi(messages, draft.quoteExtra);") >= 0);
   // 受控同值同步（v1.431.6）：非受控下 data.inputText 滞留空串，打字期间任何 setData（首键
   // hasInput/表情面板）复渲染时 value 属性按旧值重设，原生 textarea 已输入内容被冲掉。
   // onInput 必须同值回写 inputText（与原生显示逐字一致，diff 零变化
@@ -6601,6 +6601,23 @@ asyncTests.push(async function testBackup() {
   ok("mn.wire", profileJsM.indexOf("onMoreTap() {") >= 0 && profileJsM.indexOf('itemList: ["设置备注和标签"]') >= 0 && profileJsM.indexOf("if (r.tapIndex === 0) this.onEditRemark();") >= 0, "⋯ 菜单接线：onMoreTap 开 ActionSheet，第一项设置备注和标签复用 onEditRemark 同链（微信 ⋯ 菜单第一项同位）");
   ok("mn.wxml", profileWxmlM.indexOf('class="profile-more" bindtap="onMoreTap"') >= 0 && profileWxmlM.indexOf("profile-edit") < 0 && profileWxmlM.indexOf("user-edit-outline.svg") < 0, "⋯ 挂 tap 活钮 + 笔形死钮退役（profile-edit/user-edit-outline.svg 不在资料页 wxml）");
 });
+
+// 关键词彩蛋（v1.531.0，微信聊天关键词特效同构）：文字命中「么么哒/生日快乐/想你了」
+// 全屏表情雨。纯视觉不落库不进模型上下文；三处触发（他发出/她落定/收藏再发）。
+{
+  const fxJs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  const fxWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const fxWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  ok("fx.map", fxJs.indexOf('{ kw: "么么哒", emo: "💋" }') >= 0 && fxJs.indexOf('{ kw: "生日快乐", emo: "🎂" }') >= 0 && fxJs.indexOf('{ kw: "happy birthday", emo: "🎂" }') >= 0 && fxJs.indexOf('{ kw: "想你了", emo: "✨" }') >= 0 && fxJs.indexOf("const FX_CELLS = 14;") >= 0, "关键词映射：微信 8.x 仍在生效的经典三连（么么哒💋/生日快乐🎂含英文/想你了✨），14 粒同微信量级");
+  ok("fx.run", fxJs.indexOf("runChatFx(text) {") >= 0 && fxJs.indexOf("CHAT_FX.find((x) => t.indexOf(x.kw) >= 0)") >= 0 && fxJs.indexOf("if (this._fxTimer) clearTimeout(this._fxTimer);") >= 0 && fxJs.indexOf('this.setData({ fxCells: cells });') >= 0 && fxJs.indexOf("}, 4800);") >= 0 && fxJs.indexOf("if (!this.unloaded) this.setData({ fxCells: [] });") >= 0, "放雨：命中取第一条关键词→14 粒随机散点（left/delay/dur）setData，连发重复触发整场重开（先清旧 timer），4.8s 后收层归零、unloaded 守卫");
+  ok("fx.both", fxJs.indexOf("this.runChatFx(text); // 关键词彩蛋（v1.531.0）：发出即触发，不等她回（微信同款）") >= 0 && fxJs.indexOf("if (!failed && !cont) this.runChatFx(content);") >= 0, "双方触发：他发出即触发（气泡上屏后就放，不等她回不等问题）；她回复落定才触发——失败/继续续写轮不重放（一次命中一场雨）");
+  ok("fx.fwd", fxJs.indexOf("this.runChatFx(userMsg.content); // 关键词彩蛋（v1.531.0）：再发文字同款触发（微信转发同款）") >= 0, "收藏再发文字同款触发（consumeFavResend send 闭包，微信转发消息同款）");
+  ok("fx.zctx", fxJs.indexOf("纯视觉：不落库、不进模型上下文、不进搜索/导出，播完即散") >= 0, "纯视觉口径声明：账本/模型上下文/搜索/导出全然不见这条链");
+  ok("fx.clear", fxJs.indexOf("if (this._fxTimer) { clearTimeout(this._fxTimer); this._fxTimer = null; } // 彩蛋雨收尾随页面销毁一并收（v1.531.0）") >= 0, "onUnload 收尾计时器随页面销毁一并收（同 _flashTimer/_remTimer 家族口径）");
+  ok("fx.wxml", fxWxml.indexOf('wx:if="{{fxCells.length}}" class="fx-rain"') >= 0 && fxWxml.indexOf('class="fx-drop"') >= 0 && fxWxml.indexOf("style=\"left:{{item.left}}%;animation-delay:{{item.delay}}s;animation-duration:{{item.dur}}s\"") >= 0 && fxWxml.indexOf("pointer-events none 不接事件、播完 js 清空归零") >= 0, "雨层落位：fx-rain 整层 wx:if 挂浮层家族之后，粒子 text 内联 left/delay/dur 随机散点");
+  ok("fx.wxss", fxWxss.indexOf(".fx-rain {") >= 0 && fxWxss.indexOf("z-index: 50; /* 压过输入栏(dock 40)，让在浮层遮罩(60)之下 */") >= 0 && fxWxss.indexOf("pointer-events: none;") >= 0 && fxWxss.indexOf("@keyframes fxFall") >= 0 && fxWxss.indexOf("translateY(118vh)") >= 0, "雨层样式：fixed 全页不接事件 z 50（压过 dock 40、让在遮罩 60 之下），fxFall 从视口上方落到底部带轻摆");
+}
+
 
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：

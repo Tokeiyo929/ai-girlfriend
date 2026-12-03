@@ -607,4 +607,11 @@
     </view>
   </view>
 
+  <!-- 关键词彩蛋全屏表情雨（v1.531.0，微信聊天关键词特效同构）：命中「么么哒/生日快乐/
+       想你了」时飘落，整层 pointer-events none 不接事件、播完 js 清空归零 -->
+  <view wx:if="{{fxCells.length}}" class="fx-rain">
+    <text wx:for="{{fxCells}}" wx:key="index" class="fx-drop"
+      style="left:{{item.left}}%;animation-delay:{{item.delay}}s;animation-duration:{{item.dur}}s">{{item.emo}}</text>
+  </view>
+
 </view>

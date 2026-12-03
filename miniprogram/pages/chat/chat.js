@@ -26,6 +26,17 @@ const chatLifecycle = require("../../application/chatLifecycle");
 const files = require("../../platform/files");
 const REM_TICK_MS = 30 * 1000; // 提醒到点扫描步长（v1.415.0）：前台 30s 扫一次，离开页面 onShow 补扫
 
+// 关键词彩蛋（v1.531.0，微信聊天关键词特效同构）：文字命中关键词全屏表情雨——
+// 「么么哒」亲亲雨、「生日快乐/happy birthday」蛋糕雨、「想你了」星星雨（微信 8.x
+// 仍在生效的经典三连）。纯视觉：不落库、不进模型上下文、不进搜索/导出，播完即散。
+const CHAT_FX = [
+  { kw: "么么哒", emo: "💋" },
+  { kw: "生日快乐", emo: "🎂" },
+  { kw: "happy birthday", emo: "🎂" },
+  { kw: "想你了", emo: "✨" }
+];
+const FX_CELLS = 14; // 一场雨的粒数（微信同量级十几粒），随机散点不铺满
+
 // 聊天照片持久化目录：保存选择器返回的原图（temp 路径会失效），气泡和预览使用原图
 const fsm = files.manager();
 const CHAT_PHOTO_DIR = files.root() + "/aigf_chat";
@@ -177,6 +188,8 @@ Page({
     // 经典表情面板（v1.205.0，微信输入栏笑脸同构）：emoji 网格 + 最近使用，与 ⊕/表情包面板互斥
     smileOpen: false,
     recentEmojis: [],
+    // 关键词彩蛋表情雨（v1.531.0）：命中的那场雨的粒子清单，播完 setTimeout 清空归零
+    fxCells: [],
     // 提取文字结果面板（v1.445.0，微信长按图片→提取文字 同构）：识图转录全文半屏展示
     ocrOpen: false,
     ocrText: "",
@@ -488,6 +501,7 @@ Page({
       this.mood = turn.mood;
       this._absenceSettledAt = turn.absenceSettledAt;
       if (turn.cityShift) this._cityShift = turn.cityShift;
+      this.runChatFx(userMsg.content); // 关键词彩蛋（v1.531.0）：再发文字同款触发（微信转发同款）
       this.requestAi(messages);
     };
     if (!fav.imgPath) { send(""); return; }
@@ -575,6 +589,7 @@ Page({
     if (this._sheetCloseTimer) clearTimeout(this._sheetCloseTimer);
     if (this._remTimer) { clearInterval(this._remTimer); this._remTimer = 0; } // 提醒扫描随页面销毁一并收（v1.415.0）
     if (this._flashTimer) { clearTimeout(this._flashTimer); this._flashTimer = null; }
+    if (this._fxTimer) { clearTimeout(this._fxTimer); this._fxTimer = null; } // 彩蛋雨收尾随页面销毁一并收（v1.531.0）
     this.clearTalkCountdown(); // 录音倒计时随页面销毁一并收（v1.223.0）
     this.stopCallBar(); // 绿条轮询随页面销毁一并收（v1.512.0）
     if (this.data.recording && this.recorder) this.recorder.stop(); // 录到一半退出：停录，回调被 unloaded 守卫丢弃
@@ -1733,6 +1748,31 @@ Page({
     wx.previewImage({ urls: urls.length ? urls : [path], current: path });
   },
 
+  // 关键词彩蛋（v1.531.0，微信聊天关键词特效同构）：文字命中 CHAT_FX 关键词就放一场全屏
+  // 表情雨（14 粒随机散点，落完 4.8s 整层收）。双方消息都触发（他发出即触发、她回复落定
+  // 触发、收藏再发文字同款——微信发消息即放不等问题）；连发多条重复触发整场重开（换粒子
+  // 重算重放）。纯视觉不落库：账本/模型上下文/搜索/导出全然不见这条链。
+  runChatFx(text) {
+    const t = String(text || "").toLowerCase();
+    const hit = t ? CHAT_FX.find((x) => t.indexOf(x.kw) >= 0) : null;
+    if (!hit) return;
+    if (this._fxTimer) clearTimeout(this._fxTimer);
+    const cells = [];
+    for (let i = 0; i < FX_CELLS; i++) {
+      cells.push({
+        emo: hit.emo,
+        left: Math.round(Math.random() * 96),
+        delay: +(Math.random() * 1.2).toFixed(2),
+        dur: +(2.2 + Math.random()).toFixed(2)
+      });
+    }
+    this.setData({ fxCells: cells });
+    this._fxTimer = setTimeout(() => {
+      this._fxTimer = null;
+      if (!this.unloaded) this.setData({ fxCells: [] });
+    }, 4800);
+  },
+
   // 流式时按钮=停止，否则=发送
   onSendTap() {
     if (this.data.streaming) {
@@ -1788,6 +1828,7 @@ Page({
     // 按了没反应的洞。回复节奏（迟滞/流式/睡觉门只管不回话）全部不动。
     this.setMessages(messages);
     this.scrollBottom(true);
+    this.runChatFx(text); // 关键词彩蛋（v1.531.0）：发出即触发，不等她回（微信同款）
     this.requestAi(messages, draft.quoteExtra);
   },
 
@@ -2128,6 +2169,9 @@ Page({
       }
       // 继续生成失败/取消不挂失败标记（原文完好，重试交给再点一次「继续」）
       this.updateBubble(aiMsg, content, failed && !cont);
+      // 关键词彩蛋（v1.531.0）：她这轮回复落定才触发——失败/继续续写轮不重放（微信同款
+      // 一次命中一场雨）；她的语音转写同文同源照触发（文字层命中即触发口径）
+      if (!failed && !cont) this.runChatFx(content);
       this._continuePending = null; // 走到这里=本轮落定（重试分支已提前 return）
       this._typingId = null; // 光标随流式结束收掉
       // 思考落定（v1.246.0）：thinking 瞬态收掉（think 全文已在 msg.think 落库）；

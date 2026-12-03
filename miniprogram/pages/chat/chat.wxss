@@ -2290,3 +2290,29 @@ page .smile-panel {
   from { transform: scale(0.6); opacity: 0; }
   to { transform: scale(1); opacity: 1; }
 }
+
+/* 关键词彩蛋全屏表情雨（v1.531.0，微信聊天关键词特效同构）：fixed 覆盖全页不接事件
+   （点穿到底下气泡/按钮），粒子从视口上方落到底部，落完 js 4.8s 清空归零 */
+.fx-rain {
+  position: fixed;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50; /* 压过输入栏(dock 40)，让在浮层遮罩(60)之下 */
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.fx-drop {
+  position: absolute;
+  top: -8vh;
+  font-size: 56rpx;
+  line-height: 1;
+  animation: fxFall linear both;
+}
+
+@keyframes fxFall {
+  0% { transform: translateY(0) rotate(-14deg); opacity: 0.92; }
+  100% { transform: translateY(118vh) rotate(14deg); opacity: 0.92; }
+}
