@@ -1626,8 +1626,11 @@ Page({
   // 长按语音条（v1.228.0，微信长按语音条菜单同构）：action sheet 动态项——转文字（v1.410.0，
   // 微信长按语音条→转文字同款：content 原文已在账，他侧是转写文本她侧是她说的话；转写降级
   // 空文案时不出此项）+ 速率切换（2倍速播放/恢复正常速度，全局记忆）+ 听筒切换（用听筒播放/
-  // 用扬声器播放，与设置页开关同源）；正在回放中切换立即生效（速率热改 playbackRate，听筒重设
-  // setInnerAudioOption 不重播），点别处取消零打扰
+  // 用扬声器播放，与设置页开关同源）+ 尾两项 收藏/删除（v1.555.0，微信长按语音条菜单同位次——
+  // chip catchlongpress 把长按拦走后收藏只能绕多选，微信同场景菜单尾端就是这两项；我侧 2 分钟
+  // 撤回窗内同槽出「撤回」走通用菜单同一规则）；正在回放中切换立即生效（速率热改 playbackRate，
+  // 听筒重设 setInnerAudioOption 不重播），点别处取消零打扰。分发按 pick 字符串不按下标（v1.461.0
+  // 双菜单同款心智），速率/听筒项文案反着写（当前态的反向动作）
   onVoiceRate(e) {
     wx.vibrateShort({ type: "light", fail() {} }); // 触感反馈（v1.231.0，微信长按语音条同款）
     const m = e && e.currentTarget && e.currentTarget.dataset.id
@@ -1639,21 +1642,29 @@ Page({
     const ear = store.loadEarpiece();
     items.push(fast ? "恢复正常速度" : "2倍速播放");
     items.push(ear ? "用扬声器播放" : "用听筒播放");
-    const hasTrans = items.length === 3; // 转文字在场时速率/听筒 tapIndex 后移一位
+    if (m) {
+      items.push("收藏"); // 语音收藏（v1.452.0 favoriteMsg 分支，chip 拦长按后终于直连）
+      items.push(m.role === "user" && Date.now() - m.ts < 2 * 60 * 1000 ? "撤回" : "删除"); // 我侧窗内撤回/其余删除，同通用菜单撤回删除同槽口径
+    }
     wx.showActionSheet({
       itemList: items,
       success: (res) => {
-        if (hasTrans && res.tapIndex === 0) {
+        const pick = items[res.tapIndex];
+        if (pick === "转文字") {
           this.setData({ showTranscript: m.id }); // 微信同款：语音条下方出灰字块，点收起或展开另一条时换位
-          return;
-        }
-        const idx = hasTrans ? res.tapIndex - 1 : res.tapIndex;
-        if (idx === 0) {
-          const on = store.saveVoiceFast(!fast);
+        } else if (pick === "收藏") {
+          this.favoriteMsg(m);
+        } else if (pick === "删除") {
+          if (m.role === "user") this.delUserMsg(m); // 删除守卫已收暂停态（v1.554.0，暂停中的也停）
+          else this.delReply(m);
+        } else if (pick === "撤回") {
+          this.recallMsg(m);
+        } else if (pick === "恢复正常速度" || pick === "2倍速播放") {
+          const on = store.saveVoiceFast(pick === "2倍速播放");
           if (this.audio) this.audio.playbackRate = on ? 2 : 1;
           wx.showToast({ title: on ? "已切换 2 倍速" : "已恢复正常速度", icon: "none" });
-        } else if (idx === 1) {
-          const on = store.saveEarpiece(!ear);
+        } else if (pick === "用扬声器播放" || pick === "用听筒播放") {
+          const on = store.saveEarpiece(pick === "用听筒播放");
           wx.setInnerAudioOption({ speakerOn: !on, fail() {} });
           wx.showToast({ title: on ? "语音从听筒播放" : "语音从扬声器播放", icon: "none" });
         }

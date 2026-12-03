@@ -4266,9 +4266,11 @@ asyncTests.push(async function testVoiceFast() {
 
   ok("vf.store", storeSrc.indexOf('VOICE_FAST_KEY = "aigf_voice_fast"') >= 0 && storeSrc.indexOf("loadVoiceFast, saveVoiceFast") >= 0, "速率开关存布尔 storage，导出成对");
   ok("vf.play", src.indexOf("this.audio.playbackRate = store.loadVoiceFast() ? 2 : 1;") >= 0 && src.indexOf("playbackRate") < src.indexOf("this.audio.play();"), "每次回放前按全局档设 playbackRate（2/1），速率随档生效");
-  ok("vf.menu", src.indexOf("onVoiceRate(e)") >= 0 && src.indexOf('fast ? "恢复正常速度" : "2倍速播放"') >= 0 && src.indexOf('ear ? "用扬声器播放" : "用听筒播放"') >= 0 && src.indexOf("store.saveVoiceFast(!fast)") >= 0, "长按语音条 action sheet（速率项+听筒反项）动态文案，切档即存；v1.410.0 起收事件参按条定位（转文字项按内容在没在插首项）");
+  ok("vf.menu", src.indexOf("onVoiceRate(e)") >= 0 && src.indexOf('fast ? "恢复正常速度" : "2倍速播放"') >= 0 && src.indexOf('ear ? "用扬声器播放" : "用听筒播放"') >= 0 && src.indexOf('store.saveVoiceFast(pick === "2倍速播放")') >= 0, "长按语音条 action sheet（速率项+听筒反项）动态文案，切档即存；v1.410.0 起收事件参按条定位（转文字项按内容在没在插首项）；v1.555.0 起分发按 pick 字符串不按下标");
   ok("vf.live", src.indexOf("if (this.audio) this.audio.playbackRate = on ? 2 : 1;") >= 0 && src.indexOf("wx.setInnerAudioOption({ speakerOn: !on, fail() {} });") >= 0, "回放中切换立即生效（热改速率/重设听筒）不重播");
   ok("vf.wxml", (wxml.match(/catchtap="playVoice" catchlongpress="onVoiceRate"/g) || []).length === 2, "两侧语音条挂长按（catch 阻断冒泡不触气泡菜单），点按回放照旧");
+  ok("vl.menu", src.indexOf('items.push("收藏"); // 语音收藏') >= 0 && src.indexOf('m.role === "user" && Date.now() - m.ts < 2 * 60 * 1000 ? "撤回" : "删除"') >= 0, "长按语音条菜单尾两项补全（v1.555.0，微信同位次）：收藏直连 favoriteMsg（chip catchlongpress 拦走后收藏不再绕多选），我侧 2 分钟窗内同槽「撤回」窗后/她侧「删除」");
+  ok("vl.pick", src.indexOf('if (pick === "收藏") {\n          this.favoriteMsg(m);') >= 0 && src.indexOf("if (m.role === \"user\") this.delUserMsg(m);") >= 0 && src.indexOf("else this.delReply(m);") >= 0 && src.indexOf('this.setData({ showTranscript: m.id })') >= 0, "pick 分发四向闭合：收藏→favoriteMsg（语音分支 v1.452.0 现成链）/删除按角色→delUserMsg|delReply（删除守卫 v1.554.0 已收暂停态）/撤回→recallMsg/转文字→showTranscript 灰字块");
 });
 
 asyncTests.push(async function testDraft() {
@@ -5283,7 +5285,7 @@ asyncTests.push(async function testVoiceTranscript() {
 
   ok("vt.state", src.indexOf("showTranscript: \"\",") >= 0 && src.indexOf("showTranscript 指消息 id") >= 0, "showTranscript 页面态落位（只存内存不落库，同翻译灰字先例重进即消）");
   ok("vt.menu", src.indexOf("onVoiceRate(e) {") >= 0 && src.indexOf('e.currentTarget.dataset.id') >= 0 && src.indexOf('m.content !== "[语音]"') >= 0, "onVoiceRate 收事件参按 data-id 定位消息，转文字门=有 content 且非 [语音] 占位（转写降级不出项）");
-  ok("vt.idx", src.indexOf('if (hasTrans && res.tapIndex === 0) {') >= 0 && src.indexOf("const idx = hasTrans ? res.tapIndex - 1 : res.tapIndex;") >= 0, "转文字项插首时速率/听筒 tapIndex 整体后移一位（菜单三态位移）");
+  ok("vt.idx", src.indexOf('if (pick === "转文字") {') >= 0 && src.indexOf("const pick = items[res.tapIndex];") >= 0, "转文字分发按 pick 字符串（v1.555.0 起菜单含收藏/删除尾两项，无下标位移——按名取项不按位）");
   ok("vt.hide", src.indexOf("onHideTranscript() {") >= 0 && src.indexOf('this.setData({ showTranscript: "" });') >= 0, "点灰字块收起：showTranscript 清空（展开另一条时换位，同播放态单例）");
   ok("vt.wxml-user", wxml.indexOf('item.msg.content && !item.msg.voicePath && !item.msg.videoPath') >= 0 && wxml.indexOf("item.msg.content !== '[语音]' && showTranscript === item.msg.id") >= 0 && wxml.indexOf('catchtap="onHideTranscript"') >= 0 && wxml.indexOf('class="vt-fold"') >= 0, "他侧 wxml：语音正文不再直出（!voicePath 排除收进长按菜单），vt-block 灰字块挂语音条同分支（占位 [语音] 不渲染，点收起收回）");
   ok("vt.wxml-ai", wxml.includes("item.msg.content !== '' && !item.msg.voicePath && !item.msg.type") && (wxml.match(/catchtap="onHideTranscript"/g) || []).length === 2, "她侧 wxml：md 正文块同款 !voicePath 排除（她的语音原文收进长按菜单），两侧 vt-block 成对（微信长按任意语音条都能转文字）");
@@ -5484,7 +5486,7 @@ asyncTests.push(async function testFavorite() {
   ok("fv.empty", store.loadFavorites().length === 0);
   // 聊天页 wx 胶水层：两个长按菜单都有「收藏」，照片收藏拷图进 /aigf_fav
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
-  ok("fv.menu", src.split('pick === "收藏"').length - 1 === 2 && src.split("this.favoriteMsg(m)").length - 1 === 2, "她/他的长按菜单各挂一个收藏（用户菜单 v1.263 起尾缀搜一搜，菜单整串归 ss.menu 断言）");
+  ok("fv.menu", src.split('pick === "收藏"').length - 1 === 3 && src.split("this.favoriteMsg(m)").length - 1 === 3, "她/他的长按菜单+语音条长按菜单各挂一个收藏（v1.555.0 语音菜单收编第三处；用户菜单 v1.263 起尾缀搜一搜，菜单整串归 ss.menu 断言）");
   ok("fv.guard", src.indexOf("favoriteMsg(m)") >= 0 && src.indexOf("if (m.recalled) return;") >= 0 && src.indexOf('title: "已收藏"') >= 0);
   ok("fv.img-copy", src.indexOf('"/aigf_fav"') >= 0 && src.indexOf("fsm.copyFile({") >= 0 && src.indexOf("fsm.mkdir({") >= 0 && src.indexOf("fav.imgPath = dest") >= 0, "照片收藏自带原图，不随 /aigf_chat 清场");
   ok("fv.copy-fallback", src.indexOf("fail: done") >= 0, "图没拷成也收藏文字部分");
