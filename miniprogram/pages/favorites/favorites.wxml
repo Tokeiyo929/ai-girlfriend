@@ -65,7 +65,9 @@
         </view>
         <view class="sc-badge">音乐</view>
       </view>
-      <view wx:if="{{item.file}}" class="fav-file">
+      <!-- 文件收藏条（v1.454.0，聊天页文件卡同款形态）：色块字标+名字+大小灰字；
+           点条开预览浮层（v1.562.0，同链接/名片的浮层替代手法——catchtap 拦冒泡防进 openMerge 空 return） -->
+      <view wx:if="{{item.file}}" class="fav-file" catchtap="openFavFile" data-index="{{index}}">
         <view class="ff-badge {{item.file.kind}}">{{item.file.kind === "other" ? "文" : item.file.kind.toUpperCase()}}</view>
         <view class="ff-meta">
           <text class="ff-name">{{item.file.name}}</text>
@@ -123,6 +125,22 @@
     <view class="lk-from">{{contactCur.role}}</view>
     <view wx:if="{{contactCur.line}}" class="cc-line">{{contactCur.line}}</view>
     <view class="lk-time">{{contactCur.time}}</view>
+  </view>
+
+  <!-- 文件预览浮层（v1.562.0，聊天页文件预览页 同构收窄）：色块字标+名字+大小+收藏于+豁免灰字，
+       点遮罩或关闭收起；不真开文档（个人小程序 openDocument 要真文件，聊天页 v1.409.0 同款豁免） -->
+  <view wx:if="{{fileOpen}}" class="merge-mask" bindtap="closeFavFile"></view>
+  <view wx:if="{{fileOpen}}" class="lk-panel">
+    <view class="ffp-head">
+      <view class="ff-badge {{fileCur.kind}}">{{fileCur.kind === "other" ? "文" : fileCur.kind.toUpperCase()}}</view>
+      <view class="ffp-main">
+        <view class="ffp-name">{{fileCur.name}}</view>
+        <view class="ffp-size">{{fileCur.sizeKB}} KB</view>
+      </view>
+    </view>
+    <view class="lk-time">收藏于 {{fileCur.time}}</view>
+    <view class="lk-note">收藏副本 · 小程序暂不支持打开文档</view>
+    <view class="ffp-close" catchtap="closeFavFile">关闭</view>
   </view>
 
   <!-- 笔记编辑浮层（v1.530.0，微信收藏笔记编辑器同构收窄）：lk-panel 家族居中窄卡，

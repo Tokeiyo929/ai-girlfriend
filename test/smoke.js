@@ -5365,6 +5365,15 @@ asyncTests.push(async function testFavImg() {
   ok("fi.js", favjs.indexOf("onFavImg(e) {") >= 0 && favjs.indexOf("if (!target || !target.imgPath) return;") >= 0 && favjs.indexOf("wx.previewMedia({ urls: [target.imgPath], current: 0 })") >= 0, "单图预览链（favorites.js onFavImg）：守卫后 wx.previewMedia 只看本张——单条收藏只有一张图，urls 收全部没有意义（merged 卡内多图才走 previewMergeImg 收全卡连贯翻）；现代 viewer 同链（v1.547.0 previewMergeImg 同款，自带 N/N 计数）");
 });
 
+asyncTests.push(async function testFavFile() {
+  const favjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.js", "utf-8");
+  const favwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.wxml", "utf-8");
+  const favwxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.wxss", "utf-8");
+  ok("fp.wxml", favwxml.indexOf('class="fav-file" catchtap="openFavFile" data-index="{{index}}"') >= 0 && favwxml.indexOf('wx:if="{{fileOpen}}" class="merge-mask" bindtap="closeFavFile"') >= 0 && favwxml.indexOf('wx:if="{{fileOpen}}" class="lk-panel"') >= 0 && favwxml.indexOf("收藏于 {{fileCur.time}}") >= 0, "收藏页文件条点开（v1.562.0，微信收藏页点文件条进详情 同构收窄）：fav-file catchtap 拦冒泡——不拦会冒泡到 cell 的 openMerge 再被 merged 守卫空 return（点条零响应，v1.557.0 fav-img 同病根因），浮层走 merge-mask+lk-panel 豁免家族（同链接/名片的浮层替代手法）");
+  ok("fp.js", favjs.indexOf("openFavFile(e) {") >= 0 && favjs.indexOf("if (!target || !target.file) return;") >= 0 && favjs.indexOf("closeFavFile() {") >= 0 && favjs.indexOf("fileCur: { name: target.file.name, kind: target.file.kind, sizeKB: target.file.sizeKB, time: target.when }") >= 0, "文件预览链（favorites.js openFavFile）：守卫后浮层只读收藏记录元信息（名字/kind/大小/收藏于）——本体被清（deadFile）也照开，不读文件；不真开文档（个人小程序 openDocument 要真文件，聊天页 v1.409.0 同款豁免）");
+  ok("fp.wxss", favwxss.indexOf(".ffp-head {") >= 0 && favwxss.indexOf(".ffp-close {") >= 0, "文件浮层样式（favorites.wxss）：lk-panel 家族居中窄卡，字标行复用列表侧 ff-badge 色板（pdf红/docx蓝/xlsx绿/other 灰），关闭灰字同 nt-cancel");
+});
+
 asyncTests.push(async function testFavVoice() {
   const chatjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   const favjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.js", "utf-8");

@@ -586,6 +586,39 @@
   color: var(--wx-fg-sub);
 }
 
+/* 文件预览浮层（v1.562.0，聊天页文件预览页 同构收窄）：lk-panel 家族居中窄卡，
+   字标行复用列表侧 ff-badge 色板（pdf红/docx蓝/xlsx绿/other 灰），关闭灰字同 nt-cancel */
+.ffp-head {
+  display: flex;
+  align-items: center;
+}
+
+.ffp-main {
+  flex: 1;
+  min-width: 0;
+  margin-left: 20rpx;
+}
+
+.ffp-name {
+  font-size: 30rpx;
+  color: var(--wx-fg);
+  word-break: break-all;
+}
+
+.ffp-size {
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: var(--wx-fg-weak);
+}
+
+.ffp-close {
+  margin-top: 28rpx;
+  text-align: center;
+  padding: 12rpx 36rpx;
+  font-size: 28rpx;
+  color: var(--wx-fg-weak);
+}
+
 /* 新建笔记 + 钮（v1.530.0，微信收藏右上角 + 同构）：搜索框右端圆钮，绿底白字 */
 .fav-add {
   flex-shrink: 0;

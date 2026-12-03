@@ -4,6 +4,11 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.562.0 收藏页点文件条开预览浮层
+- **断形**：微信收藏页点文件条进文件详情（名字/大小/时间都在）；项目收藏页单条文件的 fav-file 一直没有点击链——点条冒泡到 cell 的 openMerge 又被 merged 守卫直接 return，零响应，想看名字大小只能干瞪列表条（v1.557.0 fav-img 死点击同病家族）；同期链接（v1.455.0 openFavLink 浮层）/名片（v1.456.0 openFavContact 浮层）都有点开链，唯独文件漏了，且 v1.454.0 changelog 只记录了再发收窄没有点开收窄——属漏配不是收窄。
+- **修法**：favorites.wxml fav-file 加 `catchtap="openFavFile"`（catchtap 拦冒泡——不拦会冒泡进 openMerge 空 return，也防误触 cell 长按菜单，同 onFavImg 手法）；favorites.js 补 openFavFile/closeFavFile——守卫后浮层只读收藏记录元信息（名字/kind/大小/收藏于），本体被清（deadFile）也照开不读文件；浮层走 merge-mask+lk-panel 豁免家族（同链接/名片的浮层替代手法）：色块字标行复用列表侧 ff-badge 色板（pdf红/docx蓝/xlsx绿/other 灰）+名字+大小+「收藏于 xx」+豁免灰字「收藏副本 · 小程序暂不支持打开文档」（个人小程序 openDocument 要真文件，聊天页 v1.409.0 同款豁免）+关闭灰字；wxss 补 ffp-head/ffp-main/ffp-name/ffp-size/ffp-close（lk-panel 家族居中窄卡，关闭灰字同 nt-cancel）。
+- **验证**：smoke 2359→2362（+3 钉 fp.wxml/fp.js/fp.wxss，零改锚零删钉），README/changelog 同步 v1.562.0。
+
 ### v1.561.0 合并收藏卡补歌曲卡
 - **断形**：微信多选合并的聊天记录里音乐卡是实卡渲染（歌名歌手卡面自带）；项目多选「收藏」（v1.451.0）merged 数组只收 {role,text,imgPath,ts}，语音/视频本体 v1.558.0 补齐后歌曲还断着——两侧歌卡的 content 都是「[歌曲] 歌名」占位文本，合并卡里全降级成一行占位字，歌卡本身（歌名/歌手）没了；单条收藏侧歌曲（v1.456.0）是纯结构落卡，合并侧一直断着。
 - **修法**：chat.js multiMerge 补 song 分支——else-if 链挂 it.song {title,artist} 纯结构随卡收（无文件不用拷贝，同单条收藏口径），recordTextOf 补歌卡不占字（「[歌曲] x」是占位文本，卡面自带歌名，同图行不占字口径）；favorites.js openMerge 透传 song（x.song || null 旧卡兼容旧收藏照开），浮层 merge-row 补 ♪ 封面块+歌名/歌手灰字小卡（列表侧 fav-sg/sc-cover 同款色板浮层行内小一号）；歌卡无音频本体不播不跳（浮层内没有播放去处，静卡同微信豁免口径），无文件不进 cleanDir keepSet。

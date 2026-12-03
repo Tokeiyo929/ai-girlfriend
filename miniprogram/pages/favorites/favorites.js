@@ -43,6 +43,8 @@ Page({
     linkCur: null,
     contactOpen: false,
     contactCur: null,
+    fileOpen: false,
+    fileCur: null,
     playingFav: -1,
     playingMerge: -1, // 合并卡浮层里正在播的语音（v1.558.0）：-1=没播
     noteOpen: false,
@@ -274,6 +276,26 @@ Page({
 
   closeFavContact() {
     this.setData({ contactOpen: false, contactCur: null });
+  },
+
+  // 点开文件条（v1.562.0，微信收藏页点文件条进详情 同构收窄）：此前 fav-file 一直没有点击链——
+  // 点条冒泡到 cell 的 openMerge 又被 merged 守卫直接 return，零响应（v1.557.0 fav-img 同病），
+  // 想看名字大小只能干瞪列表条。同链接（v1.455.0）/名片（v1.456.0）的浮层替代手法：
+  // 聊天页文件预览页（v1.409.0）同构收窄——色块字标+名字+大小+收藏于+豁免灰字，
+  // 不真开文档（个人小程序 openDocument 要真文件，聊天页同款豁免）；本体被清（deadFile）
+  // 也照开——浮层只读收藏记录里的元信息，不读文件
+  openFavFile(e) {
+    const index = e.currentTarget.dataset.index;
+    const target = this.data.items[index];
+    if (!target || !target.file) return;
+    this.setData({
+      fileOpen: true,
+      fileCur: { name: target.file.name, kind: target.file.kind, sizeKB: target.file.sizeKB, time: target.when }
+    });
+  },
+
+  closeFavFile() {
+    this.setData({ fileOpen: false, fileCur: null });
   },
 
   // ---- 新建笔记（v1.530.0，微信收藏右上角 + 建笔记 同构）：收藏清单不再只是聊天消息的
