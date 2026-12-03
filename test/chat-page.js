@@ -39,6 +39,9 @@ global.wx = {
   showModal: ({ success }) => success({ confirm: true }),
   showToast() {},
   vibrateShort() {}, // 触感反馈（v1.231.0）：mock 空实现
+  // 消息提示音（v1.534.0）：InnerAudioContext 单例 mock（stop/play/destroy 空实现），
+  // finish 落定总走 msgTone，无 mock 会 TypeError
+  createInnerAudioContext: () => ({ src: "", loop: false, onError() {}, stop() {}, play() {}, destroy() {} }),
   navigateTo: ({ url }) => { navCalls.push(url); },
   navigateBack() {},
   showActionSheet: ({ itemList, success }) => { sheetCalls++; lastSheetItems = itemList; success({ tapIndex: actionSheetPick != null ? itemList.indexOf(actionSheetPick) : actionSheetChoice }); },

@@ -361,6 +361,24 @@ function saveEarpiece(on) {
   return on === true;
 }
 
+// ---- 消息提示音（v1.534.0，微信 设置→新消息通知→声音 同构）：开关存布尔，默认开
+//（微信声音档默认开同款）——她回复落定响短促双音；语音轮不冲突（语音气泡是点播不是自动播，
+// 微信语音消息到达也是先通知音再点开） ----
+const MSGSOUND_KEY = "aigf_msg_sound";
+
+function loadMsgSound() {
+  return storage.get(MSGSOUND_KEY) !== false; // 默认开（微信同款）
+}
+
+function saveMsgSound(on) {
+  try {
+    storage.set(MSGSOUND_KEY, on === true);
+  } catch (e) {
+    // storage 异常静默
+  }
+  return on === true;
+}
+
 // ---- 聊天背景（v1.466.0，微信 右上角→聊天信息→设置当前聊天背景 同构）：图路径存字符串，
 // 空串即默认背景；路径挂 /aigf_bg 独立目录（聊天图清账本 cleanDir 不碰它） ----
 const CHAT_BG_KEY = "aigf_chatbg";
@@ -656,6 +674,7 @@ module.exports = {
   loadDigestState, saveDigestState,
   loadAiVoice, saveAiVoice, loadTtsVoice, saveTtsVoice,
   loadEarpiece, saveEarpiece,
+  loadMsgSound, saveMsgSound,
   loadChatBg, saveChatBg,
   loadMomentsCover, saveMomentsCover,
   loadMomentNotice, saveMomentNotice, appendMomentNotice, markMomentNoticeRead, dropMomentNoticeByPost,

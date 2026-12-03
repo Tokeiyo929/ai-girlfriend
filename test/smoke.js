@@ -4201,6 +4201,11 @@ asyncTests.push(async function testEarpiece() {
   ok("ep.play", src.indexOf("wx.setInnerAudioOption({ speakerOn: !store.loadEarpiece(), fail() {} });") >= 0 && src.indexOf("wx.setInnerAudioOption") < src.indexOf("this.audio.play()"), "回放前按档设 speakerOn（开着=听筒 speakerOn:false），两侧语音同管，即时生效");
   ok("ep.set", setJs.indexOf("onEarpiece()") >= 0 && setJs.indexOf("store.saveEarpiece(!store.loadEarpiece())") >= 0 && setJs.indexOf("earpieceOn: false,") >= 0 && setJs.indexOf("earpieceOn: store.loadEarpiece(),") >= 0, "设置页开关行点击翻转即存，data+onShow 双向挂态");
   ok("ep.wxml", setWxml.indexOf("听筒播放语音") >= 0 && setWxml.indexOf('bindtap="onEarpiece"') >= 0 && setWxml.indexOf("earpieceOn ?") >= 0, "设置页行文案随开关翻转（像打电话/走扬声器）");
+  // v1.534.0 消息到达提示音（微信 设置→新消息通知→声音 同构）：她回复落定响短促双音，
+  // 默认开（微信声音档同款）；语音气泡点播不冲突（微信语音消息到达也是先通知音再点开）
+  ok("snd.store", storeSrc.indexOf('MSGSOUND_KEY = "aigf_msg_sound"') >= 0 && storeSrc.indexOf("loadMsgSound, saveMsgSound") >= 0 && storeSrc.indexOf("return storage.get(MSGSOUND_KEY) !== false;") >= 0, "开关存布尔默认开（读回 !== false，微信声音档默认开同款），导出成对");
+  ok("snd.wire", src.indexOf('this._toneAudio.src = "/assets/wechat-chat/msg.wav";') >= 0 && src.indexOf("msgTone() {") >= 0 && src.indexOf("if (!store.loadMsgSound() || this.unloaded) return;") >= 0 && src.indexOf("if (!failed && !cont) { this.runChatFx(content); this.msgTone(); }") >= 0 && src.indexOf("this._toneAudio.destroy(); // 消息提示音单例随页面销毁一并收（v1.534.0）") >= 0, "落定点挂音（与 v1.531 彩蛋同门：失败/继续续写轮不响），惰性单例 _toneAudio 起播先 stop 防叠音，onUnload 随 audio 家族一并销毁");
+  ok("snd.set", setJs.indexOf("onMsgSound()") >= 0 && setJs.indexOf("store.saveMsgSound(!store.loadMsgSound())") >= 0 && setJs.indexOf("msgSoundOn: store.loadMsgSound(),") >= 0 && setWxml.indexOf("消息提示音") >= 0 && setWxml.indexOf('bindtap="onMsgSound"') >= 0, "设置页开关行点击翻转即存（听筒行同款 weui-cell 家族），文案随档翻转");
 });
 
 asyncTests.push(async function testVoiceFast() {
@@ -6620,7 +6625,7 @@ asyncTests.push(async function testBackup() {
   const fxWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
   ok("fx.map", fxJs.indexOf('{ kw: "么么哒", emo: "💋" }') >= 0 && fxJs.indexOf('{ kw: "生日快乐", emo: "🎂" }') >= 0 && fxJs.indexOf('{ kw: "happy birthday", emo: "🎂" }') >= 0 && fxJs.indexOf('{ kw: "想你了", emo: "✨" }') >= 0 && fxJs.indexOf("const FX_CELLS = 14;") >= 0, "关键词映射：微信 8.x 仍在生效的经典三连（么么哒💋/生日快乐🎂含英文/想你了✨），14 粒同微信量级");
   ok("fx.run", fxJs.indexOf("runChatFx(text) {") >= 0 && fxJs.indexOf("CHAT_FX.find((x) => t.indexOf(x.kw) >= 0)") >= 0 && fxJs.indexOf("if (this._fxTimer) clearTimeout(this._fxTimer);") >= 0 && fxJs.indexOf('this.setData({ fxCells: cells });') >= 0 && fxJs.indexOf("}, 4800);") >= 0 && fxJs.indexOf("if (!this.unloaded) this.setData({ fxCells: [] });") >= 0, "放雨：命中取第一条关键词→14 粒随机散点（left/delay/dur）setData，连发重复触发整场重开（先清旧 timer），4.8s 后收层归零、unloaded 守卫");
-  ok("fx.both", fxJs.indexOf("this.runChatFx(text); // 关键词彩蛋（v1.531.0）：发出即触发，不等她回（微信同款）") >= 0 && fxJs.indexOf("if (!failed && !cont) this.runChatFx(content);") >= 0, "双方触发：他发出即触发（气泡上屏后就放，不等她回不等问题）；她回复落定才触发——失败/继续续写轮不重放（一次命中一场雨）");
+  ok("fx.both", fxJs.indexOf("this.runChatFx(text); // 关键词彩蛋（v1.531.0）：发出即触发，不等她回（微信同款）") >= 0 && fxJs.indexOf("if (!failed && !cont) { this.runChatFx(content); this.msgTone(); }") >= 0, "双方触发：他发出即触发（气泡上屏后就放，不等她回不等问题）；她回复落定才触发——失败/继续续写轮不重放（一次命中一场雨）；v1.534.0 起落定行与消息提示音同门合并");
   ok("fx.fwd", fxJs.indexOf("this.runChatFx(userMsg.content); // 关键词彩蛋（v1.531.0）：再发文字同款触发（微信转发同款）") >= 0, "收藏再发文字同款触发（consumeFavResend send 闭包，微信转发消息同款）");
   ok("fx.zctx", fxJs.indexOf("纯视觉：不落库、不进模型上下文、不进搜索/导出，播完即散") >= 0, "纯视觉口径声明：账本/模型上下文/搜索/导出全然不见这条链");
   ok("fx.clear", fxJs.indexOf("if (this._fxTimer) { clearTimeout(this._fxTimer); this._fxTimer = null; } // 彩蛋雨收尾随页面销毁一并收（v1.531.0）") >= 0, "onUnload 收尾计时器随页面销毁一并收（同 _flashTimer/_remTimer 家族口径）");

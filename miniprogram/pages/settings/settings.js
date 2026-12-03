@@ -99,6 +99,7 @@ Page({
       thinkOn: !!form.think, // 深度思考（v1.246.0）：走 settings 本体（ai 层按 think 切 reasoner）
       aiVoiceOn: store.loadAiVoice(),
       earpieceOn: store.loadEarpiece(),
+      msgSoundOn: store.loadMsgSound(), // 消息提示音（v1.534.0，默认开微信同款）
       ttsVoiceIndex: Math.max(0, tts.VOICES.map((v) => v.id).indexOf(store.loadTtsVoice())), // 回页即刷新（同设置页家族口径）
       roleIndex: Math.max(0, roles.PRESETS.map((p) => p.key).indexOf(roles.loadRole())), // 回页即刷新（同设置页家族口径）
       roleLabel: roles.presetOf(roles.loadRole()).label,
@@ -233,6 +234,14 @@ Page({
     const on = store.saveEarpiece(!store.loadEarpiece());
     this.setData({ earpieceOn: on });
     wx.showToast({ title: on ? "语音从听筒播放" : "语音从扬声器播放", icon: "none" });
+  },
+
+  // 消息提示音（v1.534.0，微信 设置→新消息通知→声音 同构）：点击翻转即存，默认开
+  //（微信声音档默认开同款）；下一轮她回复落定即按新档生效，不用重进页面
+  onMsgSound() {
+    const on = store.saveMsgSound(!store.loadMsgSound());
+    this.setData({ msgSoundOn: on });
+    wx.showToast({ title: on ? "她回复时会响一声提示音" : "她回复时静音", icon: "none" });
   },
 
   // ---- 我的状态（v1.234.0，微信 我→状态 同构）：半屏预设面板点选即存，24h 自动结束 ----

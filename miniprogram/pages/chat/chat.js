@@ -598,6 +598,10 @@ Page({
       this.audio.destroy();
       this.audio = null;
     }
+    if (this._toneAudio) {
+      this._toneAudio.destroy(); // 消息提示音单例随页面销毁一并收（v1.534.0）
+      this._toneAudio = null;
+    }
     this.unsubscribeClear();
     this.cancelPending();
   },
@@ -1685,6 +1689,21 @@ Page({
       this._ringAudio = null;
     }
   },
+  // 消息到达提示音（v1.534.0，微信 设置→新消息通知→声音 同构）：她回复落定响短促双音
+  //「嘟嘟」（微信每条进来的消息都带通知音同款，声音档默认开）；语音轮不冲突——语音气泡
+  // 是点播不是自动播，微信语音消息到达也是先通知音再点开。惰性单例 _toneAudio 常驻
+  //（这条音一回合一发，不像来电铃即用即建即毁），起播先 stop 防上条没放完叠音；设置页
+  // 「消息提示音」可关。失败轮/继续续写轮不响（没进来新消息，微信同款无音）
+  msgTone() {
+    if (!store.loadMsgSound() || this.unloaded) return;
+    if (!this._toneAudio) {
+      this._toneAudio = wx.createInnerAudioContext();
+      this._toneAudio.src = "/assets/wechat-chat/msg.wav";
+      this._toneAudio.onError(() => {}); // 合成/播放异常静默——提示音不该吵到主链路
+    }
+    try { this._toneAudio.stop(); } catch (e) {}
+    this._toneAudio.play();
+  },
   callinMiss() {
     if (this.unloaded) return;
     const c = this.data.callin || {};
@@ -2207,7 +2226,9 @@ Page({
       this.updateBubble(aiMsg, content, failed && !cont);
       // 关键词彩蛋（v1.531.0）：她这轮回复落定才触发——失败/继续续写轮不重放（微信同款
       // 一次命中一场雨）；她的语音转写同文同源照触发（文字层命中即触发口径）
-      if (!failed && !cont) this.runChatFx(content);
+      // 消息提示音（v1.534.0）：同一落定点——她回复到了响一声「嘟嘟」（微信每条进来的
+      // 消息都带通知音同款），失败/继续续写轮不响（没进来新消息）
+      if (!failed && !cont) { this.runChatFx(content); this.msgTone(); }
       this._continuePending = null; // 走到这里=本轮落定（重试分支已提前 return）
       this._typingId = null; // 光标随流式结束收掉
       // 思考落定（v1.246.0）：thinking 瞬态收掉（think 全文已在 msg.think 落库）；

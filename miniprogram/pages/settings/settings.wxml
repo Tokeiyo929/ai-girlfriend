@@ -143,6 +143,11 @@
       <view class="weui-cell__hd"><view class="weui-label">听筒播放语音</view></view>
       <view class="weui-cell__bd tap-value">{{earpieceOn ? "已开启 · 语音像打电话" : "未开启 · 语音走扬声器"}}</view>
     </view>
+    <!-- 消息提示音（v1.534.0，微信 设置→新消息通知→声音 同构）：点击翻转即存，默认开——她回复落定响短促双音 -->
+    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="onMsgSound">
+      <view class="weui-cell__hd"><view class="weui-label">消息提示音</view></view>
+      <view class="weui-cell__bd tap-value">{{msgSoundOn ? "已开启 · 她回复时响一声" : "未开启 · 她回复时静音"}}</view>
+    </view>
     <!-- 我的状态（v1.234.0，微信 我→状态 同构）：点开半屏预设面板，她下一轮就知道你现在的状态 -->
     <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="onStatusOpen">
       <view class="weui-cell__hd"><view class="weui-label">我的状态</view></view>
