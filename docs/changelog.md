@@ -4,6 +4,14 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.548.0 心动相册多选管理
+
+断形：心动相册只能一张一张长按删——相册攒了几十张想清一批，得重复「长按→actionSheet→删除→确认」几十遍；微信图片管理页右上角有「选择」进多选态，点图打勾、底条一次批量删。断在多选管理整块缺失。
+
+修法：`gallery.js` 右上 `onManage` 切 `selMode`（再点取消收），多选态 `onCellTap` 走 `toggleSel` 切勾选（selSet 数组 + selMap 渲染，同聊天多选 v1.226.0 守卫同款），看图态照旧 `onPreview`；底条 `onDeleteSel` 一次 showModal 确认（#fa5151 红）后文件 `fsm.unlink` + 清单 `store.saveGallery` 同清（与长按删除同口径），删完退多选 + toast；长按单删 `onDelete` 加 selMode 守卫（多选态不弹单删，删除走底条，微信同款）；onShow 回页重置多选态。`gallery.wxml` 右上「选择/取消」钮（有照片才显）、图上勾选圈 sel-circle（selMap 驱动点亮）、底条 sel-bar 已选计数+红字删除，多选态收「＋传照片」格防误触；`gallery.wxss` sel-circle/底条同聊天多选 v1.226.0 token 家族（--wx-brand/--wx-panel/env(safe-area-inset-bottom)），视觉同源。看图（v1.547.0 previewMedia）/上传/长按删除原链零改。
+
+smoke 2328→2330（+2 新钉 gl.sel 逻辑链/gl.sel-ui UI 形态，零改锚），README/changelog 同步 v1.548.0。
+
 ### v1.547.0 全屏看图统一现代 viewer
 
 断形：朋友圈 v1.497.0 已换 `wx.previewMedia` 现代 viewer（左右滑全套/双指缩放/**顶部 N/N 计数条**），但同是看图的另外四处还在走旧式 `wx.previewImage`（无计数条，观感和朋友圈割裂）——聊天页点图连滑（v1.209.0）、搜索页照片墙图片分类（v1.449.0）、心动相册点图、收藏合并转发卡内图。微信全项目看图是同一个 viewer，断在四处旧式残留。

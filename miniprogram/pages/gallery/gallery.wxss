@@ -13,6 +13,81 @@
   margin-bottom: 24rpx;
 }
 
+/* 多选管理（v1.548.0，微信图片管理页「选择」同构）：右上选择钮 + 勾选圈 + 已选底条，
+   视觉同聊天多选 v1.226.0 家族（sel-circle/multi-bar 同 token 同形状） */
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-bottom: 24rpx;
+}
+
+.head .tip {
+  flex: 1;
+  margin-bottom: 0;
+  text-align: left;
+}
+
+.mgmt {
+  flex-shrink: 0;
+  font-size: 26rpx;
+  color: #07c160;
+  padding: 8rpx 24rpx;
+  border: 2rpx solid var(--wx-chev);
+  border-radius: 999rpx;
+}
+
+.sel-circle {
+  position: absolute;
+  top: 8rpx;
+  right: 8rpx;
+  width: 36rpx;
+  height: 36rpx;
+  border: 2rpx solid var(--wx-chev);
+  border-radius: 50%;
+  background: var(--wx-panel);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22rpx;
+  color: #fff;
+  pointer-events: none; /* 点图即切换，圈不拦触摸 */
+}
+
+.sel-circle.on {
+  background: var(--wx-brand);
+  border-color: var(--wx-brand);
+}
+
+.sel-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20rpx 32rpx;
+  padding-bottom: calc(20rpx + env(safe-area-inset-bottom));
+  background: var(--wx-panel);
+  border-top: 1rpx solid var(--wx-line);
+}
+
+.sel-count {
+  font-size: 28rpx;
+  color: var(--wx-fg-sub);
+}
+
+.sel-del {
+  font-size: 30rpx;
+  color: var(--wx-fg-weak);
+}
+
+.sel-del.on {
+  color: #fa5151;
+}
+
 .grid {
   display: flex;
   flex-wrap: wrap;
@@ -24,6 +99,7 @@
   aspect-ratio: 1;
   border-radius: 4rpx;
   overflow: hidden;
+  position: relative; /* 勾选圈（v1.548.0）定位基准 */
   background: var(--wx-card);
 }
 

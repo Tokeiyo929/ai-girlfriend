@@ -1,5 +1,9 @@
 <view class="page">
-  <view class="tip">只存在手机本地，不上传任何服务器 · 点开预览 · 长按删除</view>
+  <!-- 右上「选择」（v1.548.0，微信图片管理页右上选择 同构）：进多选态，再点取消收 -->
+  <view class="head">
+    <view class="tip">只存在手机本地，不上传任何服务器 · 点开预览 · 长按删除</view>
+    <view wx:if="{{photos.length}}" class="mgmt" bindtap="onManage">{{selMode ? "取消" : "选择"}}</view>
+  </view>
 
   <view class="grid">
     <view
@@ -7,15 +11,23 @@
       wx:for="{{photos}}"
       wx:key="*this"
       data-path="{{item}}"
-      bindtap="onPreview"
+      bindtap="onCellTap"
       bindlongpress="onDelete"
     >
       <image class="img" src="{{item}}" mode="aspectFill" />
+      <!-- 勾选圈（v1.548.0，聊天多选 v1.226.0 勾选圈同款家族）：多选态盖图右上 -->
+      <view wx:if="{{selMode}}" class="sel-circle {{selMap[item] ? 'on' : ''}}">✓</view>
     </view>
-    <view class="cell add" bindtap="onAdd">
+    <view wx:if="{{!selMode}}" class="cell add" bindtap="onAdd">
       <view class="plus">＋</view>
       <view class="add-text">传照片</view>
     </view>
+  </view>
+
+  <!-- 多选底条（v1.548.0，聊天多选底条 v1.226.0 同构）：已选计数+红字删除，删完退多选 -->
+  <view wx:if="{{selMode}}" class="sel-bar">
+    <view class="sel-count">已选 {{selSet.length}}</view>
+    <view class="sel-del {{selSet.length ? 'on' : ''}}" bindtap="onDeleteSel">删除</view>
   </view>
 
   <view wx:if="{{photos.length === 0}}" class="empty">

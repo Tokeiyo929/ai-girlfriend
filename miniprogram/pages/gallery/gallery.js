@@ -42,14 +42,58 @@ function statSize(path) {
 
 Page({
   data: {
-    photos: []
+    photos: [],
+    selMode: false, // 多选管理（v1.548.0，微信图片管理页「选择」同构）
+    selSet: [],
+    selMap: {}
   },
 
   onShow() {
     const photos = store.loadGallery();
-    this.setData({ photos });
+    this.setData({ photos, selMode: false, selSet: [], selMap: {} });
     // 存储卫生：清单里已不存在的文件清掉（长按删除只删了记录或只删了文件的另一半）
     cleanDir(DIR, new Set(photos));
+  },
+
+  // 右上「选择」（v1.548.0，微信图片管理页右上选择 同构）：进多选态，再点取消收
+  onManage() {
+    this.setData({ selMode: !this.data.selMode, selSet: [], selMap: {} });
+  },
+
+  // 多选态点图=切换勾选（同聊天多选 v1.226.0 守卫同款），看图态照旧进预览
+  onCellTap(e) {
+    if (this.data.selMode) return this.toggleSel(e);
+    this.onPreview(e);
+  },
+
+  toggleSel(e) {
+    const path = e.currentTarget.dataset.path;
+    const i = this.data.selSet.indexOf(path);
+    if (i >= 0) this.data.selSet.splice(i, 1);
+    else this.data.selSet.push(path);
+    const selMap = {};
+    this.data.selSet.forEach((p) => { selMap[p] = true; });
+    this.setData({ selSet: this.data.selSet, selMap });
+  },
+
+  // 底条「删除」（v1.548.0）：一次确认批量删——文件+清单同清（与长按删除同口径），删完退多选
+  onDeleteSel() {
+    const n = this.data.selSet.length;
+    if (!n) return;
+    wx.showModal({
+      title: "删除照片",
+      content: `删除选中的 ${n} 张照片？`,
+      confirmColor: "#fa5151",
+      success: (r) => {
+        if (!r.confirm) return;
+        const gone = new Set(this.data.selSet);
+        this.data.selSet.forEach((p) => fsm.unlink({ filePath: p, fail: () => {} }));
+        const list = this.data.photos.filter((p) => !gone.has(p));
+        store.saveGallery(list);
+        this.setData({ photos: list, selMode: false, selSet: [], selMap: {} });
+        wx.showToast({ title: `已删除 ${n} 张`, icon: "none" });
+      }
+    });
   },
 
   onAdd() {
@@ -103,6 +147,7 @@ Page({
   },
 
   onDelete(e) {
+    if (this.data.selMode) return; // 多选态长按不弹单删（微信同款，删除走底条批量）
     const path = e.currentTarget.dataset.path;
     wx.showActionSheet({
       itemList: ["删除这张照片"],
