@@ -98,7 +98,8 @@ Page({
 
   onPreview(e) {
     const path = e.currentTarget.dataset.path;
-    wx.previewImage({ urls: this.data.photos, current: path });
+    const ii = Math.max(this.data.photos.indexOf(path), 0);
+    wx.previewMedia({ urls: this.data.photos.map((u) => ({ url: u })), current: ii }); // v1.547.0 现代 viewer（朋友圈 v1.497.0 同款，自带 N/N 计数条）
   },
 
   onDelete(e) {

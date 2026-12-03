@@ -4,6 +4,14 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.547.0 全屏看图统一现代 viewer
+
+断形：朋友圈 v1.497.0 已换 `wx.previewMedia` 现代 viewer（左右滑全套/双指缩放/**顶部 N/N 计数条**），但同是看图的另外四处还在走旧式 `wx.previewImage`（无计数条，观感和朋友圈割裂）——聊天页点图连滑（v1.209.0）、搜索页照片墙图片分类（v1.449.0）、心动相册点图、收藏合并转发卡内图。微信全项目看图是同一个 viewer，断在四处旧式残留。
+
+修法：四处统一换 `previewMedia`（urls 转 `{url}` 对象数组、current 从路径折成索引）——`chat.js onPreviewImg`（整段会话照片连滑口径不变，空列表兜底只看本张不变）、`search.js onPhotoTap`（照片墙全图连翻，index 补 Number 归一）、`gallery.js onPreview`（indexOf 折索引）、`favorites.js previewMergeImg`（本卡全图连翻）；头像大图预览保持 `previewImage` 不动（单图，微信头像大图没有计数条，旧式恰好匹配）。handler 结构/连滑列表/跳回链全零改，只换 viewer 一行。
+
+钉：smoke 2326→2328（`pj.fallback`/`pv.tap`/`mu.page` 三钉改锚到 previewMedia 新锚，`pj.multi` 连滑列表锚零改；+2 新钉 `pj.media` 聊天现代 viewer 口径、`gl.media` 相册页首个 js 钉——此前只有配置钉），README/changelog 同步 v1.547.0。
+
 ### v1.546.0 她的动态详情页带媒体
 
 断形：她的动态详情页（v1.510.0）打开只有正文+时间+赞评——feed 里明明有图/视频的动态，点开详情反而看不到图，图文割裂；微信同场景详情页正文下方就是图组/视频/位置，想看全量评论进详情时是想顺便把图再看一遍的。

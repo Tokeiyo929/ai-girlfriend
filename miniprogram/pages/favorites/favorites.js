@@ -192,7 +192,7 @@ Page({
     const index = e.currentTarget.dataset.index;
     const urls = this.data.mergeItems.map((x) => x.imgPath).filter(Boolean);
     if (!urls.length || !this.data.mergeItems[index].imgPath) return;
-    wx.previewImage({ urls, current: this.data.mergeItems[index].imgPath });
+    wx.previewMedia({ urls: urls.map((u) => ({ url: u })), current: Math.max(urls.indexOf(this.data.mergeItems[index].imgPath), 0) }); // v1.547.0 现代 viewer（朋友圈 v1.497.0 同款，自带 N/N 计数条）
   },
 
   closeMerge() {

@@ -1853,7 +1853,8 @@ Page({
     const urls = this.messages
       .filter((m) => m.imgPath && !m.recalled && !m.imgFail)
       .map((m) => m.imgPath);
-    wx.previewImage({ urls: urls.length ? urls : [path], current: path });
+    const list = urls.length ? urls : [path]; // 空列表兜底只看本张
+    wx.previewMedia({ urls: list.map((u) => ({ url: u })), current: Math.max(list.indexOf(path), 0) }); // v1.547.0 现代 viewer（朋友圈 v1.497.0 同款，自带 N/N 计数条）
   },
 
   // 关键词彩蛋（v1.531.0，微信聊天关键词特效同构）：文字命中 CHAT_FX 关键词就放一场全屏

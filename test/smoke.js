@@ -2911,6 +2911,9 @@ asyncTests.push(async function testRetrieval() {
   ok("audit.theme-nav-profile", tj.indexOf("navProfileBg") >= 0 && tj.indexOf("navProfileTxt") >= 0);
   ["profile/profile.json", "settings/settings.json", "gallery/gallery.json"].forEach((p, i) =>
     ok("audit.theme-ref-" + i, read("miniprogram/pages/" + p).indexOf("@navProfileBg") >= 0));
+  // v1.547.0 相册看图进现代 viewer（朋友圈 v1.497.0 同款 N/N 计数条，全项目看图链统一）
+  const galjs = read("miniprogram/pages/gallery/gallery.js");
+  ok("gl.media", galjs.indexOf("onPreview(e)") >= 0 && galjs.indexOf("const ii = Math.max(this.data.photos.indexOf(path), 0)") >= 0 && galjs.indexOf("wx.previewMedia({ urls: this.data.photos.map((u) => ({ url: u })), current: ii })") >= 0, "点相册图 wx.previewMedia 现代看图器：urls 转对象数组收全部照片连贯翻，current 折索引带 N/N 计数条（previewImage 旧式无计数已退役）");
 })();
 
 // ── v1.10.0 她翻聊天记录：historySearch 检索 + chatFlow 围栏注入 ──
@@ -3999,9 +4002,9 @@ asyncTests.push(async function testSearchHistory() {
   ok("dd.back", spage.indexOf('this.setData({ tab, dayMsgs: [], dayLabelOpen: "" })') >= 0 && spage.indexOf('this.setData({ dayMsgs: [], dayLabelOpen: "" })') >= 0 && spage.indexOf("onDayMsgTap(e)") >= 0, "返回头/切 tab 清下钻态，点行与全部分类同一 jumpBack");
   ok("dd.wxml", searchWxml.indexOf('bindtap="onDayBack"') >= 0 && searchWxml.indexOf('bindtap="onDayMsgTap"') >= 0 && searchWxml.indexOf("wx:if=\"{{dayMsgs.length}}\"") >= 0 && searchWxml.indexOf("wx:else class=\"date-list\"") >= 0, "日期块两态互斥：下钻列表/日子列表，返回头+摘要行");
   ok("dd.wxss", searchWxss.indexOf(".day-head") >= 0 && searchWxss.indexOf(".day-msg-cell") >= 0 && searchWxss.indexOf(".day-msg-preview") >= 0, "返回头+时刻/署名/摘要三段行样式");
-  // 照片墙大图预览（v1.449.0，微信图片分类点图全屏同款）：点图 wx.previewImage 全屏左右滑，
-  // 点图下署名行才跳回原消息——缩略图太小看不清字与细节
-  ok("pv.tap", spage.indexOf("onPhotoTap(e)") >= 0 && spage.indexOf("wx.previewImage({ urls: this.data.photos.map((p) => p.imgPath), current: this.data.photos[index].imgPath })") >= 0, "点图全屏预览：urls 收全部照片墙图连贯翻，current 指当前这张");
+  // 照片墙大图预览（v1.449.0，微信图片分类点图全屏同款；v1.547.0 统一 previewMedia 现代
+  // viewer 带 N/N 计数条）：点图全屏左右滑，点图下署名行才跳回原消息——缩略图太小看不清字与细节
+  ok("pv.tap", spage.indexOf("onPhotoTap(e)") >= 0 && spage.indexOf("wx.previewMedia({ urls: list.map((u) => ({ url: u })), current: index })") >= 0, "点图全屏预览：urls 收全部照片墙图连贯翻，current 指当前这张（现代 viewer）");
   ok("pv.meta", spage.indexOf("onPhotoMetaTap(e)") >= 0 && spage.indexOf("this.jumpBack(e.currentTarget.dataset.index)") >= 0, "点署名行走 jumpBack 跳回原消息（结果/日子/语音同一通道）");
   ok("pv.wxml", searchWxml.indexOf('class="photo-img" src="{{item.imgPath}}" mode="aspectFill" bindtap="onPhotoTap"') >= 0 && searchWxml.indexOf('catchtap="onPhotoMetaTap"') >= 0 && searchWxml.indexOf("class=\"photo-cell\"\n      >") >= 0, "图与署名行各挂事件：photo-cell 不再整格 bindtap（防双触发），meta catchtap 阻冒泡");
   ok("pv.wxss", searchWxss.indexOf(".photo-img") >= 0 && searchWxss.indexOf(".photo-meta") >= 0 && searchWxss.indexOf("text-overflow: ellipsis") >= 0, "方图+署名行弱灰小字超长省略样式");
@@ -4332,11 +4335,13 @@ asyncTests.push(async function testQuoteJump() {
 });
 
 asyncTests.push(async function testPreviewSwipe() {
-  // v1.209.0 点图连滑（微信同构）：previewImage 收整段会话照片，点一张可左右滑到前后图
+  // v1.209.0 点图连滑（微信同构）：previewImage 收整段会话照片，点一张可左右滑到前后图；
+  // v1.547.0 统一换 previewMedia 现代 viewer（朋友圈 v1.497.0 同款，自带 N/N 计数条）
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
 
   ok("pj.multi", src.indexOf("onPreviewImg(e)") >= 0 && src.indexOf("m.imgPath && !m.recalled && !m.imgFail") >= 0 && src.indexOf(".map((m) => m.imgPath)") >= 0, "预览列表收全账本照片（撤回/已清理不进），current 指到点的这张");
-  ok("pj.fallback", src.indexOf("urls: urls.length ? urls : [path]") >= 0 && src.indexOf('wx.previewImage({ urls') >= 0, "空列表兜底只看本张，仍走 previewImage");
+  ok("pj.fallback", src.indexOf("const list = urls.length ? urls : [path]") >= 0 && src.indexOf('wx.previewMedia({ urls') >= 0, "空列表兜底只看本张，仍走现代 viewer（previewMedia）");
+  ok("pj.media", src.indexOf("wx.previewMedia({ urls: list.map((u) => ({ url: u })), current: Math.max(list.indexOf(path), 0) })") >= 0, "点图进 previewMedia 现代看图器：urls 转对象数组，current 折成索引带 N/N 计数条（微信同款）");
 });
 
 asyncTests.push(async function testPagedRender() {
@@ -5298,7 +5303,7 @@ asyncTests.push(async function testMultiMerge() {
   const favwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.wxml", "utf-8");
   const favwxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.wxss", "utf-8");
   ok("mu.keep", favjs.indexOf("(f.merged || []).forEach((x) => { if (x.imgPath) keep.add(x.imgPath); });") >= 0 && favjs.indexOf("cleanDir(DIR, keep);") >= 0, "cleanDir keepSet 收聊天记录卡内图（图挂在 merged[].imgPath 不在 f.imgPath，不收进来会被当孤儿误删——存储卫生的隐形坑）");
-  ok("mu.page", favjs.indexOf("openMerge(e) {") >= 0 && favjs.indexOf("if (!target || !target.merged) return;") >= 0 && favjs.indexOf("const merged = !!target.merged;") >= 0 && favjs.indexOf("onlyDelete ? [\"删除\"] : [\"再发一次\", \"删除\"]") >= 0 && favjs.indexOf("previewMergeImg") >= 0 && favjs.indexOf("wx.previewImage({ urls, current:") >= 0, "收藏页接线：点 merged 卡 openMerge 进浮层（非卡点开无效），长按菜单整卡只出删除（整卡重发会原样灌回一遍对话没有价值；v1.454.0 收窄扩到她发文件无本体卡），卡内图 previewMergeImg 全屏预览（urls 收本卡全部图 current 指当前，同聊天页照片墙）");
+  ok("mu.page", favjs.indexOf("openMerge(e) {") >= 0 && favjs.indexOf("if (!target || !target.merged) return;") >= 0 && favjs.indexOf("const merged = !!target.merged;") >= 0 && favjs.indexOf("onlyDelete ? [\"删除\"] : [\"再发一次\", \"删除\"]") >= 0 && favjs.indexOf("previewMergeImg") >= 0 && favjs.indexOf("wx.previewMedia({ urls: urls.map((u) => ({ url: u })), current: Math.max(urls.indexOf(this.data.mergeItems[index].imgPath), 0) })") >= 0, "收藏页接线：点 merged 卡 openMerge 进浮层（非卡点开无效），长按菜单整卡只出删除（整卡重发会原样灌回一遍对话没有价值；v1.454.0 收窄扩到她发文件无本体卡），卡内图 previewMergeImg 全屏预览（urls 收本卡全部图 current 指当前，v1.547.0 现代 viewer 同聊天页照片墙）");
   ok("mu.fwxml", favwxml.indexOf("class=\"cell {{item.merged ? 'merge' : ''}}\"") >= 0 && favwxml.indexOf('class="merge-mask" bindtap="closeMerge"') >= 0 && favwxml.indexOf("merge-bubble {{item.role === 'user' ? 'me' : ''}}") >= 0 && favwxml.indexOf('wx:if="{{item.text}}"') >= 0 && favwxml.indexOf('catchtap="previewMergeImg"') >= 0, "收藏页 wxml：merged 卡可点+「点开查看 ›」链色提示，浮层 role 左右分侧同聊天页（她左他右），纯图行空气泡不渲染（text 有值才出泡），卡内图 catchtap 阻冒泡防点图收浮层");
   ok("mu.fwxss", favwxss.indexOf(".merge-panel") >= 0 && favwxss.indexOf(".merge-bubble.me {") >= 0 && favwxss.indexOf("background: var(--wx-brand);") >= 0 && favwxss.indexOf(".merge-img {") >= 0, "收藏页 wxss：merge-* 全套落位（白卡浮层/他侧品牌绿泡同聊天页 token/图块 aspectFit），卡描边区分普通收藏");
 });

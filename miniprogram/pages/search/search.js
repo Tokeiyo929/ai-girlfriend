@@ -220,8 +220,9 @@ Page({
   // 点照片墙的图全屏预览（v1.449.0，微信图片分类同款）：urls 收全部照片墙图，
   // current 指当前这张，左右滑连贯翻看；点图下署名行走 jumpBack 跳回原消息
   onPhotoTap(e) {
-    const index = e.currentTarget.dataset.index;
-    wx.previewImage({ urls: this.data.photos.map((p) => p.imgPath), current: this.data.photos[index].imgPath });
+    const index = Number(e.currentTarget.dataset.index) || 0;
+    const list = this.data.photos.map((p) => p.imgPath);
+    wx.previewMedia({ urls: list.map((u) => ({ url: u })), current: index }); // v1.547.0 现代 viewer（朋友圈 v1.497.0 同款，自带 N/N 计数条）
   },
 
   onPhotoMetaTap(e) {
