@@ -6187,6 +6187,25 @@ asyncTests.push(async function testV1303() {
   ok("exit.catchup-consume", chatSrc.indexOf("store.saveExitPending(null); // 消费即清") >= 0 && chatSrc.indexOf("【离开补看】") >= 0); // 先清再开轮，补回轮开局 requestAi 重挂新账——这轮再死于离开就下次再补
   ok("exit.doCatchup-clear", chatSrc.indexOf("store.saveExitPending(null); // 睡醒补看这轮把离开挂账一并接住") >= 0); // 两笔账同睡，醒后睡醒补看一次接住，不双开轮
   ok("exit.no-greet", chatSrc.indexOf("if (!doCatchup && !doExitCatchup) this.maybeGreet()") >= 0); // 补回即接话，不叠加主动问候（同睡觉门让位）
+  // v1.609.0 断形（收起悬浮同族第四钉）：onShow 回页三口（睡醒补看/离开补看/主动问候）都
+  // 不认栈内活通话——回复流式中他点绿条揭回通话（chat(3) 销毁，轮未落定挂账留存），再点
+  // 收起压顶新聊天实例（chat(4).onShow），补看口消费挂账开「【离开补看】你发完消息就离开
+  // 了」流式轮：绿条还亮着他正和她通着话，她说"你离开了"（微信同构破：通话没断她不该断言
+  // 他不在场）。通宵通话跨过 8 点同理，睡醒补看「我睡醒才看到」也是当着面撒谎。修法：三口
+  // 守卫链并入 !callBridge.findCall() 同款探针（v1.607 触发口/v1.608 睡觉门同族）——挂账
+  // 不消费等挂断回页（chat(1).onShow）再兑现，v1.599 补回语义原样；问候旗标/缺席计时不动，
+  // 挂断后照常问候。
+  ok(
+    "exit.incall",
+    chatSrc.indexOf("通话中不补看（v1.609.0，!callBridge.findCall() 同款探针）") >= 0 &&
+      chatSrc.indexOf("sleepPend && !callBridge.findCall() && !schedule.isAsleepAt(Date.now())") >= 0 &&
+      chatSrc.indexOf("exitPend && !doCatchup && !callBridge.findCall() && !schedule.isAsleepAt(Date.now())") >= 0
+  ); // 补看口双分支都认活通话：睡醒补看+离开补看通话中都静默，挂账留到挂断回页再补
+  ok(
+    "gt.incall",
+    chatSrc.indexOf("if (callBridge.findCall()) return; // 通话中不问候（v1.609.0") >= 0
+  ); // maybeGreet 同款探针：正通着话她不发文字招呼（真有话电话里说），挂断回页再补；greeted/缺席计时不动
+
 
   // ---- sync.*：双实例账本回同步（v1.605.0，收起悬浮同栈双聊天实例断形）----
   // 通话收起（v1.512.0）后栈里同时活两个聊天页实例——压顶实例每笔对话 saveHistory 进 store，

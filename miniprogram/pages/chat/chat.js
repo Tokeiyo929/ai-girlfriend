@@ -509,16 +509,21 @@ Page({
     hisData.autoSync(); // 静默增量同步他的档案（限流 6h，失败零打扰，v1.181.0）
     // 夜间挂账补回（v1.303.0）：睡着时收的消息她没回，睡醒回到聊天页才看到，补回一次。
     // 账还在说明睡醒后没有正常回复接过它；账本尾条是他=确实有他睡前的消息等着她看。
+    // 通话中不补看（v1.609.0，!callBridge.findCall() 同款探针）：她正和他通着电话就在场，
+    // 「睡醒才看到」是当着面撒谎——等挂断回页（chat(1).onShow）再兑现。
     const sleepPend = store.loadSleepPending();
     const exitPend = store.loadExitPending();
     const tailMsg = Array.isArray(this.messages) && this.messages.length ? this.messages[this.messages.length - 1] : null;
-    const doCatchup = !!(sleepPend && !schedule.isAsleepAt(Date.now()) &&
+    const doCatchup = !!(sleepPend && !callBridge.findCall() && !schedule.isAsleepAt(Date.now()) &&
       tailMsg && tailMsg.role === "user");
     // 离开挂账补回（v1.599.0，睡觉门补回同族）：轮没走完他就离开了聊天页，她的回复零落
     // 库——尾条还是他的话就当「他刚走我还没回上」补回一次。撤回的算他收回了话不补（recalled
     // 尾条内容已是灰字）；睡着时不抢睡觉门的账（两笔挂账同睡，醒后睡醒补看一并接住）；
     // 补回轮就是她的接话，同睡觉门让位主动问候。
-    const doExitCatchup = !!(exitPend && !doCatchup && !schedule.isAsleepAt(Date.now()) &&
+    // 通话中不补看（v1.609.0 同款探针）：回复流式中他点绿条揭回通话，轮未落定挂账留存，
+    // 再点收起压顶新聊天实例——绿条还亮着她却说「你发完消息就离开了」：他没离开，就在
+    // 电话里。挂账不消费，等挂断回页再补，v1.599 补回语义原样兑现。
+    const doExitCatchup = !!(exitPend && !doCatchup && !callBridge.findCall() && !schedule.isAsleepAt(Date.now()) &&
       tailMsg && tailMsg.role === "user" && !tailMsg.recalled);
     if (doCatchup) {
       store.saveSleepPending(null);
@@ -742,6 +747,7 @@ Page({
   // 隔了几小时回来，她先开口（判定+缺席结算+语气素材全在编排层；一次生命周期最多一次，流式中不打断）
   maybeGreet() {
     if (this.greeted || this.data.streaming || this.unloaded || !config.chatReady(this.settings)) return;
+    if (callBridge.findCall()) return; // 通话中不问候（v1.609.0，!callBridge.findCall() 同款探针）：正通着话她不发文字招呼（真有话电话里说，微信同构），挂断回页再补问候；问候旗标不动，缺席计时不清——挂断后照常兑现
     const g = chatFlow.greetCheck(this.mood, this.messages, this._absenceSettledAt);
     if (!g) return;
     this.greeted = true;
