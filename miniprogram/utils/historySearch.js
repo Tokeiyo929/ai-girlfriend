@@ -172,6 +172,17 @@ function parseFutureRef(text, now) {
 // ST vectors rearrangeChat「命中消息移除重排防重复占位」的同构需求）
 // 命中零条或抽词为零 → 返回 null（调用方跳过注入）。
 // 可检索消息过滤（失败/撤回/纯图/纯视频/占位表情/占位语音/空文不收），searchHistory 与 timeScan 共用
+// 卡片/互动消息的可搜文字（v1.570.0）：五卡（文件/链接/名片/位置/歌曲）与骰子/猜拳的
+// content 是「[标签] 信息」复合结构，匹配层剥掉标签前缀只对真实信息段——搜「文件」不该
+// 命中每张文件卡的占位标签（占位前缀是展示语义不是可搜文字，同 v1.568.0 占位不冒充文字
+// 家族），微信按文件名/标题/歌名搜卡；展示层（toHit→snippet）仍用 content 全文留占位有信息量。
+function matchTextOf(m) {
+  if (m.file || m.link || m.contact || m.location || m.song || m.type === "dice" || m.type === "rps") {
+    return (m.content || "").replace(/^\[[^\]]+\]\s?/, "");
+  }
+  return m.content;
+}
+
 function usableOf(history) {
   const usable = [];
   for (let i = 0; i < history.length; i += 1) {
@@ -184,7 +195,7 @@ function usableOf(history) {
     if (m.sticker && m.content === "[表情]") continue; // 表情包（v1.568.0）：我侧发出的恒 [表情] 占位（chat.js sendSticker 语义），占位标签冒充可搜文字（搜「表情」命中每张表情）同 v1.203.0 家族——微信不索引表情；她跟甩的卡 content 是真实配文，不在占位口径内照收
     if (m.voicePath && m.content === "[语音]") continue; // 转写空录音落 [语音] 占位（sendVoice 同表情占位语义），占位不冒充文字——语音 tab（search.js）早把 [语音] 留空，引擎口径对齐；转写成功的录音 content 是转写文照收
     if (typeof m.content !== "string" || !m.content) continue;
-    usable.push({ i, m });
+    usable.push({ i, m, q: matchTextOf(m) });
   }
   return usable;
 }
@@ -203,7 +214,9 @@ function searchHistory(history, query, opts) {
   const scored = [];
   for (let k = 0; k < pool.length; k += 1) {
     const { i, m } = pool[k];
-    const low = m.content.toLowerCase();
+    // 匹配用剥前缀的可搜文字（q，v1.570.0）；q 为空串也是有效结果（卡无信息段不命中），
+    // 不用 || 回落免得退回含标签前缀的原文重新冒充
+    const low = (pool[k].q != null ? pool[k].q : m.content).toLowerCase();
     let hitCount = 0;
     for (let s = 0; s < segs.length; s += 1) {
       if (segHit(segs[s], low)) hitCount += 1;

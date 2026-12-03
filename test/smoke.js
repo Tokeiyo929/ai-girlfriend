@@ -2994,6 +2994,23 @@ asyncTests.push(async function testRetrieval() {
   // 透传口径——我侧占位透传即同字、她侧配文照显
   const sjs = read("miniprogram/pages/search/search.js");
   ok("sd.sticker", sjs.indexOf('if (m.sticker) return (m.content || "").trim() || "[表情]";') >= 0 && sjs.indexOf('return "[表情包]"') < 0, "dayPreview 表情分支统一「[表情]」占位字，旧硬编码 return 行删除");
+  // 卡片标签前缀不冒充可搜文字（v1.570.0）：五卡（文件/链接/名片/位置/歌曲）与骰子/猜拳 content 是
+  // 「[标签] 信息」复合结构（v1.563.0 五卡占位展示同家族），匹配层剥前缀只对真实信息段——微信按
+  // 文件名/标题搜卡不按标签搜（搜「文件」不该命中每张文件卡）；展示层（toHit→snippet）仍用
+  // content 全文留占位有信息量。文字消息不动（用户手打「[xx]」开头照全文可搜）
+  const Hc = H.concat([
+    { role: "ai", content: "[文件] 合同.docx", file: { name: "合同.docx", sizeKB: 120 }, ts: 1700000026000 },
+    { role: "user", content: "[链接] 桂林旅游攻略", link: { title: "桂林旅游攻略", from: "公众号" }, ts: 1700000027000 },
+    { role: "user", content: "[骰子] 4", type: "dice", ts: 1700000028000 }
+  ]);
+  const rc1 = hs.searchHistory(Hc, "文件", { excludeCount: 0 });
+  ok("hs.prefix-strip", rc1 === null, "搜「文件」零命中：占位标签不冒充可搜文字");
+  const rc2 = hs.searchHistory(Hc, "合同", { excludeCount: 0 });
+  ok("hs.prefix-name", rc2 && rc2.hits.length === 1 && rc2.hits[0].text.indexOf("[文件] 合同.docx") >= 0, "搜真实信息段命中，展示仍留「[标签] 信息」全文");
+  const rc3 = hs.searchHistory(Hc, "攻略", { excludeCount: 0 });
+  ok("hs.prefix-link", rc3 && rc3.hits.length === 1 && rc3.hits[0].text.indexOf("桂林旅游攻略") >= 0, "链接卡按标题搜");
+  const rc4 = hs.searchHistory(Hc, "骰子", { excludeCount: 0 });
+  ok("hs.prefix-dice", rc4 === null, "骰子占位标签不冒充可搜文字");
   // 保护性截断 + 上限取最新
   const long = "啊".repeat(1300) + "桂林";
   const Hl = Array.from({ length: 11 }, (_, i) => ({
