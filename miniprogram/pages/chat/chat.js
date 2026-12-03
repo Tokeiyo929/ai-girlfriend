@@ -1434,7 +1434,10 @@ Page({
     if (!m || !m.voicePath || m.recalled) return;
     if (!this.audio) {
       this.audio = wx.createInnerAudioContext();
-      this.audio.onEnded(() => this.setData({ playingVoice: "", voiceProg: 0 }));
+      this.audio.onEnded(() => {
+        this.setData({ playingVoice: "", voiceProg: 0 });
+        this.chainVoiceNext(); // 语音连播（v1.537.0）：播完接放后面第一条她侧未听语音
+      });
       this.audio.onError(() => {
         this.setData({ playingVoice: "", voiceProg: 0 });
         wx.showToast({ title: "语音已清理", icon: "none" });
@@ -1453,11 +1456,14 @@ Page({
       });
     }
     if (this.data.playingVoice === m.id) {
+      this._voiceManualStop = true; // 手动停止掐断连播（微信同款：再点一下是停住，不接链）
       this.audio.stop();
       this.setData({ playingVoice: "", voiceProg: 0 });
       return;
     }
     this._lastVoiceProg = 0;
+    this._voiceManualStop = false; // 新一轮起播清掉上次的手停旗，连播照常
+    this._voiceChainFrom = m.id; // 连播起点（v1.537.0）：播完后从这条往后找未听语音
     this.setData({ playingVoice: m.id, voiceProg: 0 });
     this.audio.src = m.voicePath;
     // 语音未读（v1.521.0，微信未听语音条浅色 同构）：点开播放即点亮已听——她侧语音入库
@@ -1476,6 +1482,24 @@ Page({
     // 2 倍速（v1.228.0，微信长按语音条→2倍速播放 同构）：播放前按全局档设速率，长按语音条可切换
     this.audio.playbackRate = store.loadVoiceFast() ? 2 : 1;
     this.audio.play();
+  },
+
+  // 语音连播（v1.537.0，微信未听语音连播 同构）：一条未听语音播完自动接放它后面第一条
+  // 未听语音——只往后找不回头（微信连播顺着聊天往下串），只链她侧（微信连播只串未读的
+  // 对方语音，自己发的从不自动续播）；手动再点一下（_voiceManualStop，playVoiceOf 停止
+  // 分支置旗）和页面卸载都掐断。接链走 playVoiceOf 同一条播放核心——未读点亮/进度/听筒/
+  // 倍速全复用零分叉；中间隔着别的消息类型不碍事（只认 voicePath），onError 语音已清理
+  // 就地停住不跳条（清理语音链上下一条也听不了，如实收窄）
+  chainVoiceNext() {
+    if (this.unloaded || this._voiceManualStop) return;
+    const idx = this.messages.findIndex((x) => x && x.id === this._voiceChainFrom);
+    for (let i = (idx < 0 ? 0 : idx + 1); i < this.messages.length; i++) {
+      const nx = this.messages[i];
+      if (nx && nx.role === "ai" && nx.voicePath && !nx.recalled && nx.played !== true) {
+        this.playVoiceOf(nx);
+        return;
+      }
+    }
   },
 
   // 长按语音条（v1.228.0，微信长按语音条菜单同构）：action sheet 动态项——转文字（v1.410.0，

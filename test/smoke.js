@@ -4109,6 +4109,14 @@ asyncTests.push(async function testVoice() {
   //（undefined）不显未听不回溯变灰；wxml 未听态 === false 严格判，wxss .unread 半透明
   ok("vu.wire", src.indexOf("m.played = false; // 语音未读") >= 0 && src.indexOf("if (m.played !== true) {") >= 0 && src.indexOf("m.played = true;") >= 0 && src.indexOf('["messages[" + vi + "].msg.played"]: true') >= 0, "语音未读接线：她的语音入库 played:false，playVoiceOf 首播标已听落账 saveHistory+局部 setData 点亮（重进 app 未听的还是未听态，微信同款持久口径）");
   ok("vu.wxml", wxml.indexOf("item.msg.played === false ? 'unread' : ''") >= 0 && wxss.indexOf(".voice-chip.unread") >= 0 && wxss.indexOf("opacity: 0.72") >= 0, "未听形态：她侧 chip 挂 unread 条件类（===false 严格判旧账不回溯），整条半透明 0.72 首播回实色；他侧 chip 不挂（微信自己发的语音条不挂未读）");
+  // 语音连播（v1.537.0，微信未听语音连播 同构）：一条未听语音播完自动接放后面第一条未听语音。
+  // onEnded 挂 chainVoiceNext 接链；只往后找（idx+1 起扫）不回头；只链她侧未听（role==="ai" &&
+  // played !== true，微信连播只串对方未读语音，自己发的从不自动续播）；playVoiceOf 起播记
+  // _voiceChainFrom 起点+清手停旗，停止分支置 _voiceManualStop 掐断（微信再点一下是停住），
+  // 卸载同断；接链走 playVoiceOf 同一条播放核心（未读点亮/进度/听筒/倍速全复用零分叉）
+  ok("vln.wire", src.indexOf("this.chainVoiceNext(); // 语音连播（v1.537.0）") >= 0 && src.indexOf("chainVoiceNext() {") >= 0 && src.indexOf("this._voiceChainFrom = m.id; // 连播起点（v1.537.0）") >= 0 && src.indexOf("const idx = this.messages.findIndex((x) => x && x.id === this._voiceChainFrom);") >= 0 && src.indexOf("for (let i = (idx < 0 ? 0 : idx + 1); i < this.messages.length; i++) {") >= 0, "连播接线：onEnded 挂 chainVoiceNext 接链，起播记 _voiceChainFrom 起点，从这条往后扫（idx<0 从头兜底）不回头");
+  ok("vln.rule", src.indexOf('nx.role === "ai" && nx.voicePath && !nx.recalled && nx.played !== true') >= 0 && src.indexOf("this.playVoiceOf(nx);") >= 0, "连播只链她侧未听语音：role==='ai' 且未听（played !== true）且未撤回，接链复用 playVoiceOf 同一条播放核心——未读点亮/进度/听筒/倍速全共用零分叉（微信连播不串自己发的语音同款）");
+  ok("vln.stop", src.indexOf("this._voiceManualStop = true; // 手动停止掐断连播") >= 0 && src.indexOf("this._voiceManualStop = false; // 新一轮起播清掉上次的手停旗") >= 0 && src.indexOf("if (this.unloaded || this._voiceManualStop) return;") >= 0, "连播收口三断：手动再点停止置 _voiceManualStop 掐断（微信再点一下是停住不接链），起播清旗照常连，页面卸载同断不越页面续播");
   const settingsSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
   ok("vo.clean", (settingsSrc.indexOf('cleanDir(wx.env.USER_DATA_PATH + "/aigf_voice", new Set())') >= 0 || settingsSrc.indexOf('cleanDir(files.root() + "/aigf_voice", new Set())') >= 0) && src.indexOf("history.filter((m) => m.voicePath).map((m) => m.voicePath)") >= 0, "清空记录同清语音（settings）+聊天页孤儿回收（history.filter）");
 });
