@@ -145,7 +145,6 @@ Page({
     streaming: false,
     muteVideoId: "", // 长按视频→静音播放（v1.464.0，微信同构）：命中的消息 id，播完/暂停即收
     ghostTyping: false, // 输入中抖动（v1.406.0）：迟滞期标题亮熄变奏的页面态，与 streaming 共用标题三元
-    patShake: false, // 拍一拍头像抖动（v1.524.0，微信拍一拍对方头像弹两下 同构）：true 期间她侧组尾头像 pat-shake 动画
     scrollInto: "",
     scrollAnim: false,
     follow: true,
@@ -245,7 +244,6 @@ Page({
     this.historyVersion = 0;
     this.unsubscribeClear = store.onHistoryCleared(() => {
       this.cancelPending();
-      this._patPending = "";
       this._quotePending = "";
       this._quoteWho = "";
       this._quotePendingId = "";
@@ -591,7 +589,6 @@ Page({
   cancelPending() {
     // 即使中止请求时同步触发回调，旧一轮也不能再改聊天或写回存储。
     this.historyVersion++;
-    clearTimeout(this._avatarTimer);
     clearTimeout(this.flushTimer);
     this.flushTimer = null;
     if (this.data.ghostTyping) this.setData({ ghostTyping: false }); // 迟滞抖动期被中止，ghost 态收掉防脏标题
@@ -1025,51 +1022,9 @@ Page({
     wx.navigateTo({ url: "/pages/meinfo/meinfo", fail() {} });
   },
 
-  // 头像单击=看资料（延迟到双击窗口结束），双击=拍一拍（微信原生区分法）
+  // 头像单击=看资料（微信同款）
   onAvatarTap() {
-    const now = Date.now();
-    if (this._avatarTapAt && now - this._avatarTapAt < 350) {
-      this._avatarTapAt = 0;
-      if (this._avatarTimer) {
-        clearTimeout(this._avatarTimer);
-        this._avatarTimer = null;
-      }
-      this.patHer();
-      return;
-    }
-    this._avatarTapAt = now;
-    if (this._avatarTimer) clearTimeout(this._avatarTimer);
-    this._avatarTimer = setTimeout(() => {
-      this._avatarTimer = null;
-      this.goProfile();
-    }, 350);
-  },
-
-  // 拍一拍：系统灰字行 + 情绪微动（编排层 pat）+ note 挂起等他下一次说话时她顺便反应
-  patHer() {
-    if (this.data.streaming) return;
-    wx.vibrateShort({ type: "light", fail() {} }); // 拍一拍触感（v1.231.0，微信拍一拍同款）
-    // 头像抖动（v1.524.0，微信拍一拍对方头像弹两下 同构）：她侧组尾头像上下弹跳一拍后复位，
-    // 连拍先清旧 timer 再抖新（灰字行照常追加，抖动只是视觉反馈不落账）
-    if (this._patShakeTimer) clearTimeout(this._patShakeTimer);
-    this.setData({ patShake: true });
-    this._patShakeTimer = setTimeout(() => {
-      this._patShakeTimer = null;
-      this.setData({ patShake: false });
-    }, 700);
-    const res = chatFlow.pat();
-    this.mood = res.mood;
-    this._patPending = (this._patPending || "") + res.note;
-    const patMsg = messageComposer.pat({
-      id: "m" + this.msgSeq++,
-      // 后缀（v1.204.0，微信 我→头像→拍一拍 同构）：设置页配的尾巴直接跟在名字后
-      content: "你拍了拍『" + (this.settings.personaName || "TA") + "』" + (store.loadPatSuffix() || ""),
-      ts: Date.now()
-    });
-    const messages = this.messages.concat(patMsg);
-    this.setMessages(messages);
-    store.saveHistory(messages);
-    this.scrollBottom(true);
+    this.goProfile();
   },
 
   // 发照片/视频给她看（v1.215.0 相册混合多选，微信 ⊕→相册原生图+视频混选同构）：
@@ -1236,8 +1191,8 @@ Page({
     this.closeSheet("react", { [path + ".reaction"]: m.reaction, reactOpen: false, reactQuickOpen: false, reactTargetId: "", reactCur: "" });
   },
 
-  // 双击消息气泡=弹快捷回应条（v1.235.0，微信双击消息→回应 同构）：350ms 双击窗同拍一拍
-  // 模式；多选态点气泡仍走勾选（v1.226.0 原语义），流式中不弹；AI 失败气泡单击保持重试
+  // 双击消息气泡=弹快捷回应条（v1.235.0，微信双击消息→回应 同构）：350ms 双击窗（微信
+  // 双击检测同款）；多选态点气泡仍走勾选（v1.226.0 原语义），流式中不弹；AI 失败气泡单击保持重试
   onBubbleTap(e) {
     const id = e.currentTarget.dataset.id;
     if (this.data.multiOpen) return this.toggleSel(e);
@@ -1890,7 +1845,7 @@ Page({
     // 条是他的骰子/猜拳），回复前她也甩一个回来——role:"ai" 带 type 进 LLM 历史（她真实
     // 玩了要被记住，同红包先例），落账立即 saveHistory（她真甩了，后面说什么都不影响这
     // 一把存在），note 带双方点数/胜负并进本轮 sysExtra 轻锚，她顺着调侃一句。游戏轮专注
-    // 游戏：她接了就不演下面撤回/红包/拍一拍那些自发戏码。守卫同家族：重答轮/续写轮不接；
+    // 游戏：她接了就不演下面撤回/红包那些自发戏码。守卫同家族：重答轮/续写轮不接；
     // 自动重试（attempt0>0）不重甩——她上一把已经在账。无冷却账（玩就玩，零 store 改动）。
     let diceSys = "";
     const tailMsg = (!cont && attempt0 === 0 && !this._variantsPending) ? hist[hist.length - 1] : null;
@@ -2061,28 +2016,15 @@ Page({
         store.saveUnsayAt(u.at);
       }
     }
-    // 她拍了拍你（v1.265.0，微信「对方拍了拍你」同构）：小概率在这轮回复前先伸手拍他一下，
-    // 灰字行落账（pat 家族，不进 LLM 历史），sysExtra 轻锚让她自然接住。他拍她早就有
-    //（v1.8.1 语义+v1.204 后缀），这里补双向的另一侧。同 unsay 守卫：重答轮/续写轮/
-    // 自动重试不重演；6h 冷却账在 store，跨开关页仍有效。
-    let patSys = "";
-    if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys && !stickerSys) {
-      const p = chatFlow.maybeHerpat({ rand: Math.random(), pick: Math.random(), lastAt: store.loadHerpatAt(), rounds: hist.length });
-      if (p) {
-        hist = hist.concat(messageComposer.pat({ id: "m" + this.msgSeq++, content: p.text, ts: Date.now() }));
-        store.saveHerpatAt(p.at);
-        patSys = p.note;
-      }
-    }
     // 流式打字机光标（v1.241.0，ChatGPT-Web 同构）：_typingId 页面实例态，装配层据此给
     // 她引用回复（v1.407.0，微信引用回复他→她已有、她→他补齐同构）：他刚用引用块回应了
     // 她（对话惯性一半概率她也引用他的原句回），或他甩来一段 ≥60 字的长文偶发引用。只演
-    // 纯文本轮——本轮已被家族戏码占用（骰子/红包/拍一拍/撤回/卡任一在演）就放弃，引用块
+    // 纯文本轮——本轮已被家族戏码占用（骰子/红包/撤回/卡任一在演）就放弃，引用块
     // 和卡同条挂是两种语言。摘录口径与他侧长按引用同款 40 字截断（pickHerQuote 内）；
     // 挂 aiMsg 在流式开笔之前，首帧气泡就先出引用块再打字（微信观感：引用块先于正文）；
     // 轻锚 herQuoteSys 告诉她内容对准被引用的那句说，随 extra 注入本轮
     let herQuoteSys = "";
-    const familyRound = unsayNote || patSys || diceSys || contactSys || locSys || songSys || fileSys || linkSys || stickerSys; // 家族戏码任一在演，这轮就不是纯文本轮
+    const familyRound = unsayNote || diceSys || contactSys || locSys || songSys || fileSys || linkSys || stickerSys; // 家族戏码任一在演，这轮就不是纯文本轮
     if (!cont && attempt0 === 0 && !this._variantsPending && !familyRound) {
       let lastUser = null;
       for (let i = hist.length - 1; i >= 0; i -= 1) {
@@ -2107,7 +2049,6 @@ Page({
     this.scrollBottom(true);
 
     // payload 组装全在编排层（系统提示词各块 + 最近 N 条带图转 vision）；
-    // 拍一拍 pending（v1.8.1）并入本轮 sysExtra，用后即清；
     // 我的状态（v1.234.0，微信 我→状态 同构）每轮随上下文让她知道你现在什么情况，
     // 24h 过期后自然消失（loadMyStatus 惰性判过期）；
     // 作者注释（v1.249.0，SillyTavern Author's Note 同构）：常驻叮嘱每轮注入，不用每次重复说；
@@ -2139,8 +2080,7 @@ Page({
     // 滚动摘要（v1.257.0，SillyTavern Summarize 同构）：窗口外旧对话的脉络每轮常驻注入，
     // 账本有摘要才拼（pickDigest 空串零影响），补上「今天聊了一天的整体线索」
     const digestBlock = chatFlow.pickDigest(store.loadDigestState());
-    const extra = (sysExtra || "") + (this._patPending || "") + (this._cityShift || "")  + unsayNote + patSys + diceSys + contactSys + locSys + songSys + fileSys + linkSys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + herQuoteSys + lore + digestBlock;
-    this._patPending = "";
+    const extra = (sysExtra || "") + (this._cityShift || "") + unsayNote + diceSys + contactSys + locSys + songSys + fileSys + linkSys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + herQuoteSys + lore + digestBlock;
     this._cityShift = "";
     const version = this.historyVersion;
     const lifecycle = chatSession.createRequestLifecycle(version, () => this.historyVersion);

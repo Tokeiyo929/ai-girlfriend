@@ -127,7 +127,7 @@ function buildChatView(messages, nowTs, gapMs, opts) {
     }
     const key = m.id || "k" + renderList.length;
     indexById[m.id] = renderList.length;
-    // 系统事件行（v1.8.1 拍一拍）：灰色居中小字，content 即显示文本（页面已拼好）
+    // 系统事件行（v1.8.1 起，撤回/通话记录/未接来电等灰字）：灰色居中小字，content 即显示文本（页面已拼好）
     if (m.role === "pat") {
       renderList.push({ kind: "pat", msg: m, key });
     } else {

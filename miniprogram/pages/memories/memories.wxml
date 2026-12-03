@@ -27,7 +27,7 @@
     <view wx:if="{{!past.length}}" class="weui-cell"><view class="weui-cell__bd mem-empty">没有过时的旧账</view></view>
   </view>
 
-  <!-- 手动补一条：输入即写账本（拍一拍后缀/世界书同款输入即存家族） -->
+  <!-- 手动补一条：输入即写账本（世界书同款输入即存家族） -->
   <view class="weui-cells__title">教她记住</view>
   <view class="weui-cells">
     <view class="weui-cell cell-block">

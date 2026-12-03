@@ -33,7 +33,6 @@ const promises = require("./promises");
 const { recentUserMessages } = require("./recentMessages");
 const digest = require("./digest");
 const unsay = require("./unsay");
-const herpat = require("./herpat");
 const dice = require("./dice");
 const callin = require("./callin");
 const contact = require("./contact");
@@ -181,49 +180,16 @@ function photoShare(now) {
   return { mood: m };
 }
 
-// 他拍了拍她（v1.8.1，微信拍一拍语义）：比看照片更轻的亲昵动作，情绪微动；
-// 反应对齐微信「被拍不强制回话」——不立刻触发送话，note 挂起等他下一次说话时
-// 由页面拼进 sysExtra，让她「顺便」反应（回拍/吐槽/害羞留给模型，不写死台词）。
-function pat(now) {
-  const now0 = now || Date.now();
-  let m = mood.refreshMood(now0);
-  m = mood.applyDelta(m, { dv: 0.05, de: 0.02, dc: 0.2 }, now0, { why: "他拍了拍她", src: "rule" });
-  mood.saveMood(m);
-  return {
-    mood: m,
-    note:
-      "\n\n【他拍了拍你】刚才他双击了你的头像拍了你一下（微信拍一拍，亲昵的小动作）。" +
-      "他还在等消息没说话——你可以等他开口时顺便反应：回拍他、嫌他手贱、或者装没感觉到，怎么自然怎么来，别汇报机制。"
-  };
-}
-
 // 她撤回了一条消息（v1.261.0，微信「打了又删」同构）：小概率在这轮回复前先出「打了又删」
 // 的戏票——页面落一条灰字行（pat 家族，不进 LLM 历史），note 并进本轮 sysExtra 让她带一点
 // 欲言又止的余味；删掉的原文连模型都不知道（戏票不入账，复述不出=穿不了帮）。门控与概率
-// 在 unsay.decide（档位/轮数/4h 冷却），档位取她当前心情（moodTier 同 pat 取法）。
+// 在 unsay.decide（档位/轮数/4h 冷却），档位取她当前心情（moodTier 同 unsay 家族取法）。
 function maybeUnsay(opts) {
   const o = opts || {};
   const m = mood.loadMood(o.now || Date.now());
   return unsay.decide({
     tier: mood.moodTier(m).key,
     rand: o.rand,
-    lastAt: o.lastAt,
-    now: o.now,
-    rounds: o.rounds
-  });
-}
-
-// 她拍了拍你（v1.265.0，微信「对方拍了拍你」同构）：小概率在这轮回复前先伸手拍他一下——
-// 页面落一条灰字行（pat 家族，不进 LLM 历史），note 并进本轮 sysExtra 让她自然接住。
-// 他拍她早就有（v1.8.1/v1.204），这里补的是双向的另一侧。门控与概率在 herpat.decide
-//（档位/轮数/6h 冷却），档位取她当前心情（moodTier 同 pat 取法）。
-function maybeHerpat(opts) {
-  const o = opts || {};
-  const m = mood.loadMood(o.now || Date.now());
-  return herpat.decide({
-    tier: mood.moodTier(m).key,
-    rand: o.rand,
-    pick: o.pick,
     lastAt: o.lastAt,
     now: o.now,
     rounds: o.rounds
@@ -611,7 +577,7 @@ function pickHerQuote(rand, lastUser) {
 }
 
 module.exports = {
-  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, pat, maybeUnsay, maybeHerpat, maybeDice, maybeCallin, maybeContact, maybeHerloc, maybeSong, maybeHerFile, maybeHerLink, maybeSticker, typingLag, typingJitter, pickHerQuote,
+  reenter, pageOpen, absenceSettle, greetCheck, onUserText, onAiReply, onPhotoDescribed, photoShare, maybeUnsay, maybeDice, maybeCallin, maybeContact, maybeHerloc, maybeSong, maybeHerFile, maybeHerLink, maybeSticker, typingLag, typingJitter, pickHerQuote,
   buildPayload, consolidateRound, nextUndescribedPhoto, digestRound, lastIngredients: () => lastIngredients,
   pickDigest: digest.pickDigest
 };

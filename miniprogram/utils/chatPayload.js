@@ -22,8 +22,8 @@ function imageDataUrl(value, fallbackMime) {
 // 构建发给 LLM 的消息数组（纯函数，Node 可测）。
 // 带图消息 → OpenAI vision content 数组：只带最近 photoQuota 张（从最新往旧数），
 // 超额/读取失败降级文本占位；所有消息严格按时间顺序输出。
-// 系统事件行（role:"pat" 拍一拍等）不进 LLM 消息数组——空 assistant 消息会被
-// API 拒，其反应走 sysExtra 注入（v1.8.1）。
+// 系统事件行（role:"pat"，撤回/通话记录/未接来电等灰字）不进 LLM 消息数组——空 assistant 消息会被
+// API 拒，其反应走 sysExtra 注入。
 // nowTs：可选钉死当前时间（smoke 测试用），线上默认现取。
 async function buildApiMessages(recent, readBase64, photoQuota, nowTs) {
   let quota = typeof photoQuota === "number" ? photoQuota : 3;

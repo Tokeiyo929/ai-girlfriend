@@ -178,7 +178,7 @@ Page({
     });
   },
 
-  // 作者注释（v1.249.0，SillyTavern Author's Note 同构）：输入即存（同拍一拍后缀家族），
+  // 作者注释（v1.249.0，SillyTavern Author's Note 同构）：输入即存，
   // 聊天页每轮请求时读最新值，无需保存按钮
   onAuthorNote(e) {
     const v = e.detail.value;

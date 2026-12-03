@@ -1,6 +1,6 @@
 <!-- 我的资料（v1.303.0，微信「头像昵称填写能力」同构；v1.429.12 自设置页迁独立卡页——
      微信同构：聊天页点自己头像进个人信息卡）。布局沿用 WeUI（v1.429.0 同族）。
-     头像昵称全 app 通用，纯本地 -->
+     头像昵称全 app 通用，纯本地。拍一拍行已随 v1.528.0 拍一拍全功能退役 -->
 <view class="wrap">
   <view class="weui-cells weui-cells_after-title">
     <view class="weui-cell weui-cell_access" hover-class="weui-cell_active">
@@ -16,25 +16,6 @@
       <view class="weui-cell__hd"><view class="weui-label">昵称</view></view>
       <view class="weui-cell__bd"><input class="weui-input input-r" type="nickname" value="{{me.nickname}}" bindinput="onMeNickname" placeholder="我" maxlength="12" /></view>
     </view>
-    <!-- 拍一拍（v1.523.0，微信 我→头像→个人信息→拍一拍 同位迁移）：点行开底部编辑浮层改后缀
-         （v1.204.0 曾在设置页输入框，微信设置页没有拍一拍——行退役入此），保存落同一 store 键，
-         聊天页拍一拍灰字链零改线 -->
-    <view class="weui-cell weui-cell_access pat-row" bindtap="onPatTap">
-      <view class="weui-cell__hd"><view class="weui-label">拍一拍</view></view>
-      <view class="weui-cell__ft pat-ft {{patSuffix ? '' : 'pat-empty'}}">{{patSuffix || "未设置"}}</view>
-    </view>
   </view>
   <view class="weui-cells__tips">昵称点输入框可直接选用微信昵称；用在聊天里你的气泡、朋友圈你的署名和评论；只存在这台手机，不上传。</view>
-
-  <!-- 拍一拍后缀编辑浮层（v1.523.0）：底部滑入面板同 v1.518.0 备注浮层族（mask+panel+取消/保存），保存 trim 落 store.savePatSuffix -->
-  <view wx:if="{{patOpen}}" class="pat-mask" bindtap="onPatClose">
-    <view class="pat-panel" catchtap="onPatPanelTap">
-      <view class="pat-title">拍一拍</view>
-      <input class="pat-input" value="{{patDraft}}" focus="{{patOpen}}" maxlength="10" placeholder="如：的小脸蛋（留空=不带尾巴）" bindinput="onPatDraft" />
-      <view class="pat-btns">
-        <view class="pat-btn" bindtap="onPatClose">取消</view>
-        <view class="pat-btn primary" bindtap="onPatSave">保存</view>
-      </view>
-    </view>
-  </view>
 </view>

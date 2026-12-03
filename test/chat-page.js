@@ -17,6 +17,7 @@ let actionSheetPick = null; // 按文本选点（优先于索引，防菜单演�
 let sheetCalls = 0;
 let lastSheetItems = null;
 let clip = "";
+let navCalls = []; // navigateTo 录音（v1.528.0 拍一拍退役后头像单击直进资料卡，导航可见才可断言）
 const files = {
   readdir: ({ dirPath, success }) => success({ files: [...savedFiles].filter((p) => p.indexOf(dirPath + "/") === 0).map((path) => path.split("/").pop()) }),
   unlink: ({ filePath }) => savedFiles.delete(filePath),
@@ -38,6 +39,7 @@ global.wx = {
   showModal: ({ success }) => success({ confirm: true }),
   showToast() {},
   vibrateShort() {}, // 触感反馈（v1.231.0）：mock 空实现
+  navigateTo: ({ url }) => { navCalls.push(url); },
   navigateBack() {},
   showActionSheet: ({ itemList, success }) => { sheetCalls++; lastSheetItems = itemList; success({ tapIndex: actionSheetPick != null ? itemList.indexOf(actionSheetPick) : actionSheetChoice }); },
   setClipboardData: ({ data }) => { clip = data; },
@@ -55,12 +57,12 @@ config.loadSettings = () => ({ apiBase: "http://127.0.0.1:8787/chat", bridgePin:
 Object.assign(flow, {
   pageOpen: () => ({ mood: {} }), greetCheck: () => null, absenceSettle: () => null,
   onUserText: () => ({ mood: {} }), photoShare: () => ({ mood: {} }),
-  pat: () => ({ mood: {}, note: "拍一拍" }), onAiReply() {}, onPhotoDescribed() {},
+  onAiReply() {}, onPhotoDescribed() {},
   // v1.423.0 拼装上云：buildPayload 产原料形 {core,softs,messages}，chatStream 收 ingredients
   buildPayload: async (_, history) => ({ core: "", softs: [], messages: structuredClone(history) }),
   consolidateRound: async () => ({}),
   // 固定主动互动的结果，避免随机事件改变聊天页测试中的消息顺序。
-  maybeUnsay: () => null, maybeHerpat: () => null, maybeDice: () => null, maybeCallin: () => null, maybeContact: () => null, maybeHerloc: () => null, maybeSong: () => null, maybeHerFile: () => null, maybeHerLink: () => null,
+  maybeUnsay: () => null, maybeDice: () => null, maybeCallin: () => null, maybeContact: () => null, maybeHerloc: () => null, maybeSong: () => null, maybeHerFile: () => null, maybeHerLink: () => null,
   // v1.404 输入前迟滞睡在假 setTimeout 里永不醒（resolve 被 parked），开局轮永远开不出流——
   // chat.js 迟滞 0 直接开流（jitter 零长退化同款），这里 stub 0 拿回 v1.403 前的同步语义；
   // 硬睡窗同理掐掉防夜间跑测全轮静默挂账（isAsleepAt 真 23:30–8:00 拦开局轮）
@@ -158,14 +160,8 @@ async function run() {
   const rows = () => page.data.renderList;
   assert.deepEqual(rows().map((row) => row.kind), ["time", "msg"]);
   assert.equal(rows()[0].label, "更早");
-  page.onAvatarTap();
-  page.onAvatarTap();
-  assert.equal(rows().at(-1).kind, "pat");
-  assert.equal(store.loadHistory().at(-1).role, "pat");
-  for (const tick of [...timers]) {
-    timers.delete(tick);
-    tick();
-  } // v1.524.0 拍一拍抖动窗（700ms 假 timer）跑完复位，patShake 回 false
+  page.onAvatarTap(); // v1.528.0 拍一拍全功能退役：头像单击直接进资料卡（微信同款），无双击窗口无假 timer
+  assert.deepEqual(navCalls.at(-1), "/pages/profile/profile");
 
   sendText(page, "你好");
   await settle();

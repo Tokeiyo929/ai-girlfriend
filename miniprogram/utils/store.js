@@ -65,21 +65,8 @@ function saveFavorites(list) {
   }
 }
 
-// ---- 拍一拍后缀（v1.204.0，微信 我→头像→拍一拍 同构）：只存尾巴文字，拍时灰字直接跟在名字后 ----
-
-const PAT_KEY = "aigf_pat_suffix";
-
-function loadPatSuffix() {
-  return storage.get(PAT_KEY) || "";
-}
-
-function savePatSuffix(text) {
-  try {
-    storage.set(PAT_KEY, String(text || "").trim());
-  } catch (e) {
-    // storage 异常静默
-  }
-}
+// ---- 拍一拍后缀（v1.204.0 aigf_pat_suffix）与她的拍一拍冷却账（v1.265.0 aigf_chat_herpat）：
+// v1.528.0 拍一拍全功能退役，两键不迁不读 ----
 
 // ---- 她撤回冷却账（v1.261.0，微信「打了又删」同构）：只存上次出灰字行的时刻，4h 冷却判 ----
 
@@ -97,26 +84,6 @@ function loadUnsayAt() {
 function saveUnsayAt(ts) {
   try {
     storage.set(UNSAY_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
-  } catch (e) {
-    // storage 异常静默
-  }
-}
-
-// 她拍一拍冷却账（v1.265.0）：独立键跨开关页仍有效，6h 内最多一次
-const HERPAT_KEY = "aigf_chat_herpat";
-
-function loadHerpatAt() {
-  try {
-    const v = storage.get(HERPAT_KEY);
-    return typeof v === "number" && v > 0 ? v : 0;
-  } catch (e) {
-    return 0;
-  }
-}
-
-function saveHerpatAt(ts) {
-  try {
-    storage.set(HERPAT_KEY, typeof ts === "number" && ts > 0 ? ts : 0);
   } catch (e) {
     // storage 异常静默
   }
@@ -676,11 +643,9 @@ module.exports = {
   loadGallery, saveGallery,
   loadFavorites, saveFavorites,
   loadStickers, saveStickers, loadStickerAt, saveStickerAt,
-  loadPatSuffix, savePatSuffix,
   loadUnsayAt, saveUnsayAt,
   loadHerFileAt, saveHerFileAt,
   loadHerlinkAt, saveHerlinkAt,
-  loadHerpatAt, saveHerpatAt,
   loadCallinAt, saveCallinAt,
   loadSleepPending, saveSleepPending,
   loadContactAt, saveContactAt,
