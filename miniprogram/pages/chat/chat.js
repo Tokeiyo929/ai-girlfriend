@@ -47,9 +47,11 @@ const PREVIEW_LEN = 18;
 function previewOf(m) {
   if (!m) return "";
   if (m.recalled) return "";
-  // 表情置顶条占位（v1.569.0，微信置顶表情显「[表情]」同款字面）：我侧 content 恒「[表情]」透传即同字，
-  // 她跟甩的卡配文真实照显（recordTextOf v1.564.0 透传口径同构）——此前落 imgPath 分支错显「[图片]」，
-  // 照片墙（collectPhotos !p.sticker）与长按菜单（v1.567.0 收窄）都早认 sticker，置顶条是漏网点
+  // 表情置顶条占位（v1.569.0，微信置顶表情显「[表情]」同款字面）：两侧表情 content 恒「[表情]」
+  // （v1.527.0 sticker.decide / messageComposer，表情无配文），透传即同字——此前落 imgPath 分支错显
+  // 「[图片]」；照片墙（collectPhotos !p.sticker）与长按菜单（v1.567.0 收窄）都早认 sticker，置顶条是漏网点
+  // （v1.577.0 纠偏：原注「她跟甩的卡配文真实照显 recordTextOf 透传」两处皆错——recordTextOf imgPath
+  // 行先拦返空串并无透传，她侧表情也无配文；同日 changelog v1.569 同句一并勘误）
   if (m.sticker) return (m.content || "").trim() || "[表情]";
   if (m.imgPath) return "[图片]";
   if (m.voicePath) return m.content && m.content !== "[语音]" ? m.content : "[语音]";
@@ -2639,8 +2641,11 @@ Page({
     if (!this.data.streaming) {
       // 引用收窄（v1.576.0，他侧长按引用口径镜像）：视频条不出——「[视频]」占位无从摘录，引用会把
       // 占位字面写进摘录并随 quoteExtra 送进模型（占位不冒充可引用文本，v1.574 结算收窄家族）；
-      // 她侧视频创建链路已退役，账本遗留数据仍可能带 videoPath，防御位同 v1.575 朗读守卫
-      if (!m.videoPath) items.push("引用");
+      // 她侧视频创建链路已退役，账本遗留数据仍可能带 videoPath，防御位同 v1.575 朗读守卫。
+      // 表情条也不出（v1.577.0 同家族第三刀）：两侧表情 content 恒「[表情]」（v1.527.0 sticker.decide /
+      // messageComposer）无配文可摘，引用条显裸占位、quoteExtra 送「她引用了你说的「[表情]」」——
+      // v1.576 自述「表情 caption 摘原文」是错误前提（caption 从不存在），v1.563 五卡复合带文件名不算同款
+      if (!m.videoPath && !m.sticker) items.push("引用");
       if (last && last.id === m.id) items.push("重新生成");
       // 继续（v1.239.0，SillyTavern/ChatGPT-Web Continue 同构）：她的最后一条回复像被截断时
       // 长按出「继续」——保留原文做前缀接着流式续写，与重新生成互为邻居
@@ -2737,7 +2742,7 @@ Page({
     } else {
       items = ["复制", "收藏"];
     }
-    if (!m.videoPath && !this.data.streaming && m.content && m.content !== "[语音]") items.push("引用"); // 微信长按任意消息都可引用；纯图无文字无从摘录
+    if (!m.videoPath && !m.sticker && !this.data.streaming && m.content && m.content !== "[语音]") items.push("引用"); // 微信长按任意消息都可引用；纯图无文字无从摘录；表情 content 恒「[表情]」占位无字可摘（v1.577.0，她侧 qr.menu 同家族口径）
     if (Date.now() - m.ts < 2 * 60 * 1000) items.push("撤回"); // 微信 2 分钟撤回窗
     else items.push("删除"); // v1.529.0（微信长按→删除 同构）：窗过后微信同位次出「删除」——8.x 撤回/删除同槽互换，窗内以撤回为主；此前窗后只剩多选批量删，单独入口一直缺着
     items.push("贴表情"); // v1.225.0（微信长按消息→贴表情同构）：任何未撤回消息都可贴

@@ -5737,8 +5737,8 @@ asyncTests.push(async function testQuoteReply() {
   // v1.186.0 引用回复（微信长按→引用同构）：页面 wx 胶水层，源码锚点审计
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   const session = require("fs").readFileSync(__dirname + "/../miniprogram/application/chatSession.js", "utf-8");
-  // v1.576.0 她侧引用守卫：视频条不出引用（「[视频]」占位无从摘录，同他侧 uq.menu 口径镜像）
-  ok("qr.menu", src.indexOf('if (!m.videoPath) items.push("引用");') >= 0 && src.indexOf("setQuote(m)") >= 0 && src.indexOf("onQuoteCancel") >= 0, "引用菜单两侧口径齐（v1.576.0）：她侧非流式出引用但视频条收窄——「[视频]」占位写进摘录+quoteExtra 送模型，占位不冒充可引用文本（v1.574 结算收窄家族）；她侧视频创建链路已退役，账本遗留数据仍可能带 videoPath，防御位同 v1.575 朗读守卫；他侧 uq.menu 原口径不动");
+  // v1.577.0 她侧引用守卫：视频条+表情条不出引用（裸占位无从摘录，同他侧 uq.menu 口径镜像）
+  ok("qr.menu", src.indexOf('if (!m.videoPath && !m.sticker) items.push("引用");') >= 0 && src.indexOf("setQuote(m)") >= 0 && src.indexOf("onQuoteCancel") >= 0, "引用菜单两侧口径齐（v1.577.0）：她侧非流式出引用但视频/表情条收窄——「[视频]」「[表情]」占位写进摘录+quoteExtra 送模型，占位不冒充可引用文本（v1.574 结算收窄家族）；两侧表情 content 恒「[表情]」无配文（v1.527.0），v1.576「表情 caption 摘原文」系错误前提；她侧视频创建链路已退役，防御位同 v1.575 朗读守卫；他侧 uq.menu 同口径镜像");
   ok("qr.truncate", src.indexOf("m.content.length > 40") >= 0 && src.indexOf('m.content.slice(0, 40) + "…"') >= 0);
   ok("qr.send-consume", (src.indexOf("userMsg.quote = this._quotePending;") >= 0 && src.indexOf("他引用了你说的「") >= 0 && src.indexOf("this.requestAi(messages, quoteExtra)") >= 0) || (src.indexOf("chatSession.createUserMessage") >= 0 && session.indexOf("message.quote = o.quote") >= 0 && session.indexOf("他引用了你说的「") >= 0 && src.indexOf("this.requestAi(messages, draft.quoteExtra)") >= 0));
   ok("qr.clear-guard", src.indexOf('this.setData({ inputText: "", quote: "" });') >= 0 && src.indexOf('this._quotePending = "";') >= 0);
@@ -5762,7 +5762,7 @@ asyncTests.push(async function testUserQuote() {
   // v1.193.0 长按自己的消息→引用（微信长按任意消息→引用同构）：来源区分，纯图不引用
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   const session = require("fs").readFileSync(__dirname + "/../miniprogram/application/chatSession.js", "utf-8");
-  ok("uq.menu", src.indexOf('if (!m.videoPath && !this.data.streaming && m.content && m.content !== "[语音]") items.push("引用");') >= 0 && src.indexOf('this.setQuote(m, "self")') >= 0, "他菜单非流式+有文字才出引用（[语音] 占位无字不出），走 setQuote(self)");
+  ok("uq.menu", src.indexOf('if (!m.videoPath && !m.sticker && !this.data.streaming && m.content && m.content !== "[语音]") items.push("引用");') >= 0 && src.indexOf('this.setQuote(m, "self")') >= 0, "他菜单非流式+有文字才出引用（[语音]/[表情] 占位无字不出，v1.577.0 表情同她侧 qr.menu 口径），走 setQuote(self)");
   ok("uq.who", src.indexOf('this._quoteWho = who || "her";') >= 0 && (src.indexOf('this._quoteWho === "self" ? "他引用了自己说的「"') >= 0 || session.indexOf('o.quoteWho === "self" ? "他引用了自己说的「"') >= 0), "引用来源进模型文案，默认她");
   ok("uq.clear", src.indexOf('this._quoteWho = "";') >= 0, "取消与清空都连来源一起清");
 });
