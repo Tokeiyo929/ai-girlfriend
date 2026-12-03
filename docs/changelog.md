@@ -4,6 +4,9 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.593.0
+- 播放中切走先停播 v1.593.0——onHide 不收播放，她的语音一路串播到别的页面（微信语音离开会话即停 同构） 参照成熟开源项目，断形：她的语音气泡/朗读（含 TTS 长按朗读、她主动发语音）正播时切走——跳设置、开相册、进搜索、进收藏、接听通话（callinAnswer navigateTo）、切后台——聊天页 onHide 只收录音（v1.589.0）和绿条，不收播放；InnerAudioContext 单例是页面实例的，navigateTo 不销毁页面，**音频继续出声**：在设置页还能听见她说话，最响的是接听通话那面——通话页自己的 TTS 在底下起播，两路声音叠着串音；回聊天页后进度色冻在半路、播放态亮着（与 v1.588.0 barge-in 复位欠账同形的另一入口）。全库 4 处 recallMsg 家族（删除/收藏删/删回复/撤回）都是 stop+三态清零连排，barge-in v1.588.0 已补，唯独「切走」这个入口裸漏。修法（onHide 一处覆盖全部切走面，复用撤回同款连排零新逻辑）：onHide 录音取消后补播放守卫——`if (this.data.playingVoice && this.audio)` 则 `audio.stop()` try/catch + 同帧三态清零（playingVoice/pausedVoice/voiceProg）；stop 触发 onStop（无 handler）不触发 onEnded，连播链不误进下一条；暂停态不动——无声可漏，回页从暂停处续播是 v1.554 暂停语义，切走清的是「正在出的声」不是「用户暂停的态」；catch 注释「已隐没」与 barge-in「已停」分字，防 vo.barge-reset 钉锚 indexOf 命中错块稀释断言。smoke 2409→2410（+1 钉 vo.hide-stop：onHide 守卫+try/catch stop+三态清零+连播链不误进合钉），README/changelog 同步 v1.593.0
+
 ### v1.592.0
 - 收藏再发撞流式不丢意图 v1.592.0——favResend take 先消费再守卫，「再发一次」被静默扔掉（v1.591.0 callTranscript 同族同病） 参照成熟开源项目，断形：goFavorites 不拦流式——她上一轮还在流式时进收藏夹，长按「再发一次」（resend 落 favResend 交接箱+navigateBack），返回聊天页 onShow 走 consumeFavResend：**`handoffs.take` 先消费，`if (this.data.streaming || this.unloaded || !this.checkApiKey()) return` 守卫才判**——streaming 还在跑，这条显式发送意图被拿走又静默丢弃，用户对着没发出去的消息毫无知觉；unloaded 撞上同病；无 key 同病（本想发的Intent被扔）。旧 chat-page 测试 501 行 `assert.ok(!storage.has("favResend"))` 钉的正是 take 后丢弃语义——测试欠账与代码欠账同源。修法（守卫前置+收口补消费，与 v1.590/1.591 三连同族同口，零新机制）：consumeFavResend 守卫提到 take 前——交接键留在箱里（streaming/unloaded/无 key 全前置；无 key 也留，配好 key 回页补发比静默丢强）；finish 收口体在通话转录收口后排 `this.consumeFavResend()` 再接语音补答。同批双挂起不双开轮：requestAi 迟滞窗 `_lagSeq` 后到作废旧令牌（v1.404.0 口径），last-wins 的回复轮 messages 带全账本——语音补答与收藏再发同帧竞争时后到者赢且上下文完整，两份意图一次接住，先到者零孤儿（迟滞期撞轮本就「aiMsg 未进 store 静默退出」，而 fav 消息落账发生在 requestAi 之前，账面无损）。chat-page 测试改锚：流式中交接留箱断言（storage.has）+落定后补发成真断言，替换旧丢语义断言。smoke 2408→2409（+1 钉 fav.catchup：守卫/take 顺序断言+收口三连排（转录→收藏→语音补答）合钉），README/changelog 同步 v1.592.0
 

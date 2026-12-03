@@ -711,6 +711,15 @@ Page({
 
   onHide() {
     if (this.data.recording) this.onTalkCancel(); // 录音中切走先取消（v1.589.0，微信按住说话切后台=取消同构）：touchend 随页面隐没丢失，60s 满自动 onStop 会把用户没想发的话转写发出；走 onTalkCancel 同款丢弃链（点遮罩取消同口径先例）
+    // 播放中切走先停播（v1.593.0，微信语音离开会话即停 同构）：音频单例是页面实例的，
+    // navigateTo 不销毁页面——切设置/相册/搜索/收藏/接听通话/切后台，她的语音一路串播
+    // 到别的页面（接听那面同播串音最响）。recallMsg 撤回同款 stop+三态清零连排——stop
+    // 触发 onStop（无 handler）不触发 onEnded，连播链不误进下一条；暂停态不动（无声
+    // 可漏，回页从暂停处续播是 v1.554 暂停语义）
+    if (this.data.playingVoice && this.audio) {
+      try { this.audio.stop(); } catch (e) { /* 已隐没 */ }
+      this.setData({ playingVoice: "", pausedVoice: "", voiceProg: 0 });
+    }
     if (this.data.follow) this.markUserSeen(); // 贴底离开=看到最新（v1.552.0）；翻历史离开=没看完，lastSeen 不动（微信红点语义同款）
     this.flushDraft(); // 防抖窗内的草稿在切走前落盘（v1.431.2）
     this.stopCallBar(); // 绿条轮询随页隐收（回前台 onShow 再起）
