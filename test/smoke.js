@@ -4977,7 +4977,7 @@ asyncTests.push(async function testCall() {
 
   // 视频态摄像头翻转（v1.539.0，微信视频通话点自己小窗翻转前后摄同款）：device-position
   // 从硬编码 front 改绑 camPos，开窗态点小窗即翻；关窗态点仍走 onCamToggle 开画面
-  ok("cv.wire", callWxml.indexOf('device-position="{{camPos}}"') >= 0 && callWxml.indexOf('bindtap="onCamFlip"') >= 0 && callWxml.indexOf('class="call-video-cam call-video-cam-off" bindtap="onCamToggle"') >= 0 && callSrc.indexOf('camPos: "front"') >= 0, "摄像头朝向绑定 camPos（默认 front 微信视频通话同款起手）+开窗态小窗挂 onCamFlip、关窗态仍 onCamToggle——同一块小窗两个态两个动作（关窗点=开画面，开窗点=翻摄像头）");
+  ok("cv.wire", callWxml.indexOf('device-position="{{camPos}}"') >= 0 && callWxml.indexOf('bindtap="onCamFlip"') >= 0 && callWxml.indexOf('class="call-video-cam-off" bindtap="onCamToggle"') >= 0 && callSrc.indexOf('camPos: "front"') >= 0, "摄像头朝向绑定 camPos（默认 front 微信视频通话同款起手）+开窗态小窗挂 onCamFlip、关窗态仍 onCamToggle——同一块小窗两个态两个动作（关窗点=开画面，开窗点=翻摄像头）");
   ok("cv.rule", callSrc.indexOf('onCamFlip() {') >= 0 && callSrc.indexOf('this.setData({ camPos: this.data.camPos === "front" ? "back" : "front" });') >= 0 && callSrc.indexOf("camPos === \"front\" ? \"back\" : \"front\"") >= 0 && callSrc.indexOf('camPos: "front", // 摄像头朝向') >= 0, "翻转只翻朝向不动开窗（camOpen 原样，翻过去再翻回来两个方向都有）；切语音收画面再切回视频不重置朝向（上次翻到哪还是哪，微信同款）");
 
   // v1.541.0 通话静音（微信 通话页静音键 同构）：白钮第三位，态家族同免提（半透白关态）
@@ -4985,6 +4985,9 @@ asyncTests.push(async function testCall() {
   ok("mute.btn", callWxml.indexOf("class=\"call-btns {{video ? 'five' : 'four'}}\"") >= 0 && callWxml.indexOf("class=\"call-mic call-btn {{muted ? 'off' : ''}}\" bindtap=\"onMute\"") >= 0 && callWxss.indexOf(".call-mic {") >= 0 && callWxss.indexOf(".call-mic.off {") >= 0 && callWxss.indexOf(".call-mic.off .call-btn-ico") >= 0 && callWxss.indexOf(".call-btns.five {") >= 0, "静音钮（v1.541.0，微信通话静音键 同构）：恒挂第三位（语音态四钮=挂断+切视频+静音+免提 four 缩距，视频态五钮=挂断+摄像头+切语音+静音+免提 five 16rpx 缩距不出屏），态家族同免提——常态白底黑麦、静音半透白，微信同场景钮上见态不弹 toast");
   ok("mute.flip", callSrc.indexOf("onMute() {") >= 0 && callSrc.indexOf("if (this.data.recording || this.data.transcribing) return;") >= 0 && callSrc.indexOf("this.setData({ muted: !this.data.muted });") >= 0 && callSrc.indexOf("muted: false, // 麦克风静音（v1.541.0") >= 0, "翻档只翻麦克风不动通话：录着/转写中不翻档（松手收尾后再说），默认不静音起手微信同款；键盘打字不走麦克风不受它管，免提/听筒各自独立互不牵连");
   ok("mute.block", callSrc.indexOf("if (this.data.muted) {") >= 0 && callSrc.indexOf('wx.showToast({ title: "麦克风已静音", icon: "none" });') >= 0, "静音中按住说话压不响（微信静音同语义——他说的传不过去）：轻提示「麦克风已静音」点明在哪关，不发空语音不进转写链");
+
+  // v1.543.0 视频小窗可拖（微信 拖动我画面 同构）：movable-area 垫底 + movable-view 任意拖
+  ok("cv.pip", callWxml.indexOf('<movable-area class="call-video-mv">') >= 0 && callWxml.indexOf('<movable-view class="call-video-cam" direction="all" x="{{pipX}}" y="{{pipY}}">') >= 0 && callWxml.indexOf('bindtap="onCamFlip"') >= 0 && callWxml.indexOf('bindtap="onCamToggle"') >= 0 && callWxss.indexOf(".call-video-mv {") >= 0 && callWxss.indexOf(".call-video-cam-live {") >= 0 && callSrc.indexOf("pipX: win.windowWidth - (220 + 40) * rpx") >= 0 && callSrc.indexOf("pipY: win.windowHeight - (300 + 380) * rpx") >= 0, "视频小窗可拖（v1.543.0，微信拖动我画面 同构）：movable-area 铺满画面层、movable-view direction=all 从右下起手任意拖（x/y onLoad 按窗口折算原静态位），点按不拖仍走翻摄/开窗原动作零改，camera 原生组件同层渲染跟随位移");
 
   // v1.512.0 通话收起悬浮条（微信 通话中切回聊天页顶部绿条 同构）：收起=通话页不销毁，
   // navigateTo 再开聊天实例压顶；绿条秒轮询跟通话计时，点击揭回；挂断链零改

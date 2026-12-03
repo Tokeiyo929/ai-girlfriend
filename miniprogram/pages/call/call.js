@@ -58,6 +58,8 @@ Page({
     video: false, // 视频通话态（v1.460.0，mode=video 进来即开；切语音可收、切视频可重开）
     camOpen: false, // 我画面开（scope.camera 授权后才真开，拒绝授权自动关窗降级）
     camPos: "front", // 摄像头朝向（v1.539.0，front/back 可翻；点小窗翻转，切语音再回来不重置）
+    pipX: 0, // 我画面小窗位置（v1.543.0，微信拖动我画面 同构）：movable-view x/y，onLoad 算右下起手
+    pipY: 0, // 同上 y 轴
     photoIdx: 0, // 她画面照片轮播下标
     photoSrc: "" // 当前她画面图源（心动相册照片，空=回退大头像）
   },
@@ -67,6 +69,14 @@ Page({
     this.hist = store.loadHistory(); // 进通话时的账本快照（通话中聊天页被覆盖不会有新消息）
     this.transcript = []; // 通话整段，挂断统一交接回聊天页
     this.audio = wx.createInnerAudioContext();
+    // 小窗起点（v1.543.0，微信拖动我画面 同构）：movable-view x/y 是画面层内绝对坐标，
+    // 按窗口把原右下静态位（220/300rpx 窗 + 40/380rpx 边距）折算成 px 起手，之后任意拖
+    const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
+    const rpx = win.windowWidth / 750;
+    this.setData({
+      pipX: win.windowWidth - (220 + 40) * rpx,
+      pipY: win.windowHeight - (300 + 380) * rpx
+    });
     // 免提态与设置页听筒开关同源（v1.429.6）：进通话按存量开免提，音频选项即时生效
     const ear = store.loadEarpiece();
     this.setData({ name: this.settings.personaName || "她", speakerOn: !ear });
