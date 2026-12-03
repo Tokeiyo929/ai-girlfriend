@@ -1434,10 +1434,13 @@ Page({
     this._talkStartY = e && e.touches && e.touches[0] ? e.touches[0].clientY : 0;
     // 打断她的播（v1.587.0，对讲机 barge-in 家族第二刀，v1.584.0 通话页同款反馈回路）：
     // 她的语音气泡/朗读正从喇叭播出时按住说话，录音把她的话混进转写发回她（半双工变回
-    // 全双工的幻听）——按下即停播，播放态由 onEnded 复位；停播引出的连播被 chainVoiceNext
-    // 的录音守卫拦住不会接着放；未在播是无害空操作
+    // 全双工的幻听）——按下即停播；停播引出的连播被 chainVoiceNext 的录音守卫拦住不会
+    // 接着放；未在播是无害空操作。播放态同帧落位复位（v1.588.0，recallMsg 撤回同款
+    // stop+三态清零连排）：stop() 触发的是 onStop 不是 onEnded，等 onEnded 清态永远等
+    // 不来——语音条亮着播放中、进度色冻在半路，再点同条还先走暂停分支
     if (this.audio && this.data.playingVoice) {
       try { this.audio.stop(); } catch (e) { /* 已停 */ }
+      this.setData({ playingVoice: "", pausedVoice: "", voiceProg: 0 });
     }
     this.recorder.start({ duration: 60000, format: "mp3", sampleRate: 16000, numberOfChannels: 1 });
     // 最后 10 秒倒计时（v1.223.0，微信按住说话同构）：红字「还能说 N″」，0 即不显示

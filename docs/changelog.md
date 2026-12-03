@@ -4,6 +4,9 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.588.0
+- 停播落态复位 v1.588.0——barge-in 自己的口：stop() 触发的是 onStop 不是 onEnded（recallMsg 撤回同款 stop+三态清零） 自查 v1.587.0 时发现，断形：barge-in 停播后播放态等 onEnded 复位，但微信 `InnerAudioContext.stop()` 触发的是 **onStop** 事件，onEnded 只在自然播完才来——清态回调永远不执行。后果：按住说话打断她的语音/朗读后，语音条 UI 卡在「播放中」亮态、进度色（voiceProg）冻在半路；再点同条先命中 `playingVoice === m.id` 走暂停分支（对一个已停止的 context 调 pause() 的空转怪链），再点一次才从零起播——自己的刀留了半截。全库其余 4 处 `audio.stop()`（删除/收藏删/删回复/撤回）都是 stop+三态清零连排（recallMsg 家族口径，v1.554/1.556 已收），barge-in 是唯一裸 stop 漏网；通话页同场景无播放态 UI（speak() 无进度条）不受影响。修法：onTalkStart 停播 try/catch 后同帧 `setData({ playingVoice/pausedVoice/voiceProg 清零 })`——撤回同款连排一步归位；勘误 v1.587.0 注释与钉文里「播放态由 onEnded 复位」的错误表述。smoke 2403→2404（+1 钉 vo.barge-reset：注释+try/catch 与 setData 连排合钉），README/changelog 同步 v1.588.0
+
 ### v1.587.0
 - 聊天页按下即停播 v1.587.0——barge-in 家族第二刀（通话页 v1.584.0 同款反馈回路） 参照成熟开源项目，断形：聊天页她的语音气泡/朗读正从喇叭播出时按住说话，onTalkStart 守卫列只挡 unloaded/key/已在录，不管播放——**录音把她喇叭里的话混进转写**，ASR 产出人声混合串当用户消息发回她；且按住说话时点语音条/连播照放（反向同一条回路），半双工被录音窗口偷偷变成全双工的幻听。通话页同场景 v1.584.0 已修，聊天页是家族第二处暴露面（语音条播放+长按朗读+连播链全走同一 playVoiceOf/audio 单例）。修法三面合围：①onTalkStart 守卫列末尾、recorder.start 前置 `audio.stop()`（对讲机 barge-in 同款：按下即停播，播放态由 onEnded 复位，未在播无害空操作）；②停播引出的 onEnded 连播被 chainVoiceNext 新增录音守卫静默拦住（返回在 playVoiceOf 之前，不触发 toast——自动续放是系统行为不该骚扰）；③反向半 playVoiceOf 录音守卫 toast「录音中，松手再听」不放声（用户主动点击该有反馈，与连播静默拦分流：一个入口 toast、一个入口静默）。文字账不受影响（语音气泡先落账后播，停播不丢账只是没念完）。smoke 2402→2403（+1 钉 vo.barge-in：barge-in 注释+playingVoice 守卫+try/catch audio.stop+toast 文案+连播守卫五锚合钉），README/changelog 同步 v1.587.0
 
