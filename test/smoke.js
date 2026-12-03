@@ -4017,6 +4017,13 @@ asyncTests.push(async function testSearchHistory() {
   ok("lf.collect", spage.indexOf("keep: m.link && !m.recalled") >= 0 && spage.indexOf("keep: m.file && !m.recalled") >= 0 && spage.indexOf("(m.link && m.link.title) || \"\"") >= 0 && spage.indexOf("(m.file && m.file.sizeKB) || 0") >= 0, "卡片列表收 link/file 消息（撤回排除），安全取字段倒序最新在前");
   ok("lf.wxml", searchWxml.indexOf('data-tab="link"') >= 0 && searchWxml.indexOf('data-tab="file"') >= 0 && searchWxml.indexOf('bindtap="onLinkTap"') >= 0 && searchWxml.indexOf('bindtap="onFileTap"') >= 0 && searchWxml.indexOf("card-title") >= 0, "第六/七 tab+两列表块，点行跳回同一通道");
   ok("lf.wxss", searchWxss.indexOf(".card-cell") >= 0 && searchWxss.indexOf(".card-title") >= 0 && searchWxss.indexOf("text-overflow: ellipsis") >= 0, "卡片行白底+标题超长省略");
+  // 查找聊天记录「音乐」分类（v1.560.0，微信搜索页音乐 tab 同构）：账本里他分享的歌曲卡
+  // 倒序列出（userSong 落账 song{title,artist}），♪ 封面块+歌名/歌手，点卡跳回原消息
+  //（歌卡无音频本体，同文件 tab 跳转口径——微信分类点卡播放，这里没有播放去处收窄成跳转）
+  ok("mc.tab", spage.indexOf('if (tab === "music") this.collectSongs()') >= 0 && spage.indexOf("songs: []") >= 0 && spage.indexOf('"link", "file", "music"]') >= 0, "音乐 tab 切换即收集：onTabTap 补 music 分支、data 声明 songs、onLoad tab 参数白名单随家族扩收（聊天信息/长按搜一搜同参数链同生效）");
+  ok("mc.collect", spage.indexOf("keep: m.song && !m.recalled") >= 0 && spage.indexOf("(m.song && m.song.title) || \"\"") >= 0 && spage.indexOf("(m.song && m.song.artist) || \"\"") >= 0 && spage.indexOf("this.setData({ songs })") >= 0, "歌曲卡列表收 song 消息（撤回排除同 link/file 口径），安全取歌名/歌手倒序最新在前，who/when 署名行同家族");
+  ok("mc.wxml", searchWxml.indexOf('data-tab="music"') >= 0 && searchWxml.indexOf("wx:elif=\"{{tab === 'file'}}\"") >= 0 && searchWxml.indexOf('bindtap="onSongTap"') >= 0 && searchWxml.indexOf("wx:if=\"{{!songs.length}}\"") >= 0, "第八 tab+家族尾文件块 wx:else 拆显式 elif 防误兜底，歌卡行 ♪ 块+点行跳回同一 jumpBack 通道，空态还没有歌曲");
+  ok("mc.wxss", searchWxss.indexOf(".sg-cover") >= 0 && searchWxss.indexOf("background: #6b7f8f") >= 0 && searchWxss.indexOf(".sg-main") >= 0, "歌卡行样式：♪ 封面块灰蓝同收藏页歌卡 sc-cover 色板，sg-main 收歌名/歌手两行");
   // 日期下钻（v1.448.0，微信点日子先看当天列表再跳同构）：此前点某天直接跳那天第一条，
   // 当天几十条想看中间还得滚——下钻列当天全部消息一行摘要，点行跳回那条
   ok("dd.preview", spage.indexOf('if (m.recalled) return "撤回了一条消息";') >= 0 && spage.indexOf('if (m.type === "dice") return "[骰子]";') >= 0 && spage.indexOf('return t.length > 24 ? t.slice(0, 24) + "…" : t;') >= 0, "当天行摘要覆盖全形态（撤回/骰子猜拳/图/语音秒数/视频/红包/转账/文件/名片/歌曲/位置/链接/文本截 24 字）");
@@ -4035,7 +4042,7 @@ asyncTests.push(async function testSearchHistory() {
   ok("ss.menu", src.split('pick === "搜一搜"').length - 1 === 2 && src.split("this.searchMsg(m)").length - 1 === 2 && src.split('items.push("搜一搜")').length - 1 === 2, "她/他的长按菜单各挂一个搜一搜，统一 items.push 挂菜单末尾（引用/重新生成/撤回位次不动）");
   ok("ss.glue", src.indexOf('searchMsg(m) {') >= 0 && src.indexOf('"/pages/search/search?q=" + encodeURIComponent(word)') >= 0 && src.indexOf("if (!word) return;") >= 0, "带词跳搜索页，空词不出手");
   ok("ss.q", spage.indexOf("options && options.q") >= 0 && spage.indexOf("decodeURIComponent(options.q).trim()") >= 0 && spage.indexOf("this.pushHist(word)") >= 0, "搜索页收 q 进页即查，入历史与键盘确认同款");
-  ok("ss.tab", spage.indexOf('["img", "video", "date", "voice", "link", "file"].indexOf(options.tab) >= 0') >= 0 && spage.indexOf("this.onTabTap({ currentTarget: { dataset: { tab: options.tab } } });") >= 0, "搜索页收 tab 直开分类（v1.553.0，聊天信息→图片、视频与文件 配套）：白名单六分类内才生效（未知值走默认「全部」），复用 onTabTap 同链（收集/清理与手点 tab 完全一致），与 q 参数并存不互斥");
+  ok("ss.tab", spage.indexOf('["img", "video", "date", "voice", "link", "file", "music"].indexOf(options.tab) >= 0') >= 0 && spage.indexOf("this.onTabTap({ currentTarget: { dataset: { tab: options.tab } } });") >= 0, "搜索页收 tab 直开分类（v1.553.0，聊天信息→图片、视频与文件 配套）：白名单分类内才生效（v1.560.0 随家族扩收 music）（未知值走默认「全部」），复用 onTabTap 同链（收集/清理与手点 tab 完全一致），与 q 参数并存不互斥");
 });
 
 // 搜索页视频 tab（v1.468.0，微信 查找聊天内容→视频 同构收尾）：微信搜索 tab 家族是

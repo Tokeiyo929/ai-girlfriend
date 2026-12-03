@@ -305,3 +305,28 @@
   color: var(--wx-fg-weak);
   margin-right: auto;
 }
+
+/* 音乐分类（v1.560.0，微信搜索页音乐 tab 同构）：歌曲卡行——♪ 封面块灰蓝（收藏页歌卡
+   sc-cover 同款色板）+歌名/歌手两行，head-row 署名行同文件卡口径 */
+.sg-row {
+  display: flex;
+  align-items: center;
+}
+
+.sg-cover {
+  flex: none;
+  width: 76rpx;
+  height: 76rpx;
+  border-radius: 10rpx;
+  background: #6b7f8f;
+  color: #fff;
+  font-size: 34rpx;
+  text-align: center;
+  line-height: 76rpx;
+  margin-right: 20rpx;
+}
+
+.sg-main {
+  flex: 1;
+  overflow: hidden;
+}

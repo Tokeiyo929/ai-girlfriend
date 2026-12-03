@@ -4,6 +4,11 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.560.0 搜索页补音乐分类
+- **断形**：微信搜索聊天记录的分类 tab 家族有「音乐」，点开收全部分享过的歌曲卡；项目歌曲分享链（v1.459.0 ⊕→音乐、聊天页歌卡）一直在发，搜索页 tab 家族（图片/视频/日期/语音/链接/文件）却没这条——分享过的歌想翻只能回聊天页滚，分类漏座。
+- **修法**：search.js 家族尾补 collectSongs——账本 song 消息倒序（撤回排除同 link/file 口径，安全取 song.title/artist，who/when 署名行同家族），onTabTap 补 music 分支、data 声明 songs、onLoad tab 参数白名单随家族扩收（聊天信息/搜一搜同参数链同生效）；search.wxml 第八 tab，家族尾文件块的 wx:else 拆成显式 wx:elif 防新 tab 误兜底，歌卡行 ♪ 封面块灰蓝（收藏页歌卡 sc-cover 同款色板）+歌名/歌手+署名行；歌卡无音频本体，点卡 jumpBack 跳回原消息（同文件 tab 口径——微信分类点卡播放，这里没有播放去处收窄成跳转）；search.wxss 补 sg-cover/sg-main/sg-row。
+- **验证**：smoke 2353→2357（+4 钉 mc.tab/mc.collect/mc.wxml/mc.wxss；ss.tab 白名单锚随扩收改锚，零删钉），README/changelog 同步 v1.560.0。
+
 ### v1.559.0 语音播放头像摇动
 - **断形**：微信播放语音时，语音发送者的头像持续小幅摇动，暂停/播完即停——聊天页最经典的陪伴感小件。项目 v1.554.0 语音条已有播放/暂停/续播三态与进度条，v1.555.0 菜单收齐，但头像全程纹丝不动；历史上唯一一次头像抖动是拍一拍（v1.524.0），已随 v1.528.0 拍一拍退役，语音播态摇动从没接过。
 - **修法**：零 js 态新增——绑定现成 `playingVoice`：chat.wxml 我侧/她侧头像 class 各挂 `playingVoice === item.msg.id ? 'vo-shake' : ''`（谁的消息在播谁的头像摇；连发组 groupTail ghost 口径不动，ghost 本就透明），暂停态（pausedVoice）与播完（playingVoice 清空）class 自动摘即停，切条换 id 旧头像同步停；chat.wxss 补 `@keyframes avaShake` ±8deg 0.6s ease-in-out infinite（微信小幅快摇量级），`.avatar.vo-shake` 挂循环——`.avatar` 基样式无 transform/animation 无冲突。纯视觉不落库不进模型上下文。

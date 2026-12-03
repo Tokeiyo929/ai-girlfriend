@@ -20,7 +20,7 @@ const searchSession = require("../../application/searchSession");
 
 Page({
   data: {
-    tab: "all", // all=全部（文字搜索） img=图片（照片墙） date=日期（日子列表） voice=语音（语音列表） link=链接（文章卡列表） file=文件（文件卡列表）
+    tab: "all", // all=全部（文字搜索） img=图片（照片墙） date=日期（日子列表） voice=语音（语音列表） link=链接（文章卡列表） file=文件（文件卡列表） music=音乐（歌曲卡列表）
     keyword: "",
     results: [],
     searched: false,
@@ -29,6 +29,7 @@ Page({
     voices: [],
     links: [],
     files: [],
+    songs: [],
     videos: [],
     dayMsgs: [],
     dayLabelOpen: "",
@@ -43,7 +44,7 @@ Page({
     // 带分类跳入（v1.553.0，微信 聊天信息→图片、视频与文件 同构）：聊天信息浮层直达，
     // tab 参数直开对应分类（白名单内才生效，未知值走默认「全部」）；复用 onTabTap 同款
     // 收集逻辑，与手点 tab 完全同链
-    if (options && options.tab && ["img", "video", "date", "voice", "link", "file"].indexOf(options.tab) >= 0) {
+    if (options && options.tab && ["img", "video", "date", "voice", "link", "file", "music"].indexOf(options.tab) >= 0) {
       this.onTabTap({ currentTarget: { dataset: { tab: options.tab } } });
     }
     // 带词跳入（v1.263.0，微信长按→搜一搜 同构）：带 q 参数进页直接查一发（微信搜一搜
@@ -111,6 +112,7 @@ Page({
     if (tab === "voice") this.collectVoices();
     if (tab === "link") this.collectLinks();
     if (tab === "file") this.collectFiles();
+    if (tab === "music") this.collectSongs();
   },
 
   // 照片墙：账本里所有带图消息倒序（最新在前）。表情包不算图片（sticker 标志排除），
@@ -372,12 +374,35 @@ Page({
     this.setData({ files });
   },
 
+  // 音乐分类（v1.560.0，微信搜索页音乐 tab 同构）：账本里所有歌曲卡倒序（微信 ⊕→音乐
+  // 分享的歌，userSong 落账 role:"user" 带 song{title,artist}）；歌卡无音频本体，
+  // 点卡跳回原消息（同文件 tab 口径——微信分类点卡播放，这里没有播放去处收窄成跳转）
+  collectSongs() {
+    const history = store.loadHistory();
+    const songs = history
+      .map((m, index) => ({
+        index,
+        title: (m.song && m.song.title) || "",
+        artist: (m.song && m.song.artist) || "",
+        who: m.role === "user" ? "我" : (config.loadSettings().personaName || "TA"),
+        when: exporter.fmtTime(m.ts),
+        keep: m.song && !m.recalled
+      }))
+      .filter((s) => s.keep)
+      .reverse();
+    this.setData({ songs });
+  },
+
   // 点链接/文件行跳回原消息（同一 jumpBack 通道）
   onLinkTap(e) {
     this.jumpBack(e.currentTarget.dataset.index);
   },
 
   onFileTap(e) {
+    this.jumpBack(e.currentTarget.dataset.index);
+  },
+
+  onSongTap(e) {
     this.jumpBack(e.currentTarget.dataset.index);
   },
 

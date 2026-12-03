@@ -30,7 +30,7 @@
     </view>
   </view>
 
-  <!-- 分类 tab（v1.197.0 图片 + v1.468.0 视频 + v1.200.0 日期 + v1.446.0 语音 + v1.447.0 链接/文件，微信搜索页 tab 家族同构）：选中项加粗+绿短线 -->
+  <!-- 分类 tab（v1.197.0 图片 + v1.468.0 视频 + v1.200.0 日期 + v1.446.0 语音 + v1.447.0 链接/文件 + v1.560.0 音乐，微信搜索页 tab 家族同构）：选中项加粗+绿短线 -->
   <view class="tabs">
     <view class="tab {{tab === 'all' ? 'on' : ''}}" data-tab="all" bindtap="onTabTap">全部</view>
     <view class="tab {{tab === 'img' ? 'on' : ''}}" data-tab="img" bindtap="onTabTap">图片</view>
@@ -39,6 +39,7 @@
     <view class="tab {{tab === 'voice' ? 'on' : ''}}" data-tab="voice" bindtap="onTabTap">语音</view>
     <view class="tab {{tab === 'link' ? 'on' : ''}}" data-tab="link" bindtap="onTabTap">链接</view>
     <view class="tab {{tab === 'file' ? 'on' : ''}}" data-tab="file" bindtap="onTabTap">文件</view>
+    <view class="tab {{tab === 'music' ? 'on' : ''}}" data-tab="music" bindtap="onTabTap">音乐</view>
   </view>
 
   <!-- 全部 tab：文字搜索结果列表 -->
@@ -175,8 +176,9 @@
     </view>
   </block>
 
-  <!-- 文件 tab（v1.447.0，微信搜索页文件 tab 同构）：文件卡倒序，名字+大小灰字 -->
-  <block wx:else>
+  <!-- 文件 tab（v1.447.0，微信搜索页文件 tab 同构）：文件卡倒序，名字+大小灰字；
+       v1.560.0 起家族尾加音乐 tab，wx:else 拆成显式 elif 防误兜底 -->
+  <block wx:elif="{{tab === 'file'}}">
     <view class="card-list">
       <view
         wx:for="{{files}}"
@@ -192,6 +194,33 @@
         </view>
       </view>
       <view wx:if="{{!files.length}}" class="empty">还没有文件</view>
+    </view>
+  </block>
+
+  <!-- 音乐 tab（v1.560.0，微信搜索页音乐 tab 同构）：歌曲卡倒序 ♪ 封面块+歌名/歌手灰字
+       （收藏页歌卡同款色板），点卡跳回原消息（歌卡无音频本体，同文件 tab 跳转口径） -->
+  <block wx:elif="{{tab === 'music'}}">
+    <view class="card-list">
+      <view
+        wx:for="{{songs}}"
+        wx:key="index"
+        class="card-cell"
+        data-index="{{item.index}}"
+        bindtap="onSongTap"
+      >
+        <view class="sg-row">
+          <view class="sg-cover">♪</view>
+          <view class="sg-main">
+            <view class="card-title">{{item.title}}</view>
+            <view class="card-sub">{{item.artist}}</view>
+          </view>
+        </view>
+        <view class="head-row">
+          <text class="card-sub"></text>
+          <text class="who">{{item.who}} · {{item.when}}</text>
+        </view>
+      </view>
+      <view wx:if="{{!songs.length}}" class="empty">还没有歌曲</view>
     </view>
   </block>
 </view>
