@@ -11,14 +11,27 @@
   </view>
 
   <!-- 她主动来电浮条（v1.267.0 语音，v1.463.0 扩视频——微信「对方邀请你通话」同构）：接听/挂断 -->
-  <view wx:if="{{callin.open}}" class="callin-bar">
-    <image class="callin-avatar" src="{{avatarSrc}}" mode="aspectFill" binderror="onAvatarErr" />
-    <view class="callin-info">
-      <view class="callin-name">{{personaName}}</view>
-      <view class="callin-tip">{{callin.mode === "video" ? "她邀请你视频通话" : "她邀请你语音通话"}}</view>
+  <!-- 她来电全屏页（v1.542.0，微信来电全屏 同构，v1.267.0 横幅条升级）：深底盖住聊天页，
+       顶部「微信语音/视频通话请求」小字+大头像+名字+邀请文案，底部拒绝红/接听绿两大圆钮
+       （白圆底彩色图标+钮下白字，微信来电同款规格）；接听/拒接/30s 未接/振铃逻辑全在
+       原链零改，只换壳 -->
+  <view wx:if="{{callin.open}}" class="callin-full">
+    <view class="callin-kind">{{callin.mode === "video" ? "微信视频通话请求" : "微信语音通话请求"}}</view>
+    <view class="callin-avatar-wrap">
+      <image class="callin-avatar" src="{{avatarSrc}}" mode="aspectFill" binderror="onAvatarErr" />
     </view>
-    <view class="callin-act decline" bindtap="callinDecline">挂断</view>
-    <view class="callin-act answer" bindtap="callinAnswer">接听</view>
+    <view class="callin-name">{{personaName}}</view>
+    <view class="callin-tip">{{callin.mode === "video" ? "她邀请你视频通话" : "她邀请你语音通话"}}</view>
+    <view class="callin-btns">
+      <view class="callin-btn" bindtap="callinDecline">
+        <image class="callin-btn-ico" src="{{callin.mode === 'video' ? 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSI+PHBhdGggZmlsbD0iI2ZhNTE1MSIgZD0iTTUgNWg4YTIgMiAwIDAgMSAyIDJ2MTBhMiAyIDAgMCAxLTIgMkg1YTIgMiAwIDAgMS0yLTJWN2EyIDIgMCAwIDEgMi0yem0xMCA0LjVsNC4zLTIuNmExIDEgMCAwIDEgMS43Ljl2OC40YTEgMSAwIDAgMS0xLjcuOUwxNSAxNC41di01eiIvPjxwYXRoIGQ9Ik0zIDNMMjEgMjEiIHN0cm9rZT0iI2ZhNTE1MSIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4=' : 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZhNTE1MSI+PHBhdGggZD0iTTEyIDljLTEuNiAwLTMuMTUuMjUtNC42LjcydjMuMWMwIC4zOS0uMjMuNzQtLjU2LjktLjk4LjQ5LTEuODcgMS4xMi0yLjY2IDEuODUtLjE4LjE4LS40My4yOC0uNy4yOC0uMjggMC0uNTMtLjExLS43MS0uMjlMLjI5IDEzLjA4Yy0uMTgtLjE3LS4yOS0uNDItLjI5LS43IDAtLjI4LjExLS41My4yOS0uNzFDMy4zNCA4Ljc4IDcuNDYgNyAxMiA3czguNjYgMS43OCAxMS43MSA0LjY3Yy4xOC4xOC4yOS40My4yOS43MSAwIC4yOC0uMTEuNTMtLjI5LjdsLTIuNDggMi40OGMtLjE4LjE4LS40My4yOS0uNzEuMjktLjI3IDAtLjUyLS4xLS43LS4yOC0uNzktLjczLTEuNjgtMS4zNi0yLjY2LTEuODUtLjMzLS4xNi0uNTYtLjUxLS41Ni0uOXYtMy4xQzE1LjE1IDkuMjUgMTMuNiA5IDEyIDl6Ii8+PC9zdmc+'}}" />
+        <view class="callin-btn-txt">拒绝</view>
+      </view>
+      <view class="callin-btn" bindtap="callinAnswer">
+        <image class="callin-btn-ico" src="{{callin.mode === 'video' ? 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iIzA3YzE2MCIgZD0iTTUgNWg4YTIgMiAwIDAgMSAyIDJ2MTBhMiAyIDAgMCAxLTIgMkg1YTIgMiAwIDAgMS0yLTJWN2EyIDIgMCAwIDEgMi0yem0xMCA0LjVsNC4zLTIuNmExIDEgMCAwIDEgMS43Ljl2OC40YTEgMSAwIDAgMS0xLjcuOUwxNSAxNC41di01eiIvPjwvc3ZnPg==' : 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iIzA3YzE2MCI+PHBhdGggZD0iTTEyIDE0YzEuNjYgMCAzLTEuMzQgMy0zVjVjMC0xLjY2LTEuMzQtMy0zLTMtMS42NiAwLTMgMS4zNC0zIDN2NmMwIDEuNjYgMS4zNCAzIDMgM3ptNS0zaC0yYzAgMi43Ni0yLjI0IDUtNSA1cy01LTIuMjQtNS01SDVjMCAzLjUzIDIuNjEgNi40MyA2IDYuOTJWMjFoMnYtMy4wOGMzLjM5LS40OSA2LTMuMzkgNi02LjkyeiIvPjwvc3ZnPg=='}}" />
+        <view class="callin-btn-txt">接听</view>
+      </view>
+    </view>
   </view>
 
   <!-- 通话中悬浮条（v1.512.0，微信 通话中切回聊天页顶部绿条 同构）：通话页收起后显示，
