@@ -4,6 +4,9 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.584.0
+- 通话按下即停播 v1.584.0——半双工反馈回路断开（对讲机 barge-in 同构） 参照成熟开源项目，断形：通话页 `onFinish` 先 `thinking:false` 再异步 `speak()`（TTS 合成 1-3s + 播放数秒），播放窗内 `thinking` 已 false，onTalkStart 守卫全放行——用户按住说话时她的 TTS 正从喇叭播出，**录音把她的话混进转写**，ASR 产出人声混合串当用户消息发回她（反馈回路）。对照成熟对讲/开源语音助手模式：push-to-talk 标配 barge-in（按下即停播打断对方）。修法：onTalkStart 守卫列末尾、recorder.start 前置 `audio.stop()`——按下即停她的播；文字已上屏进账（先 push 后 speak）停播不丢账只是这句没念完；未在播是无害空操作，静音/她在流式生成中被挡时不打断（thinking 阶段「稍等」守卫原样，打断只发生在播放阶段）。smoke 2399→2400（+1 钉 call.barge-in：barge-in 注释+audio.stop 锚+recorder.start 连排合钉），README/changelog 同步 v1.584.0
+
 ### v1.583.0
 - 流式死链看门狗 v1.583.0——success/fail 双不回调不再永悬挂（开源 SSE idle-timeout 同构） 参照成熟开源项目，断形：`utils/ai.js` chatStream 全链无死链防线——微信小程序后台约 5s 杀 socket，切后台再回来请求 success/fail 双双不回调；桥/上游断流不发 FIN 同样静默悬挂。后果：`finished` 永假，气泡永卡「对方正在输入…」、`streaming:true` 不清、发送被门挡死，聊天页/通话页（共用 chatStream）双双整页砖死到重进。对照开源 IM 成熟模式：SSE 客户端标配 idle watchdog（每增量重置，静默超时判死链收尾，Telegram/Element 对死连接 reconnect/finalize）。修法（ai.js 单点全修两页）：每收到一块增量踢一次看门狗（90s 静默阈值——reasoner 思考流增量连续，健康流块间隔远小于此），超时 phase-aware 收尾：主路没收到过增量→先 abort 死链任务再走既有整段兜底重发（fallbackWhole 口径）、收到过→保留已生成部分落失败气泡（聊天页点按重发收尾）；兜底段同样会被后台杀，fallbackWhole 起手再盖一层（usingFallback 分支直接 finishError）；done/finishError/failTo/abort 四收尾点清定时器零残留。watchdogMs 可注入（smoke 25ms 实测）。smoke 2392→2399（+7 钉 ai.watchdog-*：三场景功能实测——零增量转兜底+死链任务 abort+兜底收尾 / 有增量保部分落失败不重发 / 健康流踢不误杀+收尾后零残留），README/changelog 同步 v1.583.0
 

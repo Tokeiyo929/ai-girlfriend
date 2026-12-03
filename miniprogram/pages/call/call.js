@@ -315,9 +315,9 @@ Page({
   },
 
   // 按住说话（聊天页 onTalkStart 简化版：无上滑取消、无 60s 倒计时 UI——通话里
-  // 一句一句说用不了 60s，recorder duration 60s 上限兜底）。振铃中/转写中不录；她在说
-  // 时提示稍等（别把她话打断）；拒绝过录音权限引导去设置页开（聊天页无此处理，
-  // 通话页主打语音值得加）
+  // 一句一句说用不了 60s，recorder duration 60s 上限兜底）。振铃中/转写中不录；她在流式
+  // 生成中提示稍等（别把她话打断——播放阶段例外，v1.584.0 按下即停播 barge-in）；拒绝过
+  // 录音权限引导去设置页开（聊天页无此处理，通话页主打语音值得加）
   onTalkStart() {
     if (this.data.ringing || this.data.recording || this.data.transcribing) return;
     if (this.data.muted) {
@@ -347,6 +347,11 @@ Page({
       return;
     }
     this.setData({ recording: true, broken: false });
+    // 打断她（v1.584.0，对讲机 barge-in 同构）：按住说话即停她的 TTS 播放——onFinish 先
+    // thinking:false 再异步 speak()，播放窗内按住守卫全放行，录音会把她喇叭里的话混进
+    // 转写；文字已上屏进账（先 push 后 speak），停播不丢账，只是这句没念完。未在播是
+    // 无害空操作，静音/她在流式生成中被挡时不打断
+    try { this.audio.stop(); } catch (e) { /* 未在播 */ }
     this.recorder.start({ duration: 60000, format: "mp3", sampleRate: 16000, numberOfChannels: 1 });
   },
 
