@@ -1432,6 +1432,13 @@ Page({
     this._talkZone = false;
     this.setData({ recording: true, talkCancel: false, talkLeft: 0 });
     this._talkStartY = e && e.touches && e.touches[0] ? e.touches[0].clientY : 0;
+    // 打断她的播（v1.587.0，对讲机 barge-in 家族第二刀，v1.584.0 通话页同款反馈回路）：
+    // 她的语音气泡/朗读正从喇叭播出时按住说话，录音把她的话混进转写发回她（半双工变回
+    // 全双工的幻听）——按下即停播，播放态由 onEnded 复位；停播引出的连播被 chainVoiceNext
+    // 的录音守卫拦住不会接着放；未在播是无害空操作
+    if (this.audio && this.data.playingVoice) {
+      try { this.audio.stop(); } catch (e) { /* 已停 */ }
+    }
     this.recorder.start({ duration: 60000, format: "mp3", sampleRate: 16000, numberOfChannels: 1 });
     // 最后 10 秒倒计时（v1.223.0，微信按住说话同构）：红字「还能说 N″」，0 即不显示
     this.startTalkCountdown();
@@ -1592,6 +1599,12 @@ Page({
   // 走同一条链（InnerAudioContext 单例/进度态/听筒/倍速全共用，零分叉）
   playVoiceOf(m) {
     if (!m || !m.voicePath || m.recalled) return;
+    if (this.data.recording) {
+      // 录音中不听（v1.587.0，barge-in 家族反向半）：按住说话时点语音条/朗读/连播都
+      // 不放——播了就是把她喇叭里的话录进转写（按下停播的前向半同一条回路），轻提示在哪收
+      wx.showToast({ title: "录音中，松手再听", icon: "none" });
+      return;
+    }
     if (!this.audio) {
       this.audio = wx.createInnerAudioContext();
       this.audio.onEnded(() => {
@@ -1663,6 +1676,7 @@ Page({
   //（清理语音链上下一条也听不了，如实收窄）
   chainVoiceNext() {
     if (this.unloaded) return;
+    if (this.data.recording) return; // 录音中连播不接（v1.587.0）：按下停播引出的 onEnded 不许自动续放（playVoiceOf 守卫的静默入口）
     const idx = this.messages.findIndex((x) => x && x.id === this._voiceChainFrom);
     for (let i = (idx < 0 ? 0 : idx + 1); i < this.messages.length; i++) {
       const nx = this.messages[i];

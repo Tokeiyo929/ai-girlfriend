@@ -4,6 +4,9 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.587.0
+- 聊天页按下即停播 v1.587.0——barge-in 家族第二刀（通话页 v1.584.0 同款反馈回路） 参照成熟开源项目，断形：聊天页她的语音气泡/朗读正从喇叭播出时按住说话，onTalkStart 守卫列只挡 unloaded/key/已在录，不管播放——**录音把她喇叭里的话混进转写**，ASR 产出人声混合串当用户消息发回她；且按住说话时点语音条/连播照放（反向同一条回路），半双工被录音窗口偷偷变成全双工的幻听。通话页同场景 v1.584.0 已修，聊天页是家族第二处暴露面（语音条播放+长按朗读+连播链全走同一 playVoiceOf/audio 单例）。修法三面合围：①onTalkStart 守卫列末尾、recorder.start 前置 `audio.stop()`（对讲机 barge-in 同款：按下即停播，播放态由 onEnded 复位，未在播无害空操作）；②停播引出的 onEnded 连播被 chainVoiceNext 新增录音守卫静默拦住（返回在 playVoiceOf 之前，不触发 toast——自动续放是系统行为不该骚扰）；③反向半 playVoiceOf 录音守卫 toast「录音中，松手再听」不放声（用户主动点击该有反馈，与连播静默拦分流：一个入口 toast、一个入口静默）。文字账不受影响（语音气泡先落账后播，停播不丢账只是没念完）。smoke 2402→2403（+1 钉 vo.barge-in：barge-in 注释+playingVoice 守卫+try/catch audio.stop+toast 文案+连播守卫五锚合钉），README/changelog 同步 v1.587.0
+
 ### v1.586.0
 - 通话发声降级可见 v1.586.0——合成失败不再整通静默（voiceReady 灰字同族） 参照成熟开源项目，断形：通话页 `speak()` 合成失败（`tts.synthesize` 返回 null）直接静默 return——key 齐但网络断/服务端拒绝时，她「说」的每句字幕照上、声音整通没有，用户分不清是网络断还是扬声器坏了；v1.432.0 的 voiceReady 灰字只盖「进页时 key 没配」的静态面，通话中途的动态失败零痕迹（聊天页同链口径：自动转语音静默、朗读这类主通道动作失败要 toast）。修法：speak() 失败分支一通只提示一次（`_ttsFailToasted` 实例态，页面 navigateTo 每通新实例天然按通隔离；句句弹是骚扰，后续失败继续静默），key 没配复用灰字同文案「语音 key 未配置」、key 齐则明示「网络不通」，字幕照常不丢内容。smoke 2401→2402（+1 钉 call.tts-visible：失败分支守卫+一次性旗标+双文案合钉），README/changelog 同步 v1.586.0
 
