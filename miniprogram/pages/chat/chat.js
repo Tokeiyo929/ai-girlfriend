@@ -462,6 +462,7 @@ Page({
   },
 
   onShow() {
+    this._hidden = false; // 隐没旗标复位（v1.595.0）：回页恢复正常播放路径
     // 以下是新消息（v1.550.0，微信回会话未读分割线 同构；v1.552.0 锚源升级 lastSeen）：
     // 重判「上次看到哪」——lastSeen（贴底看到最新时存的账尾 ts）之后她先落账的话
     // （上次会话 hidden 期间落的/冷启带账/补扫/夜间挂账补回）首条上方插灰字行；
@@ -710,6 +711,7 @@ Page({
   },
 
   onHide() {
+    this._hidden = true; // 页面隐没旗标（v1.595.0）：朗读合成窗切走的落地播放守卫读它（onShow 复位）
     if (this.data.recording) this.onTalkCancel(); // 录音中切走先取消（v1.589.0，微信按住说话切后台=取消同构）：touchend 随页面隐没丢失，60s 满自动 onStop 会把用户没想发的话转写发出；走 onTalkCancel 同款丢弃链（点遮罩取消同口径先例）
     // 播放中切走先停播（v1.593.0，微信语音离开会话即停 同构）：音频单例是页面实例的，
     // navigateTo 不销毁页面——切设置/相册/搜索/收藏/接听通话/切后台，她的语音一路串播
@@ -1804,6 +1806,14 @@ Page({
     wx.hideLoading();
     if (!path) {
       wx.showToast({ title: "没合成出来（语音 key 未配置或网络不通）", icon: "none" });
+      return;
+    }
+    if (this.unloaded || this._hidden) {
+      // 合成窗切走不落地播放（v1.595.0，v1.593/v1.594 切走收声家族同族）：长按到落地隔
+      // 1-3s 合成窗——窗内切后台/来电/系统级手势离开（in-page 触碰全被 mask 挡死，能走的
+      // 只有系统级路径），onHide 时还没播 playingVoice 为假、v1.593 守卫无可停，合成落地
+      // playVoiceOf 直接起播——她的话音从别的 app/桌面上漏出来（微信语音离开会话即停 同构
+      // 被破）。隐没即收：chip 已落（maybeSpeak 照常写盘挂条），回页想听再点/再长按
       return;
     }
     this.playVoiceOf(m);

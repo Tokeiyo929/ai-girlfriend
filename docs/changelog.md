@@ -4,6 +4,9 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.595.0
+- 朗读合成窗切走不落地播放 v1.595.0——她的话音从别的 app/桌面上漏出来（v1.593 只盖已在播，合成窗裸漏；call 页 v1.594 同窗同族） 断形：长按「朗读」（speakOnDemand）showLoading(mask:true) → await maybeSpeak（**1-3s 合成窗**）→ 落地自动 playVoiceOf。窗内切走：in-page 触碰全被 mask 挡死，能走的只有系统级路径（切后台/来电/通知下拉/负一屏）——onHide 触发时还没播，playingVoice 为假，v1.593 守卫（`playingVoice && audio`）**无可停**；合成落地 playVoiceOf 直接 `audio.play()`，她的话音从别的 app/桌面上漏出来（用户已走远，突然她开口），微信「语音离开会话即停」同构被破。自动转链（finish 收口 speak）无洞——maybeSpeak 本身只写盘挂 chip 不自动播；call 页同窗 v1.594.0 已用 _speakSeq 令牌封。修法（_hidden 实例旗标，零新机制）：onHide 首行 `this._hidden = true`（录音取消让位紧随其后仍在最前）、onShow 首行复位；speakOnDemand 落地守卫 `if (this.unloaded || this._hidden) return`——隐没即静默收，chip 已落（maybeSpeak 照常写盘挂条），回页想听再点/再长按；朗读链独此一处起播，playVoiceOf 核心与连播链零改（v1.593 已封播放中切走，onEnded 连播无隐没起点）。smoke 2411→2412（+1 钉 vo.read-hide：旗标置真/复位+落地守卫+注释锚合钉；vo.rec-hide 锚改——onHide 首行让位 _hidden，录音取消断言改单行全注释防再断），README/changelog 同步 v1.595.0
+
 ### v1.594.0
 - 合成窗按住说话作废在途念白 v1.594.0——她的 TTS 话音抢在你录音中途落地（v1.584.0 barge-in 家族补进「出生前」窗） 断形：通话页 speak() 是 async 链——onFinish 先 thinking:false 再 `await tts.synthesize(...)`（1-3s 合成窗）落地才 `audio.play()`。这窗里按住说话：onTalkStart 守卫列（ringing/recording/transcribing/thinking/muted）全放行——thinking 已复位；v1.584.0 的 `audio.stop()` 又是**空操作**——audio.src 还没赋值，根本没在播；于是合成落地直接 `play()`，她的话音在你录音中途从扬声器出来，mic 把它灌进转写，当你的话发回给她（v1.584 断形的「出生前」版本——那版只盖了播放中，合成中这 1-3s 裸漏）。挂断窗则已有 destroyed 守卫封死（合成后/写盘后双查），不是洞。修法（在途念白令牌，零新机制——与聊天页 _lagSeq 迟滞令牌同族）：speak() 入口发 `_speakSeq` 令牌，onTalkStart 按住即 `+1` 跳令牌——在途合成落地后查令牌已变，整句不发声不写盘（文字早已进账，只是没念出——v1.584 同原则：打断她的成本是没念完，不是丢账）；写盘前/起播前双查点与挂断 destroyed 守卫同行合并（`destroyed || _speakSeq !== seq`）零新增分支；被作废的 mp3 文件不落盘，下通 onLoad 自洁无尾。她的新句到点同样跳令牌（后句抢前句同语义，通话轮替本该如此）。smoke 2410→2411（+1 钉 call.talk-void：onTalkStart 跳令牌 adjacency+speak 入口令牌+双查点各锚合钉），README/changelog 同步 v1.594.0
 
