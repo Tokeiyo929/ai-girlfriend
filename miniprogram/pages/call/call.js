@@ -19,6 +19,7 @@ const asr = require("../../utils/asr");
 const ai = require("../../utils/ai");
 const handoffs = require("../../application/handoffs");
 const files = require("../../platform/files");
+const { cleanDir } = require("../../utils/cleanup"); // 通话 TTS 缓存清收（v1.580.0，存储卫生家族）
 
 const fsm = files.manager();
 // 通语境叮嘱（sysExtra 每轮带）：电话里不长篇大论，一句一句说
@@ -68,6 +69,10 @@ Page({
     this.settings = config.loadSettings();
     this.hist = store.loadHistory(); // 进通话时的账本快照（通话中聊天页被覆盖不会有新消息）
     this.transcript = []; // 通话整段，挂断统一交接回聊天页
+    // 通话 TTS 缓存自洁（v1.580.0，gallery onShow 清单自洁同口径）：这些 mp3 是本通
+    // 一次性播完即弃的播放缓存——通话音频不进账本（账里只有文字+灰字时长，无回看点），
+    // 上一通挂断没走到清理（进程被杀等）就是纯死文件；进新通话即全清，不占本地配额
+    cleanDir(files.root() + "/aigf_call", new Set());
     this.audio = wx.createInnerAudioContext();
     // 小窗起点（v1.543.0，微信拖动我画面 同构）：movable-view x/y 是画面层内绝对坐标，
     // 按窗口把原右下静态位（220/300rpx 窗 + 40/380rpx 边距）折算成 px 起手，之后任意拖
@@ -464,6 +469,9 @@ Page({
       try { this.recorder.stop(); } catch (e) { /* 未在录 */ }
     }
     try { this.audio.destroy(); } catch (e) { /* 未播放 */ }
+    // 本通 TTS 缓存即弃（v1.580.0）：播完即无引用（音频不进账本），挂断点全清不留尾文件
+    //——先 destroy 音频再 unlink（播着删会失败），与 onLoad 自洁/清空聊天第四目录三面合围
+    cleanDir(files.root() + "/aigf_call", new Set());
     const duration = this.data.ringing ? "" : this.data.timeLabel; // 振铃中挂断=没接通，无时长
     if (this.transcript.length) {
       // v1.463.0 video 标志随段交接：聊天页灰字「视频通话时长」按这个分岔（微信通话记录行同构）

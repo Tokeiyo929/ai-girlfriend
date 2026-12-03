@@ -179,10 +179,12 @@ Page({
           store.clearDraft(); // 清空记录连输入草稿一起清（v1.229.0，微信同款）
           store.saveDigestState({}); // v1.259.0：清空聊天连对话脉络一起忘（清空=忘掉过去，摘要不能还记得已删对话）
           this.setData({ "stats.historyCount": 0 });
-          // 聊天照片/视频/语音随账本一起清（keepSet 为空 = 全删，v1.203.0 补视频、v1.206.0 补语音）
+          // 聊天照片/视频/语音随账本一起清（keepSet 为空 = 全删，v1.203.0 补视频、v1.206.0 补语音、
+          // v1.580.0 补通话 TTS 缓存——通话音频不进账本无回看点，清空=全清防御位覆盖挂断没走到的情况）
           cleanDir(files.root() + "/aigf_chat", new Set());
           cleanDir(files.root() + "/aigf_video", new Set());
           cleanDir(files.root() + "/aigf_voice", new Set());
+          cleanDir(files.root() + "/aigf_call", new Set());
           wx.showToast({ title: "已清空", icon: "success" });
         }
       }

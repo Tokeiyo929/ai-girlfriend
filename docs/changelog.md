@@ -4,6 +4,9 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.580.0
+- 通话 TTS 缓存清收 v1.580.0——播完即弃的播放缓存不再永生（存储卫生家族） 同构，断形：通话页每句她说的话 speak() 落一个 `aigf_call/c<ts>.mp3` 播放缓存，全库零清理点——不是聊天语音（账本有 voicePath 随时可回看，cleanDir keepSet 保留）、不是铃声试听（即用即建即毁），通话音频不进账本（账里只有文字+灰字时长，挂断后无任何回看点），文件纯死重每句永生吃本地配额；存储卫生家族（gallery onShow 清单自洁/clearChat 清聊天/视频/语音三目录/settings 试听铃即毁）在此漏网。修法三面合围：①通话页 onLoad 进页自洁清上一通遗留（gallery onShow 自洁同口径——进程被杀没走挂断清理的死文件，进新通话即全清）；②挂断 hangup 先 destroy 音频再 unlink 本通即弃（播着删会失败，destroy 前置）；③清空聊天补第四目录 cleanDir(aigf_call)（vd.clean/vo.clean 家族口径防御位，覆盖两通电话之间从不打也不清空的极端滞留）。smoke 2389→2390（+1 钉 call.tts-clean：import+onLoad 自洁+hangup 先毁后删+clearChat 第四目录四锚合钉），README/changelog 同步 v1.580.0
+
 ### v1.579.0
 - 深度思考开关防保存回滚 v1.579.0——开关与表单快照两处一致（设置页自洽） 同构，断形：设置页「深度思考」是唯一「可开关又住 form」的字段——onThinkMode 只写 settings 本体不同步表单快照 this.data.form.think，随后点「保存」按钮（哪怕什么都不改）save() 整包写回 onShow 时的陈旧 form，think 被静默翻回旧值，ai 层 chatStream 按 settings.think 切 reasoner 的开关无声失效（翻转→保存→下一轮还是快答）。同页 onEffortChange 早已示范正确模式（form.effort 同步落快照），onThinkMode 漏了同款同步；store 级开关（她发语音/听筒/提示音/振动/铃声/身份/音色/我的状态）不住 form 无此面。修法：onThinkMode 的 setData 补 "form.think": next（一行，快照同翻账本两处一致，同 onEffortChange 家族口径）。同批勘误 changelog 两处历史瑕疵：v1.577 交付时误插的空重复标题清掉、v1.576 正文补 - 列表前缀（commit 文本直贴漏格，家族格式齐）。smoke 2389 不增减（think.cfg 改锚 1：扩锚 "form.think": next+钉文字自述），README/changelog 同步 v1.579.0
 
