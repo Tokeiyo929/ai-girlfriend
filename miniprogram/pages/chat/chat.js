@@ -1784,12 +1784,20 @@ Page({
     const path = e.currentTarget.dataset.path;
     if (!path) return;
     this.setData({ stickerOpen: false });
-    // 模型看图走的是照片描述管线，表情包不是给她看的照片：内容固定 [表情] 占位（账本照常保留，撤回/搜索/导出与文字消息同构）
-    const userMsg = messageComposer.userMedia({ id: "m" + this.msgSeq++, path, content: "[表情]", sticker: true, ts: Date.now() });
-    const messages = this.messages.concat(userMsg);
-    store.saveHistory(messages);
-    this.mood = chatFlow.photoShare().mood; // 发表情包=分享，正向互动
-    this.requestAi(messages);
+    // 账本引用的图必须在聊天图目录（consumeFavResend 同则）：表情原件挂在 /aigf_sticker，
+    // keepSet=表情清单——面板里删掉表情后下次打开面板的 cleanDir 会把原件回收，已发气泡
+    // 就破图了（removeSticker 弹窗也自述「删除后聊天里已发的表情不受影响」v1.522.0 口径）。
+    // 发出前拷一份进 /aigf_chat（persistChatPhoto 同管线），消息引用拷贝：面板删表情只动
+    // 清单与原件，气泡跟着聊天图生命周期走（删消息/清账本才回收）；拷贝失败退回原路径
+    // （v1.565.0 前旧口径，不至于因存储问题发不出去）
+    this.persistChatPhoto(path, null).then((dest) => {
+      // 模型看图走的是照片描述管线，表情包不是给她看的照片：内容固定 [表情] 占位（账本照常保留，撤回/搜索/导出与文字消息同构）
+      const userMsg = messageComposer.userMedia({ id: "m" + this.msgSeq++, path: dest || path, content: "[表情]", sticker: true, ts: Date.now() });
+      const messages = this.messages.concat(userMsg);
+      store.saveHistory(messages);
+      this.mood = chatFlow.photoShare().mood; // 发表情包=分享，正向互动
+      this.requestAi(messages);
+    });
   },
 
   // 甩骰子/猜拳（v1.266.0，微信表情面板彩蛋同构）：点即甩出（随机值当场定死），面板收起，
@@ -2246,10 +2254,15 @@ Page({
   if (!cont && attempt0 === 0 && !this._variantsPending && tailMsg && tailMsg.role === "user" && tailMsg.sticker && !diceSys && !contactSys && !locSys && !songSys && !fileSys && !linkSys) {
     const st = chatFlow.maybeSticker({ rand: Math.random(), vrand: Math.random(), lastAt: store.loadStickerAt(), rounds: hist.length, list: store.loadStickers() });
     if (st) {
+      // 她的卡同则（v1.566.0）：maybeSticker 从 /aigf_sticker 挑图，面板删掉那张后 cleanDir
+      // 会回收原件，她的历史气泡同样破图（removeSticker 弹窗「聊天里已发的表情不受影响」
+      // 对她侧同样打脸）——落卡前拷一份进 /aigf_chat，跟聊天图生命周期走；拷贝失败退回
+      // 原路径（旧口径，不至于因存储问题发不出卡）
+      const herDest = await this.persistChatPhoto(st.sticker, null);
       hist = hist.concat({
         id: "m" + this.msgSeq++,
         role: "ai",
-        imgPath: st.sticker,
+        imgPath: herDest || st.sticker,
         sticker: true,
         content: st.text,
         ts: Date.now()

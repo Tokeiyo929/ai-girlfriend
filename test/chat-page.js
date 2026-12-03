@@ -562,12 +562,15 @@ async function run() {
   assert.deepEqual(other.data.stickers, stickers, "面板清单与 storage 同步");
   other.sendSticker({ currentTarget: { dataset: { path: stickers[0] } } });
   assert.equal(other.data.stickerOpen, false, "发送即收面板");
+  await settle(); // v1.566.0 发出前先 persistChatPhoto 拷聊天图（异步），拷完才组消息开轮
+  await settle(); // 她若跟甩（maybeSticker 概率）requestAi 里还要拷她的卡，多等一拍防时序竞
   assert.equal(other.data.streaming, true, "贴纸也是一轮对话");
   await settle();
-  const stickerMsg = other.messages.at(-2); // 她的流式占位在最后，贴纸在倒数第二
+  const stickerMsg = other.messages.filter((m) => m.role === "user" && m.sticker).at(-1); // 她可能回敬一张（maybeSticker 概率），锚按 user 侧定位不踩她的卡
   assert.equal(stickerMsg.content, "[表情]");
   assert.equal(stickerMsg.sticker, true);
-  assert.equal(stickerMsg.imgPath, stickers[0]);
+  assert.notEqual(stickerMsg.imgPath, stickers[0], "v1.566.0 气泡挂 /aigf_chat 拷贝不挂贴纸原件（面板删表情不破已发气泡）");
+  assert.ok(savedFiles.has(stickerMsg.imgPath), "聊天图拷贝已落 /aigf_chat");
   streams.at(-1).onFinish("哈哈这张存了");
   await settle();
   await settle();

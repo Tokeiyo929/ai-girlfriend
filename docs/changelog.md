@@ -4,6 +4,11 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.566.0 表情消息改引用聊天图拷贝
+- **断形**：表情气泡（我侧 sendSticker v1.191.0、她跟甩 v1.527.0）的 imgPath 都直接引用 /aigf_sticker 原件，而表情目录的 keepSet 就是表情清单——面板里删掉那张表情后，下次打开面板的 cleanDir 会把原件当孤儿回收，聊天里已发的气泡从此破图。removeSticker 确认弹窗自述「删除后聊天里已发的表情不受影响」，实现却会把图删掉，两侧同病；账本引用的图必须在聊天图目录本就是既有则（consumeFavResend 收藏再发、persistChatPhoto 照片同管线），表情是家族漏配。
+- **修法**：我侧 sendSticker 发出前 `persistChatPhoto(path, null)` 拷一份进 /aigf_chat，气泡引用拷贝（`dest || path`，拷贝失败退回原路径不因存储问题发不出去）；她跟甩落卡前同样拷（requestAi 本就 async，`await this.persistChatPhoto(st.sticker, null)` 后 `imgPath: herDest || st.sticker`）——两侧气泡都跟聊天图生命周期走（删消息/清账本才回收），面板删表情只动清单与原件；已存旧表情消息是落库引用不回填（同 v1.558/561/564 增量不补旧口径）。chat-page 贴纸锚同步：sendSticker 改异步后补 settle，断言改按 user 侧过滤定位（她回敬的卡概率占位不再误踩）。
+- **验证**：smoke 2367→2368（+1 钉 st.live 双侧拷贝锚；st.follow-wire 随 herDest 改锚，零删钉），README/changelog 同步 v1.566.0。
+
 ### v1.565.0 多选合并收藏排除失败气泡
 - **断形**：multiMerge 的 picked 过滤只排撤回和 pat，失败重试气泡（「呜……网络好像开小差了，点我重试」）能被勾进合并收藏卡——那是临时界面态不是她的话，长按侧 onAiMsgLongPress 对 failed 本就直接早退（无复制无收藏），多选态 toggleSel 却只挡 pat，冻进永久收藏卡等于把重试按钮存档，同撤回灰字不进卡家族口径漏配。
 - **修法**：chat.js multiMerge picked 过滤补 `!m.failed`（挂在 `!m.recalled` 同家族位）；全选皆失败时 picked 空，走既有「所选消息暂无可收藏内容」toast 兜底；multiDelete 不受影响（删除失败气泡本就该允许）。
