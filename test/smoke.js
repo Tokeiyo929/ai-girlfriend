@@ -6760,6 +6760,15 @@ asyncTests.push(async function testBackup() {
   ok("fx.wxss", fxWxss.indexOf(".fx-rain {") >= 0 && fxWxss.indexOf("z-index: 50; /* 压过输入栏(dock 40)，让在浮层遮罩(60)之下 */") >= 0 && fxWxss.indexOf("pointer-events: none;") >= 0 && fxWxss.indexOf("@keyframes fxFall") >= 0 && fxWxss.indexOf("translateY(118vh)") >= 0, "雨层样式：fixed 全页不接事件 z 50（压过 dock 40、让在遮罩 60 之下），fxFall 从视口上方落到底部带轻摆");
 }
 
+// 语音播放头像摇动（v1.559.0，微信播放语音头像摇 同构）：谁的语音在播谁的头像摇（±8deg 0.6s），
+// 暂停/播完/切条 class 自动摘即停。纯视觉零 js 态新增——绑定现成 playingVoice。
+{
+  const vaWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  const vaWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  ok("va.wxml", vaWxml.indexOf('class="avatar user-avatar {{playingVoice === item.msg.id ? \'vo-shake\' : \'\'}}"') >= 0 && vaWxml.indexOf("class=\"avatar ai-avatar {{item.groupTail === false ? 'ghost' : ''}} {{playingVoice === item.msg.id ? 'vo-shake' : ''}}\"") >= 0, "双侧头像挂播态：我侧/她侧头像都绑 playingVoice === item.msg.id（谁的消息在播谁的头像摇，groupTail ghost 口径不动），暂停不进绑定同微信暂停语义");
+  ok("va.wxss", vaWxss.indexOf("@keyframes avaShake") >= 0 && vaWxss.indexOf("transform: rotate(8deg);") >= 0 && vaWxss.indexOf("transform: rotate(-8deg);") >= 0 && vaWxss.indexOf("animation: avaShake 0.6s ease-in-out infinite;") >= 0, "摇动样式：avaShake ±8deg 0.6s 循环（微信小幅快摇量级），.avatar.vo-shake 挂 infinite 播完自动停");
+}
+
 
 (async () => {
   // 串行跑惰性 thunk（push 的是函数本体，调用才启动）：

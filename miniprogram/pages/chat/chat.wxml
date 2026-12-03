@@ -171,7 +171,8 @@
           </view>
           <!-- 贴表情（v1.225.0，微信贴表情同构）：气泡右下角挂回执贴纸，点击撤销 -->
           <view wx:if="{{item.msg.reaction}}" class="react-tag" data-id="{{item.msg.id}}" catchtap="onReactRemove">{{item.msg.reaction}}</view>
-          <view class="avatar user-avatar" bindtap="goMyProfile">
+          <!-- 语音播放头像摇动（v1.559.0，微信播放语音头像摇 同构）：谁的语音在播谁的头像摇 -->
+          <view class="avatar user-avatar {{playingVoice === item.msg.id ? 'vo-shake' : ''}}" bindtap="goMyProfile">
             <image wx:if="{{meAvatar}}" class="avatar-img" src="{{meAvatar}}" />
             <image wx:else class="avatar-fb" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSI4LjgiIHI9IjQuMSIgZmlsbD0iI0IyQjJCMiIvPjxwYXRoIGQ9Ik0xMiAxNS4yYy00LjQgMC03LjggMi43LTcuOCA2LjZ2LjZoMTUuNnYtLjZjMC0zLjktMy40LTYuNi03LjgtNi42eiIgZmlsbD0iI0IyQjJCMiIvPjwvc3ZnPg==" />
           </view>
@@ -180,7 +181,8 @@
           <!-- 多选（v1.226.0）：同款行首勾选圈 -->
           <view wx:if="{{multiOpen}}" class="sel-circle {{item.msg.selected ? 'on' : ''}}" data-id="{{item.msg.id}}" catchtap="toggleSel">✓</view>
           <!-- 连发组（v1.405.0）：中间条头像透明占位（气泡与上条对齐，微信连发同构），组尾条恢复头像 -->
-          <view class="avatar ai-avatar {{item.groupTail === false ? 'ghost' : ''}}" bindtap="onAvatarTap">
+          <!-- 语音播放头像摇动（v1.559.0）：同我侧口径——她侧语音条播放中她头像摇，暂停不摇 -->
+          <view class="avatar ai-avatar {{item.groupTail === false ? 'ghost' : ''}} {{playingVoice === item.msg.id ? 'vo-shake' : ''}}" bindtap="onAvatarTap">
             <image wx:if="{{avatarSrc}}" class="avatar-img" src="{{avatarSrc}}" binderror="onAvatarErr" />
             <image wx:else class="avatar-fb" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSI4LjgiIHI9IjQuMSIgZmlsbD0iI0IyQjJCMiIvPjxwYXRoIGQ9Ik0xMiAxNS4yYy00LjQgMC03LjggMi43LTcuOCA2LjZ2LjZoMTUuNnYtLjZjMC0zLjktMy40LTYuNi03LjgtNi42eiIgZmlsbD0iI0IyQjJCMiIvPjwvc3ZnPg==" />
           </view>

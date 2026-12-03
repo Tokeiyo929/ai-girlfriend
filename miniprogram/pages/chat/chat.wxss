@@ -2369,6 +2369,21 @@ page .plus-panel.edit-panel {
 
 /* 拍一拍头像抖动（v1.524.0）已随 v1.528.0 拍一拍全功能退役 */
 
+/* 语音播放头像摇动（v1.559.0，微信播放语音头像摇 同构）：谁的语音在播谁的头像摇，
+   ±8deg 0.6s 循环（微信同款小幅快摇）；暂停（pausedVoice）/播完（playingVoice 清空）
+   class 自动摘即停——绑定只认 playingVoice，暂停态不摇同微信暂停语义 */
+@keyframes avaShake {
+  0% { transform: rotate(0deg); }
+  25% { transform: rotate(8deg); }
+  50% { transform: rotate(-8deg); }
+  75% { transform: rotate(8deg); }
+  100% { transform: rotate(0deg); }
+}
+
+.avatar.vo-shake {
+  animation: avaShake 0.6s ease-in-out infinite;
+}
+
 /* 表情按住放大预览（v1.525.0，微信按住表情→面板上方放大 同构）：面板上半部居中大字浮层，
    pointer-events none 不拦触摸；插入仍走 tap，预览只是视觉陪伴不落账 */
 page .smile-panel {

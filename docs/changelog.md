@@ -4,6 +4,11 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.559.0 语音播放头像摇动
+- **断形**：微信播放语音时，语音发送者的头像持续小幅摇动，暂停/播完即停——聊天页最经典的陪伴感小件。项目 v1.554.0 语音条已有播放/暂停/续播三态与进度条，v1.555.0 菜单收齐，但头像全程纹丝不动；历史上唯一一次头像抖动是拍一拍（v1.524.0），已随 v1.528.0 拍一拍退役，语音播态摇动从没接过。
+- **修法**：零 js 态新增——绑定现成 `playingVoice`：chat.wxml 我侧/她侧头像 class 各挂 `playingVoice === item.msg.id ? 'vo-shake' : ''`（谁的消息在播谁的头像摇；连发组 groupTail ghost 口径不动，ghost 本就透明），暂停态（pausedVoice）与播完（playingVoice 清空）class 自动摘即停，切条换 id 旧头像同步停；chat.wxss 补 `@keyframes avaShake` ±8deg 0.6s ease-in-out infinite（微信小幅快摇量级），`.avatar.vo-shake` 挂循环——`.avatar` 基样式无 transform/animation 无冲突。纯视觉不落库不进模型上下文。
+- **验证**：smoke 2351→2353（+2 钉 va.wxml 双侧头像绑定锚/va.wxss keyframes 锚，零改锚），README/changelog 同步 v1.559.0。
+
 ### v1.558.0 合并收藏卡补语音/视频回放
 - **断形**：微信多选合并转发点开聊天记录卡，里面的语音条可点播、视频可回放；项目多选「收藏」（v1.451.0）的 merged 数组只收 `{role,text,imgPath,ts}`——多选勾一条语音，浮层里只剩转写字或「[语音]」占位，音回不去；勾一条视频只剩「[视频]」占位，画面没了。单条收藏侧语音（v1.452.0）视频（v1.453.0）本体都收，合并侧一直断着。
 - **修法**：chat.js multiMerge 把 imgJobs 泛化成 jobs `{src,it,field}`——图走原链，语音带 voiceSec、视频带片各拷进 /aigf_fav（拷不下来留占位不让整卡空手；文件收窄不进，[文件] 占位如实记）；favorites.js openMerge 透传 voicePath/voiceSec/videoPath，浮层补语音条（catchtap 即播再点即停，playMergeVoice 与 playFavVoice 共用音频单例、onEnded/onError 双侧清态）与内联 video（同列表侧 fav-video 口径）；进浮层先收列表侧播放防一条链双态，收浮层 closeMerge stopAudio 连音收（微信离开合并卡声音即停同款）；cleanDir keepSet 收 merged[].voicePath/videoPath（同 imgPath 的存储卫生隐形坑家族）。
