@@ -5109,6 +5109,8 @@ asyncTests.push(async function testCall() {
   ok("mute.block", callSrc.indexOf("if (this.data.muted) {") >= 0 && callSrc.indexOf('wx.showToast({ title: "麦克风已静音", icon: "none" });') >= 0, "静音中按住说话压不响（微信静音同语义——他说的传不过去）：轻提示「麦克风已静音」点明在哪关，不发空语音不进转写链");
   // v1.581.0 振铃中发不出字：键盘路径补同款守卫（onTalkStart 早已挡振铃）
   ok("call.ring-send", callSrc.indexOf('if (!text || this.data.thinking || this.data.ringing) return;') >= 0 && callSrc.indexOf('if (this.data.ringing || this.data.recording || this.data.transcribing) return;') >= 0, "振铃中发不出字（v1.581.0，onTalkStart 振铃守卫同口径）：按住说话振铃中挡得住、键盘发送漏放——两秒振铃窗内把字发出去她接起后当轮照回，计时却从接通才起，微信同场景对方未接听发不出话；守卫列两路径齐");
+  // v1.582.0 态切换翻档守卫：转写中切键盘带 draft 点发送与转写完成链双轮并发
+  ok("call.mode-guard", callSrc.indexOf("toggleInputMode() {\n    if (this.data.recording || this.data.transcribing) return;") >= 0, "态切换录着/转写中不翻档（v1.582.0，onMute mute.flip 同款守卫串）：松手转写 2-3s 窗内切键盘态——draft 两态保留（v1.432.0）带着旧草稿点发送，requestTurn 与转写完成链（.then 无 thinking 检查）双轮并发，两个 chatStream 句柄第二个覆盖 streamHandle 她连回两条（聊天页有 v1.404.0 迟滞令牌撞车作废旧轮兜底，通话页 requestTurn 无门）；守卫一行堵死整类竞态，转写结束才能切态零输入丢失");
   const callSettingsSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
   ok("call.tts-clean", callSrc.indexOf('const { cleanDir } = require("../../utils/cleanup");') >= 0 && callSrc.indexOf('cleanDir(files.root() + "/aigf_call", new Set());') >= 0 && callSrc.indexOf("先 destroy 音频再 unlink") >= 0 && callSettingsSrc.indexOf('cleanDir(files.root() + "/aigf_call", new Set());') >= 0, "通话 TTS 缓存清收（v1.580.0，存储卫生家族）：aigf_call 的 mp3 是一次性播完即弃的播放缓存（通话音频不进账本，账里只有文字+灰字时长无回看点），此前全库零清理点每句话永生一个文件——onLoad 进页自洁清上一通遗留（gallery onShow 自洁同口径）+挂断先 destroy 音频再 unlink 本通即弃（播着删会失败）+清空聊天第四目录防御位（vd.clean/vo.clean 家族口径，覆盖挂断没走到的情况），三面合围不占本地配额");
 

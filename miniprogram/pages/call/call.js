@@ -306,8 +306,11 @@ Page({
   },
 
   // 语音/键盘两态切换（v1.432.0，聊天页 toggleVoice 同构）：右下小钮点击即换态，
-  // draft 两态间保留（切回打字草稿还在）
+  // draft 两态间保留（切回打字草稿还在）。录着/转写中不翻档（v1.582.0，onMute
+  // mute.flip 同款守卫）：转写中切键盘带 draft 点发送，requestTurn 与转写完成链
+  // 双轮并发（聊天页有 v1.404.0 迟滞令牌兜底，通话页无门）——态翻不动竞态起不来
   toggleInputMode() {
+    if (this.data.recording || this.data.transcribing) return;
     this.setData({ voiceMode: !this.data.voiceMode });
   },
 

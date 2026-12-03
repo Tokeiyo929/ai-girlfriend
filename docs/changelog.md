@@ -4,6 +4,9 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.582.0
+- 通话态切换翻档守卫 v1.582.0——录着/转写中不翻档（mute.flip 同款守卫） 同构，断形：通话页按住说话松手后进转写（2-3s 网络窗），`toggleInputMode` 无守卫可切键盘态——draft 两态间保留（v1.432.0），带着旧草稿点发送 → `requestTurn`#1 开跑；转写完成链 `.then` 无 thinking 检查照常 push+`requestTurn`#2 → 两个 chatStream 句柄并发，第二个覆盖 streamHandle，`onFinish` 双发她连回两条。聊天页同场景有 v1.404.0 迟滞令牌（`_lagSeq` 撞车作废旧轮）兜底不受影响，通话页 `requestTurn` 既无令牌又无流式门是唯一暴露面。修法：toggleInputMode 补 `if (recording || transcribing) return;`——与 onMute 的 mute.flip（v1.541.0）「录着/转写中不翻档」完全同款守卫串，一行堵死整类竞态；转写结束才能切态，零输入丢失。smoke 2391→2392（+1 钉 call.mode-guard：函数签名+守卫连排锚，与 onMute 重复串避开），README/changelog 同步 v1.582.0
+
 ### v1.581.0
 - 通话振铃中发不出字 v1.581.0——输入守卫列两路径齐 同构，断形：通话页按住说话 `onTalkStart` 首行就挡振铃（`this.data.ringing` 三连守卫），键盘路径 `onSend` 却裸放——两秒振铃窗内手快把字发出去，她接起（connect）后当轮照回、计时却从接通才起，微信同场景对方未接听发不出话。同页 onTalkStart（v1.432.0 起）/朗读/引用/重新生成（v1.575-578 家族）守卫列在此漏网。修法：onSend 守卫串补 `this.data.ringing`（静默 return 同 onTalkStart 振铃位，不弹 toast——振铃两秒自过，打断输入流不值当），draft 保留振铃结束照发（只拦动作不拦输入）。smoke 2390→2391（+1 钉 call.ring-send：onSend 守卫串+onTalkStart 三连守卫两锚合钉），README/changelog 同步 v1.581.0
 
