@@ -4,6 +4,9 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.594.0
+- 合成窗按住说话作废在途念白 v1.594.0——她的 TTS 话音抢在你录音中途落地（v1.584.0 barge-in 家族补进「出生前」窗） 断形：通话页 speak() 是 async 链——onFinish 先 thinking:false 再 `await tts.synthesize(...)`（1-3s 合成窗）落地才 `audio.play()`。这窗里按住说话：onTalkStart 守卫列（ringing/recording/transcribing/thinking/muted）全放行——thinking 已复位；v1.584.0 的 `audio.stop()` 又是**空操作**——audio.src 还没赋值，根本没在播；于是合成落地直接 `play()`，她的话音在你录音中途从扬声器出来，mic 把它灌进转写，当你的话发回给她（v1.584 断形的「出生前」版本——那版只盖了播放中，合成中这 1-3s 裸漏）。挂断窗则已有 destroyed 守卫封死（合成后/写盘后双查），不是洞。修法（在途念白令牌，零新机制——与聊天页 _lagSeq 迟滞令牌同族）：speak() 入口发 `_speakSeq` 令牌，onTalkStart 按住即 `+1` 跳令牌——在途合成落地后查令牌已变，整句不发声不写盘（文字早已进账，只是没念出——v1.584 同原则：打断她的成本是没念完，不是丢账）；写盘前/起播前双查点与挂断 destroyed 守卫同行合并（`destroyed || _speakSeq !== seq`）零新增分支；被作废的 mp3 文件不落盘，下通 onLoad 自洁无尾。她的新句到点同样跳令牌（后句抢前句同语义，通话轮替本该如此）。smoke 2410→2411（+1 钉 call.talk-void：onTalkStart 跳令牌 adjacency+speak 入口令牌+双查点各锚合钉），README/changelog 同步 v1.594.0
+
 ### v1.593.0
 - 播放中切走先停播 v1.593.0——onHide 不收播放，她的语音一路串播到别的页面（微信语音离开会话即停 同构） 参照成熟开源项目，断形：她的语音气泡/朗读（含 TTS 长按朗读、她主动发语音）正播时切走——跳设置、开相册、进搜索、进收藏、接听通话（callinAnswer navigateTo）、切后台——聊天页 onHide 只收录音（v1.589.0）和绿条，不收播放；InnerAudioContext 单例是页面实例的，navigateTo 不销毁页面，**音频继续出声**：在设置页还能听见她说话，最响的是接听通话那面——通话页自己的 TTS 在底下起播，两路声音叠着串音；回聊天页后进度色冻在半路、播放态亮着（与 v1.588.0 barge-in 复位欠账同形的另一入口）。全库 4 处 recallMsg 家族（删除/收藏删/删回复/撤回）都是 stop+三态清零连排，barge-in v1.588.0 已补，唯独「切走」这个入口裸漏。修法（onHide 一处覆盖全部切走面，复用撤回同款连排零新逻辑）：onHide 录音取消后补播放守卫——`if (this.data.playingVoice && this.audio)` 则 `audio.stop()` try/catch + 同帧三态清零（playingVoice/pausedVoice/voiceProg）；stop 触发 onStop（无 handler）不触发 onEnded，连播链不误进下一条；暂停态不动——无声可漏，回页从暂停处续播是 v1.554 暂停语义，切走清的是「正在出的声」不是「用户暂停的态」；catch 注释「已隐没」与 barge-in「已停」分字，防 vo.barge-reset 钉锚 indexOf 命中错块稀释断言。smoke 2409→2410（+1 钉 vo.hide-stop：onHide 守卫+try/catch stop+三态清零+连播链不误进合钉），README/changelog 同步 v1.593.0
 

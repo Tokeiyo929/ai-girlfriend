@@ -361,6 +361,11 @@ Page({
     // 转写；文字已上屏进账（先 push 后 speak），停播不丢账，只是这句没念完。未在播是
     // 无害空操作，静音/她在流式生成中被挡时不打断
     try { this.audio.stop(); } catch (e) { /* 未在播 */ }
+    // 合成窗同刀（v1.594.0，barge-in 家族补进出生前）：speak() 是 async 链，合成 1-3s
+    // 落地才 play——这窗里按住，守卫列全放行（thinking 已复位）、audio.stop() 又是空操作
+    //（还没 src），她的话音合成落地直接在你录音中途开口，扬声器声灌进转写。作废令牌一跳，
+    // 在途念白整句不发声（文字已进账，只是没念出——v1.584 同原则）
+    this._speakSeq = (this._speakSeq || 0) + 1;
     this.recorder.start({ duration: 60000, format: "mp3", sampleRate: 16000, numberOfChannels: 1 });
   },
 
@@ -482,6 +487,10 @@ Page({
   // 她在电话里说话：TTS 念出来（v1.207 同一管线；通话页自有 audio 实例，不碰聊天页单例）
   async speak(text) {
     if (!text || this.destroyed) return;
+    // 在途念白令牌（v1.594.0）：合成是 1-3s 异步窗，按住说话（onTalkStart）/她的新句到点
+    // 都会跳令牌作废旧句——v1.584 只停播放中的，合成窗里守卫全放行且 audio.stop() 是空
+    // 操作（还没 src），落地就抢在你话中途开口。令牌跳变=整句不发声（账里已有，只是没念出）
+    const seq = this._speakSeq = (this._speakSeq || 0) + 1;
     const buf = await tts.synthesize(text, this.settings.siliconKey || "", store.loadTtsVoice());
     if (!buf) {
       // 发声降级可见（v1.586.0，voiceReady 灰字同族）：key 齐但合成失败（网络不通/
@@ -494,7 +503,7 @@ Page({
       }
       return;
     }
-    if (this.destroyed) return;
+    if (this.destroyed || this._speakSeq !== seq) return; // 挂断或被作废：不写盘不播（v1.594.0 合成窗 barge-in）
     const dir = files.root() + "/aigf_call";
     await new Promise((resolve) => {
       fsm.mkdir({ dirPath: dir, recursive: true, complete: resolve });
@@ -503,7 +512,7 @@ Page({
     await new Promise((resolve) => {
       fsm.writeFile({ filePath: path, data: buf, success: resolve, fail: resolve });
     });
-    if (this.destroyed) return;
+    if (this.destroyed || this._speakSeq !== seq) return; // 作废令牌：不播（文件即弃，下通 onLoad 自洁收走）
     this.audio.src = path;
     this.audio.play();
   },
