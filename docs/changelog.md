@@ -4,6 +4,9 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.602.0
+- 再发一次错页落空修直 v1.602.0——从资料页进收藏长按「再发一次」，落回的是资料页，那条收藏要等他哪天回聊天页才无主冒出（交接箱全量清点第一断） 断形：favorites.resend 注释承诺「内容存进一次性交接键**返回聊天页**，由聊天页 onShow 消费发出」，但裸 `wx.navigateBack()` 只弹一层——收藏页有两个入口：聊天页 goFavorites（栈深 2）与资料页 goFavorites（栈深 3）。从资料页进来的「再发一次」navigateBack 落回**资料页**而非聊天页：交接键挂在箱里（storage 持久，杀小程序也不死），等下次聊天页 onShow 才兑现——几秒后 browsing 资料页时倒还罢了，隔天冷启后进聊天，一条他早忘了要转发的话无主冒出+她还接话，微信「转发完你就站在会话里，当场兑现」同构破。同族对照：搜索页从资料页进来点结果回跳，早就用 delta-2 三段式工程修直（jumpBack：栈深 3 直接落聊天页 / 栈深 2 失败回退 delta 1 / 再失败 redirectTo chat，v1.188.0）——同族不同命，收藏页是漏网之鱼；交接箱四键清点：searchJump（delta-2 已护）、callIncoming（永被下一次 put 覆盖不会错消费）、callTranscript（单入口聊天页）皆无恙，唯 favResend 中招。修法（零新机制，search.js:168 同款三段式）：resend 返回改 `navigateBack({ delta: 2, fail: … })`，再发一次当场落聊天页 onShow 消费。smoke 2430→2431（+1 钉 fr.return：三段式整行+注释锚合钉；fr.handoff navigateBack 锚随守卫语义变更同步改 delta-2），README/changelog 同步 v1.602.0
+
 ### v1.601.0
 - 通话合并块落库+不标未读 v1.601.0——挂断回页后不再发一言就杀小程序，整通电话原话+通话时长灰字重启即蒸发；来电开场白还被错标「以下是新消息」 断形（两处同点，都在 consumeCallTranscript 消费口）：其一，callinMiss/callinDecline 落「未接听」都走账本唯一写入门（`store.saveHistory` → setMessages，注释原话「挂断落账用账本唯一写入门（这里就是聊天页）」），唯独通话转录消费口只 setMessages 不 saveHistory——整段通话（她的原话+时长灰字）只进页面内存，回页后他不再发一言就杀小程序/杀微信（或挂断时还在流式、交接留在箱里下次启动消费后再杀），重启即蒸发，微信通话记录持久 同构破；此前只靠「他总会再聊一句」的下一次 requestAi 开局 saveHistory 顺带兜底，不可靠。其二，onShow 先 resolveNewBase 快照（无未读堆时尾锚=当前账尾）再消费转录——来电合并块首条是她 role=ai 的开场白，markNewLine 恰在其上方插「以下是新消息」分割线：他刚在电话里亲耳听完的话被标成未读，且 lastSeen 还停在挂断前账尾，下次回页 resolveNewBase 重判还会再标一次（微信通话记录不标未读 同构破；去电首条是他的话 role=user 不中招，所以只有来电撞线）。修法（零新机制，消费口各归各位）：合并后即 `store.saveHistory(hist)`（callinMiss/callinDecline 同款口径，交接箱路径也在消费时落库）；无未读堆（base.anchorId 不在）时 `_newBase = null` 压本 visit 的线 + lastSeen 推过通话块（下次回页 resolveNewBase 也不再标——通话内容是他亲耳听过的，见证即已读）；有未读堆时不动（旧堆照标、通话块落堆后不标、lastSeen 不推——堆语义不碰）。smoke 2428→2430（+2 钉 call.ct-save/call.ct-newmark：saveHistory 注释锚+newmark 守卫 adjacency+注释锚合钉；call.no-write 口径点名 saveHistory+setMessages 门——call.js 零直写断言零伤），README/changelog 同步 v1.601.0
 
