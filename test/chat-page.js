@@ -635,6 +635,48 @@ async function run() {
   await settle();
   await settle();
 
+  // v1.605.0 双实例账本回同步（收起悬浮同栈双聊天实例断形）：通话收起（v1.512.0）后栈里
+  // 同时活两个聊天页实例——压顶实例每笔对话 saveHistory 进 store，沉底实例内存冻结。
+  // 挂断 backToChat（v1.604.0）落回沉底实例 onShow：回同步把 store 装回，整账覆写回滚与
+  // 补看误判不再有。此处两实例共享同一 storage 复刻该链。
+  const a = openPage(); // 沉底实例（去电入口的聊天页，navigateTo 通话页后不卸载）
+  a.onHide();
+  const aLen = a.messages.length;
+  const b = openPage(); // 压顶实例（通话页收起悬浮 navigateTo 出的新聊天页）
+  sendText(b, "收起后我说的话");
+  await settle();
+  streams.at(-1).onFinish("她收起期间的回复");
+  await settle();
+  await settle();
+  assert.equal(a.messages.length, aLen, "沉底实例内存冻结在进通话时刻");
+  a.onShow(); // 挂断 backToChat 落回沉底实例：非流式条数不等即重读装回
+  assert.equal(a.messages.length, aLen + 2, "store 装回沉底实例");
+  assert.deepEqual(a.messages.slice(-2).map((m) => m.content), ["收起后我说的话", "她收起期间的回复"]);
+  assert.deepEqual(a.messages.slice(-2).map((m) => m.id), ["m" + (a.messages.length - 1), "m" + a.messages.length], "id 重排 onLoad 同款");
+  assert.equal(a.msgSeq, store.loadHistory().length + 1, "msgSeq 对齐账长");
+  assert.equal(a.data.renderList.at(-1).msg.content, "她收起期间的回复");
+  const beforeShow = JSON.stringify(a.messages);
+  a.onShow(); // 单实例条数恒等：零触发不重排（内存引用不动）
+  assert.equal(JSON.stringify(a.messages), beforeShow, "条数相等零触发");
+  a.onUnload();
+  b.onUnload(); // 双实例用例收场照 baseline 纪律：onLoad 挂的真实 30s 提醒 interval 不清则进程不退
+
+  // 流式守卫：流式中她的回复还没落库，内存是唯一最新——重读会抹掉流式气泡，onShow 跳过同步
+  const a2 = openPage();
+  sendText(a2, "流式中的话");
+  await settle();
+  const a2Stream = streams.at(-1);
+  a2Stream.onDelta("嗯", "嗯");
+  for (const tick of [...timers]) { timers.delete(tick); tick(); } // 冲洗流式节流，分片上气泡
+  assert.equal(a2.messages.at(-1).content, "嗯");
+  store.saveHistory(a2.messages.slice(0, 1).concat([{ role: "user", content: "另一实例的话一" }, { role: "user", content: "另一实例的话二" }])); // 模拟压顶实例落账，账本与内存错位（3≠2）
+  a2.onShow(); // streaming=true：不同步
+  assert.equal(a2.messages.at(-1).content, "嗯", "流式中气泡不被 store 覆写");
+  a2Stream.onFinish("流式中的回复");
+  await settle();
+  await settle();
+  a2.onUnload(); // 同上：真实 interval 收场，顺带把 a2 内存（此刻=账本）落库覆盖合成残留
+
   const pending = [];
   flow.buildPayload = () => new Promise((resolve) => { pending.push(resolve); });
   sendText(other, "请求组装中");

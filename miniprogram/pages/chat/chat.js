@@ -464,6 +464,25 @@ Page({
 
   onShow() {
     this._hidden = false; // 隐没旗标复位（v1.595.0）：回页恢复正常播放路径
+    // 双实例账本回同步（v1.605.0，收起悬浮同栈双聊天实例断形）：通话收起（v1.512.0）后
+    // 栈里同时活两个聊天页实例——压顶实例期间每笔对话 saveHistory 进 store，沉底实例
+    // 内存冻结在进通话时刻。挂断 backToChat（v1.604.0）落回沉底实例 onShow，陈旧数组被
+    // 当底账：consumeCallTranscript 合并后 saveHistory 整账覆写（通话收起期间他发的每句
+    // 话回滚蒸发，重启也回不来）、补看判尾条误判、后续开口开局落账再覆写。流式中内存是
+    // 唯一最新（她的回复 finish 才落库，重读会抹掉流式气泡）不重读；非流式中双写不变量
+    // 下内存=账本，漂移只来自另一实例——账本条数与内存（扣除不入账的失败气泡）不一致
+    // 即重读装回（onLoad 同款 id 重排、msgSeq 对齐；内存独有的失败气泡尾部原位保留，
+    // 微信发送失败的消息留在会话里等重试同款）。单实例回页条数恒等，零触发零伤。
+    if (!this.data.streaming && !this._variantsPending) {
+      const cur = Array.isArray(this.messages) ? this.messages : [];
+      const lost = cur.filter((m) => m && m.failed);
+      const fresh = store.loadHistory();
+      if (fresh.length !== cur.length - lost.length) {
+        const merged = fresh.concat(lost).map((m, i) => Object.assign({}, m, { id: "m" + (i + 1) }));
+        this.msgSeq = merged.length + 1;
+        this.setMessages(merged);
+      }
+    }
     // 以下是新消息（v1.550.0，微信回会话未读分割线 同构；v1.552.0 锚源升级 lastSeen）：
     // 重判「上次看到哪」——lastSeen（贴底看到最新时存的账尾 ts）之后她先落账的话
     // （上次会话 hidden 期间落的/冷启带账/补扫/夜间挂账补回）首条上方插灰字行；

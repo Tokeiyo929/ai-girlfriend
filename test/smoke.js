@@ -6148,6 +6148,29 @@ asyncTests.push(async function testV1303() {
   ok("exit.doCatchup-clear", chatSrc.indexOf("store.saveExitPending(null); // 睡醒补看这轮把离开挂账一并接住") >= 0); // 两笔账同睡，醒后睡醒补看一次接住，不双开轮
   ok("exit.no-greet", chatSrc.indexOf("if (!doCatchup && !doExitCatchup) this.maybeGreet()") >= 0); // 补回即接话，不叠加主动问候（同睡觉门让位）
 
+  // ---- sync.*：双实例账本回同步（v1.605.0，收起悬浮同栈双聊天实例断形）----
+  // 通话收起（v1.512.0）后栈里同时活两个聊天页实例——压顶实例每笔对话 saveHistory 进 store，
+  // 沉底实例内存冻结在进通话时刻；挂断 backToChat（v1.604.0）落回沉底实例 onShow，陈旧数组
+  // 被当底账：consumeCallTranscript 合并后 saveHistory 整账覆写（收起期间他发的每句话回滚
+  // 蒸发，重启也回不来）、补看判尾条误判、后续开口开局落账再覆写。修法：onShow 顶头非流式
+  // 回同步——账本条数与内存（扣除不入账的失败气泡）不一致即重读装回；流式中跳过（内存是
+  // 唯一最新，她的回复 finish 才落库，重读会抹掉流式气泡）。
+  ok("sync.gate", chatSrc.indexOf("if (!this.data.streaming && !this._variantsPending) {") >= 0); // 流式/重答中内存唯一最新，跳过重读（重读抹流式气泡）
+  ok(
+    "sync.drift",
+    chatSrc.indexOf("const lost = cur.filter((m) => m && m.failed);") >= 0 &&
+      chatSrc.indexOf("if (fresh.length !== cur.length - lost.length) {") >= 0
+  ); // 条数对账扣除不入账的失败气泡——单实例回页条数恒等零触发，双实例漂移即重读
+  ok(
+    "sync.reload",
+    chatSrc.indexOf("const merged = fresh.concat(lost).map((m, i) => Object.assign({}, m, { id: \"m\" + (i + 1) }));") >= 0 &&
+      chatSrc.indexOf("this.msgSeq = merged.length + 1;") >= 0
+  ); // 重读装回 onLoad 同款 id 重排 + msgSeq 对齐；失败气泡原位保留尾部（微信发送失败的消息留在会话里等重试同款）
+  ok(
+    "sync.position",
+    chatSrc.indexOf("// 双实例账本回同步（v1.605.0") < chatSrc.indexOf("this._newBase = this.resolveNewBase();")
+  ); // 回同步在未读快照之前（无参 resolveNewBase 全文件唯此一处）——快照吃的是装回后的账，补看判尾不误判
+
   // ---- me.*：我的资料（头像昵称）----
   delete storage.aigf_me;
   eq("me.default", me.displayMe(), { nickname: "我", avatar: "", hasAvatar: false });
