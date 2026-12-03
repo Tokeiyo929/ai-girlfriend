@@ -18,6 +18,10 @@ const fsm = files.manager();
 const EFFORTS = ["low", "high", "max"];
 const EFFORT_LABELS = { low: "快", high: "均衡", max: "深想" };
 
+// 来电铃声三档档名（v1.538.0，微信 设置→新消息通知→来电铃声 同构）：数据行初始化与
+// action sheet 共用一份，store 存的是键名（ring/ring2/ring3），资产同名 wav 一一对应
+const RING_NAMES = { ring: "叮咚（默认）", ring2: "清脆双音", ring3: "柔和三音" };
+
 // 我的状态预设（v1.234.0，微信 我→状态 同构）：emoji+文案 4 列网格，点选即存她下一轮就知道
 const STATUS_PRESETS = [
   { emoji: "💼", label: "忙碌" },
@@ -67,6 +71,10 @@ Page({
     if (this._statusCloseTimer) clearTimeout(this._statusCloseTimer);
     if (this._statsCloseTimer) clearTimeout(this._statsCloseTimer);
     if (this._injectCloseTimer) clearTimeout(this._injectCloseTimer);
+    if (this._tonePrev) {
+      // 铃声试听即用即建即毁（v1.538.0）：页面销毁兜底同收，不留尾音
+      try { this._tonePrev.stop(); this._tonePrev.destroy(); this._tonePrev = null; } catch (e) { /* 已毁 */ }
+    }
   },
 
   onShow() {
@@ -101,6 +109,7 @@ Page({
       earpieceOn: store.loadEarpiece(),
       msgSoundOn: store.loadMsgSound(), // 消息提示音（v1.534.0，默认开微信同款）
       msgVibrateOn: store.loadMsgVibrate(), // 消息振动（v1.536.0，默认开微信同款）
+      ringToneName: RING_NAMES[store.loadRingTone()], // 来电铃声（v1.538.0，账上档即时显示）
       ttsVoiceIndex: Math.max(0, tts.VOICES.map((v) => v.id).indexOf(store.loadTtsVoice())), // 回页即刷新（同设置页家族口径）
       roleIndex: Math.max(0, roles.PRESETS.map((p) => p.key).indexOf(roles.loadRole())), // 回页即刷新（同设置页家族口径）
       roleLabel: roles.presetOf(roles.loadRole()).label,
@@ -252,6 +261,37 @@ Page({
     const on = store.saveMsgVibrate(!store.loadMsgVibrate());
     this.setData({ msgVibrateOn: on });
     wx.showToast({ title: on ? "她回复时振动一下" : "她回复时不再振动", icon: "none" });
+  },
+
+  // 来电铃声（v1.538.0，微信 设置→新消息通知→来电铃声 同构）：action sheet 选内置三档
+  // 即存即预览（选中那档播一遍试听，即用即建即毁不占长生命周期）——下一通她打来即按新档
+  // 响铃（chat 页 startCallinRing 读同一档），拨号回铃音是网络侧不受它管
+  onRingTone() {
+    const keys = Object.keys(RING_NAMES);
+    const cur = store.loadRingTone();
+    wx.showActionSheet({
+      itemList: keys.map((k) => RING_NAMES[k] + (k === cur ? " ✓" : "")),
+      success: (res) => {
+        const k = keys[res.tapIndex];
+        if (!k) return;
+        store.saveRingTone(k);
+        this.setData({ ringToneName: RING_NAMES[k] });
+        // 预览试听（微信选铃声同款）：播一遍选中档，即用即建即毁
+        if (this._tonePrev) {
+          try { this._tonePrev.destroy(); } catch (e) { /* 已毁 */ }
+        }
+        this._tonePrev = wx.createInnerAudioContext();
+        this._tonePrev.src = "/assets/wechat-chat/" + k + ".wav";
+        this._tonePrev.onEnded(() => {
+          try { this._tonePrev.destroy(); this._tonePrev = null; } catch (e) { /* 已毁 */ }
+        });
+        this._tonePrev.onError(() => {
+          try { this._tonePrev.destroy(); this._tonePrev = null; } catch (e) { /* 已毁 */ }
+        });
+        this._tonePrev.play();
+      },
+      fail() {}
+    });
   },
 
   // ---- 我的状态（v1.234.0，微信 我→状态 同构）：半屏预设面板点选即存，24h 自动结束 ----

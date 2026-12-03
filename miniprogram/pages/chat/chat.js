@@ -1698,7 +1698,9 @@ Page({
     if (this.unloaded) return;
     this.stopCallinRing();
     this._ringAudio = wx.createInnerAudioContext({ useWebAudioImplement: true });
-    this._ringAudio.src = "/assets/wechat-chat/ring.wav";
+    // 来电铃声档（v1.538.0，微信 设置→新消息通知→来电铃声 同构）：设置页选的档即时生效，
+    // 非法/未设归默认叮咚（store.loadRingTone 兜底）
+    this._ringAudio.src = "/assets/wechat-chat/" + store.loadRingTone() + ".wav";
     this._ringAudio.loop = true;
     this._ringAudio.play();
     this._ringVibTimer = setInterval(() => wx.vibrateShort({ type: "medium" }), 1200);

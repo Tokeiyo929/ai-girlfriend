@@ -4,6 +4,14 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.538.0 来电铃声选择
+
+断形：微信「设置→新消息通知→来电铃声」可以换铃，项目里她打来的语音/视频通话振铃（v1.532.0）永远只有一段 ring.wav 叮咚，听久了和系统闹钟混一起分不清谁在响，设置页也没有「来电铃声」行——铃声个性化这一格一直空着。
+
+修法：store.js 新增 loadRingTone/saveRingTone（aigf_ringtone，存档位名字符串只认内置三档，非法/未设都归默认 ring，异常静默同家族）；chat.js startCallinRing 的 src 改 `/assets/wechat-chat/" + store.loadRingTone() + ".wav"`（振铃链零分叉只换 src 来源，useWebAudioImplement/loop/1.2s 振动节奏原样）。assets 新增 ring2.wav（清脆双音 E6+A6 两记，0.7s 呼吸尾）/ring3.wav（柔和三音 C5-E5-G5 上行琶音），PCM 8kHz 16-bit 单声道同 ring.wav 家族格式，20ms 淡入淡出防爆音。设置页「来电铃声」行（振动行同款 weui-cell 家族）：action sheet 三档带当前档 ✓，选中即存即试听（即用即建即毁 onUnload 兜底同收不留尾音），文案随档刷新。收窄如实记：回铃音（v1.535.0）是拨号方等待音不归它管（微信铃声选择也是接听方本地响铃语义）。
+
+smoke 2306→2310（+4 钉 rt.store/rt.wire/rt.set/rt.assets，零改锚——ci.ring 锚里 src 行字面量变化按惯例改锚），README/changelog 同步 v1.538.0。
+
 - v1.537.0 语音连播：接用户目标「参考成熟的开源项目，不断迭代」——微信 未听语音连播 同构，断形：她连发几条语音没空一条条听时，点开一条听完就断在原地——微信 8.x 同场景点开一条未听语音，播完自动接放下一条未听语音顺着往下串（未读语音连播），几条连着的语音要手动一条条点，听语音的连贯体感一直缺着。底座全在现成链上：未听态（v1.521.0 played!==true 浅色）、播放核心 playVoiceOf（v1.444.0，未读点亮/进度/听筒/倍速全共用）——差的只是 onEnded 只复位不接链。chat.js：chainVoiceNext 新增——onEnded 复位后从刚播完这条（起播记 _voiceChainFrom）往后扫第一条 `role==="ai" && voicePath && !recalled && played!==true` 接 playVoiceOf（只往后找不回头，微信连播顺着聊天往下串同款；只链她侧，微信连播只串对方未读语音、自己发的从不自动续播同款；只认 voicePath，中间隔着时间分割线/灰字行不碍事）；收口三断：手动再点停止置 _voiceManualStop 掐断（微信再点一下是停住不接链）、起播清旗照常连、页面卸载同断不越页面续播；onError 语音已清理就地停住不跳条（清理语音链上下一条也听不了，如实收窄）。接链走 playVoiceOf 同一条播放核心零分叉——接上的那条自动点亮未听、走当前听筒/倍速档。smoke 2303→2306（+3 钉 vln.wire/vln.rule/vln.stop，零改锚——onEnded 行此前无钉锚），README/changelog 同步 v1.537.0。
 - v1.536.0 消息振动：接用户目标「参考成熟的开源项目，不断迭代」——微信 设置→新消息通知→振动 同构，断形：微信「新消息通知」里声音/振动是两档独立开关，v1.534.0 补了「声音」档后，「振动」档整条缺着——她回复落定只有声没有触感（微信同场景每条进来的消息带轻触感），设置页也没有「振动」行可关。store.js：loadMsgVibrate/saveMsgVibrate（aigf_msg_vibrate，读回 !== false 默认开——微信振动档默认开同款，与 loadMsgSound v1.534.0 同门同构），只管消息这一档，来电振铃（v1.532.0）独立不受它管（微信来电振动也是独立系统行为）。chat.js：msgBuzz 挂进 v1.534.0 落定行同门 `if (!failed && !cont) { runChatFx + msgTone + msgBuzz }`——她回复到了才振，失败轮/继续续写轮不振（没进来新消息，同 msgTone 口径），`wx.vibrateShort({type:"light"})` 微信消息轻触感同款。设置页「振动」开关行（消息提示音行同款 weui-cell 家族，点击翻转即存默认开，文案随档翻转，声音/振动两档独立微信同款分立）。smoke 2300→2303（+3 钉 vb.store/vb.wire/vb.set；snd.wire/fx.both 落定行锚同步补 msgBuzz 改锚、hp.count 触感计数锚 10→11），README/changelog 同步 v1.536.0。
 - v1.535.0 拨号回铃音：接用户目标「参考成熟的开源项目，不断迭代」——微信 拨号方回铃音 同构，断形：他主动拨的语音/视频通话（v1.429.0 ⊕ 语音/v1.460.0 视频）进通话页 2s「等待对方接听」全程无声——「她主动打来」这条线 v1.532.0 已补来电振铃，但「他拨出去」这条线的等待期里，他这侧什么都听不到——微信 8.x 同场景拨号方会一直听「嘟嘟」回铃音直到对方接通，拨出去的标志性体感（等待不是死寂）一直缺着，通话声音链的第三块（来电铃/消息音/回铃音）就齐了。call.js：startRingback 挂在 ringTimer 接 connect 的同分支（他拨的进页即响，她主动打来的 mode=incoming 已在聊天页接听、connect 早退进开场白链——接听动作已发生不振铃，同 v1.267.0 口径），回铃复用 `/assets/wechat-chat/ring.wav` 循环（与聊天页来电振铃同段——微信两侧铃声同族同款），`_backAudio` 即用即建即毁不占长生命周期、起播前重入守卫防叠音；收口两路全接：connect 她接了即停（接听铃声只属于拨号等待期，通话中无声）、hangup 振铃等待中挂断/onUnload 兜底同收。退役域零沾染：通话记录/未接来电灰字行底座（v1.528.0 口径）原样保留，只补拨号方向的体感层。smoke 2298→2300（+2 钉 bt.wire/bt.stop），README/changelog 同步 v1.535.0。

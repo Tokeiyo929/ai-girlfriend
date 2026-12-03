@@ -397,6 +397,28 @@ function saveMsgVibrate(on) {
   return on === true;
 }
 
+// ---- 来电铃声（v1.538.0，微信 设置→新消息通知→来电铃声 同构）：档位存键名字符串，
+// 只认内置三档（ring 默认叮咚/ring2 清脆双音/ring3 柔和三音），非法值都归默认——
+// 只管「她打来」的响铃档（chat 页来电振铃 v1.532.0 用它），拨号回铃音（v1.535.0）是
+// 网络侧嘟嘟不受它管（微信铃声选择也是接听方本地响铃语义） ----
+const RINGTONE_KEY = "aigf_ringtone";
+const RING_TONES = ["ring", "ring2", "ring3"];
+
+function loadRingTone() {
+  const v = storage.get(RINGTONE_KEY);
+  return RING_TONES.indexOf(v) >= 0 ? v : "ring"; // 非法/未设都归默认叮咚
+}
+
+function saveRingTone(v) {
+  const ok = RING_TONES.indexOf(v) >= 0 ? v : "ring";
+  try {
+    storage.set(RINGTONE_KEY, ok);
+  } catch (e) {
+    // storage 异常静默
+  }
+  return ok;
+}
+
 // ---- 聊天背景（v1.466.0，微信 右上角→聊天信息→设置当前聊天背景 同构）：图路径存字符串，
 // 空串即默认背景；路径挂 /aigf_bg 独立目录（聊天图清账本 cleanDir 不碰它） ----
 const CHAT_BG_KEY = "aigf_chatbg";
@@ -694,6 +716,7 @@ module.exports = {
   loadEarpiece, saveEarpiece,
   loadMsgSound, saveMsgSound,
   loadMsgVibrate, saveMsgVibrate,
+  loadRingTone, saveRingTone,
   loadChatBg, saveChatBg,
   loadMomentsCover, saveMomentsCover,
   loadMomentNotice, saveMomentNotice, appendMomentNotice, markMomentNoticeRead, dropMomentNoticeByPost,

@@ -153,6 +153,11 @@
       <view class="weui-cell__hd"><view class="weui-label">振动</view></view>
       <view class="weui-cell__bd tap-value">{{msgVibrateOn ? "已开启 · 她回复时振动一下" : "未开启 · 她回复时不再振动"}}</view>
     </view>
+    <!-- 来电铃声（v1.538.0，微信 设置→新消息通知→来电铃声 同构）：点开选档即存即试听——她下一通打来就按新档响铃（回铃音是网络侧不受它管） -->
+    <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="onRingTone">
+      <view class="weui-cell__hd"><view class="weui-label">来电铃声</view></view>
+      <view class="weui-cell__bd tap-value">{{ringToneName}} · 点击更换</view>
+    </view>
     <!-- 我的状态（v1.234.0，微信 我→状态 同构）：点开半屏预设面板，她下一轮就知道你现在的状态 -->
     <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="onStatusOpen">
       <view class="weui-cell__hd"><view class="weui-label">我的状态</view></view>
