@@ -261,6 +261,20 @@
   opacity: 0.4;
 }
 
+/* 静音钮（v1.541.0，微信通话静音键 同构）：态家族同免提——常态白底黑麦，静音态半透白
+   （麦克风关，微信同场景钮上见态） */
+.call-mic {
+  background: #ffffff;
+}
+
+.call-mic.off {
+  background: rgba(255, 255, 255, 0.32);
+}
+
+.call-mic.off .call-btn-ico {
+  opacity: 0.4;
+}
+
 .call-btn-ico {
   width: 60rpx;
   height: 60rpx;
@@ -319,6 +333,11 @@
 /* 视频态四钮排布：4×132+3×40=648rpx 收窄间距仍居中不出屏 */
 .call-btns.four {
   gap: 40rpx;
+}
+
+/* 视频态五钮排布（v1.541.0 补静音）：5×132+4×16=724rpx 再缩距不出屏 */
+.call-btns.five {
+  gap: 16rpx;
 }
 
 .call-cam,

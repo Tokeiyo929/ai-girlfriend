@@ -49,10 +49,10 @@
     </block>
     <view class="call-mode {{voiceMode ? '' : 'kb'}}" bindtap="toggleInputMode"></view>
   </view>
-  <!-- 底部圆钮（v1.429.6 双钮起家，v1.460.0 随视频通话扩到三/四钮，微信通话页同款）：
-       挂断红钮恒左、免提白钮恒右；语音态中间「切视频」（摄像机图标），视频态中间
-       「摄像头开关」（关态半透白）+「切语音」（循环箭头），图标内联 SVG -->
-  <view class="call-btns {{video ? 'four' : ''}}">
+  <!-- 底部圆钮（v1.429.6 双钮起家，v1.460.0 随视频通话扩到四钮，v1.541.0 补静音，微信通话页同款）：
+       挂断红钮恒左、免提白钮恒右；语音态中间「切视频」（摄像机图标）+「静音」，视频态中间
+       「摄像头开关」（关态半透白）+「切语音」（循环箭头）+「静音」，图标内联 SVG -->
+  <view class="call-btns {{video ? 'five' : 'four'}}">
     <view class="call-hangup call-btn" bindtap="hangup">
       <image class="call-btn-ico" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZmZmZiI+PHBhdGggZD0iTTEyIDljLTEuNiAwLTMuMTUuMjUtNC42LjcydjMuMWMwIC4zOS0uMjMuNzQtLjU2LjktLjk4LjQ5LTEuODcgMS4xMi0yLjY2IDEuODUtLjE4LjE4LS40My4yOC0uNy4yOC0uMjggMC0uNTMtLjExLS43MS0uMjlMLjI5IDEzLjA4Yy0uMTgtLjE3LS4yOS0uNDItLjI5LS43IDAtLjI4LjExLS41My4yOS0uNzFDMy4zNCA4Ljc4IDcuNDYgNyAxMiA3czguNjYgMS43OCAxMS43MSA0LjY3Yy4xOC4xOC4yOS40My4yOS43MSAwIC4yOC0uMTEuNTMtLjI5LjdsLTIuNDggMi40OGMtLjE4LjE4LS40My4yOS0uNzEuMjktLjI3IDAtLjUyLS4xLS43LS4yOC0uNzktLjczLTEuNjgtMS4zNi0yLjY2LTEuODUtLjMzLS4xNi0uNTYtLjUxLS41Ni0uOXYtMy4xQzE1LjE1IDkuMjUgMTMuNiA5IDEyIDl6Ii8+PC9zdmc+" />
     </view>
@@ -66,6 +66,9 @@
     </block>
     <view wx:else class="call-swap call-btn" bindtap="onModeToggle">
       <image class="call-btn-ico" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iIzE5MTkxOSIgZD0iTTUgNWg4YTIgMiAwIDAgMSAyIDJ2MTBhMiAyIDAgMCAxLTIgMkg1YTIgMiAwIDAgMS0yLTJWN2EyIDIgMCAwIDEgMi0yem0xMCA0LjVsNC4zLTIuNmExIDEgMCAwIDEgMS43Ljl2OC40YTEgMSAwIDAgMS0xLjcuOUwxNSAxNC41di01eiIvPjwvc3ZnPg==" />
+    </view>
+    <view class="call-mic call-btn {{muted ? 'off' : ''}}" bindtap="onMute">
+      <image class="call-btn-ico" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iIzE5MTkxOSIgZD0iTTEyIDE0YzEuNjYgMCAzLTEuMzQgMy0zVjVjMC0xLjY2LTEuMzQtMy0zLTMtMS42NiAwLTMgMS4zNC0zIDN2NmMwIDEuNjYgMS4zNCAzIDMgM3ptNS0zaC0yYzAgMi43Ni0yLjI0IDUtNSA1cy01LTIuMjQtNS01SDVjMCAzLjUzIDIuNjEgNi40MyA2IDYuOTJWMjFoMnYtMy4wOGMzLjM5LS40OSA2LTMuMzkgNi02LjkyeiIvPjwvc3ZnPg==" />
     </view>
     <view class="call-spk call-btn {{speakerOn ? '' : 'off'}}" bindtap="onSpeaker">
       <image class="call-btn-ico" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iIzE5MTkxOSI+PHBhdGggZD0iTTMgOXY2aDRsNSA1VjRMNyA5SDN6bTEzLjUgM2MwLTEuNzctMS4wMi0zLjI5LTIuNS00LjAzdjguMDVjMS40OC0uNzMgMi41LTIuMjUgMi41LTQuMDJ6TTE0IDMuMjN2Mi4wNmMyLjg5Ljg2IDUgMy41NCA1IDYuNzFzLTIuMTEgNS44NS01IDYuNzF2Mi4wNmM0LjAxLS45MSA3LTQuNDkgNy04Ljc3cy0yLjk5LTcuODYtNy04Ljc3eiIvPjwvc3ZnPg==" />

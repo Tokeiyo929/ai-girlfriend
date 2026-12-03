@@ -50,6 +50,7 @@ Page({
     thinking: false, // 她正在说（流式接收中）
     broken: false, // 这轮没送出去/没收到（通话中断线提示，再说话即重试）
     speakerOn: true, // 免提开（v1.429.6，与设置页「听筒播放语音」同一 storage 键反相）
+    muted: false, // 麦克风静音（v1.541.0，微信通话静音键 同构）：静音时按住说话发不出去
     voiceMode: true, // 语音输入态（v1.432.0 默认按住说话；切键盘兜底不方便出声时打字）
     recording: false, // 按住说话中
     transcribing: false, // 松手转写中（「她正在听…」）
@@ -269,6 +270,14 @@ Page({
     wx.setInnerAudioOption({ speakerOn: on, fail() {} });
   },
 
+  // 麦克风静音（v1.541.0，微信通话静音键 同构）：静音=关他这侧的「麦克风」，按住说话
+  // 压不响（微信同场景听不到你说话同款语义），键盘打字不走麦克风不受它管。录着/转写中
+  // 不翻档（松手收尾后再说）；不弹 toast——微信静音键点了就换态，态在钮上
+  onMute() {
+    if (this.data.recording || this.data.transcribing) return;
+    this.setData({ muted: !this.data.muted });
+  },
+
   // 说话（免提打字）：他这句立即上屏 + 进 transcript，她听完再答
   onSend() {
     const text = (this.data.draft || "").trim();
@@ -291,6 +300,11 @@ Page({
   // 通话页主打语音值得加）
   onTalkStart() {
     if (this.data.ringing || this.data.recording || this.data.transcribing) return;
+    if (this.data.muted) {
+      // 静音中压不响（v1.541.0，微信静音同语义）：他说的传不过去，轻提示一句在哪关
+      wx.showToast({ title: "麦克风已静音", icon: "none" });
+      return;
+    }
     if (this.data.thinking) {
       wx.showToast({ title: "她在说话，稍等", icon: "none" });
       return;
