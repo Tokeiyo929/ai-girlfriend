@@ -576,6 +576,17 @@ async function run() {
   await settle();
   assert.equal(other.data.streaming, false);
   assert.equal(describeCalls, 0, "表情包不进照片描述管线（[表情] 占位即已描述语义）");
+  // v1.567.0 表情卡长按菜单收窄（微信长按表情无保存图片/提取文字/复制 同构）：此前两侧表情卡
+  // 落图片菜单全项——添加到表情会把面板已有的图再拷一份重复入列（表情本就从面板清单来），
+  // 保存图片/提取文字是相册图语义不是表情语义，复制到 "[表情]" 占位无意义，她侧朗读也念占位
+  actionSheetPick = "__none__"; // 按文本选点匹配不到任何项=tapIndex -1，只记录菜单不触发分支
+  other.onUserMsgLongPress({ currentTarget: { dataset: { id: stickerMsg.id } } });
+  assert.ok(lastSheetItems.indexOf("收藏") >= 0 && lastSheetItems.indexOf("保存图片") < 0 && lastSheetItems.indexOf("提取文字") < 0 && lastSheetItems.indexOf("添加到表情") < 0 && lastSheetItems.indexOf("复制") < 0, "我侧表情卡长按收窄：只留收藏，无保存图片/提取文字/添加到表情/复制");
+  other.messages.push({ id: "stAiMenu", role: "ai", content: "[表情]", sticker: true, imgPath: "/tmp/st-ai.png", ts: Date.now() });
+  other.onAiMsgLongPress({ currentTarget: { dataset: { id: "stAiMenu" } } });
+  assert.ok(lastSheetItems.indexOf("收藏") >= 0 && lastSheetItems.indexOf("复制") < 0 && lastSheetItems.indexOf("保存图片") < 0 && lastSheetItems.indexOf("提取文字") < 0 && lastSheetItems.indexOf("添加到表情") < 0 && lastSheetItems.indexOf("朗读") < 0, "她侧表情卡长按收窄：只留收藏，无图片全项与朗读（[表情] 占位不可念）");
+  other.messages.pop(); // 注入的临时卡不留账，防污染后续锚
+  actionSheetPick = null;
   other.setData({ stickerPreview: stickers[0] }); // v1.522.0 删除入口搬进大图预览浮层，路径从预览态取
   other.removeSticker();
   assert.deepEqual(store.loadStickers(), [], "showModal 确认后从清单移除（v1.522.0 路径改从预览态取）");

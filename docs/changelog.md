@@ -4,6 +4,11 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.567.0 表情卡长按菜单收窄
+- **断形**：表情气泡（imgPath+sticker）此前落两侧长按的图片分支全菜单——「复制」复制到的是 "[表情]" 占位字（v1.462.0 [视频] 占位复制无意义、v1.563.0 五卡收窄同家族），「保存图片」「提取文字」是相册图语义微信长按表情根本不出，最实的是「添加到表情」：表情本就从面板清单来（我侧 ⊕ 发出、她侧 sticker.js decide 挑图），stickerFromMsg 无条件拷贝等于把面板已有的图再入一份重复清单；她侧朗读守卫 `!m.voicePath && !isCardMsg(m)` 漏 sticker，点开念 "[表情]" 占位（v1.563.0 卡牌占位不可念同病）。两侧同病，属菜单口径家族漏配。
+- **修法**：她侧菜单 ternary 头插 `m.sticker && !m.recalled ? ["收藏"]` 分支（图片分支前位），我侧 imgPath 分支前插同款 `else if (m.sticker)` 只留「收藏」；朗读守卫补 `&& !m.sticker`；引用/搜一搜/置顶/提醒/贴表情等家族项不动（同 v1.563.0 五卡口径不碰）；图片消息的「添加到表情」（v1.461.0）不受影响——收窄只认 sticker 卡。
+- **验证**：smoke 2368→2369（+1 钉 st.menu 两侧分支+朗读守卫；cm.menu 收窄计数随表情分支 2→3、cm.tts/rd.ui 随守卫串改锚，零删钉），README/changelog 同步 v1.567.0。
+
 ### v1.566.0 表情消息改引用聊天图拷贝
 - **断形**：表情气泡（我侧 sendSticker v1.191.0、她跟甩 v1.527.0）的 imgPath 都直接引用 /aigf_sticker 原件，而表情目录的 keepSet 就是表情清单——面板里删掉那张表情后，下次打开面板的 cleanDir 会把原件当孤儿回收，聊天里已发的气泡从此破图。removeSticker 确认弹窗自述「删除后聊天里已发的表情不受影响」，实现却会把图删掉，两侧同病；账本引用的图必须在聊天图目录本就是既有则（consumeFavResend 收藏再发、persistChatPhoto 照片同管线），表情是家族漏配。
 - **修法**：我侧 sendSticker 发出前 `persistChatPhoto(path, null)` 拷一份进 /aigf_chat，气泡引用拷贝（`dest || path`，拷贝失败退回原路径不因存储问题发不出去）；她跟甩落卡前同样拷（requestAi 本就 async，`await this.persistChatPhoto(st.sticker, null)` 后 `imgPath: herDest || st.sticker`）——两侧气泡都跟聊天图生命周期走（删消息/清账本才回收），面板删表情只动清单与原件；已存旧表情消息是落库引用不回填（同 v1.558/561/564 增量不补旧口径）。chat-page 贴纸锚同步：sendSticker 改异步后补 settle，断言改按 user 侧过滤定位（她回敬的卡概率占位不再误踩）。
