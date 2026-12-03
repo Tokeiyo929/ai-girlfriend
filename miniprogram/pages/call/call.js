@@ -56,6 +56,7 @@ Page({
     voiceReady: true, // siliconKey 已配置（false 时字幕区顶挂灰字提示，见 call-mute）
     video: false, // 视频通话态（v1.460.0，mode=video 进来即开；切语音可收、切视频可重开）
     camOpen: false, // 我画面开（scope.camera 授权后才真开，拒绝授权自动关窗降级）
+    camPos: "front", // 摄像头朝向（v1.539.0，front/back 可翻；点小窗翻转，切语音再回来不重置）
     photoIdx: 0, // 她画面照片轮播下标
     photoSrc: "" // 当前她画面图源（心动相册照片，空=回退大头像）
   },
@@ -237,6 +238,12 @@ Page({
       return;
     }
     this.setData({ camOpen: !this.data.camOpen });
+  },
+
+  // 翻转摄像头（v1.539.0，微信视频通话点自己小窗翻转前后摄同款）：只翻朝向不动开窗——
+  // 开窗态点小窗即翻（关窗态点仍走 onCamToggle 开画面）；切语音收画面再回来保持上次朝向
+  onCamFlip() {
+    this.setData({ camPos: this.data.camPos === "front" ? "back" : "front" });
   },
 
   // 切语音/视频（微信视频通话同款）：切语音收画面省电（轮播也停），切视频重开画面轮；

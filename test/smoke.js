@@ -4974,6 +4974,11 @@ asyncTests.push(async function testCall() {
   eq("call.fmt", (callSrc.indexOf('return (m < 10 ? "0" + m : "" + m) + ":" + (s < 10 ? "0" + s : "" + s);') >= 0), true); // 时长两位补零 mm:ss（微信通话计时同款）
   ok("call.speaker", callWxml.indexOf("call-btns") >= 0 && callWxml.indexOf('bindtap="onSpeaker"') >= 0 && callWxml.indexOf("data:image/svg+xml;base64") >= 0 && callSrc.indexOf("onSpeaker() {") >= 0 && callSrc.indexOf("store.saveEarpiece(!on)") >= 0 && callSrc.indexOf("store.loadEarpiece()") >= 0 && callSrc.indexOf("wx.setInnerAudioOption({ speakerOn: on, fail() {} })") >= 0, "底部双圆钮（v1.429.6，微信语音通话同款：挂断红左+免提白右，图标内联 SVG）：免提态与设置页「听筒播放语音」同一 storage 键反相，进通话按存量生效+翻转即存+setInnerAudioOption 即时切换（下句 TTS 跟随），微信式静默换态不弹 toast");
 
+  // 视频态摄像头翻转（v1.539.0，微信视频通话点自己小窗翻转前后摄同款）：device-position
+  // 从硬编码 front 改绑 camPos，开窗态点小窗即翻；关窗态点仍走 onCamToggle 开画面
+  ok("cv.wire", callWxml.indexOf('device-position="{{camPos}}"') >= 0 && callWxml.indexOf('bindtap="onCamFlip"') >= 0 && callWxml.indexOf('class="call-video-cam call-video-cam-off" bindtap="onCamToggle"') >= 0 && callSrc.indexOf('camPos: "front"') >= 0, "摄像头朝向绑定 camPos（默认 front 微信视频通话同款起手）+开窗态小窗挂 onCamFlip、关窗态仍 onCamToggle——同一块小窗两个态两个动作（关窗点=开画面，开窗点=翻摄像头）");
+  ok("cv.rule", callSrc.indexOf('onCamFlip() {') >= 0 && callSrc.indexOf('this.setData({ camPos: this.data.camPos === "front" ? "back" : "front" });') >= 0 && callSrc.indexOf("camPos === \"front\" ? \"back\" : \"front\"") >= 0 && callSrc.indexOf('camPos: "front", // 摄像头朝向') >= 0, "翻转只翻朝向不动开窗（camOpen 原样，翻过去再翻回来两个方向都有）；切语音收画面再切回视频不重置朝向（上次翻到哪还是哪，微信同款）");
+
   // v1.512.0 通话收起悬浮条（微信 通话中切回聊天页顶部绿条 同构）：收起=通话页不销毁，
   // navigateTo 再开聊天实例压顶；绿条秒轮询跟通话计时，点击揭回；挂断链零改
   const cbSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/callBridge.js", "utf-8");

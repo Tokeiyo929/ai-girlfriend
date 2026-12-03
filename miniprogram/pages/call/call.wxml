@@ -2,11 +2,12 @@
      （等待对方接听…/对方正在说话…/计时），通话对话轻字幕+底部按住说话/打字两态+红键挂断 -->
 <view class="call-page">
   <!-- 视频画面层（v1.460.0，微信视频通话同构）：接通后全屏她的画面（心动相册照片轮播，
-       无照片回退大头像，再回退灰人像）；右下我画面 <camera> 小窗，关窗态点一下重开 -->
+       无照片回退大头像，再回退灰人像）；右下我画面 <camera> 小窗，关窗态点一下重开，
+       开窗态点一下翻前后摄（v1.539.0，微信点自己小窗翻转同款） -->
   <view wx:if="{{video && !ringing}}" class="call-video">
     <image wx:if="{{photoSrc || avatarSrc}}" class="call-video-feed" src="{{photoSrc || avatarSrc}}" mode="aspectFill" binderror="onPhotoFail" />
     <image wx:else class="call-video-feed call-avatar-fb" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSI4LjgiIHI9IjQuMSIgZmlsbD0iI0IyQjJCMiIvPjxwYXRoIGQ9Ik0xMiAxNS4yYy00LjQgMC03LjggMi43LTcuOCA2LjZ2LjZoMTUuNnYtLjZjMC0zLjktMy40LTYuNi03LjgtNi42eiIgZmlsbD0iI0IyQjJCMiIvPjwvc3ZnPg==" mode="aspectFill" />
-    <camera wx:if="{{camOpen}}" class="call-video-cam" device-position="front" flash="off" resolution="medium" />
+    <camera wx:if="{{camOpen}}" class="call-video-cam" device-position="{{camPos}}" flash="off" resolution="medium" bindtap="onCamFlip" />
     <view wx:else class="call-video-cam call-video-cam-off" bindtap="onCamToggle">开画面</view>
   </view>
   <view class="call-top">
