@@ -28,12 +28,17 @@
     <view class="call-status">{{ringing ? "等待对方接听…" : (thinking ? "对方正在说话…" : timeLabel)}}</view>
   </view>
 
-  <!-- 通话轻字幕：微信原生通话无字幕，这里是听不清时的兜底（免提打字场景必要） -->
-  <scroll-view class="call-lines" scroll-y scroll-into-view="call-l{{lines.length - 1}}" scroll-anchoring>
+  <!-- 通话轻字幕：微信原生通话无字幕，这里是听不清时的兜底（免提打字场景必要）。
+       贴底跟随（v1.585.0，聊天页 chatgpt-web 模式同构）：锚值不变 scroll-into-view 不重
+       触发——流式期间 curText 每增量长高而锚钉在最后一行已上屏文本，字幕尾巴顶出屏；
+       两个零高哨兵交替当锚，翻转即重贴底，上滑回看取消跟随、下滑近底恢复 -->
+  <scroll-view class="call-lines" scroll-y scroll-into-view="{{callAnchor}}" scroll-anchoring bindscroll="onCallScroll">
     <view wx:for="{{lines}}" wx:key="index" id="call-l{{index}}"
       class="call-line {{item.who === 'me' ? 'line-me' : 'line-her'}}">{{item.text}}</view>
     <view wx:if="{{thinking && curText}}" class="call-line line-her">{{curText}}</view>
     <view wx:if="{{broken}}" class="call-broken">信号断了，再和她说一句试试</view>
+    <view id="call-end-a" class="call-end" />
+    <view id="call-end-b" class="call-end" />
   </scroll-view>
 
   <!-- 语音就绪提示（v1.432.0）：siliconKey 没配/占位时灰字顶挂，降级可见 -->

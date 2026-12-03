@@ -101,6 +101,11 @@
   text-align: center;
 }
 
+/* 贴底哨兵（v1.585.0）：零高交替锚，不占视觉空间只供 scroll-into-view 翻转重触发 */
+.call-end {
+  height: 0;
+}
+
 /* 底部：按住说话/打字两态 + 微信同款双圆钮（挂断红左、免提白右） */
 .call-bottom {
   display: flex;

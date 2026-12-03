@@ -4,6 +4,9 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.585.0
+- 通话字幕贴底跟随 v1.585.0——流式尾巴出屏与上滑硬拽齐修（聊天页 chatgpt-web 模式同构） 参照成熟开源项目，断形：通话页字幕区是裸 `scroll-into-view` 锚 `call-l{lines.length-1}`——锚值只在 `lines.length` 变化时才变，scroll-into-view 属性值不变不重触发；流式期间 `curText`（v1.463.0 共用 chatStream）每增量 setData 长高而锚钉在最后一行**已上屏**文本，字幕尾巴持续顶出屏——通话字幕的存在意义是「听不清时的兜底」，她说的话正在流式生成而你只能看到开头；且用户上滑回看时新行 push 改变锚值被硬拽回底部，无取消跟随机制（聊天页同场景早已是 chatgpt-web 模式：上滑取消跟随、下滑近底恢复）。修法：聊天页 follow 体系同构到通话页——两个零高哨兵 `call-end-a/b` 交替当锚（翻转即重贴底，同位不跳动），`flipAnchor` 双挂点（push 新行 + onDelta 每增量），`onCallScroll` 镜像聊天页口径（上滑>10px 取消跟随、下滑>10px 且近底恢复，dist 520 保守折算小视口更宽松无害），follow=false 时 flipAnchor 早退不拽人。smoke 2400→2401（+1 钉 call.follow：wxml 哨兵/绑定+js flipAnchor/双挂点/滚动守卫+wxss 零高样式合钉），README/changelog 同步 v1.585.0
+
 ### v1.584.0
 - 通话按下即停播 v1.584.0——半双工反馈回路断开（对讲机 barge-in 同构） 参照成熟开源项目，断形：通话页 `onFinish` 先 `thinking:false` 再异步 `speak()`（TTS 合成 1-3s + 播放数秒），播放窗内 `thinking` 已 false，onTalkStart 守卫全放行——用户按住说话时她的 TTS 正从喇叭播出，**录音把她的话混进转写**，ASR 产出人声混合串当用户消息发回她（反馈回路）。对照成熟对讲/开源语音助手模式：push-to-talk 标配 barge-in（按下即停播打断对方）。修法：onTalkStart 守卫列末尾、recorder.start 前置 `audio.stop()`——按下即停她的播；文字已上屏进账（先 push 后 speak）停播不丢账只是这句没念完；未在播是无害空操作，静音/她在流式生成中被挡时不打断（thinking 阶段「稍等」守卫原样，打断只发生在播放阶段）。smoke 2399→2400（+1 钉 call.barge-in：barge-in 注释+audio.stop 锚+recorder.start 连排合钉），README/changelog 同步 v1.584.0
 

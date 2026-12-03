@@ -47,6 +47,8 @@ Page({
     seconds: 0,
     timeLabel: "00:00",
     lines: [], // 通话对话 [{who:"me"|"her", text}]
+    callAnchor: "call-end-a", // 字幕贴底锚（v1.585.0，聊天页 follow 体系同构）：零高哨兵交替当锚
+    follow: true, // 贴底跟随中（上滑回看取消、下滑近底恢复，chatgpt-web 模式）
     draft: "",
     thinking: false, // 她正在说（流式接收中）
     broken: false, // 这轮没送出去/没收到（通话中断线提示，再说话即重试）
@@ -406,6 +408,30 @@ Page({
 
   push(who, text) {
     this.setData({ lines: this.data.lines.concat({ who, text }) });
+    this.flipAnchor(); // 新行上屏贴底（v1.585.0，follow 时）
+  },
+
+  // 字幕贴底跟随（v1.585.0，聊天页 chatgpt-web 模式同构）：锚值不变 scroll-into-view
+  // 不重触发——流式期间 curText 每增量长高而锚钉在最后一行已上屏文本，字幕尾巴顶出
+  // 屏（听不清兜底看的就是尾）；两个零高哨兵交替当锚，翻转即重贴底。上滑回看取消跟随
+  // （新行不拽人），下滑近底恢复（dist 口径同聊天页 520 保守视景折算，小视口更宽松无害）
+  flipAnchor() {
+    if (!this.data.follow) return;
+    this._anchorFlip = !this._anchorFlip;
+    this.setData({ callAnchor: this._anchorFlip ? "call-end-b" : "call-end-a" });
+  },
+
+  onCallScroll(e) {
+    const top = e.detail.scrollTop;
+    const last = this._lastTop === undefined ? top : this._lastTop;
+    const delta = top - last;
+    this._lastTop = top;
+    if (delta < -10) {
+      if (this.data.follow) this.setData({ follow: false });
+    } else if (delta > 10 && !this.data.follow) {
+      const dist = e.detail.scrollHeight - top - 520;
+      if (dist < 80) this.setData({ follow: true });
+    }
   },
 
   // 她的一轮：payload 全在编排层（系统块 + 窗口），通语境叮嘱走 sysExtra；
@@ -423,7 +449,10 @@ Page({
       settings: this.settings,
       ingredients: payload, // v1.423.0 拼装上云：buildPayload 产的原料，服务端拼 system
       onDelta: (piece, full) => {
-        if (!this.destroyed) this.setData({ curText: full });
+        if (!this.destroyed) {
+          this.setData({ curText: full });
+          this.flipAnchor(); // 流式尾巴跟随（v1.585.0，锚值不变不重触发）
+        }
       },
       onFinish: (full) => {
         if (this.destroyed) return;
