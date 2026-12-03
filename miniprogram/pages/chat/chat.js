@@ -2638,6 +2638,12 @@ Page({
       : isCardMsg(m) ? ["收藏"] // 卡牌菜单收窄（v1.563.0）：占位复制无意义（v1.462.0 视频同款先例），微信长按文件/链接/名片/位置/歌曲也无复制项
       : isPureEmoji(m.content) ? ["收藏"] : ["复制", "收藏"]; // 纯 emoji 无词可复制（v1.509.0 微信纯表情菜单同构）
     const last = this.messages[this.messages.length - 1];
+    // 纯文本回复判定（v1.578.0）：重新生成/继续是她的话的文字层动作，媒体/卡牌条不出——
+    // 重新生成把「[表情]」「[视频]」裸占位收进变体库（prepareRegeneration variants:[m.content]），
+    // 滑回旧变体 onVariantSwipe m.content=variants[idx] 把占位写回文本气泡并落账进模型上下文
+    // （占位不冒充可引用文本 v1.577 同家族第四刀）；继续以占位为前缀续写同病。她的 TTS 语音
+    // 同不出：变体滑回只剩转写文，音频层丢失（媒体回复没有纯文本变体语义）
+    const isTextReply = !m.sticker && !m.imgPath && !m.voicePath && !m.videoPath && !isCardMsg(m);
     if (!this.data.streaming) {
       // 引用收窄（v1.576.0，他侧长按引用口径镜像）：视频条不出——「[视频]」占位无从摘录，引用会把
       // 占位字面写进摘录并随 quoteExtra 送进模型（占位不冒充可引用文本，v1.574 结算收窄家族）；
@@ -2646,10 +2652,10 @@ Page({
       // messageComposer）无配文可摘，引用条显裸占位、quoteExtra 送「她引用了你说的「[表情]」」——
       // v1.576 自述「表情 caption 摘原文」是错误前提（caption 从不存在），v1.563 五卡复合带文件名不算同款
       if (!m.videoPath && !m.sticker) items.push("引用");
-      if (last && last.id === m.id) items.push("重新生成");
+      if (last && last.id === m.id && isTextReply) items.push("重新生成");
       // 继续（v1.239.0，SillyTavern/ChatGPT-Web Continue 同构）：她的最后一条回复像被截断时
-      // 长按出「继续」——保留原文做前缀接着流式续写，与重新生成互为邻居
-      if (last && last.id === m.id) items.push("继续");
+      // 长按出「继续」——保留原文做前缀接着流式续写，与重新生成互为邻居（v1.578.0 同守卫）
+      if (last && last.id === m.id && isTextReply) items.push("继续");
       // 翻译（v1.199.0，微信长按→翻译同构）：外文消息出「翻译」，译过了出「不翻译」；
       // 中文消息（含 CJK 即视为已懂）不出项，微信对中文也不出
       if (m.translated) items.push("不翻译");

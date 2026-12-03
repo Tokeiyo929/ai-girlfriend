@@ -4,6 +4,11 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.578.0
+- 重新生成/继续收窄纯文本回复 v1.578.0——占位不冒充可变体文本（家族第四刀） 同构，断形：她侧长按菜单「重新生成/继续」只挂 last 守卫不挂媒体守卫——她的表情/图/语音/视频/卡牌条作为最后一条回复时两动作照出：①重新生成 prepareRegeneration 把 m.content（表情恒「[表情]」、视频恒「[视频]」、语音占位「[语音]」）收进变体库 variants，滑回旧变体 onVariantSwipe m.content=variants[idx] 把裸占位写回新文本气泡并落库进模型上下文（占位不冒充家族在变体面的漏网）；②继续以占位为前缀续写，气泡 content 变「[表情]+续写」污染表情卡账本。她的 TTS 语音同不出：变体滑回只剩转写文，音频层丢失——媒体回复没有纯文本变体语义，重新生成/继续是她的话的文字层动作（引用/朗读/复制同家族收窄位）。修法：isTextReply 判定（!sticker/!imgPath/!voicePath/!videoPath/!isCardMsg）插 last 守卫列，两 push 同守卫排列；编辑不动（用户主动改写非冒充）。同批勘误 historySearch v1.568 注释「她跟甩的卡 content 是真实配文」错误前提（sticker.decide text 恒「[表情]」无配文，她侧表情本就被 === 判定拦住，注释误导不误行）——v1.569/576/568 三处同款错误前提至此全清。smoke 2388→2389（+1 钉 rg.text-only，rg.streaming-guard/ct.menu 改锚 2），README/changelog 同步 v1.578.0
+
+### v1.577.0
+
 ### v1.577.0
 - 引用守卫补 !m.sticker v1.577.0——占位不冒充可引用文本（家族第三刀，两侧同口径） 同构，断形：两侧长按菜单「引用」守卫只拦 videoPath 不拦 sticker——两侧表情 content 恒「[表情]」（v1.527.0 sticker.decide 挑图 text 固定、messageComposer 落账同字，表情从无配文），长按引用把裸占位写进摘录条、随 quoteExtra 送进模型成「她引用了你说的「[表情]」」（v1.574 占位冒充可结算文本家族在引用面的漏网）；v1.576 自述「表情 caption 摘原文，两侧语义一致」是错误前提（caption 从不存在，与 v1.569 注释「她跟甩的卡配文真实照显/recordTextOf 透传」同一错误——recordTextOf imgPath 行先拦返空串并无透传）。v1.576 划的分界线本来就含表情：五卡复合「[文件] 名字」带文件名有真信息不算，裸「[表情]」与「[视频]」同类无字可摘；微信引用条对表情显图，纯文本引用条显裸占位即降级占位。修法：两侧引用 push 各补 !m.sticker（她侧 2643 他侧 2743，同守卫排列），previewOf 注释与 v1.569 记录同批勘误；图片带照片描述/语音带转写文/五卡复合的引用口径不动。smoke 2388 不增减（qr.menu/uq.menu 改锚 2），README/changelog 同步 v1.577.0
 

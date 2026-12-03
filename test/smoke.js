@@ -3950,7 +3950,10 @@ asyncTests.push(async function testRegenerate() {
   const session = require("fs").readFileSync(__dirname + "/../miniprogram/application/chatSession.js", "utf-8");
   ok("rg.sheet", src.indexOf("onAiMsgLongPress") >= 0 && src.indexOf("wx.showActionSheet") >= 0 && src.indexOf('items.push("重新生成")') >= 0);
   ok("rg.last-guard", src.indexOf("const last = this.messages[this.messages.length - 1];") >= 0 && src.indexOf("last.id !== m.id") >= 0);
-  ok("rg.streaming-guard", src.indexOf("if (!this.data.streaming) {") >= 0 && src.indexOf('if (last && last.id === m.id) items.push("重新生成")') >= 0);
+  ok("rg.streaming-guard", src.indexOf("if (!this.data.streaming) {") >= 0 && src.indexOf('if (last && last.id === m.id && isTextReply) items.push("重新生成")') >= 0);
+  // v1.578.0 纯文本回复才出重新生成/继续：媒体/卡牌条不收进变体库——「[表情]」「[视频]」
+  // 裸占位滑回旧变体时 m.content=variants[idx] 写回文本气泡并落账进模型上下文（v1.577 同家族）
+  ok("rg.text-only", src.indexOf('const isTextReply = !m.sticker && !m.imgPath && !m.voicePath && !m.videoPath && !isCardMsg(m);') >= 0 && src.indexOf('if (last && last.id === m.id && isTextReply) items.push("继续")') >= 0, "重新生成/继续同守卫 isTextReply（媒体/卡牌条不出）：占位不冒充可续写/可变体文本，她的 TTS 语音滑回只剩转写文音频丢失，媒体回复没有纯文本变体语义");
   ok("rg.resend", (src.indexOf("const history = this.messages.slice(0, -1);") >= 0 && src.indexOf("store.saveHistory(history);") >= 0 && src.indexOf("this.requestAi(history);") >= 0) || (src.indexOf("prepareRegeneration") >= 0 && session.indexOf("history: list.slice(0, -1)") >= 0 && src.indexOf("store.saveHistory(next.history);") >= 0));
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   ok("rg.wxml-hook", wxml.indexOf('bindlongpress="onAiMsgLongPress"') >= 0 && wxml.indexOf('bindlongpress="onUserMsgLongPress"') >= 0); // 她的走菜单，他的走复制/撤回菜单
@@ -4861,7 +4864,7 @@ asyncTests.push(async function testMarkdown() {
   })(), "#### 到 ###### 命中标题钳到 level 3（解析层钳位 wxml/样式零改），####### 七个仍非法落段落字面量，1-3 级语义不变");
 
   // ---- 继续生成（v1.239.0，SillyTavern/ChatGPT-Web Continue 同构）：她最后一条回复像被截断时长按「继续」，原文做前缀流式续写 ----
-  ok("ct.menu", src.indexOf('if (last && last.id === m.id) items.push("重新生成");') >= 0 && src.indexOf('if (last && last.id === m.id) items.push("继续");') >= 0 && src.indexOf("this.continueReply(m);") >= 0, "长按菜单「继续」紧邻「重新生成」（last 守卫同款），pick 接线 continueReply");
+  ok("ct.menu", src.indexOf('if (last && last.id === m.id && isTextReply) items.push("重新生成");') >= 0 && src.indexOf('if (last && last.id === m.id && isTextReply) items.push("继续");') >= 0 && src.indexOf("this.continueReply(m);") >= 0, "长按菜单「继续」紧邻「重新生成」（last+isTextReply 守卫同款 v1.578.0），pick 接线 continueReply");
   ok("ct.call", (src.indexOf("this._continuePending = { msg: m, base: m.content };") >= 0 && src.indexOf('content: "继续"') >= 0 && src.indexOf('id: "__cont"') >= 0) || (src.indexOf("prepareContinuation") >= 0 && src.indexOf("this._continuePending = next.pending;") >= 0 && src.indexOf("next.note") >= 0 && src.indexOf('content: "继续"') >= 0 && src.indexOf('id: "__cont"') >= 0), "continueReply 记原文前缀挂账 + requestAi 内部补临时「继续」user 消息（重试自动重带）+ sysExtra 续写指令");
   ok("ct.reuse", src.indexOf("const cont = this._continuePending || null;") >= 0 && src.indexOf("const aiMsg = cont ? cont.msg :") >= 0 && src.indexOf("this.setMessages(cont ? hist : hist.concat(aiMsg)") >= 0 && src.indexOf("attempt0 === 0 && !cont") >= 0, "requestAi 复用原气泡不新建（setMessages 不 concat 新 ai 气泡），浮条不重复计（同一轮延续）");
   ok("ct.merge", (src.indexOf('? cont.base + (finalText || "")') >= 0 && src.indexOf("this.updateBubble(aiMsg, content, failed && !cont);") >= 0 && src.indexOf('this.messages.filter((x) => x.id !== "__cont")') >= 0 && src.indexOf("this._continuePending = null;") >= 0) || (src.indexOf("chatSession.finalContent") >= 0 && session.indexOf("function finalContent") >= 0 && session.indexOf("function stripContinue") >= 0), "气泡内容=原文前缀+续写全文；失败/取消保留 base+已出部分不挂失败标记（原文永远在）；落库滤临时「继续」消息不入账本；落定即清挂账");
