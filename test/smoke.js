@@ -5725,7 +5725,8 @@ asyncTests.push(async function testFavResend() {
   ok("fr.sheet", favSrc.indexOf("const onlyDelete = merged || deadFile || !!target.link || !!target.contact || !!target.location || !!target.song;") >= 0 && favSrc.indexOf('itemList: onlyDelete ? ["删除"] : ["再发一次", "删除"]') >= 0 && favSrc.indexOf("if (!onlyDelete && res.tapIndex === 0) this.resend(target);") >= 0 && favSrc.indexOf("res.tapIndex === (onlyDelete ? 0 : 1)") >= 0, "长按菜单 [再发一次, 删除]；聊天记录卡（v1.451.0 多选合并收藏）、她发文件卡（v1.454.0，无本体再发只会发出空卡）、链接条（v1.455.0，项目内我侧无链接消息形态再发无处可发）与名片/位置/歌卡（v1.456.0，同款再发无处可发）只出删除——没有再发一次的价值");
   ok("fr.handoff", (favSrc.indexOf('setStorageSync("favResend"') >= 0 || favSrc.indexOf('handoffs.put("favResend"') >= 0) && favSrc.indexOf("handoffs.backToChat();") >= 0 && favSrc.indexOf("content: target.content") >= 0 && favSrc.indexOf("imgPath: target.imgPath") >= 0, "只交接不落库，回聊天页消费（v1.602.0 错页落空修直、v1.603.0 升栈深自适应 backToChat，fr.return/hf.backchat 断形钉详述）");
   ok("fr.return", favSrc.indexOf("handoffs.backToChat();") >= 0 && favSrc.indexOf("再发一次回聊天页（v1.602.0 错页落空修直，v1.603.0 升栈深自适应 backToChat）") >= 0, "再发一次错页落空修直（v1.602.0 深度 3、v1.603.0 升任意深度）：resend 注释承诺「返回聊天页」但裸 navigateBack 只弹一层——收藏页多个入口（聊天页 goFavorites 栈深 2 / 资料页 goFavorites 栈深 3 / 朋友圈→资料页中转栈深 5），落不到聊天页则交接键挂在箱里等下次聊天页 onShow 才兑现（隔天冷启后一条他早忘了要转发的话无主冒出+她还接话，微信转发当场完成 同构破）；v1.602 delta-2 只盖深度 3，深栈残留由 v1.603 backToChat 栈深自适应收口（hf.backchat 详述）");
-  ok("hf.backchat", require("fs").readFileSync(__dirname + "/../miniprogram/application/handoffs.js", "utf-8").indexOf("function backToChat() {") >= 0 && require("fs").readFileSync(__dirname + "/../miniprogram/application/handoffs.js", "utf-8").indexOf('p.route === "pages/chat/chat"') >= 0 && require("fs").readFileSync(__dirname + "/../miniprogram/application/handoffs.js", "utf-8").indexOf("pages.length - 1 - idx") >= 0 && require("fs").readFileSync(__dirname + "/../miniprogram/pages/search/search.js", "utf-8").indexOf("handoffs.backToChat(); // 栈深自适应（v1.603.0）") >= 0 && favSrc.indexOf("handoffs.backToChat();") >= 0, "交接返回栈深自适应（v1.603.0）：backToChat 用 getCurrentPages 找聊天页下标反推 delta（pages.length-1-idx），任意深度直达——delta-2 硬编码（v1.188.0 search jumpBack/v1.602.0 favorites resend）只盖栈深 ≤3，朋友圈中转深栈 chat→profile→moments→profile→search/favorites（深度 5，朋友圈相册点她头像再进资料页是微信同款路径）落在 moments，键挂回箱里延迟引爆（fr.return 同族残留）；栈里无聊天页（理论边界）退逐层弹+redirectTo 兜底（profile.js:157 同款尾）；search.jumpBack/favorites.resend 双站收口");
+  ok("hf.backchat", require("fs").readFileSync(__dirname + "/../miniprogram/application/handoffs.js", "utf-8").indexOf("function backToChat() {") >= 0 && require("fs").readFileSync(__dirname + "/../miniprogram/application/handoffs.js", "utf-8").indexOf('pages[i].route === "pages/chat/chat"') >= 0 && require("fs").readFileSync(__dirname + "/../miniprogram/application/handoffs.js", "utf-8").indexOf("pages.length - 1 - idx") >= 0 && require("fs").readFileSync(__dirname + "/../miniprogram/pages/search/search.js", "utf-8").indexOf("handoffs.backToChat(); // 栈深自适应（v1.603.0）") >= 0 && favSrc.indexOf("handoffs.backToChat();") >= 0, "交接返回栈深自适应（v1.603.0）：backToChat 用 getCurrentPages 找聊天页下标反推 delta（pages.length-1-idx），任意深度直达——delta-2 硬编码（v1.188.0 search jumpBack/v1.602.0 favorites resend）只盖栈深 ≤3，朋友圈中转深栈 chat→profile→moments→profile→search/favorites（深度 5，朋友圈相册点她头像再进资料页是微信同款路径）落在 moments，键挂回箱里延迟引爆（fr.return 同族残留）；栈里无聊天页（理论边界）退逐层弹+redirectTo 兜底（profile.js:157 同款尾）；search.jumpBack/favorites.resend 双站收口；扫描方向 v1.606.0 收口倒序找顶（hf.backtop 详述）");
+  ok("hf.backtop", (() => { const h = require("fs").readFileSync(__dirname + "/../miniprogram/application/handoffs.js", "utf-8"); return h.indexOf("let idx = -1;") >= 0 && h.indexOf("for (let i = pages.length - 1; i >= 0; i--) {") >= 0 && h.indexOf('if (pages[i] && pages[i].route === "pages/chat/chat") { idx = i; break; }') >= 0 && h.indexOf("v1.606.0 扫描方向收口") >= 0; })(), "backToChat 倒序找顶（v1.606.0，callBridge.findCall 同款倒序）：正序 findIndex 在收起悬浮双实例栈（chat(1)沉底→call(2)→chat(3)压顶，v1.512.0）里从 chat(3) 进搜索/收藏再交接（search.jumpBack/favorites.resend 都走 backToChat）会跳过压顶实例直奔沉底 chat(1)，delta 3 把活着的 call(2) 一起弹穿——call 页 onUnload=hangup(true)（call.js:164）：通话还在进行中她话说到一半被静默挂断，微信通话是系统级小窗、离开会话去搜索不会挂断的同构破；转录靠 silent hangup 的交接键幸存但活通话被终止+落点错到他不在用的沉底实例；倒序从栈顶找最近的聊天页，delta 1 只弹搜索页落 chat(3)，通话尾随存活（收起悬浮设计注释原话「通话页全须尾随存活」），交接键由他正在用的实例 onShow 消费；单实例栈倒序=正序，零行为变化（hf.backchat 行为用例钉详述）");
   ok("hf.call-back", (() => { const c = require("fs").readFileSync(__dirname + "/../miniprogram/pages/call/call.js", "utf-8"); return c.indexOf("if (!silent) handoffs.backToChat();") >= 0 && c.indexOf("挂断返回（v1.604.0，栈深自适应）") >= 0 && c.indexOf("wx.navigateBack({ fail() {} });") < 0; })(), "挂断返回栈深自适应（v1.604.0）：资料页 goCall 是通话页第二入口（chat→profile→call 栈深 3），裸一弹层挂断落在资料页——call.js head 注释承诺「挂断回聊天页」，callTranscript 却挂回箱里等下次聊天 onShow 才兑现（fr.return 同族第三站：v1.602.0 收藏页、v1.603.0 搜索页、v1.604.0 通话页）；backToChat 反推 delta 任意深度直达聊天页，head 承诺从每个入口兑现；返回手势兜底（silent）落点由手势定，交接照落等下次 onShow 不属断形；绿条揭回（navigateBack 揭通话页）两流程下方都是通话页，零改");
   ok("fr.del", favSrc.indexOf("this.removeItem(target.orig)") >= 0 && favSrc.indexOf("favs.splice(index, 1)") >= 0, "删除仍只删收藏副本，按 orig 定位（v1.457.0 起搜索过滤后 wx:for 的 index 不再等于收藏数组下标，删除按条目 orig 指回真实位置不错位）");
   const chat = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
@@ -5741,7 +5742,44 @@ asyncTests.push(async function testFavResend() {
   ok("fr.sticker-resend", chat.indexOf("if (fav.sticker) {") >= 0 && chat.indexOf('content: fav.content || "[表情]", sticker: true, ts: Date.now()') >= 0 && chat.indexOf("// 发表情包=分享（sendSticker 同款结算）") >= 0 && chat.indexOf('title: "表情没存下来"') >= 0, "表情收藏再发走 sendSticker 同款：带 sticker 标志落账（家族收窄全链认 flag）、photoShare 直落结算（表情=分享互动不走照片回合）、拷贝失败 toast 收窄不发空表情、拷回 CHAT_PHOTO_DIR 聊天图生命周期（v1.566 则）");
 });
 
-// 拍一拍后缀（v1.204.0，微信 我→头像→拍一拍 同构）：设置页输入即存，拍时灰字「你拍了拍『小雅』+尾巴」
+// v1.606.0 backToChat 倒序找顶行为用例（hf.backtop 的运行时半边）：收起悬浮双实例栈
+// [chat(1),call(2),chat(3),search(4)] 里从搜索页交接只弹一层落压顶 chat(3)（call(2) 尾随
+// 存活），不落沉底 chat(1) 弹穿活通话；挂断返回 [chat,call] 与朋友圈中转深栈（唯一聊天页在
+// 栈底）同旧行为零变化；空栈 redirectTo 兜底同旧。
+asyncTests.push(async function testBackToChatTop() {
+  const handoffs = require("../miniprogram/application/handoffs.js");
+  const stack = [];
+  const backs = [];
+  const realPages = global.getCurrentPages;
+  global.wx.navigateBack = (o) => {
+    const delta = o && o.delta;
+    backs.push(delta === undefined ? null : delta);
+    if (!delta || delta > stack.length) { if (o && o.fail) o.fail(); return; } // 无层可弹→fail 兜底
+    stack.length -= delta; // 模拟真实弹层
+  };
+  global.wx.redirectTo = (o) => backs.push("r:" + o.url);
+  global.getCurrentPages = () => stack;
+  try {
+    [{ route: "pages/chat/chat" }, { route: "pages/call/call" }, { route: "pages/chat/chat" }, { route: "pages/search/search" }].forEach((p) => stack.push(p));
+    handoffs.backToChat();
+    eq("hf.backtop.dual", backs, [1]); // 倒序命中压顶 chat(3)：delta 1 只弹搜索页
+    stack.length = 0;
+    [{ route: "pages/chat/chat" }, { route: "pages/call/call" }].forEach((p) => stack.push(p));
+    handoffs.backToChat();
+    eq("hf.backtop.hangup", backs, [1, 1]); // 挂断返回同旧
+    stack.length = 0;
+    ["pages/chat/chat", "pages/profile/profile", "pages/moments/moments", "pages/profile/profile", "pages/search/search"].forEach((r) => stack.push({ route: r }));
+    handoffs.backToChat();
+    eq("hf.backtop.deep", backs, [1, 1, 4]); // 朋友圈中转深栈同旧（栈里唯一聊天页在栈底）
+    stack.length = 0;
+    handoffs.backToChat();
+    eq("hf.backtop.empty", backs, [1, 1, 4, null, "r:/pages/chat/chat"]); // 空栈：navigateBack 无 delta 落 fail→redirectTo 兜底同旧
+  } finally {
+    delete global.wx.navigateBack;
+    delete global.wx.redirectTo;
+    if (realPages === undefined) delete global.getCurrentPages; else global.getCurrentPages = realPages;
+  }
+});
 asyncTests.push(async function testWxInputbar() {
   // v1.428.0 微信化钉子：输入栏控件抬到微信 40px（80rpx）规格 + 全局灰底 + settings 绿 slider/cell 按钮组
   // （v1.429.12 聊天字体大小五档滑块与字号页砍除，fs.* 钉随之退役；气泡/输入框字号回归微信 17px 写死）
