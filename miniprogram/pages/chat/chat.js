@@ -452,7 +452,8 @@ Page({
   },
 
   // 查找聊天内容跳转（v1.188.0，微信搜索结果点按回跳同构）：搜索页点结果把历史下标
-  // 存进 searchJump，这里消费——定位到那条消息、把 follow 关掉（在看旧消息，不再贴底）。
+  // 存进 searchJump，这里消费——定位到那条消息、把 follow 关掉（在看旧消息，不再贴底）；
+  // 落点闪一下高亮（v1.551.0，搜索回跳同引用跳转同款闪烁——跳到几百条前的历史一眼看到是哪条）。
   consumeSearchJump() {
     const jump = handoffs.take("searchJump");
     if (!jump || jump.index == null) return;
@@ -460,6 +461,7 @@ Page({
     if (!m || this.unloaded) return;
     const id = this.revealIndex(jump.index); // 分页渲染（v1.210.0）：目标在窗口外先扩窗
     this.setData({ follow: false, scrollInto: id || m.id });
+    this.flashMessage(id || m.id);
   },
 
   // 收藏转发回聊天（v1.194.0，微信收藏→转发到聊天同构）：收藏页长按「再发一次」一次性交接，
@@ -2689,12 +2691,14 @@ Page({
   },
 
   // 点置顶条跳原文：目标在分页窗口外先扩窗再锚定（revealIndex，引用跳转同款）；重复点
-  // 同一条时 scroll-into-view 同值不重滚，先清再设一拍保证每次都定位
+  // 同一条时 scroll-into-view 同值不重滚，先清再设一拍保证每次都定位。落点闪高亮
+  // （v1.551.0，置顶跳转同引用跳转同款闪烁），重复点也重闪（flashMessage 连点重置计时器）
   onPinJump() {
     const id = this.data.pinId || (store.loadPin() ? (this.messages.find((x) => x.ts === store.loadPin()) || {}).id : "");
     const idx = this.messages.findIndex((x) => x.id === id);
     if (idx < 0) return;
     const rid = this.revealIndex(idx) || id;
+    this.flashMessage(rid);
     if (this.data.scrollInto === rid) {
       this.setData({ scrollInto: "" }, () => { this.setData({ scrollInto: rid }); });
       return;
@@ -2736,12 +2740,14 @@ Page({
   },
 
   // 点提醒行跳回原消息：账按 ts 定位（跨会话稳定，置顶同款），锚 id 每次现解；
+  // 落点闪高亮（v1.551.0，提醒跳回同引用跳转同款闪烁）；
   // 原消息已被删/清空就静默 no-op（豁免说明③：清空后提醒照出、跳回自然失效）
   onRemJump(e) {
     const ts = Number(e.currentTarget.dataset.ts);
     const idx = this.messages.findIndex((x) => x.ts === ts);
     if (idx < 0) return;
     const rid = this.revealIndex(idx) || this.messages[idx].id;
+    this.flashMessage(rid);
     if (this.data.scrollInto === rid) {
       this.setData({ scrollInto: "" }, () => { this.setData({ scrollInto: rid }); });
       return;

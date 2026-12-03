@@ -4353,6 +4353,17 @@ asyncTests.push(async function testQuoteJump() {
   ok("qj.wxss", wxss.indexOf(".bubble.flash") >= 0 && wxss.indexOf("@keyframes bubble-flash") >= 0 && wxss.indexOf("rgba(7, 193, 96") >= 0, "品牌浅光 keyframes（v1.428.0 微信化转品牌绿，不动背景色两种气泡通用）");
 });
 
+asyncTests.push(async function testJumpFlashFamily() {
+  // v1.551.0 跳转落点高亮补全（微信 跳到历史消息带高亮 同构）：v1.208.0 flashMessage 只接了
+  // 引用跳转一处，搜索回跳（v1.188.0）/置顶跳转/提醒跳回（v1.415.0）三处都是裸 scrollInto
+  // 无视觉反馈——跳到几百条前的历史得自己找是哪条。三处各补一行 flashMessage（重复点也重闪）
+  const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("jf.search", src.indexOf("scrollInto: id || m.id });\n    this.flashMessage(id || m.id);") >= 0, "consumeSearchJump 定位后闪高亮（搜索回跳同引用跳转同款）");
+  ok("jf.pin", src.indexOf("const rid = this.revealIndex(idx) || id;\n    this.flashMessage(rid);") >= 0, "onPinJump 置顶跳转落点闪高亮，重复点也重闪");
+  ok("jf.rem", src.indexOf("const rid = this.revealIndex(idx) || this.messages[idx].id;\n    this.flashMessage(rid);") >= 0, "onRemJump 提醒跳回落点闪高亮");
+  ok("jf.family", (src.match(/this\.flashMessage\(/g) || []).length === 4, "flashMessage 四处调用全接上：引用+搜索+置顶+提醒，跳转高亮家族闭合");
+});
+
 asyncTests.push(async function testPreviewSwipe() {
   // v1.209.0 点图连滑（微信同构）：previewImage 收整段会话照片，点一张可左右滑到前后图；
   // v1.547.0 统一换 previewMedia 现代 viewer（朋友圈 v1.497.0 同款，自带 N/N 计数条）
