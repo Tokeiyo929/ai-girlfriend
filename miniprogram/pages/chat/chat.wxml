@@ -582,6 +582,12 @@
         <view class="ctpick-name">查找聊天内容</view>
       </view>
     </view>
+    <view class="ctpick-cell" bindtap="openMediaInInfo">
+      <view class="ctpick-ava bg-ava">📷</view>
+      <view class="ctpick-main">
+        <view class="ctpick-name">图片、视频与文件</view>
+      </view>
+    </view>
     <view class="ctpick-cell" bindtap="pickChatBg">
       <view class="ctpick-ava bg-ava">🖼</view>
       <view class="ctpick-main">

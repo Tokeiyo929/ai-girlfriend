@@ -40,6 +40,12 @@ Page({
 
   onLoad(options) {
     this.setData({ hist: searchSession.loadHistory() });
+    // 带分类跳入（v1.553.0，微信 聊天信息→图片、视频与文件 同构）：聊天信息浮层直达，
+    // tab 参数直开对应分类（白名单内才生效，未知值走默认「全部」）；复用 onTabTap 同款
+    // 收集逻辑，与手点 tab 完全同链
+    if (options && options.tab && ["img", "video", "date", "voice", "link", "file"].indexOf(options.tab) >= 0) {
+      this.onTabTap({ currentTarget: { dataset: { tab: options.tab } } });
+    }
     // 带词跳入（v1.263.0，微信长按→搜一搜 同构）：带 q 参数进页直接查一发（微信搜一搜
     // 同款直出结果），并按确认搜索同款入历史
     if (options && options.q) {

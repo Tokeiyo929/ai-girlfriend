@@ -1038,6 +1038,14 @@ Page({
     wx.navigateTo({ url: "/pages/search/search", fail() {} });
   },
 
+  // 图片、视频与文件（v1.553.0，微信 聊天信息→图片、视频与文件 同构收入口）：会话媒体汇总
+  // 能力全在搜索页分类里（v1.222.0 起六分类），从微信同位置直达——跳搜索页带 tab 参数
+  //（search onLoad 接），先收浮层再跳（浮层不跨页残留）
+  openMediaInInfo() {
+    this.setData({ chatInfoOpen: false });
+    wx.navigateTo({ url: "/pages/search/search?tab=img", fail() {} });
+  },
+
   // 清空聊天记录（v1.467.0，微信 聊天信息→清空聊天记录 同构收入口）：settings.clearChat
   //（v1.229.0 起）同一条账链搬进聊天页，页内即时反馈——store.clearHistory 触发本页
   // onHistoryCleared 监听（取消流式/清置顶/清列表），这里只管确认弹窗+账本+媒体文件；

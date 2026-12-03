@@ -4035,6 +4035,7 @@ asyncTests.push(async function testSearchHistory() {
   ok("ss.menu", src.split('pick === "搜一搜"').length - 1 === 2 && src.split("this.searchMsg(m)").length - 1 === 2 && src.split('items.push("搜一搜")').length - 1 === 2, "她/他的长按菜单各挂一个搜一搜，统一 items.push 挂菜单末尾（引用/重新生成/撤回位次不动）");
   ok("ss.glue", src.indexOf('searchMsg(m) {') >= 0 && src.indexOf('"/pages/search/search?q=" + encodeURIComponent(word)') >= 0 && src.indexOf("if (!word) return;") >= 0, "带词跳搜索页，空词不出手");
   ok("ss.q", spage.indexOf("options && options.q") >= 0 && spage.indexOf("decodeURIComponent(options.q).trim()") >= 0 && spage.indexOf("this.pushHist(word)") >= 0, "搜索页收 q 进页即查，入历史与键盘确认同款");
+  ok("ss.tab", spage.indexOf('["img", "video", "date", "voice", "link", "file"].indexOf(options.tab) >= 0') >= 0 && spage.indexOf("this.onTabTap({ currentTarget: { dataset: { tab: options.tab } } });") >= 0, "搜索页收 tab 直开分类（v1.553.0，聊天信息→图片、视频与文件 配套）：白名单六分类内才生效（未知值走默认「全部」），复用 onTabTap 同链（收集/清理与手点 tab 完全一致），与 q 参数并存不互斥");
 });
 
 // 搜索页视频 tab（v1.468.0，微信 查找聊天内容→视频 同构收尾）：微信搜索 tab 家族是
@@ -5462,6 +5463,10 @@ asyncTests.push(async function testChatInfo() {
   ok("cbi.head", chatWxml.indexOf('class="ci-head" bindtap="goProfileFromInfo"') >= 0 && chatWxml.indexOf('wx:if="{{avatarSrc}}" class="ci-ava"') >= 0 && chatWxml.indexOf('wx:else class="ci-ava"') >= 0 && chatWxml.indexOf("点头像进资料页") >= 0 && chatWxml.indexOf('bindtap="goProfile"') < 0, "头像行（chat.wxml）：微信 聊天信息顶部头像+名字 同构，点进资料页（点聊天头像进资料页同构收窄）；真头像 wx:if + 灰人像兜底 wx:else（气泡 avatar-fb 同款 SVG）；入口走 goProfileFromInfo 裹层不再用 goProfile 直挂 wxml（me.nav-more-retired 钉守退役形态不复现）；先收浮层再跳（浮层不跨页残留）");
   const chatWxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
   ok("cbi.rows", chatWxml.indexOf('bindtap="clearChatFromInfo"') >= 0 && chatWxml.indexOf("清空后不可恢复") >= 0 && chatWxml.indexOf('class="ctpick-ava ci-danger"') >= 0 && chatWxss.indexOf("page .ci-danger {") >= 0 && chatWxss.indexOf("background: #fa5151;") >= 0 && chatWxss.indexOf("page .ci-head {") >= 0 && chatWxss.indexOf("page .ci-ava {") >= 0, "清空行+样式（chat.wxml/wxss）：危险动作用微信红 ci-danger（showModal confirmColor 同色家族）；ci-head/ci-ava 头像行样式同 ctpick-cell 骨架");
+  // v1.553.0 图片、视频与文件（微信 聊天信息→图片、视频与文件 同构收入口）：会话媒体汇总
+  // 能力全在搜索页分类里（v1.222.0 起六分类），微信同位置直达——浮层查找行正下方挂行，
+  // 跳搜索页带 tab=img（search onLoad 接）
+  ok("cbi.media", chatSrc.indexOf("openMediaInInfo() {") >= 0 && chatSrc.indexOf('this.setData({ chatInfoOpen: false });\n    wx.navigateTo({ url: "/pages/search/search?tab=img", fail() {} });') >= 0 && chatWxml.indexOf('<view class="ctpick-cell" bindtap="openMediaInInfo">') >= 0 && chatWxml.indexOf("图片、视频与文件") >= 0 && chatWxml.indexOf("📷") >= 0, "图片、视频与文件行（chat.js openMediaInInfo + chat.wxml）：浮层查找聊天内容正下方（微信同位），📷 图标不与背景行 🖑 撞；先收浮层再跳（浮层不跨页残留），带 tab=img 直开照片墙");
 });
 
 asyncTests.push(async function testFavorite() {
