@@ -157,6 +157,7 @@ Page({
     callbar: { open: false, ringing: false, time: "00:00", video: false }, // 通话中悬浮条（v1.512.0，微信 通话收起后聊天页顶部绿条 同构）
     streaming: false,
     muteVideoId: "", // 长按视频→静音播放（v1.464.0，微信同构）：命中的消息 id，播完/暂停即收
+    pausedVoice: "", // 语音条暂停态（v1.554.0，微信 8.0.4x 语音条暂停续播 同构）：暂停中的消息 id，voiceProg 保留进度色停住
     ghostTyping: false, // 输入中抖动（v1.406.0）：迟滞期标题亮熄变奏的页面态，与 streaming 共用标题三元
     scrollInto: "",
     scrollAnim: false,
@@ -1544,11 +1545,11 @@ Page({
     if (!this.audio) {
       this.audio = wx.createInnerAudioContext();
       this.audio.onEnded(() => {
-        this.setData({ playingVoice: "", voiceProg: 0 });
+        this.setData({ playingVoice: "", pausedVoice: "", voiceProg: 0 });
         this.chainVoiceNext(); // 语音连播（v1.537.0）：播完接放后面第一条她侧未听语音
       });
       this.audio.onError(() => {
-        this.setData({ playingVoice: "", voiceProg: 0 });
+        this.setData({ playingVoice: "", pausedVoice: "", voiceProg: 0 });
         wx.showToast({ title: "语音已清理", icon: "none" });
       });
       // 播放进度（v1.248.0，iOS 微信语音条同构）：onTimeUpdate 算百分比整数经 --vp 下发，
@@ -1565,15 +1566,25 @@ Page({
       });
     }
     if (this.data.playingVoice === m.id) {
-      this._voiceManualStop = true; // 手动停止掐断连播（微信同款：再点一下是停住，不接链）
-      this.audio.stop();
-      this.setData({ playingVoice: "", voiceProg: 0 });
+      // 播放中→暂停（v1.554.0，微信 8.0.4x 语音条暂停 同构）：停在当前秒不重头，
+      // voiceProg 保留（进度色停住），再点同条从暂停处续播；暂停不掐连播旗——
+      // onPause 不触发 onEnded 连播不会误走，续播播完照常接链（微信同款）
+      this.audio.pause();
+      this.setData({ playingVoice: "", pausedVoice: m.id });
+      return;
+    }
+    if (this.data.pausedVoice === m.id) {
+      // 暂停中→续播（v1.554.0，微信同构）：InnerAudioContext pause 后 play 自动从
+      // currentTime 接着放；听筒/倍速重设与起播同款（暂停期间切档续播即生效）
+      this.setData({ pausedVoice: "", playingVoice: m.id });
+      wx.setInnerAudioOption({ speakerOn: !store.loadEarpiece(), fail() {} });
+      this.audio.playbackRate = store.loadVoiceFast() ? 2 : 1;
+      this.audio.play();
       return;
     }
     this._lastVoiceProg = 0;
-    this._voiceManualStop = false; // 新一轮起播清掉上次的手停旗，连播照常
     this._voiceChainFrom = m.id; // 连播起点（v1.537.0）：播完后从这条往后找未听语音
-    this.setData({ playingVoice: m.id, voiceProg: 0 });
+    this.setData({ playingVoice: m.id, pausedVoice: "", voiceProg: 0 }); // 切条收旧暂停态（暂停唯一，微信同款）
     this.audio.src = m.voicePath;
     // 语音未读（v1.521.0，微信未听语音条浅色 同构）：点开播放即点亮已听——她侧语音入库
     // played:false，首播标 true 落账（重进 app 未听的还是未听态，微信同款持久口径）；
@@ -1595,12 +1606,13 @@ Page({
 
   // 语音连播（v1.537.0，微信未听语音连播 同构）：一条未听语音播完自动接放它后面第一条
   // 未听语音——只往后找不回头（微信连播顺着聊天往下串），只链她侧（微信连播只串未读的
-  // 对方语音，自己发的从不自动续播）；手动再点一下（_voiceManualStop，playVoiceOf 停止
-  // 分支置旗）和页面卸载都掐断。接链走 playVoiceOf 同一条播放核心——未读点亮/进度/听筒/
-  // 倍速全复用零分叉；中间隔着别的消息类型不碍事（只认 voicePath），onError 语音已清理
-  // 就地停住不跳条（清理语音链上下一条也听不了，如实收窄）
+  // 对方语音，自己发的从不自动续播）；页面卸载掐断。v1.554.0 起暂停不再置手停旗——
+  // onPause 不触发 onEnded 连播本来就停着，续播播完照常接链（微信暂停同款）。
+  // 接链走 playVoiceOf 同一条播放核心——未读点亮/进度/听筒/倍速全复用零分叉；
+  // 中间隔着别的消息类型不碍事（只认 voicePath），onError 语音已清理就地停住不跳条
+  //（清理语音链上下一条也听不了，如实收窄）
   chainVoiceNext() {
-    if (this.unloaded || this._voiceManualStop) return;
+    if (this.unloaded) return;
     const idx = this.messages.findIndex((x) => x && x.id === this._voiceChainFrom);
     for (let i = (idx < 0 ? 0 : idx + 1); i < this.messages.length; i++) {
       const nx = this.messages[i];
@@ -2690,9 +2702,9 @@ Page({
       confirmColor: "#fa5151",
       success: (res) => {
         if (!res.confirm || this.unloaded || this.data.streaming) return;
-        if (this.data.playingVoice === m.id && this.audio) {
+        if ((this.data.playingVoice === m.id || this.data.pausedVoice === m.id) && this.audio) {
           this.audio.stop();
-          this.setData({ playingVoice: "", voiceProg: 0 });
+          this.setData({ playingVoice: "", pausedVoice: "", voiceProg: 0 });
         }
         const idx = this.messages.findIndex((x) => x.id === m.id);
         if (idx < 0) return;
@@ -2983,9 +2995,9 @@ Page({
       confirmColor: "#fa5151",
       success: (res) => {
         if (!res.confirm || this.unloaded || this.data.streaming) return;
-        if (this.data.playingVoice === m.id && this.audio) {
+        if ((this.data.playingVoice === m.id || this.data.pausedVoice === m.id) && this.audio) {
           this.audio.stop();
-          this.setData({ playingVoice: "", voiceProg: 0 });
+          this.setData({ playingVoice: "", pausedVoice: "", voiceProg: 0 });
         }
         const idx = this.messages.findIndex((x) => x.id === m.id);
         if (idx < 0) return;
@@ -3048,10 +3060,10 @@ Page({
       success: (res) => {
         if (!res.confirm || this.unloaded || this.data.streaming) return;
         // 正在回放的那条语音恰好被删才先停（delReply 同款守卫，不动别的回放）
-        const dead = this.messages.find((m) => m.selected && m.voicePath && m.id === this.data.playingVoice);
+        const dead = this.messages.find((m) => m.selected && m.voicePath && (m.id === this.data.playingVoice || m.id === this.data.pausedVoice));
         if (this.audio && dead) {
           this.audio.stop();
-          this.setData({ playingVoice: "", voiceProg: 0 });
+          this.setData({ playingVoice: "", pausedVoice: "", voiceProg: 0 });
         }
         this.messages = this.messages.filter((m) => !m.selected);
         store.saveHistory(this.messages);

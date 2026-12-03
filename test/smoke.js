@@ -4138,11 +4138,12 @@ asyncTests.push(async function testVoice() {
   // 语音连播（v1.537.0，微信未听语音连播 同构）：一条未听语音播完自动接放后面第一条未听语音。
   // onEnded 挂 chainVoiceNext 接链；只往后找（idx+1 起扫）不回头；只链她侧未听（role==="ai" &&
   // played !== true，微信连播只串对方未读语音，自己发的从不自动续播）；playVoiceOf 起播记
-  // _voiceChainFrom 起点+清手停旗，停止分支置 _voiceManualStop 掐断（微信再点一下是停住），
-  // 卸载同断；接链走 playVoiceOf 同一条播放核心（未读点亮/进度/听筒/倍速全复用零分叉）
+  // _voiceChainFrom 起点；v1.554.0 暂停语义（微信 8.0.4x）再点=暂停不掐链——onPause 不触发
+  // onEnded 连播本来就停着，续播后播完照常接链，卸载仍是唯一硬断；
+  // 接链走 playVoiceOf 同一条播放核心（未读点亮/进度/听筒/倍速全复用零分叉）
   ok("vln.wire", src.indexOf("this.chainVoiceNext(); // 语音连播（v1.537.0）") >= 0 && src.indexOf("chainVoiceNext() {") >= 0 && src.indexOf("this._voiceChainFrom = m.id; // 连播起点（v1.537.0）") >= 0 && src.indexOf("const idx = this.messages.findIndex((x) => x && x.id === this._voiceChainFrom);") >= 0 && src.indexOf("for (let i = (idx < 0 ? 0 : idx + 1); i < this.messages.length; i++) {") >= 0, "连播接线：onEnded 挂 chainVoiceNext 接链，起播记 _voiceChainFrom 起点，从这条往后扫（idx<0 从头兜底）不回头");
   ok("vln.rule", src.indexOf('nx.role === "ai" && nx.voicePath && !nx.recalled && nx.played !== true') >= 0 && src.indexOf("this.playVoiceOf(nx);") >= 0, "连播只链她侧未听语音：role==='ai' 且未听（played !== true）且未撤回，接链复用 playVoiceOf 同一条播放核心——未读点亮/进度/听筒/倍速全共用零分叉（微信连播不串自己发的语音同款）");
-  ok("vln.stop", src.indexOf("this._voiceManualStop = true; // 手动停止掐断连播") >= 0 && src.indexOf("this._voiceManualStop = false; // 新一轮起播清掉上次的手停旗") >= 0 && src.indexOf("if (this.unloaded || this._voiceManualStop) return;") >= 0, "连播收口三断：手动再点停止置 _voiceManualStop 掐断（微信再点一下是停住不接链），起播清旗照常连，页面卸载同断不越页面续播");
+  ok("vln.stop", src.indexOf('if (this.data.playingVoice === m.id) {') >= 0 && src.indexOf('this.setData({ playingVoice: "", pausedVoice: m.id });') >= 0 && src.indexOf('if (this.data.pausedVoice === m.id) {') >= 0 && src.indexOf('this.setData({ pausedVoice: "", playingVoice: m.id });') >= 0 && src.indexOf("if (this.unloaded) return;") >= 0 && src.indexOf("this.data.playingVoice === m.id || this.data.pausedVoice === m.id") >= 0 && src.indexOf("m.id === this.data.playingVoice || m.id === this.data.pausedVoice") >= 0, "v1.554.0 暂停语义改锚（微信 8.0.4x 语音条暂停 同构）：播放中再点=暂停（setData pausedVoice 保留 voiceProg），暂停态再点同条=续播（pausedVoice→playingVoice 接着放），连播守卫只留卸载——旧 _voiceManualStop 手停旗随「停止」态取消退役（onPause 不触发 onEnded 连播本来就停着，续播后播完照常接链）；单删/批量删守卫暂停态也收（playingVoice/pausedVoice 双查 stop+清零，暂停中的语音被删不留悬挂态）");
   const settingsSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
   ok("vo.clean", (settingsSrc.indexOf('cleanDir(wx.env.USER_DATA_PATH + "/aigf_voice", new Set())') >= 0 || settingsSrc.indexOf('cleanDir(files.root() + "/aigf_voice", new Set())') >= 0) && src.indexOf("history.filter((m) => m.voicePath).map((m) => m.voicePath)") >= 0, "清空记录同清语音（settings）+聊天页孤儿回收（history.filter）");
 });
@@ -4193,7 +4194,7 @@ asyncTests.push(async function testAiVoice() {
   ok("tts.wire", src.indexOf('tts.synthesize(text, this.settings.siliconKey || "", store.loadTtsVoice())') >= 0, "聊天页 TTS 调用点传当前音色（自动转链与长按朗读同一处合成）");
   ok("ts.glue", src.indexOf("this.maybeSpeak(aiMsg, finalText)") >= 0 && src.indexOf("tts.synthesize(text") >= 0 && src.indexOf("if (!text || (!force && !store.loadAiVoice()) || this.unloaded) return null;") >= 0 && src.indexOf('VOICE_DIR + "/v" + Date.now() + ".mp3"') >= 0 && src.indexOf("this.setMessages(this.messages); // 整条重装") >= 0 && src.indexOf("store.saveHistory(this.messages)") >= 0, "finish 成功分支接 maybeSpeak，落 VOICE_DIR（与他共目录）挂气泡后整条重装回存账本（v1.405.0 起带 voicePath 的消息必是完整一条不切片；v1.444.0 起 force 绕开关+返回路径，自动转链不传 force 语义不变）");
   ok("ts.silent", src.indexOf("if (!buf || this.unloaded || this._renderIndex[m.id] === undefined) return null;") >= 0 && src.indexOf("text.length / 4") >= 0, "TTS 失败/退出/清空守卫静默不 toast（纯文字照常在），时长按字数粗估");
-  ok("ts.wxml", wxml.indexOf("wx:if=\"{{item.msg.voicePath}}\" class=\"voice-chip {{playingVoice === item.msg.id ? 'playing' : (item.msg.played === false ? 'unread' : '')}}\"") >= 0, "她方气泡语音条 chip（与他侧共用样式与 playVoice 回放，v1.217.0 起挂播放波纹态；v1.521.0 起挂未听 unread 态——她发的语音未点开前半透明）");
+  ok("ts.wxml", wxml.indexOf("wx:if=\"{{item.msg.voicePath}}\" class=\"voice-chip {{playingVoice === item.msg.id ? 'playing' : (pausedVoice === item.msg.id ? 'paused' : (item.msg.played === false ? 'unread' : ''))}}\"") >= 0, "她方气泡语音条 chip（与他侧共用样式与 playVoice 回放，v1.217.0 起挂播放波纹态；v1.521.0 起挂未听 unread 态——她发的语音未点开前半透明；v1.554.0 起三态 playing/paused 兜底 unread）");
   ok("ts.set", settingsSrc.indexOf("onAiVoice()") >= 0 && settingsSrc.indexOf("store.saveAiVoice(!store.loadAiVoice())") >= 0 && setWxml.indexOf("她发语音") >= 0 && setWxml.indexOf('bindtap="onAiVoice"') >= 0, "设置页开关行点击翻转即存");
   // v1.430.0 我的身份（数字人架构）：预设 picker 选择即存，激活预设下一轮 sysCore【你们的关系】层生效
   ok("ts.role", settingsSrc.indexOf("roles.loadRole()") >= 0 && settingsSrc.indexOf("roles.saveRole(p.key)") >= 0 && setWxml.indexOf("我的身份") >= 0 && setWxml.indexOf('bindchange="onRoleChange"') >= 0, "设置页身份预设 picker：选择即存 storage aigf_chat_role（v1.430.0 数字人架构）");
@@ -4214,12 +4215,12 @@ asyncTests.push(async function testVoiceWave() {
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
 
-  ok("vw.chip", (wxml.match(/voice-chip \{\{playingVoice === item\.msg\.id \? 'playing' : ''\}\}/g) || []).length === 1 && wxml.indexOf("item.msg.played === false ? 'unread' : ''") >= 0, "他/她两侧 chip 都挂播放态类名（v1.521.0 锚同步：她侧加挂未听 unread 分支不再裸 playing，他侧保持裸——自己发的语音条不挂未读）");
+  ok("vw.chip", (wxml.match(/voice-chip \{\{playingVoice === item\.msg\.id \? 'playing' : \(pausedVoice === item\.msg\.id \? 'paused' : ''\)\}\}/g) || []).length === 1 && (wxml.match(/playingVoice === item\.msg\.id \? 'playing' : \(pausedVoice === item\.msg\.id \? 'paused' : \(item\.msg\.played === false \? 'unread' : ''\)\)/g) || []).length === 1, "他/她两侧 chip 挂播放/暂停三态类名（v1.521.0 她侧挂未听 unread 兜底不裸——自己发的语音条不挂未读；v1.554.0 两侧升级 playing/paused/兜底 三态，暂停中 chip 走 paused 态样式）");
   ok("vw.wave", (wxml.match(/class="voice-wave"><view\/><view\/><view\/><\/view>/g) || []).length === 2, "播放中才渲染三根波纹条（wx:if 挂 playingVoice）");
   ok("vw.wxss", wxss.indexOf(".voice-chip.playing") >= 0 && wxss.indexOf(".voice-wave") >= 0 && wxss.indexOf("@keyframes voice-bar") >= 0 && wxss.indexOf("scaleY(0.35)") >= 0, "品牌淡底+错相 delay 三条+底部缩放 keyframes");
-  ok("vw.text", wxml.indexOf('playingVoice === item.msg.id ? "停止" : "播放"') >= 0, "播放中波纹替符号位，文字简化 停止/播放");
+  ok("vw.text", wxml.indexOf('playingVoice === item.msg.id ? "暂停" : (pausedVoice === item.msg.id ? "继续" : "播放")') >= 0, "播放中波纹替符号位；v1.554.0 文字三态 暂停/继续/播放（微信 8.0.4x 同款：播放中=暂停、暂停中=继续、静置=播放），两侧 chip 同一表达式");
   // v1.221.0 语音条随时长变宽（微信语音气泡同构）：两侧 chip 挂 min-width 内联（72+秒*6，320rpx 封顶），内容居中
-  ok("vw2.width", (wxml.match(/style="\{\{'min-width:' \+ \(72 \+ item\.msg\.voiceSec \* 6 > 320 \? 320 : 72 \+ item\.msg\.voiceSec \* 6\) \+ 'rpx'(\s*\+ \(playingVoice === item\.msg\.id \? '; --vp:' \+ voiceProg \+ '%' : ''\))?\}\}"/g) || []).length === 2, "两侧 chip 同一映射，纯表达式零新增状态（v1.248.0 起表达式尾部可带播放进度 --vp 后缀）");
+  ok("vw2.width", (wxml.match(/style="\{\{'min-width:' \+ \(72 \+ item\.msg\.voiceSec \* 6 > 320 \? 320 : 72 \+ item\.msg\.voiceSec \* 6\) \+ 'rpx'(\s*\+ \(\(playingVoice === item\.msg\.id \|\| pausedVoice === item\.msg\.id\) \? '; --vp:' \+ voiceProg \+ '%' : ''\))?\}\}"/g) || []).length === 2, "两侧 chip 同一映射，纯表达式零新增状态（v1.248.0 起表达式尾部可带播放进度 --vp 后缀；v1.554.0 暂停态同样保进度条，playing/paused 双条件挂 --vp）");
   ok("vw2.center", wxss.indexOf("justify-content: center") >= 0 && wxss.indexOf("box-sizing: border-box") >= 0 && wxss.indexOf("v1.221.0 长短语音条宽不同") >= 0, "chip 内容居中贴微信同款");
 });
 
@@ -4412,7 +4413,7 @@ asyncTests.push(async function testDeleteReply() {
   ok("dm.menu", src.indexOf('items.push("删除")') >= 0 && src.indexOf('pick === "删除"') >= 0 && src.indexOf("delReply(m)") >= 0, "长按菜单非流式出「删除」");
   ok("dm.confirm", src.indexOf('title: "删除这条回复"') >= 0 && src.indexOf('confirmText: "删除"') >= 0 && src.indexOf('confirmColor: "#fa5151"') >= 0, "modal 二次确认红字删除键");
   ok("dm.splice", src.indexOf("this.messages.splice(idx, 1)") >= 0 && src.indexOf("delReply(m) {") >= 0 && src.indexOf("this.setMessages(this.messages); // 分页渲染下重装窗口") >= 0, "确认后整条移出账本落库并重装渲染窗口");
-  ok("dm.voice", src.indexOf("if (this.data.playingVoice === m.id && this.audio)") >= 0 && src.indexOf("delReply(m) {") >= 0, "正在回放的语音先停再删，播放态复位");
+  ok("dm.voice", src.indexOf("if ((this.data.playingVoice === m.id || this.data.pausedVoice === m.id) && this.audio)") >= 0 && src.indexOf("delReply(m) {") >= 0, "正在回放或暂停中的语音先停再删，播放态含暂停态一并复位（v1.554.0 删除守卫收 pausedVoice 悬挂）");
   ok("dm.guard", src.indexOf("if (this.unloaded || this.data.streaming) return;") >= 0 && src.indexOf("if (!res.confirm || this.unloaded || this.data.streaming) return;") >= 0, "退出/流式在弹窗前后双守卫静默放弃");
 });
 
@@ -5313,7 +5314,7 @@ asyncTests.push(async function testMultiSelect() {
   ok("ms.tap", src.indexOf("onPreviewImg(e) {") >= 0 && src.indexOf("if (this.data.multiOpen) return this.toggleSel(e);") >= 0 && src.indexOf("toggleSel(e) {") >= 0, "多选态点圈/点气泡都切换勾选（两个 tap handler 开头守卫转 toggleSel）");
   ok("ms.state", src.indexOf("multiOpen: false,") >= 0 && src.indexOf("m.selected = !m.selected;") >= 0 && src.indexOf("this.messages.forEach((m) => { m.selected = false; });") >= 0, "selected 只挂内存不落库，exitMulti 窗口+账本双清防残留");
   ok("ms.del", src.indexOf("multiDelete() {") >= 0 && src.indexOf("this.messages.filter((m) => !m.selected)") >= 0 && src.indexOf("confirmColor: \"#fa5151\"") >= 0, "红字二次确认后整批移出账本+setMessages 重装窗口时间条重算");
-  ok("ms.voice", src.indexOf("m.selected && m.voicePath && m.id === this.data.playingVoice") >= 0, "只在被删的正是回放中语音时先停（不动别的回放）");
+  ok("ms.voice", src.indexOf("m.selected && m.voicePath && (m.id === this.data.playingVoice || m.id === this.data.pausedVoice)") >= 0, "只在被删的正是回放中或暂停中语音时先停（不动别的回放，v1.554.0 守卫收暂停态）");
   ok("ms.wxml", wxml.split("sel-circle").length - 1 >= 2 && wxml.indexOf('wx:if="{{!multiOpen}}" class="input-bar"') >= 0 && wxml.indexOf('class="multi-bar"') >= 0, "两行首勾选圈，多选态输入栏让位底部工具栏（微信同构）");
   ok("ms.wxss", wxss.indexOf(".sel-circle.on") >= 0 && wxss.indexOf(".multi-del") >= 0 && wxss.indexOf("var(--wx-brand)") >= 0, "选中品牌绿底白勾，删除红字零选灰");
 });

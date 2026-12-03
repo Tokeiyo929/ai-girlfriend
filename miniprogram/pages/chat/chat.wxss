@@ -1196,13 +1196,16 @@
 
 /* 播放中波纹（v1.217.0，微信播放语音同构）：chip 转品牌淡底，三根错相跳动条；
    v1.428.0 点缀转微信绿（粉皮收口） */
-.voice-chip.playing {
+.voice-chip.playing,
+.voice-chip.paused {
   background: rgba(7, 193, 96, 0.14);
 }
 
 /* 播放进度填充（v1.248.0，iOS 微信语音条同构）：从左到右品牌淡绿推进，看出还剩多长；
-   宽度由 onTimeUpdate 经 --vp 下发（0-100%），停止/结束/删除/退出即收 */
-.voice-chip.playing::before {
+   宽度由 onTimeUpdate 经 --vp 下发（0-100%），停止/结束/删除/退出即收；
+   暂停态（v1.554.0，微信 8.0.4x 同构）进度色停住不清零——已播部分可见，续播接着推 */
+.voice-chip.playing::before,
+.voice-chip.paused::before {
   content: "";
   position: absolute;
   left: 0;
@@ -1273,7 +1276,8 @@
     background: rgba(255, 255, 255, 0.1);
   }
   /* 深色下进度填充用白系淡推进（v1.248.0）：暗底上品牌粉对比弱，白推进一眼可辨 */
-  .voice-chip.playing::before {
+  .voice-chip.playing::before,
+  .voice-chip.paused::before {
     background: rgba(255, 255, 255, 0.22);
   }
   .react-tag {
