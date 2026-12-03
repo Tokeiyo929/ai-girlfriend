@@ -4,6 +4,9 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.603.0
+- 交接返回栈深自适应 v1.603.0——delta-2 硬编码只盖栈深 ≤3，朋友圈中转的深栈（深度 5）搜索/收藏落在 moments，键挂回箱里延迟引爆（v1.602.0 fr.return 同族残留） 断形：v1.188.0 search jumpBack 与 v1.602.0 favorites resend 的三段式都把「回聊天页」写死为 `navigateBack({ delta: 2 })`——但入口不止资料页一个：朋友圈相册点她头像进资料页再进搜索/收藏（chat→profile→moments→profile→search/favorites，栈深 5，是微信同款路径）delta 2 只弹到 **moments**，searchJump/favResend 键挂回箱里（storage 持久），等他哪天回到聊天页 onShow 才无主兑现——fr.return 同族深栈残留换了个站重演。修法（零新机制，交接箱收口单点）：handoffs.js 新增 `backToChat()`——`getCurrentPages()` 找聊天页下标反推 delta（pages.length-1-idx），任意深度直达（中间页随弹随卸，状态都在 store 不丢）；栈里无聊天页（理论边界）退逐层弹+redirectTo 兜底（profile.js:157 同款尾）；search.jumpBack / favorites.resend 双站改调 `handoffs.backToChat()`，返回语义从各站手搓收进交接箱，下一个交接键的返回通道不再重新发明。smoke 2431→2432（+1 钉 hf.backchat：backToChat 整锚+聊天页路由匹配+delta 反推式合钉，search/favorites 双站收口锚）；sh.page-glue navigateBack 锚随返回通道语义变更同步改 backToChat；chat-page.js 沙箱补 getCurrentPages 空栈 mock（idx=-1 走 navigateBack 兜底），README/changelog 同步 v1.603.0
+
 ### v1.602.0
 - 再发一次错页落空修直 v1.602.0——从资料页进收藏长按「再发一次」，落回的是资料页，那条收藏要等他哪天回聊天页才无主冒出（交接箱全量清点第一断） 断形：favorites.resend 注释承诺「内容存进一次性交接键**返回聊天页**，由聊天页 onShow 消费发出」，但裸 `wx.navigateBack()` 只弹一层——收藏页有两个入口：聊天页 goFavorites（栈深 2）与资料页 goFavorites（栈深 3）。从资料页进来的「再发一次」navigateBack 落回**资料页**而非聊天页：交接键挂在箱里（storage 持久，杀小程序也不死），等下次聊天页 onShow 才兑现——几秒后 browsing 资料页时倒还罢了，隔天冷启后进聊天，一条他早忘了要转发的话无主冒出+她还接话，微信「转发完你就站在会话里，当场兑现」同构破。同族对照：搜索页从资料页进来点结果回跳，早就用 delta-2 三段式工程修直（jumpBack：栈深 3 直接落聊天页 / 栈深 2 失败回退 delta 1 / 再失败 redirectTo chat，v1.188.0）——同族不同命，收藏页是漏网之鱼；交接箱四键清点：searchJump（delta-2 已护）、callIncoming（永被下一次 put 覆盖不会错消费）、callTranscript（单入口聊天页）皆无恙，唯 favResend 中招。修法（零新机制，search.js:168 同款三段式）：resend 返回改 `navigateBack({ delta: 2, fail: … })`，再发一次当场落聊天页 onShow 消费。smoke 2430→2431（+1 钉 fr.return：三段式整行+注释锚合钉；fr.handoff navigateBack 锚随守卫语义变更同步改 delta-2），README/changelog 同步 v1.602.0
 

@@ -17,6 +17,7 @@ const hs = require("../../utils/historySearch");
 const exporter = require("../../utils/exporter");
 const { dayKey, dayLabel } = require("../../utils/timeGroup");
 const searchSession = require("../../application/searchSession");
+const handoffs = require("../../application/handoffs");
 
 Page({
   data: {
@@ -165,7 +166,7 @@ Page({
   // 点结果/点图/点日子共用的跳转通道：把目标消息的历史下标交给聊天页（onShow 消费），原路返回
   jumpBack(index) {
     searchSession.putJump(index);
-    wx.navigateBack({ delta: 2, fail: () => wx.navigateBack({ fail: () => wx.redirectTo({ url: "/pages/chat/chat" }) }) });
+    handoffs.backToChat(); // 栈深自适应（v1.603.0）：delta-2 硬编码在朋友圈→资料页深栈（深度 5）落在 moments，键挂回箱里延迟引爆
   },
 
   // 日期分类：账本按自然日分组（dayKey 稳定键），列出有消息的日子倒序（最新在前），

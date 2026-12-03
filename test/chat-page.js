@@ -54,6 +54,7 @@ global.wx = {
     onStop() {}, start() {}, stop() {}
   })
 };
+global.getCurrentPages = () => []; // 交接返回（v1.603.0 backToChat）离线沙箱空栈：idx=-1 走 navigateBack 兜底，导航断言不在此链
 global.setTimeout = (tick) => { timers.add(tick); return tick; };
 global.clearTimeout = (tick) => timers.delete(tick);
 config.loadSettings = () => ({ apiBase: "http://127.0.0.1:8787/chat", bridgePin: "test", personaName: "小雅" }); // v1.422.0 聊天上云：门是 chatReady（桥地址+PIN）

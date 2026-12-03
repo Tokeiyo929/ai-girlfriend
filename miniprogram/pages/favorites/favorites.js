@@ -385,12 +385,11 @@ Page({
       voiceSec: target.voiceSec || 0,
       file: target.file || null
     });
-    // 再发一次回聊天页（v1.602.0，搜索回跳 jumpBack delta-2 同构）：收藏页有两个入口——
-    // 聊天页（栈深 2，delta 2 失败回退 delta 1）与资料页（栈深 3，delta 2 直接落聊天页）。
-    // 裸 navigateBack 只弹一层，资料页进来的再发一次落回资料页——交接键挂在箱里，等下次
-    // 聊天页 onShow 才兑现（隔天冷启后无主冒出一条他早忘了要转发的话）。微信转发完你就
-    // 站在会话里，当场兑现。
-    wx.navigateBack({ delta: 2, fail: () => wx.navigateBack({ fail: () => wx.redirectTo({ url: "/pages/chat/chat" }) }) });
+    // 再发一次回聊天页（v1.602.0 错页落空修直，v1.603.0 升栈深自适应 backToChat）：
+    // 裸 navigateBack 只弹一层，资料页/朋友圈中转深栈进来的再发一次落不到聊天页——
+    // 交接键挂在箱里，等下次聊天页 onShow 才兑现（隔天冷启后无主冒出一条他早忘了要
+    // 转发的话）。微信转发完你就站在会话里，当场兑现。
+    handoffs.backToChat();
   },
 
   // 删除：确认弹窗后只从收藏清单移除，不动聊天账本
