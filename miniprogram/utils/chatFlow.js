@@ -435,14 +435,25 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
   return { core: sysCore, softs: sysSofts, messages: apiRecent };
 }
 
+// 裸占位判定（v1.574.0，占位不冒充可结算文本家族收口）：账本里「[语音]/[表情]/[视频]」
+// 标签独占的 content 无可结算语义——五卡复合「[标签] 信息」带真信息不算（v1.570 口径同构），
+// 有转写的语音/带配文的图是真文字也不算。
+function isBarePlaceholder(text) {
+  return /^\[(语音|表情|视频)\]$/.test(String(text || "").trim());
+}
+
 // 每轮成功回复后的后台结算：LLM 精评（每 6 轮）+ 记忆提炼 + 画像刷新（每 8 轮）。全部失败静默。
 // 计数器由页面持有透传（会话级状态），返回更新后的计数器与可能被精评改动的 mood。
 async function consolidateRound(settings, messages, llmAppraiseCount, consolidateCount, now) {
   const now0 = now || Date.now();
   const out = { llmAppraiseCount: (llmAppraiseCount || 0) + 1, consolidateCount: consolidateCount || 0, mood: null };
   const rev = (messages || []).slice().reverse();
-  const lastUser = rev.find((m) => m.role === "user" && m.content);
-  const lastAi = rev.find((m) => m.role === "ai" && m.content && !m.failed);
+  // 精评/体检/提炼只对真文字说话（v1.574.0）：旧版 content 真值命中裸占位——每 6 轮的精评
+  // 拿「他说：[语音]」分析（LLM 对占位字面不保证输出 none，空转甚至误账）、出站体检对
+  // 「[表情]」跑 AI 味四项、记忆提炼交换文本混占位噪声；且最近几条全占位时真文字被错跳
+  // 永不参评。跳过裸占位往前找真文字，找不到就整体跳过不硬评。
+  const lastUser = rev.find((m) => m.role === "user" && m.content && !isBarePlaceholder(m.content));
+  const lastAi = rev.find((m) => m.role === "ai" && m.content && !m.failed && !isBarePlaceholder(m.content));
   if (lastAi) {
     // 回复卫生（v1.5.5）：出站体检四项 AI 味，脏记/净销——她上一条 AI 回复之后的都是她的旧样本
     const idx = (messages || []).indexOf(lastAi);
@@ -456,7 +467,7 @@ async function consolidateRound(settings, messages, llmAppraiseCount, consolidat
       mood.saveMood(out.mood);
     }
   }
-  const usable = (messages || []).filter((m) => !m.failed && m.content).slice(-6);
+  const usable = (messages || []).filter((m) => !m.failed && m.content && !isBarePlaceholder(m.content)).slice(-6); // 裸占位不进提炼交换文本（v1.574.0）
   if (!usable.length) return out;
   const exchange = usable.map((m) => (m.role === "user" ? "他：" : "TA：") + m.content).join("\n");
   const existing = memory.loadMemory();

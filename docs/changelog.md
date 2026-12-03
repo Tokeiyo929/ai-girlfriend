@@ -4,6 +4,11 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.574.0 语音占位结算收窄——占位不冒充可结算文本（结算/提炼层收口）
+- **断形**：转写空的语音，落账 content 是「[语音]」占位，但两条下游把它当可结算文本。①pushVoice 把 userMsg.content 整字喂 applyUserTurn 落 onUserText——情绪规则/位置/惦记/承诺/纠错/生日六路分析器对占位字面全部空转，按住说话主链与收藏语音再发（fw 旧锚 `fav.content || "[语音]"` 回落）同病，v1.573.0 视频、v1.572.0 表情已同家族收窄，语音是最 prominent 的漏网点；②consolidateRound 后台结算的 lastUser/lastAi 选中器 `m.content` 真值命中裸占位——每 6 轮一次的 LLM 精评拿「他说：[语音]」分析（LLM 对占位字面不保证输出 none，空转甚至误账）、出站体检对「[表情]」跑 AI 味四项、记忆提炼交换文本混「他：[语音]」类噪声行；且最近几条全是占位时真文字被错跳永不参评——错目标选中，重于空转。
+- **修法**：①pushVoice 占位补全只归落账层——调用方（按住说话转写/收藏语音再发）只传真转写，`const transcript = (text || "").trim()` 落账 `transcript || "[语音]"`、结算拿 `text: transcript`（空串六路全静默，refreshMood 心跳节奏照旧）；收藏语音再发分支去掉 `|| "[语音]"` 回落改传 fav.content 原值。②chatFlow.isBarePlaceholder 判定（`/^\[(语音|表情|视频)\]$/` 标签独占，五卡复合「[标签] 信息」带真信息不算、有转写/配文是真文字不算，v1.570 口径同构）——精评/体检选中器跳裸占位往前找真文字（找不到整体跳过不硬评）、提炼交换文本 filter 掉裸占位再 slice(-6)。展示/搜索占位收窄（v1.568/570/571）与模型叙事层（chatPayload 语音转写说明）不动。
+- **验证**：smoke 2383→2387（+4 钉 vo.settle-text 结算只吃真文字、cs2.ph-appraise 精评目标跳裸占位、cs2.ph-exchange 提炼交换无占位行、cs2.ph-done 空 ops 节流不动；fw.wire 改锚 1 处），README/changelog 同步 v1.574.0。
+
 ### v1.573.0 收藏视频再发结算一致化——同动作同通道（改锚）
 - **断形**：同为发视频，⊕ 相册分流（sendPhoto，v1.215.0 起图视频混选分流）对视频是 photoShare 直落结算（「给她看照片/视频=分享，正向互动」），收藏视频再发（sendFavVideo，v1.453.0）走 applyUserTurn 不传 mode——落 onUserText 话题引擎，「[视频]」占位字面被当可结算文本分析（情绪结算空转），还走缺席结算/城市变迁轻锚。v1.453.0 自述「mode:"photo" 是图专属通道会错走 photoShare 结算」与 sendPhoto 视频分流实况自相矛盾（该判断早于实况成立即已失效），且旧口径被 fq.wire 钉成锚。微信转发收藏视频=发视频=分享互动，同 v1.572.0 表情收藏再发口径家族（媒体收藏再发=媒体分享，占位不冒充可结算语义）。
 - **修法**：sendFavVideo 收窄成 sendPhoto/sendSticker 同款——photoShare 直落结算（mood=分享正向），不喂「[视频]」占位进话题引擎，不做缺席结算（媒体快互动与相册发图/发表情一致），runChatFx 不跑（占位无关键词）；copy 链与 userMedia kind:"video" 落账口径不动。fq.wire 钉改锚：撤「不传 mode 防 photoShare 错结算」旧判断，加 photoShare 直落正向锚+旧 applyUserTurn 行退场断言。

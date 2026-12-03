@@ -578,7 +578,7 @@ Page({
         complete: () => fsm.copyFile({
           srcPath: fav.voicePath,
           destPath: dest,
-          success: () => this.pushVoice(dest, (fav.voiceSec || 1) * 1000, fav.content || "[语音]"),
+          success: () => this.pushVoice(dest, (fav.voiceSec || 1) * 1000, fav.content), // 空转写传空，占位补全归 pushVoice（v1.574.0 结算层不评占位）
           fail: () => wx.showToast({ title: "语音没存下来", icon: "none" })
         })
       });
@@ -1565,10 +1565,16 @@ Page({
   },
 
   pushVoice(dest, durationMs, text) {
-    const userMsg = messageComposer.voice({ id: "m" + this.msgSeq++, content: text || "[语音]", path: dest, durationMs, ts: Date.now() });
+    // 占位补全只归落账层：调用方（按住说话转写/收藏语音再发）只传真转写，空即 [语音] 占位
+    const transcript = (text || "").trim();
+    const userMsg = messageComposer.voice({ id: "m" + this.msgSeq++, content: transcript || "[语音]", path: dest, durationMs, ts: Date.now() });
     const messages = this.messages.concat(userMsg);
     store.saveHistory(messages);
-    const turn = chatLifecycle.applyUserTurn({ mood: this.mood, previousMessages: this.messages, messages, text: userMsg.content, settleAbsence: false });
+    // 结算只吃转写真文字（v1.574.0，占位不冒充可结算文本家族）：转写空时落账内容是
+    // 「[语音]」占位，旧版占位字面整字喂进话题引擎——情绪规则/位置/惦记/承诺/纠错/生日
+    // 六路对占位字面全部空转。结算层拿空串：字面无话即无话可评，心跳节奏照旧；
+    // 展示/搜索占位收窄（v1.568/570/571）与模型叙事层（chatPayload 语音转写说明）不动。
+    const turn = chatLifecycle.applyUserTurn({ mood: this.mood, previousMessages: this.messages, messages, text: transcript, settleAbsence: false });
     this.mood = turn.mood;
     if (turn.cityShift) this._cityShift = turn.cityShift;
     this.requestAi(messages);
