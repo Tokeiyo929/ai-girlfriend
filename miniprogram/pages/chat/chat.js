@@ -707,6 +707,15 @@ Page({
     if (call.duration) {
       hist.push({ id: "m" + this.msgSeq++, role: "pat", content: (call.video ? "视频通话时长 " : "通话时长 ") + call.duration, ts: Date.now() });
     }
+    store.saveHistory(hist); // 账本唯一写入门（v1.601.0）：挂断落账同 callinMiss/callinDecline 口径——整段只进页面内存的话，回页后不再发一言就杀小程序，整通电话原话+通话时长灰字重启即蒸发；交接留在箱里下次启动消费的也在这落库
+    const base = this._newBase;
+    if (base && !base.anchorId && hist.length) {
+      // 通话内容是他亲耳听过的（v1.601.0）：无未读堆时合并块不算「以下是新消息」（微信
+      // 通话记录不标未读 同构）——本 visit 压线 + lastSeen 推过通话块，下次回页
+      // resolveNewBase 也不再标；有未读堆（anchorId 在）时旧堆照标，通话块落堆后不标
+      this._newBase = null;
+      store.saveLastSeen(hist[hist.length - 1].ts);
+    }
     this.setMessages(hist);
     this.scrollBottom(true);
   },
