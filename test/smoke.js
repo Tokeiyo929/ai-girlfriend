@@ -6656,6 +6656,7 @@ asyncTests.push(async function testReminder() {
   const chxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf8");
   const chxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf8");
   ok("pr.page", chjs.indexOf('require("../../utils/reminder")') >= 0 && chjs.indexOf("setInterval(() => this.refreshReminders(), REM_TICK_MS)") >= 0 && chjs.indexOf("clearInterval(this._remTimer)") >= 0 && chjs.indexOf("onRemind(m)") >= 0 && chjs.indexOf("reminder.presetsOf(Date.now())") >= 0 && chjs.indexOf("previewOf(m) || \"[消息]\"") >= 0 && chjs.indexOf("reminder.save(r.list)") >= 0 && chjs.indexOf("reminder.save(d.keep)") >= 0 && chjs.indexOf('concat(d.fired)') >= 0 && chjs.indexOf("到提醒时间了") >= 0 && chjs.indexOf("findIndex((x) => x.ts === ts)") >= 0 && (chjs.match(/items\.push\("提醒"\)/g) || []).length === 2);
+  ok("pr.hide", chjs.indexOf("refreshReminders() {\n    // 隐没页不扫不响") >= 0 && chjs.indexOf("if (this._hidden) return;") >= 0 && chjs.indexOf("隐没不消费提醒留库") >= 0, "提醒到点扫描隐没页不扫不响（v1.598.0，无主之声家族第五员）：_remTimer 只随 onUnload 收（v1.415），切走后照扫——到点震一下+toast「⏰ 到提醒时间了」从别的页面顶上弹（toast 是 app 级 UI），提醒行却在隐没页的账本里；onShow 补扫注释早写明应然「离开期间到点的回来一并出」——守卫补齐这半句：隐没不消费提醒留库，回页补扫一并出零丢失（store 持久，_hidden 旗标零新机制）");
   ok("pr.wxml", chxml.indexOf("item.kind === 'rem'") >= 0 && chxml.indexOf('bindtap="onRemJump"') >= 0 && chxml.indexOf("⏰ 提醒：") >= 0 && chxss.indexOf(".rem-line") >= 0 && chxss.indexOf("var(--wx-fg-weak)") >= 0);
 });
 asyncTests.push(async function testHerlink() {

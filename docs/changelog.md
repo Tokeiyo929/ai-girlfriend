@@ -4,6 +4,9 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.598.0
+- 提醒到点隐没页不扫不响 v1.598.0——「⏰ 到提醒时间了」toast 从别的页面顶上弹（无主之声家族第五员：v1.593 播放/v1.595 朗读/v1.596 振铃/v1.597 落定音振） 断形：`_remTimer`（v1.415）只随 onUnload 收，onHide 不收——切走后（进设置/相册/搜索/收藏/通话）定时器照扫，提醒到点照常 `wx.vibrateShort` 无主一震 + `wx.showToast` 从别的页面顶上弹「⏰ 到提醒时间了」（toast 是 app 级 UI，弹在当前任何页面上），而提醒行挂在隐没页的账本里——有字的无主 toast 比无声更怪。更讽刺的是 onShow 补扫注释（488）早写明应然「离开期间到点的回来一并出（补扫）」——设计意图就是隐没期间不响回来补出，onLoad 定时器却在隐没期间照扫，代码欠账。修法（守卫补 `_hidden`，v1.595 旗标零新机制，与 v1.597 同族同口）：refreshReminders 开头 `if (this._hidden) return`——隐没不消费，提醒留库（store 持久），回页 onShow 补扫一并出零丢失；振动+toast 随消费一起只在可见页发生。smoke 2414→2415（+1 钉 pr.hide：守卫 adjacency+注释锚合钉，pr.page 锚零伤），README/changelog 同步 v1.598.0
+
 ### v1.597.0
 - 提示音+振动隐没页不响 v1.597.0——她的回复落定音从别的页面无主冒出（无主之声家族第四员：v1.593 收播放、v1.595 收朗读落地、v1.596 收来电振铃） 断形：msgTone/msgBuzz（v1.534/v1.536）守卫只查 `unloaded` 不查 `_hidden`——流式中切走（进搜索试听她的语音/进收藏/进设置/接听通话），她的回复在隐没页落定，finish 收口照常 `msgTone()+msgBuzz()`：短促双音+轻振从别的页面无主冒出，撞上搜索页语音试听就是双声串音（v1.593「接听那面串音最响」同族）；口袋里手机莫名一震比无声更吓人。全库音频面清点（8 处 createInnerAudioContext）同批过完：favorites 已有 onHide 收（189）、search 每条离开路都 navigateBack 弹栈即销毁有收（无洞不加防御性代码）、call 页 _backAudio 拨号回铃 2s 自收+通话持续语义放行、_tonePrev 即用即建即毁（v1.538 口径）——唯 msgTone/msgBuzz 落定时页面已隐没这类「响在落定时刻」的洞没盖。修法（守卫补 `_hidden`，v1.595 旗标零新机制）：`!loadMsgSound() || unloaded || _hidden` 同式加一节——隐没即静默收，落账/挂 chip 链路零改（回页消息照见，响铃语义不缺）；振动同口径。smoke 2413→2414（+1 钉 vo.tone-hide：双守卫行+双注释锚合钉；snd.wire/vb.wire 守卫行锚同步改——守卫语义有意变更同 v1.595 vo.rec-hide 处理），README/changelog 同步 v1.597.0
 

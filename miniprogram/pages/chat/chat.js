@@ -2979,6 +2979,12 @@ Page({
   // 到点扫描（onLoad 挂 30s 步长 + onShow 补扫两路）：出一条少一条，提醒行挂列表尾；
   // 消费态只内存不落库（同 v1.410 转写灰字先例），页面重进即消——系统通知弹过一次即消
   refreshReminders() {
+    // 隐没页不扫不响（v1.598.0，无主之声家族第五员——v1.593 播放/v1.595 朗读/v1.596 振铃/
+    // v1.597 落定音振之后）：_remTimer 只随 onUnload 收（v1.415），切走后照扫——到点震一下
+    // + toast「⏰ 到提醒时间了」从别的页面顶上弹（toast 是 app 级 UI），提醒行却在隐没页的
+    // 账本里。onShow 补扫注释早写明应然「离开期间到点的回来一并出」——守卫补齐这半句：
+    // 隐没不消费提醒留库，回页补扫一并出零丢失
+    if (this._hidden) return;
     const d = reminder.due(reminder.load(), Date.now());
     if (!d.fired.length) return;
     reminder.save(d.keep);
