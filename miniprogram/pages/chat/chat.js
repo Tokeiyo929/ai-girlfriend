@@ -47,6 +47,10 @@ const PREVIEW_LEN = 18;
 function previewOf(m) {
   if (!m) return "";
   if (m.recalled) return "";
+  // 表情置顶条占位（v1.569.0，微信置顶表情显「[表情]」同款字面）：我侧 content 恒「[表情]」透传即同字，
+  // 她跟甩的卡配文真实照显（recordTextOf v1.564.0 透传口径同构）——此前落 imgPath 分支错显「[图片]」，
+  // 照片墙（collectPhotos !p.sticker）与长按菜单（v1.567.0 收窄）都早认 sticker，置顶条是漏网点
+  if (m.sticker) return (m.content || "").trim() || "[表情]";
   if (m.imgPath) return "[图片]";
   if (m.voicePath) return m.content && m.content !== "[语音]" ? m.content : "[语音]";
   if (m.videoPath) return "[视频]";

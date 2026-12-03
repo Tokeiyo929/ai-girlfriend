@@ -2989,6 +2989,11 @@ asyncTests.push(async function testRetrieval() {
   ok("hs.voice-hs", r8 === null, "搜「语音」零命中：占位录音不进池");
   const r9 = hs.searchHistory(Hv, "带伞", { excludeCount: 0 });
   ok("hs.voice-transcript", r9 && r9.hits.length === 1 && r9.hits[0].text.indexOf("带伞") >= 0, "转写文录音照收");
+  // 摘要占位字统一「[表情]」（v1.569.0）：日期下钻 dayPreview 此前硬编码「[表情包]」是家族漂移字
+  //（置顶条 previewOf/合并卡 recordTextOf 都不这么写，微信占位字面就是「[表情]」）；改同 previewOf
+  // 透传口径——我侧占位透传即同字、她侧配文照显
+  const sjs = read("miniprogram/pages/search/search.js");
+  ok("sd.sticker", sjs.indexOf('if (m.sticker) return (m.content || "").trim() || "[表情]";') >= 0 && sjs.indexOf('return "[表情包]"') < 0, "dayPreview 表情分支统一「[表情]」占位字，旧硬编码 return 行删除");
   // 保护性截断 + 上限取最新
   const long = "啊".repeat(1300) + "桂林";
   const Hl = Array.from({ length: 11 }, (_, i) => ({
@@ -6449,6 +6454,15 @@ asyncTests.push(async function testHerPin() {
   const chxss = fsP.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf8");
   ok("pn.page", chjs.indexOf("togglePin(m)") >= 0 && chjs.indexOf("refreshPin()") >= 0 && chjs.indexOf("onPinJump()") >= 0 && chjs.indexOf("store.savePin(m.ts)") >= 0 && (chjs.match(/store\.loadPin\(\) === m\.ts/g) || []).length === 4 && chxml.indexOf('class="pin-bar"') >= 0 && chxml.indexOf('bindtap="onPinJump"') >= 0 && chxml.indexOf("置顶聊天") >= 0 && chxml.indexOf("{{pinPreview}}") >= 0 && chxss.indexOf(".pin-bar") >= 0 && chxss.indexOf(".pin-label") >= 0 && chxss.indexOf(".pin-txt") >= 0); // 手动置顶条保留
   ok("pn.preview-local", /function previewOf/.test(chjs), "置顶条短预览本地化：chat 页自带 previewOf（原 herpin.previewOf 口径同款）"); // v1.431.0
+  // 表情置顶条占位错位收正（v1.569.0，微信置顶表情显「[表情]」同款字面）：此前表情落 imgPath
+  // 分支错显「[图片]」——照片墙（collectPhotos !p.sticker）与长按菜单（v1.567.0 收窄）都早认
+  // sticker，置顶条是漏网点；我侧「[表情]」占位透传即同字、她侧配文照显（recordTextOf 透传同构）
+  const pvBody = (() => {
+    const pi = chjs.indexOf("function previewOf");
+    const pj = chjs.indexOf("function recordTextOf");
+    return pi >= 0 && pj > pi ? chjs.slice(pi, pj) : "";
+  })();
+  ok("pn.sticker", pvBody.indexOf('if (m.sticker) return (m.content || "").trim() || "[表情]";') >= 0 && pvBody.indexOf('if (m.imgPath) return "[图片]";') > pvBody.indexOf("if (m.sticker)"), "previewOf imgPath 分支前插 sticker 分支，占位字「[表情]」配文透传");
 });
 
 

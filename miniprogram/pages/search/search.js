@@ -254,7 +254,10 @@ Page({
     if (m.recalled) return "撤回了一条消息";
     if (m.type === "dice") return "[骰子]";
     if (m.type === "rps") return "[猜拳]";
-    if (m.imgPath) return m.sticker ? "[表情包]" : "[图片]";
+    // 表情占位字统一「[表情]」（v1.569.0，微信同款字面）：此前硬编码「[表情包]」是家族漂移字
+    //（置顶条 previewOf/合并卡 recordTextOf 都不这么写）；配文真实照显同 previewOf 透传口径
+    if (m.sticker) return (m.content || "").trim() || "[表情]";
+    if (m.imgPath) return "[图片]";
     if (m.voicePath) return "[语音] " + Math.max(1, m.voiceSec || 1) + "″";
     if (m.videoPath) return "[视频]";
     if (m.file) return "[文件] " + (m.file.name || "");
