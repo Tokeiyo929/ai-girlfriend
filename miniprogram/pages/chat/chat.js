@@ -58,16 +58,16 @@ function previewOf(m) {
 }
 
 // 聊天记录卡逐条文本（v1.451.0 多选合并收藏用）：方括号占位同 previewOf 口径但不截 18 字——
-// 置顶条只求一行短摘要，记录卡点开要能读全文；图片行不占字（有图走图，拷贝失败才显占位）
+// 置顶条只求一行短摘要，记录卡点开要能读全文；图片行不占字（有图走图，拷贝失败才显占位）；
+// v1.564.0 文件/名片分支改透传（同链接/位置已行口径）——此前剥成裸「[文件]」「[名片]」，
+// 合并卡里名字全丢，微信合并视图文件行/名片行都带名字，content 本就含名透传即得
 function recordTextOf(m) {
   if (!m || m.recalled) return "";
   if (m.imgPath) return "";
   if (m.voicePath) return m.content && m.content !== "[语音]" ? m.content : "[语音]";
   if (m.videoPath) return "[视频]";
-  if (m.file) return "[文件]";
-  if (m.contact) return "[名片]";
   if (m.song) return ""; // 歌卡不占字（v1.561.0，微信合并聊天记录音乐卡实卡渲染同构）："[歌曲] x" 是占位文本，title/artist 挂 it.song 卡面自带（同图行不占字口径）
-  return (m.content || "").trim();
+  return (m.content || "").trim(); // 文件/名片/链接/位置都透传含名占位字（v1.564.0 保名口径）
 }
 
 // 卡牌消息判定（v1.563.0，微信长按文件/链接/名片/位置/歌曲无复制 同构）：五卡 content 是
