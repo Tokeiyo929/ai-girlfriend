@@ -4,6 +4,11 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.557.0 收藏页点图片进大图
+- **断形**：微信收藏页点单条图片收藏，进大图可缩放细看；项目收藏页单条图片的 fav-img 一直没有点击链——点图冒泡到 cell 的 openMerge，又被 merged 守卫直接 return，零响应，想细看只能干瞪缩略图（aspectFill 还裁边）。merged 聊天记录卡内的图早有 previewMergeImg（v1.451.0/v1.547.0），单条侧一直断着。
+- **修法**：favorites.wxml fav-img 加 `catchtap="onFavImg"`（catchtap 拦冒泡——不拦会冒泡进 openMerge 再空 return，也防误触 cell 长按菜单）；favorites.js 补 onFavImg——守卫后 `wx.previewMedia` 只看本张（单条收藏只有一张图，urls 收全部没有意义，merged 卡内多图才收全卡连贯翻），v1.547.0 现代 viewer 同链自带 N/N 计数。
+- **验证**：smoke 2347→2349（+2 钉 fi.wxml/fi.js，零改锚），README/changelog 同步 v1.557.0。
+
 ### v1.556.0 撤回正在播的语音条声音立停
 - **断形**：微信撤回正在播放的语音条，声音立即停止、气泡变灰字。项目 v1.555.0 把「撤回」接进语音条长按菜单（2 分钟窗内同槽）后，撤回成了语音条真实可达路径——但 recallMsg 一直没有音频收链：播放中撤回，回放声音照响到底；暂停中撤回，pausedVoice 残留。对照删除守卫（v1.554.0 单删/多选删除已收暂停态）同场景已收，撤回这条新入口漏配了同款守卫。
 - **修法**：chat.js recallMsg 补删除守卫同款三行——撤回命中播放/暂停态（playingVoice/pausedVoice === m.id）时 audio.stop() + 三态清零（playingVoice/pausedVoice/voiceProg），静默态撤回不进守卫零副作用；窗后撤回本来就被 2 分钟窗拦住（recallMsg 首行 return），音频不动。撤回即成孤儿 voicePath 清空，onLoad 的 VOICE_DIR 孤儿清理照旧回收文件。

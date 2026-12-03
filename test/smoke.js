@@ -5346,6 +5346,13 @@ asyncTests.push(async function testMultiMerge() {
   ok("mu.fwxss", favwxss.indexOf(".merge-panel") >= 0 && favwxss.indexOf(".merge-bubble.me {") >= 0 && favwxss.indexOf("background: var(--wx-brand);") >= 0 && favwxss.indexOf(".merge-img {") >= 0, "收藏页 wxss：merge-* 全套落位（白卡浮层/他侧品牌绿泡同聊天页 token/图块 aspectFit），卡描边区分普通收藏");
 });
 
+asyncTests.push(async function testFavImg() {
+  const favjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.js", "utf-8");
+  const favwxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.wxml", "utf-8");
+  ok("fi.wxml", favwxml.indexOf('class="fav-img" src="{{item.imgPath}}" mode="aspectFill" catchtap="onFavImg"') >= 0 && favwxml.indexOf('catchtap="onFavImg" data-index="{{index}}"') >= 0, "收藏页单条图 catchtap 进大图（v1.557.0，微信收藏页点图片进大图 同构）：catchtap 拦冒泡——不拦会冒泡到 cell 的 openMerge 再被 merged 守卫空 return（点图零响应的断形根因），也防误触 cell 长按菜单");
+  ok("fi.js", favjs.indexOf("onFavImg(e) {") >= 0 && favjs.indexOf("if (!target || !target.imgPath) return;") >= 0 && favjs.indexOf("wx.previewMedia({ urls: [target.imgPath], current: 0 })") >= 0, "单图预览链（favorites.js onFavImg）：守卫后 wx.previewMedia 只看本张——单条收藏只有一张图，urls 收全部没有意义（merged 卡内多图才走 previewMergeImg 收全卡连贯翻）；现代 viewer 同链（v1.547.0 previewMergeImg 同款，自带 N/N 计数）");
+});
+
 asyncTests.push(async function testFavVoice() {
   const chatjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   const favjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.js", "utf-8");

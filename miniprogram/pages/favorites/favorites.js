@@ -195,6 +195,17 @@ Page({
     wx.previewMedia({ urls: urls.map((u) => ({ url: u })), current: Math.max(urls.indexOf(this.data.mergeItems[index].imgPath), 0) }); // v1.547.0 现代 viewer（朋友圈 v1.497.0 同款，自带 N/N 计数条）
   },
 
+  // 点单条图片收藏全屏预览（v1.557.0，微信收藏页点图片进大图 同构）：此前 fav-img 无点击链，
+  // 点图冒泡到 cell 的 openMerge 又被 merged 守卫直接 return——单条图片收藏点开零响应，
+  // 想细看只能干瞪缩略图。merged 卡内点图已有 previewMergeImg，这条补齐单条侧；
+  // catchtap 拦冒泡不干扰 cell 的长按菜单与笔记/聊天记录卡分支
+  onFavImg(e) {
+    const index = e.currentTarget.dataset.index;
+    const target = this.data.items[index];
+    if (!target || !target.imgPath) return;
+    wx.previewMedia({ urls: [target.imgPath], current: 0 }); // 现代 viewer 同链（previewMergeImg v1.547.0 同款）
+  },
+
   closeMerge() {
     this.setData({ mergeOpen: false, mergeItems: [] });
   },
