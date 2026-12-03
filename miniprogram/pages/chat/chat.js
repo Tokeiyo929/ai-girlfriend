@@ -3273,6 +3273,13 @@ Page({
   // 撤回时刻记 recalledAt 供 5 分钟编辑窗口判。
   recallMsg(m) {
     if (m.recalled || Date.now() - m.ts >= 2 * 60 * 1000) return;
+    // 撤回即收（v1.556.0，微信撤回正在播的语音条声音立停 同构）：v1.555.0 把撤回接进语音条
+    // 长按菜单后撤回成了语音条真实可达路径，此前 recallMsg 无音频收链——播放中撤回声音照响、
+    // 暂停态残留。删除守卫（v1.554.0 已收暂停态）同款三行：命中播放/暂停即 stop+三态清零
+    if ((this.data.playingVoice === m.id || this.data.pausedVoice === m.id) && this.audio) {
+      this.audio.stop();
+      this.setData({ playingVoice: "", pausedVoice: "", voiceProg: 0 });
+    }
     const editBack = m.videoPath || m.voicePath ? "" : m.content || ""; // 视频/语音撤回无字可恢复（占位与录音非文字话，同纯图）
     m.content = "你撤回了一条消息";
     m.recalled = true;

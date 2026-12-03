@@ -4271,6 +4271,7 @@ asyncTests.push(async function testVoiceFast() {
   ok("vf.wxml", (wxml.match(/catchtap="playVoice" catchlongpress="onVoiceRate"/g) || []).length === 2, "两侧语音条挂长按（catch 阻断冒泡不触气泡菜单），点按回放照旧");
   ok("vl.menu", src.indexOf('items.push("收藏"); // 语音收藏') >= 0 && src.indexOf('m.role === "user" && Date.now() - m.ts < 2 * 60 * 1000 ? "撤回" : "删除"') >= 0, "长按语音条菜单尾两项补全（v1.555.0，微信同位次）：收藏直连 favoriteMsg（chip catchlongpress 拦走后收藏不再绕多选），我侧 2 分钟窗内同槽「撤回」窗后/她侧「删除」");
   ok("vl.pick", src.indexOf('if (pick === "收藏") {\n          this.favoriteMsg(m);') >= 0 && src.indexOf("if (m.role === \"user\") this.delUserMsg(m);") >= 0 && src.indexOf("else this.delReply(m);") >= 0 && src.indexOf('this.setData({ showTranscript: m.id })') >= 0, "pick 分发四向闭合：收藏→favoriteMsg（语音分支 v1.452.0 现成链）/删除按角色→delUserMsg|delReply（删除守卫 v1.554.0 已收暂停态）/撤回→recallMsg/转文字→showTranscript 灰字块");
+  ok("rc.voice", src.indexOf("if ((this.data.playingVoice === m.id || this.data.pausedVoice === m.id) && this.audio) {\n      this.audio.stop();\n      this.setData({ playingVoice: \"\", pausedVoice: \"\", voiceProg: 0 });\n    }") >= 0, "撤回即收（v1.556.0，微信撤回正在播的语音条声音立停 同构）：recallMsg 补音频收链——播放中/暂停中的语音条被撤回时 audio.stop+playingVoice/pausedVoice/voiceProg 清零，删除守卫（v1.554.0）同款三行；v1.555.0 撤回才成语音条真实可达路径，此前无守卫声音照响");
 });
 
 asyncTests.push(async function testDraft() {
