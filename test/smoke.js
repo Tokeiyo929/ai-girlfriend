@@ -5418,6 +5418,11 @@ asyncTests.push(async function testFavorite() {
   ok("fv.note-ui", wxml.indexOf('class="fav-add" bindtap="onNoteNew"') >= 0 && wxml.indexOf('wx:if="{{noteOpen}}"') >= 0 && wxml.indexOf('bindtap="onNoteSave"') >= 0 && wxml.indexOf("新建笔记") >= 0 && wxml.indexOf("右上 ＋ 记笔记") >= 0, "+ 钮挂搜索行右端（默认导航栏挂不了右上角，页内最近位）+编辑浮层三态标题+空态文案带笔记入口");
   const favCss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.wxss", "utf-8");
   ok("fv.note-css", favCss.indexOf(".fav-add {") >= 0 && favCss.indexOf(".nt-panel {") >= 0 && favCss.indexOf(".nt-save {") >= 0 && favCss.indexOf("var(--wx-brand, #07c160)") >= 0, "绿底 + 钮与浮层保存钮同 --wx-brand 家族色，fs-input flex 补位");
+  // 分类 tab（v1.533.0，微信收藏页顶部横滑 tab 同构）：全部/图片/视频/语音/文件/链接/歌曲/聊天记录/笔记九枚横滑，
+  // kindOf 按字段归类（名片/位置/纯文字无专属 tab 只在「全部」），关键词在分类结果里再筛
+  ok("fv.tab-model", page.indexOf('const FAV_TABS = ["全部", "图片", "视频", "语音", "文件", "链接", "歌曲", "聊天记录", "笔记"];') >= 0 && page.indexOf('function favKindOf(x) {') >= 0 && page.indexOf('if (x.merged) return "聊天记录";') >= 0 && page.indexOf('if (x.note) return "笔记";') >= 0 && page.indexOf('return "";') >= 0, "九枚 tab 常量+kindOf 字段序判类（imgPath/videoPath/voicePath/file/link/song/merged/note），空串归「全部」专属");
+  ok("fv.tab-wire", page.indexOf('favTab: "全部"') >= 0 && page.indexOf("const byTab = tab === \"全部\" ? (this._full || []) : (this._full || []).filter((x) => favKindOf(x) === tab);") >= 0 && page.indexOf("const items = byTab.filter((x) => {") >= 0 && page.indexOf("if (!tab || tab === this.data.favTab) return;") >= 0, "分类先筛关键词再筛（微信同场景当前 tab 内搜同款），onTabTap 同 tab 再点不动，过滤只动展示数组账本不动");
+  ok("fv.tab-ui", wxml.indexOf('<scroll-view class="fav-tabs" scroll-x') >= 0 && wxml.indexOf('class="fav-tab {{item === favTab ? \'on\' : \'\'}}"') >= 0 && wxml.indexOf('bindtap="onTabTap"') >= 0 && favCss.indexOf(".fav-tabs {") >= 0 && favCss.indexOf(".fav-tab.on {") >= 0 && favCss.indexOf("var(--wx-brand, #07c160)") >= 0, "横滑 scroll-view 一行 chips，选中绿字同 --wx-brand 家族色");
 });
 
 asyncTests.push(async function testFavResend() {

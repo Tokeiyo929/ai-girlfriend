@@ -26,6 +26,26 @@
   color: var(--wx-fg-weak);
 }
 
+/* 分类 tab（v1.533.0，微信收藏顶部横滑 tab 同构）：横滑一行，选中绿字（微信同款选中色，--wx-brand 家族） */
+.fav-tabs {
+  white-space: nowrap;
+  padding: 4rpx 24rpx 12rpx;
+  box-sizing: border-box;
+}
+
+.fav-tab {
+  display: inline-block;
+  margin-right: 36rpx;
+  font-size: 28rpx;
+  line-height: 56rpx;
+  color: var(--wx-fg-weak, #888);
+}
+
+.fav-tab.on {
+  color: var(--wx-brand, #07c160);
+  font-weight: 600;
+}
+
 .list {
   padding: 16rpx 0;
 }

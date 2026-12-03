@@ -13,10 +13,28 @@ const files = require("../../platform/files");
 // 收藏图目录：与聊天图（/aigf_chat）分开，清账本删不到这里
 const DIR = files.root() + "/aigf_fav";
 
+// 分类 tab（v1.533.0，微信收藏页顶部横滑 tab 同构）：全部/图片/视频/语音/文件/链接/歌曲/聊天记录/笔记。
+// 名片/位置/纯文字在微信没有专属 tab（只混在「全部」里），kindOf 返回空串即归「全部」专属
+const FAV_TABS = ["全部", "图片", "视频", "语音", "文件", "链接", "歌曲", "聊天记录", "笔记"];
+
+function favKindOf(x) {
+  if (x.imgPath) return "图片";
+  if (x.videoPath) return "视频";
+  if (x.voicePath) return "语音";
+  if (x.file) return "文件";
+  if (x.link) return "链接";
+  if (x.song) return "歌曲";
+  if (x.merged) return "聊天记录";
+  if (x.note) return "笔记";
+  return "";
+}
+
 Page({
   data: {
     items: [],
     keyword: "",
+    favTab: "全部",
+    tabs: FAV_TABS,
     mergeOpen: false,
     mergeWho: "",
     mergeCount: 0,
@@ -76,14 +94,17 @@ Page({
 
   // 搜索过滤（v1.457.0，微信收藏页搜索框同构）：输入即时过滤，命中任一可搜字段即留——
   // 文字/署名/链接标题与来源/文件名/名片名与角色与导语/位置名与地址/歌名与歌手/聊天记录卡逐条文本。
-  // 过滤只动展示数组，收藏账本不动
+  // 过滤只动展示数组，收藏账本不动。
+  // v1.533.0 分类先筛：非「全部」时只留该 kind 条目，关键词在分类结果里再筛（微信同场景当前 tab 内搜同款）
   applyFilter() {
+    const tab = this.data.favTab || "全部";
+    const byTab = tab === "全部" ? (this._full || []) : (this._full || []).filter((x) => favKindOf(x) === tab);
     const kw = (this.data.keyword || "").trim().toLowerCase();
     if (!kw) {
-      this.setData({ items: this._full || [] });
+      this.setData({ items: byTab });
       return;
     }
-    const items = (this._full || []).filter((x) => {
+    const items = byTab.filter((x) => {
       const hay = [
         x.content, x.who,
         x.link && x.link.title, x.link && x.link.from,
@@ -99,6 +120,14 @@ Page({
 
   onSearchInput(e) {
     this.setData({ keyword: e.detail.value });
+    this.applyFilter();
+  },
+
+  // 分类 tab（v1.533.0，微信收藏页顶部横滑 tab 同构）：点 tab 切分类重过滤；同 tab 再点不动（微信同款无重复刷新）
+  onTabTap(e) {
+    const tab = e.currentTarget.dataset.tab;
+    if (!tab || tab === this.data.favTab) return;
+    this.setData({ favTab: tab });
     this.applyFilter();
   },
 
