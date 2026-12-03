@@ -2637,7 +2637,10 @@ Page({
       : isPureEmoji(m.content) ? ["收藏"] : ["复制", "收藏"]; // 纯 emoji 无词可复制（v1.509.0 微信纯表情菜单同构）
     const last = this.messages[this.messages.length - 1];
     if (!this.data.streaming) {
-      items.push("引用");
+      // 引用收窄（v1.576.0，他侧长按引用口径镜像）：视频条不出——「[视频]」占位无从摘录，引用会把
+      // 占位字面写进摘录并随 quoteExtra 送进模型（占位不冒充可引用文本，v1.574 结算收窄家族）；
+      // 她侧视频创建链路已退役，账本遗留数据仍可能带 videoPath，防御位同 v1.575 朗读守卫
+      if (!m.videoPath) items.push("引用");
       if (last && last.id === m.id) items.push("重新生成");
       // 继续（v1.239.0，SillyTavern/ChatGPT-Web Continue 同构）：她的最后一条回复像被截断时
       // 长按出「继续」——保留原文做前缀接着流式续写，与重新生成互为邻居
