@@ -3098,10 +3098,12 @@ Page({
       .sort((a, b) => a.ts - b.ts);
     if (!picked.length) { wx.showToast({ title: "所选消息暂无可收藏内容", icon: "none" }); return; }
     const items = [];
-    const imgJobs = [];
+    const jobs = []; // 媒体拷贝任务 {src, it, field}：图 v1.451.0 原链，语音/视频 v1.558.0 补收本体（拷不下来浮层少一条，收藏照落）
     picked.forEach((m) => {
       const it = { role: m.role, text: recordTextOf(m), imgPath: "", ts: m.ts };
-      if (m.imgPath) imgJobs.push({ src: m.imgPath, it });
+      if (m.imgPath) jobs.push({ src: m.imgPath, it, field: "imgPath" });
+      else if (m.voicePath) { it.voiceSec = m.voiceSec || 1; jobs.push({ src: m.voicePath, it, field: "voicePath" }); }
+      else if (m.videoPath) jobs.push({ src: m.videoPath, it, field: "videoPath" });
       items.push(it);
     });
     const DIR = files.root() + "/aigf_fav";
@@ -3110,7 +3112,7 @@ Page({
       dirPath: DIR,
       recursive: true,
       complete: () => {
-        let left = imgJobs.length;
+        let left = jobs.length;
         const finish = () => {
           const favs = store.loadFavorites();
           favs.push({
@@ -3127,13 +3129,13 @@ Page({
           wx.showToast({ title: "已收藏", icon: "success" });
         };
         if (!left) { finish(); return; }
-        imgJobs.forEach((job, i) => {
+        jobs.forEach((job, i) => {
           const ext = job.src.toLowerCase().match(/\.([a-z0-9]+)(?:\?|$)/);
           const dest = DIR + "/f" + Date.now() + "-" + i + "." + (ext && ext[1] === "jpeg" ? "jpg" : (ext ? ext[1] : "jpg"));
           fsm.copyFile({
             srcPath: job.src,
             destPath: dest,
-            success: () => { job.it.imgPath = dest; if (!--left) finish(); },
+            success: () => { job.it[job.field] = dest; if (!--left) finish(); },
             fail: () => { if (!--left) finish(); }
           });
         });

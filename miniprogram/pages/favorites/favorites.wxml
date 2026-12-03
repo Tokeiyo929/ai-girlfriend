@@ -86,6 +86,13 @@
     <scroll-view scroll-y class="merge-list">
       <view wx:for="{{mergeItems}}" wx:key="ts" class="merge-row {{item.role === 'user' ? 'me' : ''}}">
         <view wx:if="{{item.text}}" class="merge-bubble {{item.role === 'user' ? 'me' : ''}}">{{item.text}}</view>
+        <!-- 合并卡内语音条（v1.558.0，微信合并转发卡语音可点播 同构）：catchtap 阻冒泡防收浮层，播态 on 点亮 -->
+        <view wx:if="{{item.voicePath}}" class="merge-voice {{playingMerge === index ? 'on' : ''}}" data-index="{{index}}" catchtap="playMergeVoice">
+          <view class="fv-bar"></view>
+          <text class="fv-sec">{{item.voiceSec}}″</text>
+        </view>
+        <!-- 合并卡内视频（v1.558.0）：原生 video 内联回放（列表侧 fav-video 同口径，controls 自带拖动） -->
+        <video wx:if="{{item.videoPath}}" class="merge-video" src="{{item.videoPath}}" controls object-fit="contain"></video>
         <image wx:if="{{item.imgPath}}" class="merge-img" src="{{item.imgPath}}" mode="aspectFit" data-index="{{index}}" catchtap="previewMergeImg" />
       </view>
     </scroll-view>

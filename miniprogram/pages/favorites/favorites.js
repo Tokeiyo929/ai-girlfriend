@@ -44,6 +44,7 @@ Page({
     contactOpen: false,
     contactCur: null,
     playingFav: -1,
+    playingMerge: -1, // 合并卡浮层里正在播的语音（v1.558.0）：-1=没播
     noteOpen: false,
     noteText: "",
     noteIdx: -1, // -1=新建，>=0=改清单里这条（orig 真实下标）
@@ -54,7 +55,8 @@ Page({
     this.refresh();
     // 存储卫生：清单里已不存在的收藏图清掉（长按删除只删记录会留下孤儿文件）。
     // 聊天记录卡（v1.451.0）的图挂在 merged[].imgPath，语音（v1.452.0）的音挂在
-    // f.voicePath——都不在 f.imgPath 上，不收进 keepSet 会被当孤儿误删
+    // f.voicePath——都不在 f.imgPath 上，不收进 keepSet 会被当孤儿误删。
+    // v1.558.0 合并卡内语音/视频本体挂 merged[].voicePath/videoPath，同坑同收
     const favs = store.loadFavorites();
     const keep = new Set();
     favs.forEach((f) => {
@@ -62,7 +64,11 @@ Page({
       if (f.voicePath) keep.add(f.voicePath);
       if (f.videoPath) keep.add(f.videoPath);
       if (f.file && f.file.path) keep.add(f.file.path);
-      (f.merged || []).forEach((x) => { if (x.imgPath) keep.add(x.imgPath); });
+      (f.merged || []).forEach((x) => {
+        if (x.imgPath) keep.add(x.imgPath);
+        if (x.voicePath) keep.add(x.voicePath);
+        if (x.videoPath) keep.add(x.videoPath);
+      });
     });
     cleanDir(DIR, keep);
   },
@@ -144,9 +150,9 @@ Page({
     }
     if (!this.audio) {
       this.audio = wx.createInnerAudioContext();
-      this.audio.onEnded(() => this.setData({ playingFav: -1 }));
+      this.audio.onEnded(() => this.setData({ playingFav: -1, playingMerge: -1 })); // 同一音频单例服务两侧，播完两侧态都清
       this.audio.onError(() => {
-        this.setData({ playingFav: -1 });
+        this.setData({ playingFav: -1, playingMerge: -1 });
         wx.showToast({ title: "语音已清理", icon: "none" });
       });
     }
@@ -179,11 +185,13 @@ Page({
     const target = this.data.items[index];
     if (target && target.note) return this.openNoteEdit(target.orig);
     if (!target || !target.merged) return;
+    this.stopAudio(); // 进浮层先收列表侧播放（playingFav 同清），一条音频链不双态
     this.setData({
       mergeOpen: true,
       mergeWho: config.loadSettings().personaName || "TA",
       mergeCount: target.mergeCount,
-      mergeItems: target.merged.map((x) => ({ role: x.role, text: x.text, imgPath: x.imgPath, ts: x.ts }))
+      playingFav: -1,
+      mergeItems: target.merged.map((x) => ({ role: x.role, text: x.text, imgPath: x.imgPath, voicePath: x.voicePath || "", voiceSec: x.voiceSec || 1, videoPath: x.videoPath || "", ts: x.ts }))
     });
   },
 
@@ -206,8 +214,34 @@ Page({
     wx.previewMedia({ urls: [target.imgPath], current: 0 }); // 现代 viewer 同链（previewMergeImg v1.547.0 同款）
   },
 
+  // 点浮层里的语音条即播（v1.558.0，微信合并转发卡语音条可点播 同构）：再点同条即停，
+  // 与列表侧 playFavVoice 共用音频单例与收态链（onEnded/onError 双侧清），点条收浮层由 catchtap 拦住不误触
+  playMergeVoice(e) {
+    const index = e.currentTarget.dataset.index;
+    const cur = this.data.mergeItems[index];
+    if (!cur || !cur.voicePath) return;
+    if (this.data.playingMerge === index) {
+      this.stopAudio();
+      this.setData({ playingMerge: -1 });
+      return;
+    }
+    if (!this.audio) {
+      this.audio = wx.createInnerAudioContext();
+      this.audio.onEnded(() => this.setData({ playingFav: -1, playingMerge: -1 }));
+      this.audio.onError(() => {
+        this.setData({ playingFav: -1, playingMerge: -1 });
+        wx.showToast({ title: "语音已清理", icon: "none" });
+      });
+    }
+    this.audio.stop();
+    this.audio.src = cur.voicePath;
+    this.audio.play();
+    this.setData({ playingMerge: index });
+  },
+
   closeMerge() {
-    this.setData({ mergeOpen: false, mergeItems: [] });
+    this.stopAudio(); // 收浮层连音收（微信离开合并卡声音即停同款），浮层不跨收尾
+    this.setData({ mergeOpen: false, mergeItems: [], playingMerge: -1 });
   },
 
   // 点开链接条（v1.455.0，聊天页链接卡浮层同构）：标题+来源+时间+豁免灰字——

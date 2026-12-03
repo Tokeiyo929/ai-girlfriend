@@ -4,6 +4,11 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.558.0 合并收藏卡补语音/视频回放
+- **断形**：微信多选合并转发点开聊天记录卡，里面的语音条可点播、视频可回放；项目多选「收藏」（v1.451.0）的 merged 数组只收 `{role,text,imgPath,ts}`——多选勾一条语音，浮层里只剩转写字或「[语音]」占位，音回不去；勾一条视频只剩「[视频]」占位，画面没了。单条收藏侧语音（v1.452.0）视频（v1.453.0）本体都收，合并侧一直断着。
+- **修法**：chat.js multiMerge 把 imgJobs 泛化成 jobs `{src,it,field}`——图走原链，语音带 voiceSec、视频带片各拷进 /aigf_fav（拷不下来留占位不让整卡空手；文件收窄不进，[文件] 占位如实记）；favorites.js openMerge 透传 voicePath/voiceSec/videoPath，浮层补语音条（catchtap 即播再点即停，playMergeVoice 与 playFavVoice 共用音频单例、onEnded/onError 双侧清态）与内联 video（同列表侧 fav-video 口径）；进浮层先收列表侧播放防一条链双态，收浮层 closeMerge stopAudio 连音收（微信离开合并卡声音即停同款）；cleanDir keepSet 收 merged[].voicePath/videoPath（同 imgPath 的存储卫生隐形坑家族）。
+- **验证**：smoke 2349→2351（+2 钉 mu.av/fm.av；mu.copy/mu.keep 随 jobs 泛化与 keepSet 扩收改锚，mu.save 描述同步字段，零删钉），README/changelog 同步 v1.558.0。
+
 ### v1.557.0 收藏页点图片进大图
 - **断形**：微信收藏页点单条图片收藏，进大图可缩放细看；项目收藏页单条图片的 fav-img 一直没有点击链——点图冒泡到 cell 的 openMerge，又被 merged 守卫直接 return，零响应，想细看只能干瞪缩略图（aspectFill 还裁边）。merged 聊天记录卡内的图早有 previewMergeImg（v1.451.0/v1.547.0），单条侧一直断着。
 - **修法**：favorites.wxml fav-img 加 `catchtap="onFavImg"`（catchtap 拦冒泡——不拦会冒泡进 openMerge 再空 return，也防误触 cell 长按菜单）；favorites.js 补 onFavImg——守卫后 `wx.previewMedia` 只看本张（单条收藏只有一张图，urls 收全部没有意义，merged 卡内多图才收全卡连贯翻），v1.547.0 现代 viewer 同链自带 N/N 计数。
