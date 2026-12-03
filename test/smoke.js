@@ -2922,6 +2922,19 @@ asyncTests.push(async function testRetrieval() {
   ok("gl.tip", read("miniprogram/pages/gallery/gallery.wxml").indexOf('{{selMode ? "点图勾选 · 底条批量删除" : "只存在手机本地，不上传任何服务器 · 点开预览 · 长按删除"}}') >= 0, "顶栏提示随态切换：多选态「点图勾选 · 底条批量删除」，看图态原提示原样——提示不再描述不存在的行为");
 })();
 
+// ── v1.550.0 以下是新消息：微信回会话未读分割线 同构 ──
+(() => {
+  const fs = require("fs");
+  const read = (p) => fs.readFileSync(__dirname + "/../" + p, "utf8");
+  const chatjs = read("miniprogram/pages/chat/chat.js");
+  // v1.550.0 断形：离开期间她落账的话（提醒补扫/夜间挂账补回）回来直接插账本尾无标记——
+  // 微信进有未读的会话，未读堆首条上方插灰字「以下是新消息」+时刻，重进若无新未读即消
+  ok("nm.anchor", chatjs.indexOf("this._newBase = {") >= 0 && chatjs.indexOf('tailId: (Array.isArray(this.messages) && this.messages.length) ? this.messages[this.messages.length - 1].id : "",') >= 0 && chatjs.indexOf("ts: Date.now()") >= 0, "onShow 快照「上次看到哪」：账本尾 id+时刻（含冷启首进——补扫出账的话同样算离开期间的新消息），每次回来重算");
+  ok("nm.rule", chatjs.indexOf('if (m.role !== "ai" || m.recalled) return;') >= 0 && chatjs.indexOf("if (bIdx < 0 || bIdx + 1 >= this.messages.length) return;") >= 0 && chatjs.indexOf('if (rid === undefined || !renderList[rid] || renderList[rid].kind !== "msg") return;') >= 0, "判定规则：快照尾锚后的第一条账本消息是她的普通气泡（role===\"ai\" 且未撤回）才标——你回来先发话（首条 user）就不标（分割线只属于进入时刻的未读堆），尾锚被删/窗口外/撤回灰字都不标");
+  ok("nm.wire", chatjs.indexOf("this.markNewLine(renderList, indexById); // 以下是新消息（v1.550.0）：装配重算同款，快照尾锚后她先说的话上方插行") >= 0 && chatjs.indexOf('renderList.splice(rid, 0, { kind: "newmark", key: "newmark", text: "以下是新消息", time: time });') >= 0, "setMessages 装配末尾重判插行（时间条之后消息之前，微信同款贴着第一条新消息正上方），每次重装按 _newBase 重判——下一次 onShow 快照刷新旧行自然消失");
+  ok("nm.ui", read("miniprogram/pages/chat/chat.wxml").indexOf("<view wx:elif=\"{{item.kind === 'newmark'}}\" class=\"new-line\"><text class=\"new-line-txt\">{{item.text}}</text><text class=\"new-line-time\">{{item.time}}</text></view>") >= 0 && read("miniprogram/pages/chat/chat.wxss").indexOf(".new-line {") >= 0 && read("miniprogram/pages/chat/chat.wxss").indexOf("justify-content: space-between;") >= 0 && read("miniprogram/pages/chat/chat.wxss").indexOf("var(--wx-fg-weak)") >= 0, "UI：灰字行居左「以下是新消息」+右侧时刻（微信同款），token 同 rem-line 灰字家族（--wx-fg-weak/24rpx），无点击不跳");
+})();
+
 // ── v1.10.0 她翻聊天记录：historySearch 检索 + chatFlow 围栏注入 ──
 (() => {
   const fs = require("fs");

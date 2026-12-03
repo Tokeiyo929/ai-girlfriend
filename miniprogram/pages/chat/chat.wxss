@@ -107,6 +107,17 @@
   margin: 4rpx 0 12rpx;
 }
 
+/* 以下是新消息（v1.550.0，微信回会话未读分割线 同构）：灰字家族同 rem-line token，
+   居左文字+右侧时刻（微信同款），贴在第一条她的新消息正上方 */
+.new-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 24rpx;
+  color: var(--wx-fg-weak);
+  margin: 4rpx 0 12rpx;
+}
+
 .row {
   display: flex;
   /* 微信消息行距 ~14px */

@@ -354,8 +354,28 @@ Page({
         renderList.push({ kind: "rem", key: "rem" + r.id, text: r.preview, msgTs: r.msgTs });
       }
     }
+    this.markNewLine(renderList, indexById); // 以下是新消息（v1.550.0）：装配重算同款，快照尾锚后她先说的话上方插行
     this._renderIndex = indexById;
     this.setData(Object.assign({ renderList }, pageData));
+  },
+
+  // 以下是新消息（v1.550.0，微信回会话未读分割线 同构）：装配时判定——快照尾锚之后的
+  // 第一条账本消息是她的普通气泡（补扫出账的回复/夜间挂账补回）才在其上方插灰字行
+  // （时间条之后消息之前，微信同款）；你回来先发了话（首条是 user）就不标——你已经在
+  // 聊了，分割线只属于进入时刻的未读堆；尾锚被删/清空、她的话在分页窗口外都不标。
+  // 重算模型：每次 setMessages 重装按 _newBase 重判，下一次 onShow 快照刷新旧行自然消失
+  markNewLine(renderList, indexById) {
+    const base = this._newBase;
+    if (!base || !base.tailId) return;
+    const bIdx = this.messages.findIndex((x) => x.id === base.tailId);
+    if (bIdx < 0 || bIdx + 1 >= this.messages.length) return;
+    const m = this.messages[bIdx + 1];
+    if (m.role !== "ai" || m.recalled) return;
+    const rid = indexById[m.id];
+    if (rid === undefined || !renderList[rid] || renderList[rid].kind !== "msg") return;
+    const d = new Date(base.ts);
+    const time = (d.getHours() < 10 ? "0" : "") + d.getHours() + ":" + (d.getMinutes() < 10 ? "0" : "") + d.getMinutes();
+    renderList.splice(rid, 0, { kind: "newmark", key: "newmark", text: "以下是新消息", time: time });
   },
 
   // 上滑加载更早（v1.210.0，微信同构）：滚到顶把窗口再向前扩一页，锚定原第一条不跳位
@@ -380,6 +400,13 @@ Page({
   },
 
   onShow() {
+    // 以下是新消息（v1.550.0，微信回会话未读分割线 同构）：onShow 快照「上次看到哪」——
+    // 账本尾 id+时刻；离开期间她先落账的话（补扫/夜间挂账补回）首条上方插灰字行，
+    // 每次回来重算（你先开聊就不标，微信分割线只标进入时刻的未读堆 同款）
+    this._newBase = {
+      tailId: (Array.isArray(this.messages) && this.messages.length) ? this.messages[this.messages.length - 1].id : "",
+      ts: Date.now()
+    };
     // 首次展示已在 onLoad 结算过，返回时才补算离开期间的心情。
     if (this.settings) this.mood = chatFlow.reenter().mood;
     // 键盘垫层退役（v1.431.7）：原生推页随键盘自动落回，无残留垫高可清

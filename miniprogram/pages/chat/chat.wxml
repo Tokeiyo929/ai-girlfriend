@@ -71,6 +71,9 @@
         <view wx:elif="{{item.kind === 'pat'}}" class="pat-line">{{item.msg.content}}</view>
         <!-- 消息提醒（v1.415.0，微信长按消息→提醒 同构）：到点出的灰字提醒行，点行跳回原消息 -->
         <view wx:elif="{{item.kind === 'rem'}}" class="rem-line" data-ts="{{item.msgTs}}" bindtap="onRemJump">⏰ 提醒：{{item.text}}</view>
+        <!-- 以下是新消息（v1.550.0，微信回会话未读分割线 同构）：离开后她先说的话上方插
+             灰字行，居左文字+右侧时刻（微信同款），重算模型每次 onShow 快照刷新 -->
+        <view wx:elif="{{item.kind === 'newmark'}}" class="new-line"><text class="new-line-txt">{{item.text}}</text><text class="new-line-time">{{item.time}}</text></view>
         <view wx:elif="{{item.msg.role === 'user'}}" class="row user-row">
           <!-- 多选（v1.226.0，微信长按→多选 同构）：行首勾选圈，点圈或点气泡切换 -->
           <view wx:if="{{multiOpen}}" class="sel-circle {{item.msg.selected ? 'on' : ''}}" data-id="{{item.msg.id}}" catchtap="toggleSel">✓</view>
