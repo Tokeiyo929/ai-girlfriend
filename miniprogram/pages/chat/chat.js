@@ -2230,7 +2230,10 @@ Page({
     // 夜间睡觉门（v1.303.0）：23:30–8:00 她真的睡了——新消息不产生回复，挂账等睡醒补回。
     // 行为层的门（仿 maybeCallin「回复轮整体不发文字」先例）。续写轮/重答轮/自动重试不挡：
     // 那些是已开局对话的收尾，挡了会留挂起态孤儿。睡醒后第一次正常回复顺手清掉挂账。
-    if (attempt0 === 0 && !cont && !this._variantsPending && schedule.isAsleepAt(Date.now())) {
+    // 通话中不挂（v1.608.0，!callBridge.findCall() 同款探针）：正和她通着电话她就醒着
+    // （通话链从不查睡觉窗，她半夜也接），这时候把他的消息挂成「她睡了等睡醒补回」——
+    // 同一时刻她在电话里说话、账里却躺着睡前挂账，自相矛盾（微信里通着话发微信她照样回）。
+    if (attempt0 === 0 && !cont && !this._variantsPending && !callBridge.findCall() && schedule.isAsleepAt(Date.now())) {
       const pend = store.loadSleepPending() || { ts: Date.now(), count: 0 };
       pend.count += 1;
       store.saveSleepPending(pend);

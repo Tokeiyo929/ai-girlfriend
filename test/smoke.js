@@ -6091,6 +6091,7 @@ asyncTests.push(async function testV1303() {
   ok("slp.before-8", schedule.isAsleepAt(new Date(2026, 10, 28, 7, 59, 59).getTime()) === true);
   ok("slp.at-8", schedule.isAsleepAt(new Date(2026, 10, 28, 8, 0, 0).getTime()) === false);
   ok("slp.midday", schedule.isAsleepAt(new Date(2026, 10, 28, 12, 30, 0).getTime()) === false);
+  ok("slp.incall", fsV.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8").indexOf("通话中不挂（v1.608.0，!callBridge.findCall() 同款探针）") >= 0 && fsV.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8").indexOf("!this._variantsPending && !callBridge.findCall() && schedule.isAsleepAt(Date.now())") >= 0, "睡觉门通话中不挂（v1.608.0）：收起悬浮开了他半夜边通话边打字的路径——正和她通着电话她就醒着（通话链从不查睡觉窗，call.js 零 schedule 依赖，她半夜也接），睡觉门却把他的消息挂成「她睡了等睡醒补回」：同一时刻她在电话里说话（TTS 都在响）、账里却躺着睡前挂账，自相矛盾（微信里通着话发微信她照样回）；守卫链并入 !callBridge.findCall()（v1.607.0 maybeCallin 同款探针同族），通话中她醒着正常回；挂断后再发消息睡觉门照挂——她挂了电话去睡，挂账语义恢复");
 
   // ---- v1.431.0 去虚构收口：schedule 模板与 45+ 「她的一天账」（templateLines/sleepNote/bedtimeNote/
   // dinnerNote/revisitNote/winterSoupNote/herBirthdayNote/newYearDinnerNote/commuteNote/shoppingNote/
@@ -6142,17 +6143,17 @@ asyncTests.push(async function testV1303() {
   ok("slp.gate-present", chatSrc.indexOf("schedule.isAsleepAt(Date.now())") >= 0 && chatSrc.indexOf("store.saveSleepPending(pend)") >= 0);
   ok(
     "slp.gate-position",
-    chatSrc.indexOf("attempt0 === 0 && !cont && !this._variantsPending && schedule.isAsleepAt(Date.now())") >= 0 &&
-      chatSrc.indexOf("attempt0 === 0 && !cont && !this._variantsPending && schedule.isAsleepAt(Date.now())") <
+    chatSrc.indexOf("attempt0 === 0 && !cont && !this._variantsPending && !callBridge.findCall() && schedule.isAsleepAt(Date.now())") >= 0 &&
+      chatSrc.indexOf("attempt0 === 0 && !cont && !this._variantsPending && !callBridge.findCall() && schedule.isAsleepAt(Date.now())") <
         chatSrc.indexOf("const aiMsg = cont ? cont.msg")
-  ); // 门在 aiMsg 创建之前（回复轮整体不产生文字），且只挡 attempt0===0 的新消息轮
+  ); // 门在 aiMsg 创建之前（回复轮整体不产生文字），且只挡 attempt0===0 的新消息轮（v1.608.0 并入通话中不挂）
   ok("slp.gate-day-clear", chatSrc.indexOf("store.saveSleepPending(null); // 白天正常回复") >= 0);
   ok("slp.catchup-onshow", chatSrc.indexOf("【睡醒补看】") >= 0 && chatSrc.indexOf("this.requestAi(this.messages, extra)") >= 0);
   ok("slp.catchup-gate", chatSrc.indexOf("tailMsg && tailMsg.role === \"user\"") >= 0); // 账只在尾条是他时才补（v1.599.0 改锚：尾条提取上提成 tailMsg，离开挂账补回共用同一判定）
   ok("slp.catchup-not-asleep", chatSrc.indexOf("!schedule.isAsleepAt(Date.now())") >= 0); // 还在窗内不提前补
   ok("slp.catchup-no-greet", chatSrc.indexOf("if (!doCatchup && !doExitCatchup) this.maybeGreet()") >= 0); // 补回即招呼，不叠加问候（v1.599.0 改锚：离开挂账补回同让位，让位条件扩成双账判定）
   // 门挡新消息不挡收尾：续写轮/重答轮/自动重试放行（字面钉死）
-  ok("slp.gate-skip-cont", chatSrc.indexOf("attempt0 === 0 && !cont && !this._variantsPending && schedule.isAsleepAt(Date.now())") >= 0);
+  ok("slp.gate-skip-cont", chatSrc.indexOf("attempt0 === 0 && !cont && !this._variantsPending && !callBridge.findCall() && schedule.isAsleepAt(Date.now())") >= 0);
 
   // ---- exit.*：离开挂账补回（v1.599.0，睡觉门挂账同族）----
   // 断形：轮没走完他就离开了聊天页（返回弹栈走 cancelPending 弹 historyVersion，abort 的
@@ -6174,7 +6175,7 @@ asyncTests.push(async function testV1303() {
   ); // 开局轮即挂账——重试/续写/重答是同一轮的延续，标已在（与睡觉门守卫同形）
   ok(
     "exit.mark-position",
-    chatSrc.indexOf("store.saveExitPending({ ts: Date.now() });") < chatSrc.indexOf("attempt0 === 0 && !cont && !this._variantsPending && schedule.isAsleepAt") &&
+    chatSrc.indexOf("store.saveExitPending({ ts: Date.now() });") < chatSrc.indexOf("attempt0 === 0 && !cont && !this._variantsPending && !callBridge.findCall() && schedule.isAsleepAt") &&
       chatSrc.indexOf("store.saveExitPending({ ts: Date.now() });") < chatSrc.indexOf("const aiMsg = cont ? cont.msg")
   ); // 挂账在睡觉门与 aiMsg 之前——被睡觉门挡住的轮也挂着账（睡醒补看一并接住）
   ok(
