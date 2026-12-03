@@ -4,6 +4,9 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.590.0
+- 转写落地撞流式不丢轮 v1.590.0——语音先落账、她永不回的静默断轮（v1.581/1.582 振铃/双轮并发同族） 参照成熟开源项目，断形：她上一轮还在流式生成时按住说话——onTalkStart 有「她在说话，稍等」守卫挡录音起手，但录音开始后 she 的旧回复落定、新一轮流式又开跑的时序不止一种：真正开的口是**转写上传窗**——sendVoice 的 `wx.showLoading({ mask: false })` 不挡手，转写 2–4 秒内用户可抢发一条草稿/收藏再发，等转写落地 `commitVoice → pushVoice` 时她已在流式：语音消息落账（气泡在）→ `requestAi` 进迟滞 → `awake()` 见 `streaming` **静默退出**——这条语音永远没人接，用户对着自己的语音气泡等她回，等到的是石沉大海。通话页同场景无洞（onSend thinking 守卫 + toggleInputMode/onTalkStart 的 transcribing 守卫把双轮并发窗口全封死，v1.582.0 口径），聊天页文本路径也无洞（sendMessage 流式守卫挡在落账前），唯独语音转写是「先落账后起轮」的异步链，静默丢的轮带着已入账的消息。修法（旗标挂起+收口补答，零新机制）：pushVoice 撞流式时 `if (this.data.streaming) { this._pendingVoiceReply = true; return; }`——不丢账不硬起轮；finish 收口体（成功/失败/取消/继续轮同口，streaming:false 同块落定）末尾统一补答 `requestAi(this.messages)`，旗标消耗一次即清——失败泡重试轮/后续消息的下一轮收口照样补，无双回（每次收口只消费一次）；跨 23:30 落进睡觉门挂账等睡醒补回是门的本意语义；requestAi 收 ai 尾巴账本仅 dice 尾检一处敏感且自带 user 守卫，LLM 层合法续轮。smoke 2406→2407（+1 钉 vo.pending-reply：pushVoice 守卫+旗标置真+finish 补答+旗标消耗四锚合钉），README/changelog 同步 v1.590.0
+
 ### v1.589.0
 - 录音中切走先取消 v1.589.0——onHide 裸放，60s 满自动发出没想发的一条（微信按住说话切后台=取消同构） 参照成熟开源项目，断形（聊天页/通话页两处同病）：按住说话录音中切后台/收起/跳页，onHide 不收录音——touchend 随页面隐没丢失，recorder 挂到 60s 上限自动 onStop，`onVoiceRecorded` 的 wasRecording 守卫只挡 unloaded（onUnload 销毁）不挡栈内存活页——**用户没想发的话被转写当消息发出**，且回前台语音条还卡录音红态；通话页连 onHide 都没有，收起压顶（v1.512.0 navigateTo 聊天实例，通话页 onHide 触发但实例存活通话继续跑）同样中招。微信原生行为：按住说话切后台=取消。修法（两页同刀，复用既有丢弃链零新逻辑）：onHide 首行 `if (this.data.recording) this.onTalkCancel();`——`_voiceCancel`（聊天）/`_voiceDrop`（通话）置真，onStop 回调丢弃不落账；点遮罩取消（聊天页 1027 同口径先例）同款链路；通话页只收录音不碰通话本体（时钟/流式/TTS 在底下继续跑），onUnload 挂断链零改；onHide 中 setData 合法（页面实例存活）。smoke 2404→2406（+2 钉 vo.rec-hide/call.rec-hide：onHide 守卫+onTalkCancel 连排+onUnload 挂断零改锚，两页各钉），README/changelog 同步 v1.589.0
 

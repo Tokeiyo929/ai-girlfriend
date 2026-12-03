@@ -1590,6 +1590,11 @@ Page({
     const turn = chatLifecycle.applyUserTurn({ mood: this.mood, previousMessages: this.messages, messages, text: transcript, settleAbsence: false });
     this.mood = turn.mood;
     if (turn.cityShift) this._cityShift = turn.cityShift;
+    // 转写落地撞她流式生成（v1.590.0）：她上一轮还没说完时语音先落了账——迟滞 awake()
+    // 见 streaming 在会静默退出，这条就永远没人接（气泡在、她不回）。转写上传窗 mask:false
+    // 可抢发（loading 不挡手），窗口真实存在。挂一个旗标，她这轮落定（finish 收口，失败/
+    // 取消/继续轮同口）后统一补答；旗标消耗一次即清，重试轮/后续消息的下一轮收口照样补
+    if (this.data.streaming) { this._pendingVoiceReply = true; return; }
     this.requestAi(messages);
   },
 
@@ -2506,6 +2511,13 @@ Page({
           speak: () => this.maybeSpeak(aiMsg, finalText),
           digest: () => chatFlow.digestRound(this.settings, hist)
         });
+      }
+      // 挂起的语音轮补答（v1.590.0）：转写落地时她正在流式，这轮落定后补上——
+      // 旗标消耗一次即清，失败/取消轮也在（下一轮收口照样补）；此刻 streaming 已
+      // 落 false（同块 setMessages），守卫只防 cont 分支路径等异常时序重复起轮
+      if (this._pendingVoiceReply && !this.data.streaming) {
+        this._pendingVoiceReply = false;
+        this.requestAi(this.messages);
       }
     };
 
