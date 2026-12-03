@@ -18,6 +18,41 @@ function chatStream(opts) {
   let task = null;
   let fallbackTask = null;
 
+  // 流式死链看门狗（v1.583.0，开源 SSE 客户端 idle-timeout 同构）：微信小程序后台约 5s
+  // 杀 socket，回来后请求 success/fail 双双不回调；桥/上游断流不发 FIN——流静默悬挂，
+  // 气泡永卡「对方正在输入…」、发送被门挡死整页砖死。每收到一块增量踢一次，静默超时即
+  // 判死链收尾：主路没收到过增量走整段兜底重发（fallbackWhole 既有口径）、收到过保留已
+  // 生成部分落失败气泡（聊天页点按重发收尾）；兜底段同样可能被后台杀，phase-aware 双段
+  // 都盖。watchdogMs 可注入（smoke 用 25ms 实测），生产默认 90s——reasoner 思考流增量
+  // 连续，健康流块间隔远小于此
+  let watchdog = null;
+  const WATCHDOG_MS = opts.watchdogMs > 0 ? opts.watchdogMs : 90000;
+  function clearWatchdog() {
+    if (watchdog) {
+      clearTimeout(watchdog);
+      watchdog = null;
+    }
+  }
+  function kickWatchdog() {
+    clearWatchdog();
+    watchdog = setTimeout(() => {
+      watchdog = null;
+      if (finished) return;
+      if (usingFallback) {
+        const fb = fallbackTask;
+        if (fb && fb.abort) {
+          try { fb.abort(); } catch (e) { /* 已断 */ }
+        }
+        finishError("流式超时");
+        return;
+      }
+      if (task && task.abort) {
+        try { task.abort(); } catch (e) { /* 已断 */ }
+      }
+      failTo("流式超时");
+    }, WATCHDOG_MS);
+  }
+
   // 深度思考开关（v1.246.0）：settings.think 为真切 deepseek-reasoner——reasoning_content
   // 先于 content 到达，思考文本经 onThink 透出与回复流并行；非 reasoner 模型无该字段零影响
   const model = settings.think ? "deepseek-reasoner" : settings.model;
@@ -35,18 +70,21 @@ function chatStream(opts) {
 
   function done() {
     if (finished) return;
+    clearWatchdog();
     finished = true;
     onFinish(fullText);
   }
 
   function finishError(reason) {
     if (finished) return;
+    clearWatchdog();
     finished = true;
     onError(reason, fullText);
   }
 
   function failTo(reason) {
     if (finished || usingFallback) return;
+    clearWatchdog();
     if (!gotAny) {
       try {
         fallbackWhole(reason);
@@ -61,6 +99,7 @@ function chatStream(opts) {
   // 整段请求兜底：某些环境不支持 enableChunked 时也能聊
   function fallbackWhole(reason) {
     usingFallback = true;
+    kickWatchdog(); // 兜底段同样会被后台杀/静默断（watchdog handler 的 usingFallback 分支收尾）
     fallbackTask = http.request({
       url: settings.chatV2,
       method: "POST",
@@ -100,6 +139,7 @@ function chatStream(opts) {
 
   function handleChunk(chunk) {
     if (finished || usingFallback) return;
+    kickWatchdog(); // 心跳/增量都算活着（后台杀回不来时这里不再被踢）
     const text = typeof chunk === "string" ? chunk : decodeChunk(chunk);
     lineBuf += text;
     const lines = lineBuf.split("\n");
@@ -155,6 +195,7 @@ function chatStream(opts) {
         failTo((err && err.errMsg) || "网络请求失败");
       }
     });
+    kickWatchdog(); // 首块到达前请求也可能死（后台切换/桥断连），起手即盖
     if (task && task.onChunkReceived) {
       task.onChunkReceived((res) => handleChunk(res && res.data));
     } else {
@@ -169,6 +210,7 @@ function chatStream(opts) {
   return {
     abort() {
       if (finished) return;
+      clearWatchdog();
       if (gotAny) done(); // 停止时保留已生成的部分
       else finishError("已取消");
       const active = usingFallback ? fallbackTask : task;

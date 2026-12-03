@@ -4,6 +4,9 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.583.0
+- 流式死链看门狗 v1.583.0——success/fail 双不回调不再永悬挂（开源 SSE idle-timeout 同构） 参照成熟开源项目，断形：`utils/ai.js` chatStream 全链无死链防线——微信小程序后台约 5s 杀 socket，切后台再回来请求 success/fail 双双不回调；桥/上游断流不发 FIN 同样静默悬挂。后果：`finished` 永假，气泡永卡「对方正在输入…」、`streaming:true` 不清、发送被门挡死，聊天页/通话页（共用 chatStream）双双整页砖死到重进。对照开源 IM 成熟模式：SSE 客户端标配 idle watchdog（每增量重置，静默超时判死链收尾，Telegram/Element 对死连接 reconnect/finalize）。修法（ai.js 单点全修两页）：每收到一块增量踢一次看门狗（90s 静默阈值——reasoner 思考流增量连续，健康流块间隔远小于此），超时 phase-aware 收尾：主路没收到过增量→先 abort 死链任务再走既有整段兜底重发（fallbackWhole 口径）、收到过→保留已生成部分落失败气泡（聊天页点按重发收尾）；兜底段同样会被后台杀，fallbackWhole 起手再盖一层（usingFallback 分支直接 finishError）；done/finishError/failTo/abort 四收尾点清定时器零残留。watchdogMs 可注入（smoke 25ms 实测）。smoke 2392→2399（+7 钉 ai.watchdog-*：三场景功能实测——零增量转兜底+死链任务 abort+兜底收尾 / 有增量保部分落失败不重发 / 健康流踢不误杀+收尾后零残留），README/changelog 同步 v1.583.0
+
 ### v1.582.0
 - 通话态切换翻档守卫 v1.582.0——录着/转写中不翻档（mute.flip 同款守卫） 同构，断形：通话页按住说话松手后进转写（2-3s 网络窗），`toggleInputMode` 无守卫可切键盘态——draft 两态间保留（v1.432.0），带着旧草稿点发送 → `requestTurn`#1 开跑；转写完成链 `.then` 无 thinking 检查照常 push+`requestTurn`#2 → 两个 chatStream 句柄并发，第二个覆盖 streamHandle，`onFinish` 双发她连回两条。聊天页同场景有 v1.404.0 迟滞令牌（`_lagSeq` 撞车作废旧轮）兜底不受影响，通话页 `requestTurn` 既无令牌又无流式门是唯一暴露面。修法：toggleInputMode 补 `if (recording || transcribing) return;`——与 onMute 的 mute.flip（v1.541.0）「录着/转写中不翻档」完全同款守卫串，一行堵死整类竞态；转写结束才能切态，零输入丢失。smoke 2391→2392（+1 钉 call.mode-guard：函数签名+守卫连排锚，与 onMute 重复串避开），README/changelog 同步 v1.582.0
 

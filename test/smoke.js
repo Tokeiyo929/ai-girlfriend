@@ -110,6 +110,61 @@ const sysOf = (ing) => asm.assemble(ing && ing.core, ing && ing.softs).sys;
   }
 })();
 
+// v1.583.0 流式死链看门狗（开源 SSE idle-timeout 同构）：success/fail 双不回调的死链三态
+// 收尾——首块未到判死转整段兜底、有增量保留已生成落失败气泡不重发、健康流踢不被误杀
+asyncTests.push(async function testStreamWatchdog() {
+  const { chatStream } = require("../miniprogram/utils/ai");
+  const requests = [];
+  const events = [];
+  const previousRequest = wx.request;
+  const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+  wx.request = (options) => {
+    const task = {
+      aborted: false,
+      onChunkReceived(cb) { this._chunkCb = cb; },
+      abort() { this.aborted = true; } // 死链 mock：success/fail 永不回调，abort 只置位
+    };
+    requests.push({ options, task });
+    return task;
+  };
+  try {
+    const start = () => chatStream({
+      settings: { chatV2: "http://b/chatv2", bridgePin: "p", model: "deepseek-chat", sysBudget: 9000, temperature: 0.8, effort: "high" },
+      ingredients: { core: "人设", softs: [], messages: [{ role: "user", content: "嗨" }] },
+      watchdogMs: 25,
+      onDelta: () => events.push("delta"), onFinish: () => events.push("finish"),
+      onError: (reason) => events.push("error:" + reason)
+    });
+    // 场景一：首块未到死链 → 看门狗判死（死链任务 abort）→ 整段兜底重发 → success 收尾
+    start();
+    for (let i = 0; i < 40 && requests.length < 2; i += 1) await sleep(5); // 等判死转兜底（≈25ms）
+    eq("ai.watchdog-fallback-req", requests.length, 2);
+    eq("ai.watchdog-fallback-dead-aborted", requests[0].task.aborted, true);
+    requests[1].options.success({ data: { choices: [{ message: { content: "整段回复" } }] } }); // 赶在兜底段看门狗（再 25ms）前收尾
+    eq("ai.watchdog-fallback-events", events, ["delta", "finish"]);
+    // 场景二：收到增量后断流 → 保留已生成部分落失败气泡，gotAny 路径不重发零新请求
+    events.length = 0;
+    start();
+    requests[2].task._chunkCb({ data: 'data: {"choices":[{"delta":{"content":"她"}}]}\n\n' });
+    await sleep(80);
+    eq("ai.watchdog-partial-events", events, ["delta", "error:流式超时"]);
+    eq("ai.watchdog-partial-no-refetch", requests.length, 3);
+    // 场景三：健康流增量连续 + 正常收尾 → 看门狗被踢不误杀，收尾后零残留零新请求
+    events.length = 0;
+    start();
+    requests[3].task._chunkCb({ data: 'data: {"choices":[{"delta":{"content":"早"}}]}\n\n' });
+    await sleep(10);
+    requests[3].task._chunkCb({ data: 'data: {"choices":[{"delta":{"content":"上好"}}]}\n\n' });
+    requests[3].options.success({});
+    eq("ai.watchdog-healthy-events", events, ["delta", "delta", "finish"]);
+    await sleep(80); // 若未清会再触发——零残留断言
+    eq("ai.watchdog-healthy-stable", events, ["delta", "delta", "finish"]);
+  } finally {
+    if (previousRequest) wx.request = previousRequest;
+    else delete wx.request;
+  }
+});
+
 // ---- 1. utf8.js：多字节跨 chunk ----
 (function testUtf8() {
   const s = "hi你好呀🌸今天好累aemotion📄末尾z";
