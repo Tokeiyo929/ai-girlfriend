@@ -5875,6 +5875,7 @@ asyncTests.push(async function testV1303() {
   ok("me.nav-more-retired", chatWxml.indexOf("nav-more") < 0 && chatWxml.indexOf("weui-icon-more") < 0 && chatWxml.indexOf('bindtap="goProfile"') < 0 && chatWxml.indexOf("nav-title") >= 0);
   // 输入法救生（v1.431.2）：逐键 wx.setStorageSync 打字线程同步写盘真机卡死——草稿防抖落盘+隐藏/销毁冲刷兜底，键盘发送 confirm-hold 发完不收
   const chatJsInput = fsV.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8");
+  const chatWxssFe = fsV.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf8");
   ok("me.ime-draft-debounce", chatJsInput.indexOf("store.saveDraft(e.detail.value)") < 0 && chatJsInput.indexOf("this._draftTimer") >= 0 && chatJsInput.indexOf("flushDraft") >= 0 && chatJsInput.indexOf("onHide()") >= 0);
   ok("me.ime-confirm-hold", chatWxml.indexOf("confirm-hold=\"{{true}}\"") >= 0 && chatWxml.indexOf("confirm-type=\"send\"") >= 0);
   // 用户气泡即时上屏（v1.431.3，微信同构）：send 内 setMessages(messages) 必须先于 requestAi——
@@ -5885,6 +5886,13 @@ asyncTests.push(async function testV1303() {
   // onInput 必须同值回写 inputText（与原生显示逐字一致，diff 零变化
   // 不重建组件），且同一次 setData 带上 hasInput
   ok("me.input-controlled-sync", /onInput\(e\) \{[\s\S]*?const value = e\.detail\.value \|\| "";[\s\S]*?this\.setData\(\{ inputText: value, hasInput: !!(?:!!)?value \}\);/.test(chatJsInput) && chatJsInput.indexOf("打字期间任何 setData") >= 0);
+
+  // ---- fe.*：全屏输入（v1.545.0，微信 全屏输入 同构）----
+  // 断形：输入框 auto-height 到 200rpx 就封顶——长文写下去只能在两三行高的小框里挪光标
+  // 看前不着村后不着后，微信同场景输入框折行后右侧浮出「全屏显示」钮，点开全屏白底大字
+  // 接着写。触发与开关（fe.btn）+ 全屏页壳（fe.page）两钉
+  ok("fe.btn", chatWxml.indexOf('wx:if="{{inputTall}}" class="full-btn" bindtap="openFullEdit"') >= 0 && chatJsInput.indexOf("inputTall: false, // 全屏输入钮") >= 0 && chatJsInput.indexOf("syncInputTall(value) {") >= 0 && chatJsInput.indexOf("value.length >= 30 || (value.match(/\\n/g) || []).length >= 1") >= 0 && chatJsInput.indexOf("if (tall !== this.data.inputTall) this.setData({ inputTall: tall });") >= 0 && chatJsInput.indexOf("openFullEdit() {") >= 0 && chatJsInput.indexOf("closeFullEdit() {") >= 0 && chatJsInput.indexOf('this.syncInputTall(""); // 发出即收全屏钮（v1.545.0）') >= 0 && chatJsInput.indexOf("this.syncInputTall(m.editBack); // 回填长文同刷全屏钮（v1.545.0）") >= 0, "全屏输入·触发与开关（chat.wxml/js，v1.545.0）：微信 全屏输入 同构——onInput 后 syncInputTall 判折行（换行≥1 或长文≥30 字近似微信 textarea 折行触发），翻档才 setData（受控回写口径不碰 inputText 不杀 IME）；全屏钮挂笑脸右侧 56rpx 紧凑档（微信同位），发出清空/撤回重新编辑回填同刷钮态；openFullEdit/closeFullEdit 开关全屏页，草稿同步走 onInput 同一受控链（v1.431.6 契约零改）");
+  ok("fe.page", chatWxml.indexOf('wx:if="{{fullEdit}}" class="fe-page"') >= 0 && chatWxml.indexOf('class="fe-input" value="{{inputText}}" bindinput="onInput" focus') >= 0 && chatWxml.indexOf('class="fe-done" bindtap="closeFullEdit"') >= 0 && chatWxssFe.indexOf(".fe-page {") >= 0 && chatWxssFe.indexOf("z-index: 320;") >= 0 && chatWxssFe.indexOf(".fe-done {") >= 0 && chatWxssFe.indexOf("background: #07c160;") >= 0 && chatWxssFe.indexOf(".full-btn {") >= 0, "全屏输入·全屏编辑页（chat.wxml/wxss，v1.545.0）：微信 全屏输入 同构——白底 fe-page 盖全屏（z 320 同浮层家族），textarea 顶起大字接着写（34rpx 同正文、value 受控绑定 onInput 同链），「完成」绿胶囊（#07c160 同发送绿家族）右下收回输入栏——发出仍在主输入栏（微信同款），草稿防抖/受控契约全在原链");
 
   // ---- mm.*：我的动态（朋友圈图文）----
   delete storage.aigf_moments_mine;

@@ -350,9 +350,18 @@
       disable-default-padding
     />
     <view class="smile-btn" bindtap="toggleSmile"><image class="wechat-chat-icon-image" src="/assets/wechat-chat/wx-input-face.png" /></view>
+    <!-- 全屏输入钮（v1.545.0，微信 全屏输入 同构）：内容折行（多行/长文）才浮出，点开全屏编辑页 -->
+    <view wx:if="{{inputTall}}" class="full-btn" bindtap="openFullEdit"><image class="wechat-chat-icon-image" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTkxOTE5IiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTQgOVY1aDQiLz48cGF0aCBkPSJNMjAgOVY1aC00Ii8+PHBhdGggZD0iTTQgMTV2NGg0Ii8+PHBhdGggZD0iTTIwIDE1djRoLTQiLz48L3N2Zz4=" /></view>
     <view wx:if="{{streaming}}" class="send-btn stop" bindtap="onSendTap">停止</view>
     <view wx:elif="{{hasInput}}" class="send-btn" bindtap="onSendTap">发送</view>
     <view wx:else class="plus-btn" bindtap="togglePlus"><image class="wechat-chat-icon-image" src="/assets/wechat-chat/wx-add.png" /></view>
+  </view>
+
+  <!-- 全屏编辑页（v1.545.0，微信 全屏输入 同构）：多行长文点全屏钮展开，白底大字接着写，
+       草稿同步走 onInput 同一受控链；「完成」收回输入栏（发出仍在主输入栏，微信同款） -->
+  <view wx:if="{{fullEdit}}" class="fe-page">
+    <textarea class="fe-input" value="{{inputText}}" bindinput="onInput" focus maxlength="500" auto-height adjust-position disable-default-padding />
+    <view class="fe-done" bindtap="closeFullEdit">完成</view>
   </view>
 
   <!-- 多选底部工具栏（v1.226.0，微信多选同构）：已选计数+取消+收藏（v1.451.0 合并收藏成聊天记录卡）+红字删除，替换输入栏 -->

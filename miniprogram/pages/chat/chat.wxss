@@ -736,6 +736,53 @@
    .input { min-height: 68rpx; }
 */
 
+/* 全屏输入钮（v1.545.0，微信 全屏输入 同构）：多行内容时笑脸右侧浮出（四角外扩线稿
+   内联 SVG），规格同加号钮 56rpx 紧凑档 */
+.full-btn {
+  margin-left: 2rpx;
+  width: 56rpx;
+  height: 56rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* 全屏编辑页（v1.545.0，微信 全屏输入 同构）：白底盖全屏，大字 textarea 顶起接着写，
+   「完成」绿字胶囊右下收回输入栏；adjust-position 键盘顶页按钮随层可见 */
+.fe-page {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 320;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  padding: calc(40rpx + env(safe-area-inset-top)) 32rpx calc(40rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+
+.fe-input {
+  width: 100%;
+  font-size: 34rpx;
+  line-height: 1.45;
+  color: #191919;
+}
+
+.fe-done {
+  margin-top: 30rpx;
+  align-self: flex-end;
+  padding: 0 36rpx;
+  height: 68rpx;
+  line-height: 68rpx;
+  border-radius: 34rpx;
+  background: #07c160;
+  color: #ffffff;
+  font-size: 30rpx;
+}
+
 .plus-mask {
   position: fixed;
   left: 0;

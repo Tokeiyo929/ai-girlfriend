@@ -151,6 +151,8 @@ Page({
     renderList: [],
     inputText: "",
     hasInput: false,
+    inputTall: false, // 全屏输入钮（v1.545.0，微信 全屏输入 同构）：内容折行（换行≥1 或长文≥30 字）即浮出
+    fullEdit: false, // 全屏编辑页（v1.545.0）：非空盖全屏层接着写，「完成」收回输入栏
     callin: { open: false, opener: "", note: "", mode: "voice" }, // 她主动来电浮条（v1.267.0 语音，v1.463.0 扩视频，接听/挂断）
     callbar: { open: false, ringing: false, time: "00:00", video: false }, // 通话中悬浮条（v1.512.0，微信 通话收起后聊天页顶部绿条 同构）
     streaming: false,
@@ -632,6 +634,7 @@ Page({
     const value = e.detail.value || "";
     this._inputText = value;
     this.setData({ inputText: value, hasInput: !!value });
+    this.syncInputTall(value);
     // 输入草稿（v1.229.0，微信会话草稿同构）：输入一半退出回来字还在。
     // v1.431.2 改 500ms 防抖：逐键 wx.setStorageSync 是打字线程上的同步写盘，
     // 真机拼音每个候选键落一次盘直接卡死输入法；防抖窗内的字由 onHide/onUnload 冲刷兜底
@@ -649,6 +652,24 @@ Page({
       this._draftTimer = null;
     }
     store.saveDraft(this._inputText == null ? "" : this._inputText);
+  },
+
+  // 全屏输入钮显隐（v1.545.0，微信 全屏输入 同构）：内容折行即浮出——换行≥1（两行起）
+  // 或长文≥30 字视为多行（微信触发条件是 textarea 折行，长度阈值近似）。翻档才 setData：
+  // 受控回写口径（v1.431.6）打字期间 setData 不碰 inputText 就不重建组件不杀 IME
+  syncInputTall(value) {
+    const tall = value.length >= 30 || (value.match(/\n/g) || []).length >= 1;
+    if (tall !== this.data.inputTall) this.setData({ inputTall: tall });
+  },
+
+  // 全屏编辑页（v1.545.0，微信 全屏输入 同构）：多行长文点全屏钮展开，白底大字接着写，
+  // 草稿同步走 onInput 同一受控链；「完成」收回输入栏（发出仍在主输入栏，微信同款）
+  openFullEdit() {
+    this.setData({ fullEdit: true });
+  },
+
+  closeFullEdit() {
+    this.setData({ fullEdit: false });
   },
 
   // ⊕ 面板：微信同款半屏网格，只留消息能力（相册/拍摄）；特有功能都在资料页
@@ -1899,6 +1920,7 @@ Page({
     this.setData({ inputText: "", quote: "" });
     this._inputText = ""; // 清空同步镜像（v1.235.1）
     this.setData({ hasInput: false });
+    this.syncInputTall(""); // 发出即收全屏钮（v1.545.0）
     if (this._draftTimer) { clearTimeout(this._draftTimer); this._draftTimer = null; } // 挂着的防抖先撤（v1.431.2），防旧字在发出后写回草稿
     store.clearDraft(); // 发出即清草稿（v1.229.0，微信同款）
     this._quotePending = "";
@@ -3168,6 +3190,7 @@ Page({
     if (Date.now() - (m.recalledAt || 0) > 5 * 60 * 1000) return;
     this.setData({ inputText: m.editBack });
     this.setData({ hasInput: !!m.editBack });
+    this.syncInputTall(m.editBack); // 回填长文同刷全屏钮（v1.545.0）
     this._inputText = m.editBack; // 回填同步镜像（v1.235.1）
     store.saveDraft(m.editBack); // 撤回编辑填回输入栏同步入草稿账（v1.229.0）
   },
