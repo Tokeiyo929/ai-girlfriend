@@ -1,7 +1,9 @@
 <view class="page">
-  <!-- 搜索框（v1.457.0，微信收藏页顶部搜索框同构）：输入即时过滤，命中内容/链接/文件/名片/位置/歌名任一字段即留 -->
+  <!-- 搜索框（v1.457.0，微信收藏页顶部搜索框同构）：输入即时过滤，命中内容/链接/文件/名片/位置/歌名任一字段即留；
+       右端 + 钮（v1.530.0，微信收藏右上角 + 建笔记 同构——默认导航栏挂不了右上角，页内搜索行右端是最近位） -->
   <view class="fav-search">
     <input class="fs-input" placeholder="搜索" placeholder-class="fs-ph" value="{{keyword}}" bindinput="onSearchInput" confirm-type="search" />
+    <view class="fav-add" bindtap="onNoteNew">＋</view>
   </view>
   <view class="list">
     <view
@@ -63,7 +65,7 @@
       <view wx:if="{{item.content}}" class="content">{{item.content}}</view>
       <view wx:if="{{item.merged}}" class="merge-hint">点开查看 ›</view>
     </view>
-    <view wx:if="{{!items.length}}" class="empty">还没有收藏，长按聊天消息可以收藏</view>
+    <view wx:if="{{!items.length}}" class="empty">还没有收藏，长按聊天消息可以收藏，右上 ＋ 记笔记</view>
   </view>
 
   <!-- 聊天记录卡浮层（v1.451.0，微信合并转发卡点开同构）：逐条回看，role 左右分侧同聊天页 -->
@@ -95,5 +97,18 @@
     <view class="lk-from">{{contactCur.role}}</view>
     <view wx:if="{{contactCur.line}}" class="cc-line">{{contactCur.line}}</view>
     <view class="lk-time">{{contactCur.time}}</view>
+  </view>
+
+  <!-- 笔记编辑浮层（v1.530.0，微信收藏笔记编辑器同构收窄）：lk-panel 家族居中窄卡，
+       textarea 写正文，保存落收藏清单一条 note 卡；点列表笔记条再进来改（openMerge 分流），
+       空文本不出账（微信空笔记返回不落收藏同款） -->
+  <view wx:if="{{noteOpen}}" class="merge-mask" bindtap="closeNote"></view>
+  <view wx:if="{{noteOpen}}" class="nt-panel">
+    <view class="nt-title">{{noteIdx < 0 ? "新建笔记" : "编辑笔记"}}</view>
+    <textarea class="nt-input" value="{{noteText}}" maxlength="2000" auto-height focus="{{noteFocus}}" bindinput="onNoteInput" placeholder="写点什么…" placeholder-class="nt-ph" />
+    <view class="nt-foot">
+      <view class="nt-cancel" bindtap="closeNote">取消</view>
+      <view class="nt-save" bindtap="onNoteSave">保存</view>
+    </view>
   </view>
 </view>

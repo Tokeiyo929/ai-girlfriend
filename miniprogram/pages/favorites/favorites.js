@@ -25,7 +25,11 @@ Page({
     linkCur: null,
     contactOpen: false,
     contactCur: null,
-    playingFav: -1
+    playingFav: -1,
+    noteOpen: false,
+    noteText: "",
+    noteIdx: -1, // -1=新建，>=0=改清单里这条（orig 真实下标）
+    noteFocus: false
   },
 
   onShow() {
@@ -61,6 +65,7 @@ Page({
       contact: f.contact || null,
       location: f.location || null,
       song: f.song || null,
+      note: f.note || false,
       voiceSec: f.voiceSec || 0,
       merged: f.merged || null,
       mergeCount: f.merged ? f.merged.length : 0
@@ -139,10 +144,11 @@ Page({
   },
 
   // 点开聊天记录卡（v1.451.0，微信合并转发卡点开同构）：浮层逐条回看，role 左右分侧同聊天页；
-  // 顶部署名用她的名字（卡是「我」收藏的，但对话是两个人的）
+  // 顶部署名用她的名字（卡是「我」收藏的，但对话是两个人的）；笔记条（v1.530.0）点开进编辑浮层
   openMerge(e) {
     const index = e.currentTarget.dataset.index;
     const target = this.data.items[index];
+    if (target && target.note) return this.openNoteEdit(target.orig);
     if (!target || !target.merged) return;
     this.setData({
       mergeOpen: true,
@@ -194,6 +200,43 @@ Page({
 
   closeFavContact() {
     this.setData({ contactOpen: false, contactCur: null });
+  },
+
+  // ---- 新建笔记（v1.530.0，微信收藏右上角 + 建笔记 同构）：收藏清单不再只是聊天消息的
+  // 仓库——微信收藏页右上角 + 直接开笔记编辑器，写完存成清单一条，点条可再编辑。
+  // 项目收窄：笔记只收文字（图片/位置等微信笔记附件不造），编辑用 lk-panel 家族居中窄卡
+  onNoteNew() {
+    this.setData({ noteOpen: true, noteText: "", noteIdx: -1, noteFocus: true });
+  },
+
+  openNoteEdit(orig) {
+    const favs = store.loadFavorites();
+    const f = favs[orig];
+    if (!f || !f.note) return;
+    this.setData({ noteOpen: true, noteText: f.content || "", noteIdx: orig, noteFocus: true });
+  },
+
+  onNoteInput(e) {
+    this.setData({ noteText: e.detail.value });
+  },
+
+  onNoteSave() {
+    const t = (this.data.noteText || "").trim();
+    if (!t) {
+      wx.showToast({ title: "先写点内容", icon: "none" });
+      return;
+    }
+    const favs = store.loadFavorites();
+    if (this.data.noteIdx >= 0) favs[this.data.noteIdx].content = t; // 改条保住原收藏时刻
+    else favs.push({ role: "user", content: t, note: true, savedAt: Date.now() });
+    store.saveFavorites(favs);
+    this.setData({ noteOpen: false, noteText: "", noteIdx: -1, noteFocus: false });
+    this.refresh();
+    wx.showToast({ title: "已保存", icon: "none" });
+  },
+
+  closeNote() {
+    this.setData({ noteOpen: false, noteText: "", noteIdx: -1, noteFocus: false });
   },
 
   // 长按菜单（v1.194.0，微信长按菜单形态）：再发一次（转发回聊天）/ 删除。

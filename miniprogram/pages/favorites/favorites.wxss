@@ -4,12 +4,16 @@
   background: var(--wx-bg);
 }
 
-/* 搜索框（v1.457.0，微信收藏页顶部搜索框同构）：灰底圆角胶囊窄条 */
+/* 搜索框（v1.457.0，微信收藏页顶部搜索框同构）：灰底圆角胶囊窄条；v1.530.0 起右端挂 + 钮转 flex */
 .fav-search {
   padding: 16rpx 24rpx;
+  display: flex;
+  align-items: center;
 }
 
 .fs-input {
+  flex: 1;
+  min-width: 0;
   height: 64rpx;
   border-radius: 32rpx;
   background: var(--wx-card, #f7f7f7);
@@ -478,4 +482,75 @@
   font-size: 24rpx;
   line-height: 1.55;
   color: var(--wx-fg-sub);
+}
+
+/* 新建笔记 + 钮（v1.530.0，微信收藏右上角 + 同构）：搜索框右端圆钮，绿底白字 */
+.fav-add {
+  flex-shrink: 0;
+  width: 64rpx;
+  height: 64rpx;
+  margin-left: 16rpx;
+  border-radius: 32rpx;
+  background: var(--wx-brand, #07c160);
+  color: #fff;
+  font-size: 40rpx;
+  line-height: 60rpx;
+  text-align: center;
+}
+
+/* 笔记编辑浮层（v1.530.0）：lk-panel 家族居中窄卡，textarea 自高，取消灰/保存绿底 */
+.nt-panel {
+  position: fixed;
+  left: 50%;
+  top: 30vh;
+  transform: translateX(-50%);
+  width: 620rpx;
+  padding: 32rpx;
+  border-radius: 16rpx;
+  background: var(--wx-bg);
+  box-sizing: border-box;
+  z-index: 61;
+}
+
+.nt-title {
+  font-size: 30rpx;
+  font-weight: 500;
+  color: var(--wx-fg);
+}
+
+.nt-input {
+  margin-top: 24rpx;
+  width: 100%;
+  min-height: 220rpx;
+  box-sizing: border-box;
+  padding: 20rpx;
+  border-radius: 12rpx;
+  background: var(--wx-card, #f7f7f7);
+  font-size: 28rpx;
+  color: var(--wx-fg);
+}
+
+.nt-ph {
+  color: var(--wx-fg-weak);
+}
+
+.nt-foot {
+  margin-top: 28rpx;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.nt-cancel {
+  padding: 12rpx 36rpx;
+  font-size: 28rpx;
+  color: var(--wx-fg-weak);
+}
+
+.nt-save {
+  margin-left: 20rpx;
+  padding: 12rpx 40rpx;
+  border-radius: 32rpx;
+  background: var(--wx-brand, #07c160);
+  color: #fff;
+  font-size: 28rpx;
 }

@@ -5407,6 +5407,12 @@ asyncTests.push(async function testFavorite() {
   ok("fv.entry", profileJs.indexOf("goFavorites") >= 0 && chatFavoritesWxml.indexOf('bindtap="goFavorites"') >= 0 && chatFavoritesWxml.indexOf("我的收藏") >= 0);
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.wxml", "utf-8");
   ok("fv.wxml", wxml.indexOf('bindlongpress="onItemLongPress"') >= 0 && wxml.indexOf('wx:if="{{item.imgPath}}"') >= 0 && wxml.indexOf("还没有收藏") >= 0);
+  // 新建笔记（v1.530.0，微信收藏右上角 + 建笔记 同构）：搜索行右端 + 钮开编辑浮层，
+  // 保存落收藏清单 note 条（点条再编辑保住原收藏时刻，空文本不出账），长按照走再发/删除
+  ok("fv.note-add", page.indexOf('onNoteNew() {') >= 0 && page.indexOf("onNoteSave() {") >= 0 && page.indexOf('favs.push({ role: "user", content: t, note: true, savedAt: Date.now() })') >= 0 && page.indexOf("先写点内容") >= 0 && page.indexOf("openNoteEdit(target.orig)") >= 0 && page.indexOf("favs[this.data.noteIdx].content = t;") >= 0, "+ 钮新建（lk-panel 家族编辑浮层，textarea auto-height maxlength 2000），openMerge 分流笔记条进编辑，改条只换 content 保 savedAt，空文本 toast 不落账");
+  ok("fv.note-ui", wxml.indexOf('class="fav-add" bindtap="onNoteNew"') >= 0 && wxml.indexOf('wx:if="{{noteOpen}}"') >= 0 && wxml.indexOf('bindtap="onNoteSave"') >= 0 && wxml.indexOf("新建笔记") >= 0 && wxml.indexOf("右上 ＋ 记笔记") >= 0, "+ 钮挂搜索行右端（默认导航栏挂不了右上角，页内最近位）+编辑浮层三态标题+空态文案带笔记入口");
+  const favCss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/favorites/favorites.wxss", "utf-8");
+  ok("fv.note-css", favCss.indexOf(".fav-add {") >= 0 && favCss.indexOf(".nt-panel {") >= 0 && favCss.indexOf(".nt-save {") >= 0 && favCss.indexOf("var(--wx-brand, #07c160)") >= 0, "绿底 + 钮与浮层保存钮同 --wx-brand 家族色，fs-input flex 补位");
 });
 
 asyncTests.push(async function testFavResend() {
