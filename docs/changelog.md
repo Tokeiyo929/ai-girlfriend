@@ -4,6 +4,9 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.581.0
+- 通话振铃中发不出字 v1.581.0——输入守卫列两路径齐 同构，断形：通话页按住说话 `onTalkStart` 首行就挡振铃（`this.data.ringing` 三连守卫），键盘路径 `onSend` 却裸放——两秒振铃窗内手快把字发出去，她接起（connect）后当轮照回、计时却从接通才起，微信同场景对方未接听发不出话。同页 onTalkStart（v1.432.0 起）/朗读/引用/重新生成（v1.575-578 家族）守卫列在此漏网。修法：onSend 守卫串补 `this.data.ringing`（静默 return 同 onTalkStart 振铃位，不弹 toast——振铃两秒自过，打断输入流不值当），draft 保留振铃结束照发（只拦动作不拦输入）。smoke 2390→2391（+1 钉 call.ring-send：onSend 守卫串+onTalkStart 三连守卫两锚合钉），README/changelog 同步 v1.581.0
+
 ### v1.580.0
 - 通话 TTS 缓存清收 v1.580.0——播完即弃的播放缓存不再永生（存储卫生家族） 同构，断形：通话页每句她说的话 speak() 落一个 `aigf_call/c<ts>.mp3` 播放缓存，全库零清理点——不是聊天语音（账本有 voicePath 随时可回看，cleanDir keepSet 保留）、不是铃声试听（即用即建即毁），通话音频不进账本（账里只有文字+灰字时长，挂断后无任何回看点），文件纯死重每句永生吃本地配额；存储卫生家族（gallery onShow 清单自洁/clearChat 清聊天/视频/语音三目录/settings 试听铃即毁）在此漏网。修法三面合围：①通话页 onLoad 进页自洁清上一通遗留（gallery onShow 自洁同口径——进程被杀没走挂断清理的死文件，进新通话即全清）；②挂断 hangup 先 destroy 音频再 unlink 本通即弃（播着删会失败，destroy 前置）；③清空聊天补第四目录 cleanDir(aigf_call)（vd.clean/vo.clean 家族口径防御位，覆盖两通电话之间从不打也不清空的极端滞留）。smoke 2389→2390（+1 钉 call.tts-clean：import+onLoad 自洁+hangup 先毁后删+clearChat 第四目录四锚合钉），README/changelog 同步 v1.580.0
 

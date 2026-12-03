@@ -296,7 +296,9 @@ Page({
   // 说话（免提打字）：他这句立即上屏 + 进 transcript，她听完再答
   onSend() {
     const text = (this.data.draft || "").trim();
-    if (!text || this.data.thinking) return;
+    // 振铃中发不出字（v1.581.0，onTalkStart 振铃守卫同口径——键盘路径漏放）：
+    // 微信同语义，对方未接听时说的话传不过去，她接起（connect 两秒）后才开这轮
+    if (!text || this.data.thinking || this.data.ringing) return;
     this.setData({ draft: "", broken: false });
     this.push("me", text);
     this.transcript.push({ role: "user", content: text, ts: Date.now() });
