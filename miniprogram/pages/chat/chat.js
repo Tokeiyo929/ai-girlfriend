@@ -1969,7 +1969,10 @@ Page({
   //（这条音一回合一发，不像来电铃即用即建即毁），起播先 stop 防上条没放完叠音；设置页
   // 「消息提示音」可关。失败轮/继续续写轮不响（没进来新消息，微信同款无音）
   msgTone() {
-    if (!store.loadMsgSound() || this.unloaded) return;
+    // 页面隐没不响（v1.597.0，无主之声家族——v1.593 收播放/v1.595 收朗读落地/v1.596 收来电振铃之后第四员）：
+    // 流式中切走（进搜索试听/进收藏/进设置/接听通话），她的回复在隐没页落定——提示音从别的页面无主冒出，
+    // 撞上搜索页语音试听就是串音（v1.593「接听那面串音最响」同族）；回页消息已挂条，响铃语义不缺
+    if (!store.loadMsgSound() || this.unloaded || this._hidden) return;
     if (!this._toneAudio) {
       this._toneAudio = wx.createInnerAudioContext();
       this._toneAudio.src = "/assets/wechat-chat/msg.wav";
@@ -1982,7 +1985,8 @@ Page({
   // 每条进来的消息带轻触感同款，与提示音（v1.534.0）独立两档各管各的；失败轮/继续续写
   // 轮不振（没进来新消息，同 msgTone 口径），来电振铃（v1.532.0）独立不受它管
   msgBuzz() {
-    if (!store.loadMsgVibrate() || this.unloaded) return;
+    // 隐没页不振（v1.597.0，同 msgTone 口径）：别的页面上手机莫名一震，比无声更吓人
+    if (!store.loadMsgVibrate() || this.unloaded || this._hidden) return;
     wx.vibrateShort({ type: "light", fail() {} });
   },
   callinMiss() {
