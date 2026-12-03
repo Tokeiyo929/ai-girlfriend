@@ -171,7 +171,7 @@ function parseFutureRef(text, now) {
 // opts.excludeCount: 排除最近 N 条（已落在上下文窗口内，不重复注入——
 // ST vectors rearrangeChat「命中消息移除重排防重复占位」的同构需求）
 // 命中零条或抽词为零 → 返回 null（调用方跳过注入）。
-// 可检索消息过滤（失败/撤回/纯图/纯视频/空文不收），searchHistory 与 timeScan 共用
+// 可检索消息过滤（失败/撤回/纯图/纯视频/占位表情/占位语音/空文不收），searchHistory 与 timeScan 共用
 function usableOf(history) {
   const usable = [];
   for (let i = 0; i < history.length; i += 1) {
@@ -181,6 +181,8 @@ function usableOf(history) {
     if (m.recalled) continue; // 撤回灰字没有信息量（v1.187.0），注入与查找都不收
     if (m.imgPath && !m.content) continue; // 纯图消息没字可搜
     if (m.videoPath) continue; // 视频消息（v1.203.0）的 [视频] 是占位无实义可搜（微信也不搜视频），注入与查找都不收
+    if (m.sticker && m.content === "[表情]") continue; // 表情包（v1.568.0）：我侧发出的恒 [表情] 占位（chat.js sendSticker 语义），占位标签冒充可搜文字（搜「表情」命中每张表情）同 v1.203.0 家族——微信不索引表情；她跟甩的卡 content 是真实配文，不在占位口径内照收
+    if (m.voicePath && m.content === "[语音]") continue; // 转写空录音落 [语音] 占位（sendVoice 同表情占位语义），占位不冒充文字——语音 tab（search.js）早把 [语音] 留空，引擎口径对齐；转写成功的录音 content 是转写文照收
     if (typeof m.content !== "string" || !m.content) continue;
     usable.push({ i, m });
   }

@@ -2971,6 +2971,24 @@ asyncTests.push(async function testRetrieval() {
   ]);
   const r4 = hs.searchHistory(Hf, "桂林", { excludeCount: 0 });
   ok("hs.skip-failed-img", r4 && r4.hits.every((h) => h.text.indexOf("好棒") < 0) && r4.hits.length === 1);
+  // 占位表情不冒充可搜文字（v1.568.0）：我侧发出的恒 [表情] 占位（v1.203.0 视频收窄同家族，
+  // 微信不索引表情）不进可检索池；她跟甩的卡 content 是真实配文照收——搜「表情」只中配文卡
+  const Hs = H.concat([
+    { role: "user", content: "[表情]", imgPath: "wxfile://s.png", sticker: true, ts: 1700000022000 },
+    { role: "ai", content: "这个表情包太可爱了", imgPath: "wxfile://h.png", sticker: true, ts: 1700000023000 }
+  ]);
+  const r7 = hs.searchHistory(Hs, "表情", { excludeCount: 0 });
+  ok("hs.sticker-hs", r7 && r7.hits.length === 1 && r7.hits[0].text.indexOf("[表情]") < 0 && r7.hits[0].text.indexOf("可爱") >= 0, "占位表情不进池，她侧配文卡照收");
+  // 占位录音不冒充文字（v1.568.0）：转写空落 [语音] 占位，语音 tab（search.js）早已把占位留空，
+  // 引擎口径对齐同库一致；转写成功的录音 content 是转写文照收
+  const Hv = H.concat([
+    { role: "user", content: "[语音]", voicePath: "wxfile://v1.mp3", voiceSec: 3, ts: 1700000024000 },
+    { role: "user", content: "明天记得带伞", voicePath: "wxfile://v2.mp3", voiceSec: 5, ts: 1700000025000 }
+  ]);
+  const r8 = hs.searchHistory(Hv, "语音", { excludeCount: 0 });
+  ok("hs.voice-hs", r8 === null, "搜「语音」零命中：占位录音不进池");
+  const r9 = hs.searchHistory(Hv, "带伞", { excludeCount: 0 });
+  ok("hs.voice-transcript", r9 && r9.hits.length === 1 && r9.hits[0].text.indexOf("带伞") >= 0, "转写文录音照收");
   // 保护性截断 + 上限取最新
   const long = "啊".repeat(1300) + "桂林";
   const Hl = Array.from({ length: 11 }, (_, i) => ({
