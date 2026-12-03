@@ -584,6 +584,36 @@ Page({
       });
       return;
     }
+    // 收藏表情再发一次（v1.572.0，微信收藏表情→转发到聊天同构）：走 sendSticker 同款表情
+    // 语义——带 sticker 标志落账（家族收窄全链认 flag），不然再发落成普通照片：照片墙混入
+    //（collectPhotos 只滤 sticker）、长按出保存图片/提取文字、朗读念「[表情]」占位、搜索
+    // 「表情」又命中。拷贝照回 CHAT_PHOTO_DIR（聊天图生命周期，v1.566 则同款）；表情没图没
+    // 意义，拷贝失败 toast 收窄不发空表情。结算同 sendSticker：photoShare 直落（表情=分享
+    // 互动，不走 applyUserTurn mode:"photo" 的照片回合语义），runChatFx 不跑（content 恒
+    // [表情] 占位无关键词）
+    if (fav.sticker) {
+      if (!fav.imgPath) { wx.showToast({ title: "表情没存下来", icon: "none" }); return; }
+      const ext = (fav.imageMime && fav.imageMime.indexOf("image/") === 0 ? fav.imageMime.slice(6).replace("jpeg", "jpg") : "png");
+      const dest = CHAT_PHOTO_DIR + "/r" + Date.now() + "." + ext;
+      fsm.mkdir({
+        dirPath: CHAT_PHOTO_DIR,
+        recursive: true,
+        complete: () => fsm.copyFile({
+          srcPath: fav.imgPath,
+          destPath: dest,
+          success: () => {
+            if (this.unloaded) return;
+            const userMsg = messageComposer.userMedia({ id: "m" + this.msgSeq++, path: dest, content: fav.content || "[表情]", sticker: true, ts: Date.now() });
+            const messages = this.messages.concat(userMsg);
+            store.saveHistory(messages);
+            this.mood = chatFlow.photoShare().mood; // 发表情包=分享（sendSticker 同款结算）
+            this.requestAi(messages);
+          },
+          fail: () => wx.showToast({ title: "表情没存下来", icon: "none" })
+        })
+      });
+      return;
+    }
     const imageMime = fav.imageMime || (fav.imgPath ? photoMime(fav.imgPath) : "");
     const send = (imgPath) => {
       if (this.unloaded) return;
@@ -3198,7 +3228,11 @@ Page({
   // 展示（v1.409.0 同构收窄，无本体），收藏只落名字角标，path 空收藏夹不出再发。
   favoriteMsg(m) {
     if (m.recalled) return;
-    const fav = { content: m.content || "", imgPath: "", imageMime: m.imageMime || "", videoPath: "", voicePath: "", voiceSec: 0, file: null, link: null, contact: null, location: null, song: null, role: m.role, ts: m.ts, savedAt: Date.now() };
+    // sticker 标志随收藏落账（v1.572.0，微信收藏表情→转发到聊天同构）：收藏表情再发一次
+    // 得认出是表情走表情语义（consumeFavResend），不然再发落成普通照片——照片墙混入、长按
+    // 出保存图片/提取文字、朗读念「[表情]」占位、搜索「表情」又命中（v1.567/568 家族收窄
+    // 全被旁路）。旧收藏无此字段，增量不补旧口径
+    const fav = { content: m.content || "", imgPath: "", imageMime: m.imageMime || "", sticker: !!m.sticker, videoPath: "", voicePath: "", voiceSec: 0, file: null, link: null, contact: null, location: null, song: null, role: m.role, ts: m.ts, savedAt: Date.now() };
     const done = () => {
       const favs = store.loadFavorites();
       favs.push(fav);

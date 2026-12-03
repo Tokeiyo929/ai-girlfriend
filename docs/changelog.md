@@ -4,6 +4,11 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.572.0 收藏表情再发认回表情语义——家族收窄的旁路补口
+- **断形**：收藏表情「再发一次」落成普通照片。favoriteMsg 收藏记录不带 sticker 标志（v1.527.0 表情语义只进消息层，收藏层漏了），consumeFavResend 图片分支不认表情——fav.imgPath + content「[表情]」无 sticker 落账，后果全链旁路：照片墙混入（collectPhotos 只滤 sticker）、长按出「保存图片/提取文字」（v1.567.0 收窄只认消息层 sticker）、朗读守卫漏网念「[表情]」占位（同 v1.567 口径）、搜索「表情」又命中（v1.568.0 收窄判 sticker && content，无 flag 判不到）、置顶条 previewOf 落 imgPath 分支（无 flag 走不到 sticker 透传分支）。微信收藏表情→转发到聊天，转发的就是表情不是照片。
+- **修法**：三处补口——①favoriteMsg 收藏记录落 `sticker: !!m.sticker`（旧收藏无此字段，增量不补旧口径）；②favorites.js resend 交接带回 sticker 字段（交接丢了聊天页无从判定）；③consumeFavResend 在语音分支后插表情分支：走 sendSticker 同款——userMedia 带 sticker:true 落账、content 恒「[表情]」占位（模型看图走照片描述管线，表情不是给她看的照片）、photoShare 直落结算（表情=分享互动，不走 applyUserTurn mode:"photo" 的照片回合语义）、runChatFx 不跑（占位无关键词）、拷贝照回 CHAT_PHOTO_DIR（聊天图生命周期 v1.566 则）、表情没图/拷贝失败 toast 收窄不发空表情。
+- **验证**：smoke 2380→2383（+3 钉 fr.sticker-flag 收藏记录落标志、fr.sticker-handoff 交接带回、fr.sticker-resend 表情分支四锚全钉；零改锚），README/changelog 同步 v1.572.0。
+
 ### v1.571.0 收藏页搜索占位收窄——占位不冒充可搜文字（三）
 - **断形**：收藏页搜索（v1.457.0 applyFilter）的 hay 首字段是裸 x.content——五卡收藏 content 是「[标签] 信息」复合结构，搜「文件」命中每张文件收藏、搜「链接」命中每张链接收藏，标签字面命中纯噪音；表情收藏 content 恒「[表情]」（v1.527.0 语义），搜「表情」命中每一张表情收藏；视频收藏「[视频]」（v1.203.0 家族）、转写空语音收藏「[语音]」（v1.568.0 家族）同病。而 hay 里结构化字段（file.name/link.title+from/contact.name+role+line/location.name+address/song.title+artist）本就单独在列——content 在五卡 hay 里唯一多出的匹配面就是占位标签本身，chat 侧同病已在 v1.570.0 收窄（同家族跨页漏配）。
 - **修法**：favorites.js 新增模块级 favTextOf 三层收窄——五卡（file/link/contact/location/song）返回空串（结构化字段承担真信息，零可搜性损失）、纯占位（content === "[表情]" || "[视频]"、voicePath && content === "[语音]"）返回空串、其余原样（文字/笔记/聊天记录卡头「[聊天记录] 共N条」照搜）；applyFilter hay 首字段 x.content 换 favTextOf(x)。合并卡逐条 merged[].text 快照无类型锚不动（剥前缀会误伤手打「[xx]」开头的真文字，带字段落库需动浮层渲染另案）；chat 侧 v1.570.0 口径不动。

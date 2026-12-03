@@ -379,6 +379,7 @@ Page({
       content: target.content,
       imgPath: target.imgPath,
       imageMime: target.imageMime,
+      sticker: target.sticker || false, // v1.572.0 表情收藏再发认回表情语义（consumeFavResend 分支）
       videoPath: target.videoPath || "",
       voicePath: target.voicePath || "",
       voiceSec: target.voiceSec || 0,

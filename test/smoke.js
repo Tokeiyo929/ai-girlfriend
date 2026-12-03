@@ -5609,6 +5609,12 @@ asyncTests.push(async function testFavResend() {
   ok("fr.guard", chat.indexOf("streaming || this.unloaded || !this.checkApiKey()") >= 0, "流式/无密钥静默放弃不重投");
   ok("fr.img-copyback", chat.indexOf('"/r" + Date.now()') >= 0 && chat.indexOf("srcPath: fav.imgPath") >= 0 && chat.indexOf('fail: () => send("")') >= 0, "图拷回 /aigf_chat，拷不成也发文字");
   ok("fr.mood", (chat.indexOf("chatFlow.photoShare().mood") >= 0 && chat.indexOf("chatFlow.onUserText(userMsg.content)") >= 0) || (chat.indexOf("chatLifecycle.applyUserTurn") >= 0 && chat.indexOf('mode: imgPath ? "photo" : "text"') >= 0), "重发照片走分享管线，纯文字走话题引擎；onUserText 返回值带城市变迁轻锚（v1.312.0）");
+  // v1.572.0 收藏表情再发认回表情语义：favoriteMsg 落 sticker 标志，交接带回，consumeFavResend
+  // 走 sendSticker 同款分支——不带 flag 再发落成普通照片，v1.567 菜单/v1.568 搜索/v1.569 摘要
+  // 家族收窄全被旁路（照片墙混入、朗读念「[表情]」、搜「表情」又命中）
+  ok("fr.sticker-flag", chat.indexOf("sticker: !!m.sticker") >= 0, "favoriteMsg 收藏记录落 sticker 标志（旧收藏无此字段，增量不补旧口径）");
+  ok("fr.sticker-handoff", favSrc.indexOf("sticker: target.sticker || false") >= 0, "resend 交接带回 sticker，聊天页消费时才有判定依据");
+  ok("fr.sticker-resend", chat.indexOf("if (fav.sticker) {") >= 0 && chat.indexOf('content: fav.content || "[表情]", sticker: true, ts: Date.now()') >= 0 && chat.indexOf("// 发表情包=分享（sendSticker 同款结算）") >= 0 && chat.indexOf('title: "表情没存下来"') >= 0, "表情收藏再发走 sendSticker 同款：带 sticker 标志落账（家族收窄全链认 flag）、photoShare 直落结算（表情=分享互动不走照片回合）、拷贝失败 toast 收窄不发空表情、拷回 CHAT_PHOTO_DIR 聊天图生命周期（v1.566 则）");
 });
 
 // 拍一拍后缀（v1.204.0，微信 我→头像→拍一拍 同构）：设置页输入即存，拍时灰字「你拍了拍『小雅』+尾巴」
