@@ -157,6 +157,36 @@ function saveSleepPending(p) {
   }
 }
 
+// 离开挂账（v1.599.0）：回复轮没走完他就离开了聊天页（返回弹栈/杀小程序/杀微信），
+// 她的回复一个字没落库，账本尾条停在他说的话上——同睡觉门挂账（v1.303.0）的形状，
+// 睡醒补看的离开版：回页尾条还是他、没撤回、没睡着，就补回一次。只记 {ts}——正文
+// 已在 aigf_history 里，账只是触发器。
+const EXIT_PENDING_KEY = "aigf_exit_pending";
+
+function loadExitPending() {
+  try {
+    const v = storage.get(EXIT_PENDING_KEY);
+    if (v && typeof v === "object" && typeof v.ts === "number" && v.ts > 0) {
+      return { ts: v.ts };
+    }
+  } catch (e) {
+    // storage 异常静默
+  }
+  return null;
+}
+
+function saveExitPending(p) {
+  try {
+    if (p && typeof p.ts === "number" && p.ts > 0) {
+      storage.set(EXIT_PENDING_KEY, { ts: p.ts });
+    } else {
+      storage.remove(EXIT_PENDING_KEY);
+    }
+  } catch (e) {
+    // storage 异常静默
+  }
+}
+
 // 她主动来电冷却账（v1.267.0）：独立键跨开关页仍有效，24h 内最多一次
 const CALLIN_KEY = "aigf_chat_callin";
 
@@ -749,7 +779,7 @@ module.exports = {
   loadHerFileAt, saveHerFileAt,
   loadHerlinkAt, saveHerlinkAt,
   loadCallinAt, saveCallinAt,
-  loadSleepPending, saveSleepPending,
+  loadSleepPending, saveSleepPending, loadExitPending, saveExitPending,
   loadContactAt, saveContactAt,
   loadHerlocAt, saveHerlocAt,
   loadSongAt, saveSongAt,

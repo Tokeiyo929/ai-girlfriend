@@ -3014,6 +3014,7 @@ asyncTests.push(async function testRetrieval() {
   ok("nm.anchor", chatjs.indexOf("this._newBase = this.resolveNewBase();") >= 0 && chatjs.indexOf("const ls = store.loadLastSeen();") >= 0 && chatjs.indexOf("return { tailId: list[li].id, ts: Date.now(), anchorId: m.id };") >= 0 && chatjs.indexOf('tailId: list.length ? list[list.length - 1].id : "",') >= 0, "锚源升级（v1.552.0）：lastSeen（贴底看到最新时存的账尾 ts）定位到真未读堆（hidden 落账/冷启带账）优先，缺失/无新账走兜底进页时刻账尾（v1.550.0 原语义），每次回来重算");
   ok("nm.rule", chatjs.indexOf('if (m.role !== "ai" || m.recalled) return;') >= 0 && chatjs.indexOf("if (bIdx < 0 || bIdx + 1 >= this.messages.length) return;") >= 0 && chatjs.indexOf('if (rid === undefined || !renderList[rid] || renderList[rid].kind !== "msg") return;') >= 0, "判定规则：快照尾锚后的第一条账本消息是她的普通气泡（role===\"ai\" 且未撤回）才标——你回来先发话（首条 user）就不标（分割线只属于进入时刻的未读堆），尾锚被删/窗口外/撤回灰字都不标");
   ok("nm.wire", chatjs.indexOf("this.markNewLine(renderList, indexById); // 以下是新消息（v1.550.0）：装配重算同款，快照尾锚后她先说的话上方插行") >= 0 && chatjs.indexOf('renderList.splice(rid, 0, { kind: "newmark", key: "newmark", text: "以下是新消息", time: time });') >= 0, "setMessages 装配末尾重判插行（时间条之后消息之前，微信同款贴着第一条新消息正上方），每次重装按 _newBase 重判——下一次 onShow 快照刷新旧行自然消失");
+  ok("nm.idx-shift", chatjs.indexOf('for (const k in indexById) if (indexById[k] >= rid) indexById[k] += 1; // 插行补位（v1.210 more 条 unshift 同款）') >= 0 && chatjs.indexOf('for (const k in indexById) if (indexById[k] >= rid) indexById[k] += 1;') > chatjs.indexOf('renderList.splice(rid, 0, { kind: "newmark"'), "v1.599.0 断形（v1.303/v1.550 交互洞同株）：补回轮 aiMsg 首帧挂在未读分割线之后，插行不补位则 _renderIndex 停在插行前——流式 120ms 节流与 finish 落定更新写歪到分割线行，她的回复在屏上永远空白（账本有字屏上没字）；插行后分割线之后的行下标全体 +1，more 条 unshift 同款补法");
   ok("nm.ui", read("miniprogram/pages/chat/chat.wxml").indexOf("<view wx:elif=\"{{item.kind === 'newmark'}}\" class=\"new-line\"><text class=\"new-line-txt\">{{item.text}}</text><text class=\"new-line-time\">{{item.time}}</text></view>") >= 0 && read("miniprogram/pages/chat/chat.wxss").indexOf(".new-line {") >= 0 && read("miniprogram/pages/chat/chat.wxss").indexOf("justify-content: space-between;") >= 0 && read("miniprogram/pages/chat/chat.wxss").indexOf("var(--wx-fg-weak)") >= 0, "UI：灰字行居左「以下是新消息」+右侧时刻（微信同款），token 同 rem-line 灰字家族（--wx-fg-weak/24rpx），无点击不跳");
   ok("nm.seen", chatjs.indexOf("markUserSeen() {\n    const list = Array.isArray(this.messages) ? this.messages : [];") >= 0 && chatjs.indexOf("store.saveLastSeen(tail.ts);") >= 0 && (chatjs.match(/this\.markUserSeen\(\);/g) || []).length === 4 && chatjs.indexOf("if (this.data.follow) this.markUserSeen(); // 贴底离开=看到最新（v1.552.0）；翻历史离开=没看完，lastSeen 不动（微信红点语义同款）") >= 0, "看到 latest 收口四点：滚到底恢复/点浮条回底/贴底 onHide/onUnload——lastSeen 推到当前账尾（微信未读清零同款），不贴底离开=没看完不存；分割线撤除走 onShow 重判原机制不在此处");
   ok("nm.anchor-ui", chatjs.indexOf("this._newBase = this.resolveNewBase(history);") >= 0 && chatjs.indexOf("const rid = idx >= 0 ? (this.revealIndex(idx) || this._newBase.anchorId) : \"\";") >= 0 && chatjs.indexOf("this.setData({ follow: false, scrollInto: this._newBase.anchorId });") >= 0, "进页/回页有真未读堆不贴底：onLoad 首屏锚定（窗口外先扩窗同 revealIndex 同款）、onShow 回页 follow 时锚到第一条新消息（微信进有未读的会话停在未读堆首 同款），他在看历史（follow=false）就不拉");
@@ -6100,11 +6101,44 @@ asyncTests.push(async function testV1303() {
   ); // 门在 aiMsg 创建之前（回复轮整体不产生文字），且只挡 attempt0===0 的新消息轮
   ok("slp.gate-day-clear", chatSrc.indexOf("store.saveSleepPending(null); // 白天正常回复") >= 0);
   ok("slp.catchup-onshow", chatSrc.indexOf("【睡醒补看】") >= 0 && chatSrc.indexOf("this.requestAi(this.messages, extra)") >= 0);
-  ok("slp.catchup-gate", chatSrc.indexOf("this.messages[this.messages.length - 1].role === \"user\"") >= 0); // 账只在尾条是他时才补
+  ok("slp.catchup-gate", chatSrc.indexOf("tailMsg && tailMsg.role === \"user\"") >= 0); // 账只在尾条是他时才补（v1.599.0 改锚：尾条提取上提成 tailMsg，离开挂账补回共用同一判定）
   ok("slp.catchup-not-asleep", chatSrc.indexOf("!schedule.isAsleepAt(Date.now())") >= 0); // 还在窗内不提前补
-  ok("slp.catchup-no-greet", chatSrc.indexOf("if (!doCatchup) this.maybeGreet()") >= 0); // 补回即招呼，不叠加问候
+  ok("slp.catchup-no-greet", chatSrc.indexOf("if (!doCatchup && !doExitCatchup) this.maybeGreet()") >= 0); // 补回即招呼，不叠加问候（v1.599.0 改锚：离开挂账补回同让位，让位条件扩成双账判定）
   // 门挡新消息不挡收尾：续写轮/重答轮/自动重试放行（字面钉死）
   ok("slp.gate-skip-cont", chatSrc.indexOf("attempt0 === 0 && !cont && !this._variantsPending && schedule.isAsleepAt(Date.now())") >= 0);
+
+  // ---- exit.*：离开挂账补回（v1.599.0，睡觉门挂账同族）----
+  // 断形：轮没走完他就离开了聊天页（返回弹栈走 cancelPending 弹 historyVersion，abort 的
+  // finish 对不上号整轮 no-op；杀小程序/杀微信连 onUnload 都没有），她的回复零落库，账本
+  // 尾条停在他说的话上——问候窗内死挂，过窗才用主动问候的皮碰上。修法：开局轮即挂账
+  // （store 键 aigf_exit_pending，同睡觉门形状），轮落定（成功/失败气泡/手动停止/异常
+  // catch）即清，回页尾条是他的话且没撤回就补回一次【离开补看】。
+  delete storage.aigf_exit_pending;
+  eq("exit.pending-empty", store.loadExitPending(), null);
+  store.saveExitPending({ ts: 1700000000000 });
+  eq("exit.pending-roundtrip", store.loadExitPending(), { ts: 1700000000000 });
+  store.saveExitPending(null);
+  eq("exit.pending-clear", store.loadExitPending(), null);
+  store.saveExitPending({ ts: 0 }); // ts<=0 视为清账
+  eq("exit.pending-zero", store.loadExitPending(), null);
+  ok(
+    "exit.mark-gate",
+    chatSrc.indexOf("if (attempt0 === 0 && !cont && !this._variantsPending) {\n      store.saveExitPending({ ts: Date.now() });") >= 0
+  ); // 开局轮即挂账——重试/续写/重答是同一轮的延续，标已在（与睡觉门守卫同形）
+  ok(
+    "exit.mark-position",
+    chatSrc.indexOf("store.saveExitPending({ ts: Date.now() });") < chatSrc.indexOf("attempt0 === 0 && !cont && !this._variantsPending && schedule.isAsleepAt") &&
+      chatSrc.indexOf("store.saveExitPending({ ts: Date.now() });") < chatSrc.indexOf("const aiMsg = cont ? cont.msg")
+  ); // 挂账在睡觉门与 aiMsg 之前——被睡觉门挡住的轮也挂着账（睡醒补看一并接住）
+  ok(
+    "exit.finish-clear",
+    chatSrc.indexOf("store.saveExitPending(null); // 轮落定即清离开挂账") >= 0 &&
+      chatSrc.indexOf("store.saveExitPending(null); // 轮落定即清离开挂账") > chatSrc.indexOf("if (chatSession.shouldRetry(failed, reason, attempt0))")
+  ); // 落定清账在重试分支之后——重试半途不清，最终落定（成功/失败气泡/手动停止/异常 catch）才清
+  ok("exit.catchup-gate", chatSrc.indexOf("tailMsg && tailMsg.role === \"user\" && !tailMsg.recalled") >= 0); // 尾条是他的话且没撤回才补——撤回的算他收回了话
+  ok("exit.catchup-consume", chatSrc.indexOf("store.saveExitPending(null); // 消费即清") >= 0 && chatSrc.indexOf("【离开补看】") >= 0); // 先清再开轮，补回轮开局 requestAi 重挂新账——这轮再死于离开就下次再补
+  ok("exit.doCatchup-clear", chatSrc.indexOf("store.saveExitPending(null); // 睡醒补看这轮把离开挂账一并接住") >= 0); // 两笔账同睡，醒后睡醒补看一次接住，不双开轮
+  ok("exit.no-greet", chatSrc.indexOf("if (!doCatchup && !doExitCatchup) this.maybeGreet()") >= 0); // 补回即接话，不叠加主动问候（同睡觉门让位）
 
   // ---- me.*：我的资料（头像昵称）----
   delete storage.aigf_me;

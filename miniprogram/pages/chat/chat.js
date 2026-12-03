@@ -403,6 +403,7 @@ Page({
     const d = new Date(base.ts);
     const time = (d.getHours() < 10 ? "0" : "") + d.getHours() + ":" + (d.getMinutes() < 10 ? "0" : "") + d.getMinutes();
     renderList.splice(rid, 0, { kind: "newmark", key: "newmark", text: "以下是新消息", time: time });
+    for (const k in indexById) if (indexById[k] >= rid) indexById[k] += 1; // 插行补位（v1.210 more 条 unshift 同款）：分割线后的行下标全体 +1——补回轮（夜间挂账 v1.303.0/离开挂账 v1.599.0）的 aiMsg 首帧就挂在分割线之后，不补位则流式/落定更新写歪到分割线行，她的气泡在屏上永远空白
   },
 
   // 未读堆锚源（v1.552.0，微信进有未读的会话停在「以下是新消息」处 同构）：
@@ -490,18 +491,29 @@ Page({
     // 夜间挂账补回（v1.303.0）：睡着时收的消息她没回，睡醒回到聊天页才看到，补回一次。
     // 账还在说明睡醒后没有正常回复接过它；账本尾条是他=确实有他睡前的消息等着她看。
     const sleepPend = store.loadSleepPending();
+    const exitPend = store.loadExitPending();
+    const tailMsg = Array.isArray(this.messages) && this.messages.length ? this.messages[this.messages.length - 1] : null;
     const doCatchup = !!(sleepPend && !schedule.isAsleepAt(Date.now()) &&
-      Array.isArray(this.messages) && this.messages.length &&
-      this.messages[this.messages.length - 1].role === "user");
+      tailMsg && tailMsg.role === "user");
+    // 离开挂账补回（v1.599.0，睡觉门补回同族）：轮没走完他就离开了聊天页，她的回复零落
+    // 库——尾条还是他的话就当「他刚走我还没回上」补回一次。撤回的算他收回了话不补（recalled
+    // 尾条内容已是灰字）；睡着时不抢睡觉门的账（两笔挂账同睡，醒后睡醒补看一并接住）；
+    // 补回轮就是她的接话，同睡觉门让位主动问候。
+    const doExitCatchup = !!(exitPend && !doCatchup && !schedule.isAsleepAt(Date.now()) &&
+      tailMsg && tailMsg.role === "user" && !tailMsg.recalled);
     if (doCatchup) {
       store.saveSleepPending(null);
+      store.saveExitPending(null); // 睡醒补看这轮把离开挂账一并接住（v1.599.0）：补回轮带全账本，她的回复一次接上两笔
       const d = new Date(sleepPend.ts || Date.now());
       const extra = "【睡醒补看】你在我睡着的时候（" +
         schedule.clockText(d.getHours() * 60 + d.getMinutes()) +
         "）发来的消息，我睡醒才看到。";
       this.requestAi(this.messages, extra);
+    } else if (doExitCatchup) {
+      store.saveExitPending(null); // 消费即清（同 doCatchup 先清再开轮的顺序），补回轮开局 requestAi 会重挂新账，这轮再死于离开就下次再补——挂账生命周期=轮开局到落定
+      this.requestAi(this.messages, "【离开补看】你发完消息就离开了，我话还没来得及回，现在才接着回你。");
     }
-    if (!doCatchup) this.maybeGreet(); // 补回这轮就是她的招呼，不再叠加主动问候
+    if (!doCatchup && !doExitCatchup) this.maybeGreet(); // 补回这轮就是她的招呼，不再叠加主动问候
     this.consumeSearchJump();
     this.consumeFavResend();
     this.consumeCallTranscript();
@@ -2179,6 +2191,14 @@ Page({
     // （渲染窗口可见如他敲了继续，但落库前滤除不入账本；自动重试递归走这里自动重带）
     const cont = this._continuePending || null;
     let hist = cont ? history.concat({ id: "__cont", role: "user", content: "继续", ts: Date.now() }) : history;
+    // 离开挂账（v1.599.0，睡觉门挂账 v1.303.0 同族）：回复轮开局即挂账——轮没走完他就
+    // 离开了聊天页（返回弹栈走 cancelPending 弹 historyVersion，abort 的 finish 对不上号
+    // 整轮 no-op；杀小程序/杀微信连 onUnload 都没有），她的回复零落库，账本尾条停在他说
+    // 的话上。回页 onShow 补回消费；轮正常落定（成功/失败气泡/手动停止都算回过了）即清。
+    // 守卫与睡觉门同形：只有开局轮标（重试/续写/重答是同一轮的延续，标还在）。
+    if (attempt0 === 0 && !cont && !this._variantsPending) {
+      store.saveExitPending({ ts: Date.now() });
+    }
     // 夜间睡觉门（v1.303.0）：23:30–8:00 她真的睡了——新消息不产生回复，挂账等睡醒补回。
     // 行为层的门（仿 maybeCallin「回复轮整体不发文字」先例）。续写轮/重答轮/自动重试不挡：
     // 那些是已开局对话的收尾，挡了会留挂起态孤儿。睡醒后第一次正常回复顺手清掉挂账。
@@ -2522,6 +2542,7 @@ Page({
       // 消息都带通知音同款），失败/继续续写轮不响（没进来新消息）
       if (!failed && !cont) { this.runChatFx(content); this.msgTone(); this.msgBuzz(); }
       this._continuePending = null; // 走到这里=本轮落定（重试分支已提前 return）
+      store.saveExitPending(null); // 轮落定即清离开挂账（v1.599.0）：成功落了回复、失败落了「网络开小差」气泡、手动停止落了「原文+已出部分」——尾条不再是他的话，回页补回不该再触发；重试分支未到此提前 return，标留给最终落定清
       this._typingId = null; // 光标随流式结束收掉
       // 思考落定（v1.246.0）：thinking 瞬态收掉（think 全文已在 msg.think 落库）；
       // 重试轮不算（800ms 后重发时新 onThink 重新点亮）

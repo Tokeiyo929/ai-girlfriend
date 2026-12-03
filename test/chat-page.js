@@ -450,10 +450,25 @@ async function run() {
   assert.equal(timers.size, 0);
 
   const other = openPage();
+  // v1.599.0 离开挂账补回（睡觉门补回同族）：尾条还是他的照片，回页即开补回轮——
+  // 她的回复不等他重问就接上；照片气泡退到倒数第二行仍完好渲染。
+  // 补回轮 sync 前缀（requestAi 迟滞 0）onShow 内就挂出她的空气泡，真流在
+  // buildPayload 续体里，settle 一次才可见
   const restored = other.data.renderList.at(-1).msg;
-  assert.equal(restored.imgPath, imagePath);
-  assert.equal(restored.content, "");
+  assert.equal(restored.role, "ai", "补回轮先挂她的气泡");
+  assert.equal(restored.content, "", "补回轮未落定前是空气泡");
+  assert.equal(other.data.renderList.find((row) => row.msg && row.msg.imgPath).msg.imgPath, imagePath, "照片气泡仍完好渲染（分割线插在她补回气泡前，不再卡位）");
   assert.ok(savedFiles.has(imagePath), "未描述的照片应在重开聊天后保留");
+  await settle();
+  const catchup = streams.at(-1);
+  assert.ok(catchup !== active, "回页补回开的是新轮，不是被弃流的复用");
+  assert.equal(catchup.ingredients.messages.at(-1).imgPath, imagePath, "补回轮带全账本，照片在上下文里");
+  catchup.onFinish("迟到的回复");
+  await settle();
+  assert.equal(store.loadHistory().at(-1).role, "ai");
+  assert.equal(store.loadHistory().at(-1).content, "迟到的回复", "迟到的回复终于落库");
+  await settle(); // 收口补描照片（describeLatestPhoto 异步链）
+  assert.equal(store.loadExitPending(), null, "补回轮落定清离开挂账");
   sendText(other, "看到我发的照片了吗");
   await settle();
   streams.at(-1).onFinish("看到了");
