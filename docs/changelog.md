@@ -4,6 +4,11 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.563.0 卡牌消息长按菜单收窄
+- **断形**：微信长按文件/链接/名片/位置/歌曲卡没有「复制」项（占位字无意义）；项目两侧长按菜单里这五卡一直落默认分支——她侧（onAiMsgLongPress）默认 `["复制","收藏"]`、我侧（onUserMsgLongPress）默认 `["复制","收藏"]`，复制到的是内容占位字「[文件] 名字」「[链接] 标题」「[名片] 名字」「[位置] 名称（地址）」「[歌曲] 标题」，剪贴板里躺着一层标签不是正文；且她侧「朗读」（v1.444.0 消息级 TTS）守卫只有 `!m.voicePath`，卡牌也出项——点开念出来全是「文件」「链接」标签不是她要说的话；v1.462.0 已对 [视频] 占位做过同款收窄（「占位复制无意义，同纯图收窄口径」），文件/链接/名片/位置/歌曲五卡是同病家族漏配不是新语义。
+- **修法**：chat.js 挂模块级 `isCardMsg(m)`（file/link/contact/location/song 五卡判定，recordTextOf 同层、两侧菜单与朗读守卫共用一把尺）；她侧菜单在视频分支后插 `isCardMsg(m) ? ["收藏"]`（收藏链 v1.454.0-456.0 五卡全通，微信同场景长按卡牌也有收藏）；我侧默认链前插同款 `else if (isCardMsg(m)) items = ["收藏"]`（我侧文件/名片/位置/歌曲卡同病）；朗读守卫补 `&& !isCardMsg(m)`（占位不是她的话不进 TTS）。引用（引文名字可读）/搜一搜（不确定微信是否出项，60-70% 置信不碰）/编辑（卡面从 file 字段渲染改文字层不伤卡）/翻译（占位标签自带 CJK 永不出项）核实无泄漏不动；重新生成只在我侧多选删掉卡后回复的边角触到卡做尾消息（正常流卡后必跟回复），不动。
+- **验证**：smoke 2362→2365（+3 钉 cm.helper/cm.menu/cm.tts；sv.menu、rd.ui 随插入位与朗读守卫改锚，零删钉），README/changelog 同步 v1.563.0。
+
 ### v1.562.0 收藏页点文件条开预览浮层
 - **断形**：微信收藏页点文件条进文件详情（名字/大小/时间都在）；项目收藏页单条文件的 fav-file 一直没有点击链——点条冒泡到 cell 的 openMerge 又被 merged 守卫直接 return，零响应，想看名字大小只能干瞪列表条（v1.557.0 fav-img 死点击同病家族）；同期链接（v1.455.0 openFavLink 浮层）/名片（v1.456.0 openFavContact 浮层）都有点开链，唯独文件漏了，且 v1.454.0 changelog 只记录了再发收窄没有点开收窄——属漏配不是收窄。
 - **修法**：favorites.wxml fav-file 加 `catchtap="openFavFile"`（catchtap 拦冒泡——不拦会冒泡进 openMerge 空 return，也防误触 cell 长按菜单，同 onFavImg 手法）；favorites.js 补 openFavFile/closeFavFile——守卫后浮层只读收藏记录元信息（名字/kind/大小/收藏于），本体被清（deadFile）也照开不读文件；浮层走 merge-mask+lk-panel 豁免家族（同链接/名片的浮层替代手法）：色块字标行复用列表侧 ff-badge 色板（pdf红/docx蓝/xlsx绿/other 灰）+名字+大小+「收藏于 xx」+豁免灰字「收藏副本 · 小程序暂不支持打开文档」（个人小程序 openDocument 要真文件，聊天页 v1.409.0 同款豁免）+关闭灰字；wxss 补 ffp-head/ffp-main/ffp-name/ffp-size/ffp-close（lk-panel 家族居中窄卡，关闭灰字同 nt-cancel）。
