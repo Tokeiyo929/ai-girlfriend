@@ -590,6 +590,7 @@ Page({
     if (this._remTimer) { clearInterval(this._remTimer); this._remTimer = 0; } // 提醒扫描随页面销毁一并收（v1.415.0）
     if (this._flashTimer) { clearTimeout(this._flashTimer); this._flashTimer = null; }
     if (this._fxTimer) { clearTimeout(this._fxTimer); this._fxTimer = null; } // 彩蛋雨收尾随页面销毁一并收（v1.531.0）
+    this.stopCallinRing(); // 来电振铃随页面销毁一并收（v1.532.0）
     this.clearTalkCountdown(); // 录音倒计时随页面销毁一并收（v1.223.0）
     this.stopCallBar(); // 绿条轮询随页面销毁一并收（v1.512.0）
     if (this.data.recording && this.recorder) this.recorder.stop(); // 录到一半退出：停录，回调被 unloaded 守卫丢弃
@@ -1662,11 +1663,44 @@ Page({
     callBridge.backToCall();
   },
 
+  // 来电振铃（v1.532.0，微信来电响铃+持续振动 同构）：横幅弹出即起铃声循环+规律短振，
+  // 接听/挂断/超时/页面销毁全收。30s 无人接→她等不住挂了（微信「对方已取消」同款），
+  // 横幅自动收、落灰字「未接听」（复用拒接同款 missedCall，账本写入门同这里）。
+  startCallinRing() {
+    if (this.unloaded) return;
+    this.stopCallinRing();
+    this._ringAudio = wx.createInnerAudioContext({ useWebAudioImplement: true });
+    this._ringAudio.src = "/assets/wechat-chat/ring.wav";
+    this._ringAudio.loop = true;
+    this._ringAudio.play();
+    this._ringVibTimer = setInterval(() => wx.vibrateShort({ type: "medium" }), 1200);
+    this._ringMissTimer = setTimeout(() => this.callinMiss(), 30000);
+  },
+  stopCallinRing() {
+    if (this._ringVibTimer) { clearInterval(this._ringVibTimer); this._ringVibTimer = null; }
+    if (this._ringMissTimer) { clearTimeout(this._ringMissTimer); this._ringMissTimer = null; }
+    if (this._ringAudio) {
+      this._ringAudio.stop();
+      this._ringAudio.destroy();
+      this._ringAudio = null;
+    }
+  },
+  callinMiss() {
+    if (this.unloaded) return;
+    const c = this.data.callin || {};
+    this.stopCallinRing();
+    this.setData({ callin: { open: false, opener: "", note: "", mode: "voice" } });
+    const hist = this.messages.concat(messageComposer.missedCall({ id: "m" + this.msgSeq++, ts: Date.now(), video: c.mode === "video" }));
+    store.saveHistory(hist);
+    this.setMessages(hist);
+    this.scrollBottom(true);
+  },
   // 她的来电浮条（v1.267.0 语音，v1.463.0 扩视频——微信来电浮条同构）：接听→通话页她先
   // 开口（opener/note/mode 单条交接键走 callTranscript 同配方，视频带 video=1 进页即开
   // 她画面态），拒接→落灰字「未接听」（pat 家族不进 LLM，通话记录行微信里也没人拿它
   // 聊天），横幅收起。挂断落账用账本唯一写入门（这里就是聊天页）。
   callinAnswer() {
+    this.stopCallinRing(); // 接听即收振铃（回正在进行的通话也收，v1.532.0）
     if (callBridge.backToCall()) return; // 通话已在进行：回那通电话，不再叠一通（v1.512.0）
     const c = this.data.callin || {};
     this.setData({ callin: { open: false, opener: "", note: "", mode: "voice" } });
@@ -1674,6 +1708,7 @@ Page({
     wx.navigateTo({ url: "/pages/call/call?mode=incoming" + (c.mode === "video" ? "&video=1" : "") });
   },
   callinDecline() {
+    this.stopCallinRing(); // 挂断即收振铃（v1.532.0）
     const c = this.data.callin || {};
     this.setData({ callin: { open: false, opener: "", note: "", mode: "voice" } });
     const hist = this.messages.concat(messageComposer.missedCall({ id: "m" + this.msgSeq++, ts: Date.now(), video: c.mode === "video" }));
@@ -2041,6 +2076,7 @@ Page({
     if (ci) {
       store.saveCallinAt(Date.now());
       this.setData({ callin: { open: true, opener: ci.opener, note: ci.note, mode: ci.mode || "voice" } });
+      this.startCallinRing(); // 弹条即振铃（响铃+规律短振，30s 无人接自动转未接听，v1.532.0）
       return; // 她这轮只来电不回话（微信来电同款，话到电话里说）
     }
   }
