@@ -643,17 +643,17 @@ Page({
   },
 
   // 收藏视频再发（v1.453.0，微信收藏视频→转发到聊天同构）：走 userMedia kind:"video"
-  // 常规链发出，content [视频] 同 ⊕ 相册发视频口径；不传 mode（走 onUserText，
-  // mode:"photo" 是图专属通道会错走 photoShare 结算）
+  // 常规链发出，content [视频] 同 ⊕ 相册发视频口径；结算同 ⊕ 相册分流 photoShare 直落
+  //（v1.573.0 内部一致化：同一动作同通道——旧版走 onUserText 把「[视频]」占位字面喂进
+  // 话题引擎（情绪结算分析占位字=空转），而 ⊕ 相册分流对视频早是 photoShare 结算
+  //（v1.215.0 分流起），v1.453.0「photo 是图专属通道」的判断与分流实况自相矛盾；微信
+  // 转发收藏视频=发视频=分享互动同款，同 v1.572.0 表情收藏再发口径）
   sendFavVideo(path) {
     if (this.unloaded) return;
     const userMsg = messageComposer.userMedia({ id: "m" + this.msgSeq++, kind: "video", path, content: "[视频]", ts: Date.now() });
     const messages = this.messages.concat(userMsg);
     store.saveHistory(messages);
-    const turn = chatLifecycle.applyUserTurn({ mood: this.mood, previousMessages: this.messages, messages, absenceSettledAt: this._absenceSettledAt, text: userMsg.content });
-    this.mood = turn.mood;
-    this._absenceSettledAt = turn.absenceSettledAt;
-    if (turn.cityShift) this._cityShift = turn.cityShift;
+    this.mood = chatFlow.photoShare().mood; // 给她看视频=分享（sendPhoto 相册分流同款）
     this.requestAi(messages);
   },
 

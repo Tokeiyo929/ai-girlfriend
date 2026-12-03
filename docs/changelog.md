@@ -4,6 +4,11 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.573.0 收藏视频再发结算一致化——同动作同通道（改锚）
+- **断形**：同为发视频，⊕ 相册分流（sendPhoto，v1.215.0 起图视频混选分流）对视频是 photoShare 直落结算（「给她看照片/视频=分享，正向互动」），收藏视频再发（sendFavVideo，v1.453.0）走 applyUserTurn 不传 mode——落 onUserText 话题引擎，「[视频]」占位字面被当可结算文本分析（情绪结算空转），还走缺席结算/城市变迁轻锚。v1.453.0 自述「mode:"photo" 是图专属通道会错走 photoShare 结算」与 sendPhoto 视频分流实况自相矛盾（该判断早于实况成立即已失效），且旧口径被 fq.wire 钉成锚。微信转发收藏视频=发视频=分享互动，同 v1.572.0 表情收藏再发口径家族（媒体收藏再发=媒体分享，占位不冒充可结算语义）。
+- **修法**：sendFavVideo 收窄成 sendPhoto/sendSticker 同款——photoShare 直落结算（mood=分享正向），不喂「[视频]」占位进话题引擎，不做缺席结算（媒体快互动与相册发图/发表情一致），runChatFx 不跑（占位无关键词）；copy 链与 userMedia kind:"video" 落账口径不动。fq.wire 钉改锚：撤「不传 mode 防 photoShare 错结算」旧判断，加 photoShare 直落正向锚+旧 applyUserTurn 行退场断言。
+- **验证**：smoke 2383 不增减（fq.wire 改锚 1 处，中途踩页面审计禁词表 appraiseRound 一枚（注释字面）已改措辞规避），README/changelog 同步 v1.573.0。
+
 ### v1.572.0 收藏表情再发认回表情语义——家族收窄的旁路补口
 - **断形**：收藏表情「再发一次」落成普通照片。favoriteMsg 收藏记录不带 sticker 标志（v1.527.0 表情语义只进消息层，收藏层漏了），consumeFavResend 图片分支不认表情——fav.imgPath + content「[表情]」无 sticker 落账，后果全链旁路：照片墙混入（collectPhotos 只滤 sticker）、长按出「保存图片/提取文字」（v1.567.0 收窄只认消息层 sticker）、朗读守卫漏网念「[表情]」占位（同 v1.567 口径）、搜索「表情」又命中（v1.568.0 收窄判 sticker && content，无 flag 判不到）、置顶条 previewOf 落 imgPath 分支（无 flag 走不到 sticker 透传分支）。微信收藏表情→转发到聊天，转发的就是表情不是照片。
 - **修法**：三处补口——①favoriteMsg 收藏记录落 `sticker: !!m.sticker`（旧收藏无此字段，增量不补旧口径）；②favorites.js resend 交接带回 sticker 字段（交接丢了聊天页无从判定）；③consumeFavResend 在语音分支后插表情分支：走 sendSticker 同款——userMedia 带 sticker:true 落账、content 恒「[表情]」占位（模型看图走照片描述管线，表情不是给她看的照片）、photoShare 直落结算（表情=分享互动，不走 applyUserTurn mode:"photo" 的照片回合语义）、runChatFx 不跑（占位无关键词）、拷贝照回 CHAT_PHOTO_DIR（聊天图生命周期 v1.566 则）、表情没图/拷贝失败 toast 收窄不发空表情。
