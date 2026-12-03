@@ -533,9 +533,13 @@ Page({
   // 拷回 /aigf_chat——账本引用的图必须在聊天图目录，cleanDir 的 keepSet 才罩得住；
   // 图没拷成也把文字部分发出去。流式/无密钥时一次性交接静默放弃，不重投。
   consumeFavResend() {
+    // 再发一次撞流式（v1.592.0）：守卫必须在 take 前——先 take 再守卫，流式中回页
+    // 这条「再发一次」被消费又静默丢弃（goFavorites 不拦流式，收藏夹长按返回即中招；
+    // v1.591.0 callTranscript 同族同病）。守卫前置，交接键留在箱里，finish 收口/
+    // 下一次 onShow 再收；无 key 也留——配置好 key 后回页补发，比静默丢强
+    if (this.data.streaming || this.unloaded || !this.checkApiKey()) return;
     const fav = handoffs.take("favResend");
     if (!fav) return;
-    if (this.data.streaming || this.unloaded || !this.checkApiKey()) return;
     // 文件收藏再发一次（v1.454.0，微信收藏文件→转发到聊天同构）：本体拷回 /aigf_file
     // 走 sendFavFile 常规链（userFile 落账 + myfile.note 轻锚同 ⊕ 发文件口径）；
     // 她发的卡无本体，收藏夹长按已收窄成只删除，到不了这里
@@ -2518,6 +2522,10 @@ Page({
       // 通话转录收口补消费（v1.591.0）：挂断回页撞流式时交接键留在箱里（守卫前置），
       // 这轮落定后统一收——排在语音补答前，合并后的账本才是补答轮的完整上下文
       this.consumeCallTranscript();
+      // 收藏再发收口补消费（v1.592.0）：守卫前置（同上族）后箱里留的这条这轮收——
+      // 与语音补答同批双挂起不会双开轮：requestAi 迟滞窗 _lagSeq 后到作废旧令牌
+      // （v1.404.0 口径），last-wins 的回复轮 messages 带全账本，两份意图一次接住
+      this.consumeFavResend();
       // 挂起的语音轮补答（v1.590.0）：转写落地时她正在流式，这轮落定后补上——
       // 旗标消耗一次即清，失败/取消轮也在（下一轮收口照样补）；此刻 streaming 已
       // 落 false（同块 setMessages），守卫只防 cont 分支路径等异常时序重复起轮

@@ -491,15 +491,22 @@ async function run() {
   assert.equal(resent.content, "");
   streams.at(-1).onFinish("收到");
   await settle();
-  // 流式中不消费：一次性交接静默放弃
+  // 流式中不消费（v1.592.0 守卫前置）：交接键留在箱里不丢，落定后补发——旧断言
+  // 「take 后静默丢弃」钉的是丢语义，随守卫前置改锚（call.catchup 同族）
   const beforeGuard = orows().length;
   other.setData({ streaming: true });
-  storage.set("favResend", { content: "不该出现", imgPath: "" });
+  storage.set("favResend", { content: "流式撞车" });
   other.consumeFavResend();
   await settle();
-  assert.equal(orows().length, beforeGuard, "流式中交接静默放弃，不落新消息");
-  assert.ok(!storage.has("favResend"));
+  assert.equal(orows().length, beforeGuard, "流式中交接不消费，不落新消息");
+  assert.ok(storage.has("favResend"), "守卫前置交接键留箱（v1.592.0 不再 take 后丢弃）");
   other.setData({ streaming: false });
+  other.consumeFavResend();
+  await settle();
+  streams.at(-1).onFinish("好");
+  await settle();
+  assert.ok(!storage.has("favResend"), "落定后补消费清箱");
+  assert.equal(orows().at(-2).msg.content, "流式撞车", "落定后补发意图成真");
 
   // v1.429.12 字体大小五档滑块与字号页砍除（气泡/输入框回归微信 17px 写死），fpage 系列钉退役
 
