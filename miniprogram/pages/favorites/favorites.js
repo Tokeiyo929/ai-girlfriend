@@ -29,6 +29,19 @@ function favKindOf(x) {
   return "";
 }
 
+// 收藏可搜文字（v1.571.0，v1.568/570 占位不冒充可搜文字同家族）：五卡 content 是「[标签] 信息」
+// 复合结构，标签前缀不进 hay——结构化字段（file.name/link.title+from/contact.name+role+line/
+// location.name+address/song.title+artist）本就单独在 hay，标签字面命中是噪音（搜「文件」不该
+// 命中每张文件收藏，微信收藏搜索按名字/标题搜）；纯占位（表情 [表情]/视频 [视频]/转写空 [语音]）
+// 同样不冒充文字；文字/笔记收藏 content 原样可搜。合并卡逐条 text 快照无类型锚不动（剥前缀会误伤
+// 手打「[xx]」开头的真文字）
+function favTextOf(x) {
+  if (x.file || x.link || x.contact || x.location || x.song) return "";
+  if (x.content === "[表情]" || x.content === "[视频]") return "";
+  if (x.voicePath && x.content === "[语音]") return "";
+  return x.content;
+}
+
 Page({
   data: {
     items: [],
@@ -102,6 +115,7 @@ Page({
 
   // 搜索过滤（v1.457.0，微信收藏页搜索框同构）：输入即时过滤，命中任一可搜字段即留——
   // 文字/署名/链接标题与来源/文件名/名片名与角色与导语/位置名与地址/歌名与歌手/聊天记录卡逐条文本。
+  // v1.571.0 占位收窄：content 经 favTextOf 过——占位标签/纯占位不冒充可搜文字（v1.568/570 家族）
   // 过滤只动展示数组，收藏账本不动。
   // v1.533.0 分类先筛：非「全部」时只留该 kind 条目，关键词在分类结果里再筛（微信同场景当前 tab 内搜同款）
   applyFilter() {
@@ -113,8 +127,9 @@ Page({
       return;
     }
     const items = byTab.filter((x) => {
+      // 首字段用 favTextOf（v1.571.0 占位收窄）：占位标签不冒充可搜文字，结构化字段承担真信息
       const hay = [
-        x.content, x.who,
+        favTextOf(x), x.who,
         x.link && x.link.title, x.link && x.link.from,
         x.file && x.file.name,
         x.contact && x.contact.name, x.contact && x.contact.role, x.contact && x.contact.line,

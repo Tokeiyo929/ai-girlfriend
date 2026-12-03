@@ -5590,6 +5590,12 @@ asyncTests.push(async function testFavorite() {
   ok("fv.tab-model", page.indexOf('const FAV_TABS = ["全部", "图片", "视频", "语音", "文件", "链接", "歌曲", "聊天记录", "笔记"];') >= 0 && page.indexOf('function favKindOf(x) {') >= 0 && page.indexOf('if (x.merged) return "聊天记录";') >= 0 && page.indexOf('if (x.note) return "笔记";') >= 0 && page.indexOf('return "";') >= 0, "九枚 tab 常量+kindOf 字段序判类（imgPath/videoPath/voicePath/file/link/song/merged/note），空串归「全部」专属");
   ok("fv.tab-wire", page.indexOf('favTab: "全部"') >= 0 && page.indexOf("const byTab = tab === \"全部\" ? (this._full || []) : (this._full || []).filter((x) => favKindOf(x) === tab);") >= 0 && page.indexOf("const items = byTab.filter((x) => {") >= 0 && page.indexOf("if (!tab || tab === this.data.favTab) return;") >= 0, "分类先筛关键词再筛（微信同场景当前 tab 内搜同款），onTabTap 同 tab 再点不动，过滤只动展示数组账本不动");
   ok("fv.tab-ui", wxml.indexOf('<scroll-view class="fav-tabs" scroll-x') >= 0 && wxml.indexOf('class="fav-tab {{item === favTab ? \'on\' : \'\'}}"') >= 0 && wxml.indexOf('bindtap="onTabTap"') >= 0 && favCss.indexOf(".fav-tabs {") >= 0 && favCss.indexOf(".fav-tab.on {") >= 0 && favCss.indexOf("var(--wx-brand, #07c160)") >= 0, "横滑 scroll-view 一行 chips，选中绿字同 --wx-brand 家族色");
+  // 收藏搜索占位收窄（v1.571.0，v1.568/570 占位不冒充可搜文字同家族）：五卡 content 是「[标签] 信息」
+  // 复合结构，hay 首字段经 favTextOf——标签前缀不冒充可搜文字（搜「文件」不该命中每张文件收藏，
+  // 结构化字段 file.name/link.title 等本就在 hay 承担真信息），纯占位（[表情]/[视频]/转写空 [语音]）
+  // 同样不进；合并卡逐条 text 快照无类型锚不动（剥前缀会误伤手打「[xx]」开头的真文字）
+  ok("fv.text-of", page.indexOf("function favTextOf(x) {") >= 0 && page.indexOf('if (x.file || x.link || x.contact || x.location || x.song) return "";') >= 0 && page.indexOf('if (x.content === "[表情]" || x.content === "[视频]") return "";') >= 0 && page.indexOf('if (x.voicePath && x.content === "[语音]") return "";') >= 0, "favTextOf 三层收窄：五卡前缀退场（结构化字段承担真信息）、纯占位退场、语音占位退场，文字/笔记原样可搜");
+  ok("fv.filter-text", page.indexOf("favTextOf(x), x.who,") >= 0 && page.indexOf("x.content, x.who,") < 0, "applyFilter hay 首字段换 favTextOf，裸 content 出 hay");
 });
 
 asyncTests.push(async function testFavResend() {

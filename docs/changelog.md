@@ -4,6 +4,11 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.571.0 收藏页搜索占位收窄——占位不冒充可搜文字（三）
+- **断形**：收藏页搜索（v1.457.0 applyFilter）的 hay 首字段是裸 x.content——五卡收藏 content 是「[标签] 信息」复合结构，搜「文件」命中每张文件收藏、搜「链接」命中每张链接收藏，标签字面命中纯噪音；表情收藏 content 恒「[表情]」（v1.527.0 语义），搜「表情」命中每一张表情收藏；视频收藏「[视频]」（v1.203.0 家族）、转写空语音收藏「[语音]」（v1.568.0 家族）同病。而 hay 里结构化字段（file.name/link.title+from/contact.name+role+line/location.name+address/song.title+artist）本就单独在列——content 在五卡 hay 里唯一多出的匹配面就是占位标签本身，chat 侧同病已在 v1.570.0 收窄（同家族跨页漏配）。
+- **修法**：favorites.js 新增模块级 favTextOf 三层收窄——五卡（file/link/contact/location/song）返回空串（结构化字段承担真信息，零可搜性损失）、纯占位（content === "[表情]" || "[视频]"、voicePath && content === "[语音]"）返回空串、其余原样（文字/笔记/聊天记录卡头「[聊天记录] 共N条」照搜）；applyFilter hay 首字段 x.content 换 favTextOf(x)。合并卡逐条 merged[].text 快照无类型锚不动（剥前缀会误伤手打「[xx]」开头的真文字，带字段落库需动浮层渲染另案）；chat 侧 v1.570.0 口径不动。
+- **验证**：smoke 2378→2380（+2 钉 fv.text-of favTextOf 三层收窄、fv.filter-text hay 首字段换 favTextOf 且裸 content 出 hay；零改锚），README/changelog 同步 v1.571.0。
+
 ### v1.570.0 卡片标签前缀搜索收窄——占位不冒充可搜文字（二）
 - **断形**：聊天记录文字搜索把五卡与骰子/猜拳的「[标签] 信息」复合 content 整串当可搜文字——搜「文件」命中每一张文件卡（占位标签字面命中，与卡片内容无关）、搜「链接」命中每张链接卡、搜「骰子」命中每次骰子局，snippet 高亮的是「[文件]」占位前缀而非信息段；搜真实信息段（文件名/标题/歌名）当然也能命中，但标签词的命中纯属噪音，点行跳回的卡片跟搜索词毫无语义关系。这是 v1.568.0 占位收窄的自留尾巴：当时五卡「[标签] 名」复合结构明说「另案评估」——前缀+真实信息复合，一刀切滤掉会伤可搜性（微信按文件名搜得到文件），现在按前缀剥离解。微信按文件名/标题/歌名搜卡，不按标签字搜；v1.563.0 五卡展示收窄、v1.568.0 占位收窄同家族。
 - **修法**：historySearch.js 新增 matchTextOf——卡型（file/link/contact/location/song 或 type dice/rps）把 content 剥掉 `^\[[^\]]+\]\s?` 标签前缀作匹配文字（q），usableOf 随条目携带 `{ i, m, q }`，searchHistory 匹配行用 `pool[k].q != null ? q : m.content`（不用 `||` 回落，剥后空串是有效结果、卡无信息段就不该命中）；展示层（toHit→snippet→高亮）仍用 content 全文——命中条目展示「[文件] 合同.docx」占位有信息量，只有匹配层收窄。文字消息不动（matchTextOf 非卡型原样返回，用户手打「[xx]」开头照全文可搜）；timeScan 不动（时段扫描不做词匹配，占位条在注入场景本就有信息量）。
