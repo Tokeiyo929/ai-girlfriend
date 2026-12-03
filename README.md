@@ -90,4 +90,4 @@ node ci/upload-miniprogram.js --version 1.429.14 --desc "本次改动说明" --r
 
 ## 版本记录
 
-当前版本为 v1.578.0。完整的历史实现记录见 [`docs/changelog.md`](docs/changelog.md)。
+当前版本为 v1.579.0。完整的历史实现记录见 [`docs/changelog.md`](docs/changelog.md)。

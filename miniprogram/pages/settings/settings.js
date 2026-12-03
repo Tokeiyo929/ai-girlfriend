@@ -229,12 +229,15 @@ Page({
   },
 
   // 深度思考（v1.246.0，SillyTavern reasoning 同构）：点击翻转写回 settings（think 字段），
-  // ai 层 chatStream 按 settings.think 切 deepseek-reasoner，聊天页 onShow 刷新快照即生效
+  // ai 层 chatStream 按 settings.think 切 deepseek-reasoner，聊天页 onShow 刷新快照即生效。
+  // form.think 同步（v1.579.0，同 onEffortChange form.effort 家族口径）：think 是唯一
+  // 「可开关又住 form」的字段——开关直写 settings 本体不同步表单快照的话，随后点「保存」
+  // （哪怕什么都不改）save() 整包写回陈旧 form，开关被静默翻回；快照同翻账本两处一致
   onThinkMode() {
     const cur = !!(config.loadSettings().think);
     const next = !cur;
     config.saveSettings(Object.assign({}, config.loadSettings(), { think: next }));
-    this.setData({ thinkOn: next });
+    this.setData({ thinkOn: next, "form.think": next });
     wx.showToast({ title: next ? "她会先想清楚再回" : "她直接回复了", icon: "none" });
   },
 
