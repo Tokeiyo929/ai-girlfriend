@@ -264,13 +264,25 @@ Page({
       this._quotePendingId = "";
       this._variantsPending = null;
       store.savePin(""); // 清空聊天记录：置顶跟着清（v1.414.0，置顶条静默消失）
+      store.saveLastSeen(0); // lastSeen 跟着清（v1.552.0）：清空后无「上次看到哪」可言，回页走兜底快照
       this.setData({ pinId: "", pinPreview: "" });
       this.setMessages([], { streaming: false, ghostTyping: false, follow: true, scrollInto: "", quote: "", newCount: 0 });
     });
     // 分页渲染（v1.210.0）：首屏只装配尾部一页，更早的滚到顶再装载
     this._visibleFrom = Math.max(0, history.length - PAGE_SIZE);
-    this.setMessages(history);
-    this.scrollBottom(false);
+    // 以下是新消息（v1.552.0）：lastSeen 锚源重判——冷启带账/上次会话 hidden 落账的
+    // 真未读堆（lastSeen 尾锚后她先说的话）不贴底，首屏锚定到第一条新消息
+    // （微信进有未读的会话停在「以下是新消息」处 同构）；无未读堆走兜底快照（v1.550.0 语义）
+    this._newBase = this.resolveNewBase(history);
+    if (this._newBase.anchorId) {
+      this.setMessages(history); // _newBase 已锚定未读堆，装配即插分割线（markNewLine 同款重判）
+      const idx = this.messages.findIndex((x) => x.id === this._newBase.anchorId);
+      const rid = idx >= 0 ? (this.revealIndex(idx) || this._newBase.anchorId) : ""; // 窗口外先扩窗（v1.210.0 同款）
+      this.setData({ follow: false, scrollInto: rid }); // 不贴底，停在未读堆首
+    } else {
+      this.setMessages(history);
+      this.scrollBottom(false);
+    }
     // 存储卫生：账本里已不存在的聊天照片文件清掉（temp 拷贝只增不减会吃光 200MB 配额）
     cleanDir(
       CHAT_PHOTO_DIR,
@@ -378,6 +390,41 @@ Page({
     renderList.splice(rid, 0, { kind: "newmark", key: "newmark", text: "以下是新消息", time: time });
   },
 
+  // 未读堆锚源（v1.552.0，微信进有未读的会话停在「以下是新消息」处 同构）：
+  // lastSeen（贴底看到最新时存的账尾 ts）能定位且其后第一条是她的话=真未读堆
+  // （上次会话 hidden 期间落的账/冷启带账——v1.550.0 内存快照罩不住这两种时序），
+  // 返回 anchorId 供进页/回页锚定到第一条新消息；lastSeen 缺失（首次使用/被清空）、
+  // 尾锚不在账本（被删）、其后无新账（无未读）都走兜底——进页时刻账尾做锚（v1.550.0
+  // 原语义：之后异步落账（补扫/挂账补回）照样标线）。ts 按「账按 ts 定位跨会话稳定」
+  // 同口径（置顶/提醒跳转同款——onLoad 重排 id 不能跨会话用）。
+  resolveNewBase(msgs) {
+    const list = Array.isArray(msgs) ? msgs : (Array.isArray(this.messages) ? this.messages : []);
+    const ls = store.loadLastSeen();
+    if (ls > 0) {
+      const li = list.findIndex((x) => x.ts === ls);
+      if (li >= 0 && li + 1 < list.length) {
+        const m = list[li + 1];
+        if (m.role === "ai" && !m.recalled) {
+          return { tailId: list[li].id, ts: Date.now(), anchorId: m.id };
+        }
+      }
+    }
+    return {
+      tailId: list.length ? list[list.length - 1].id : "",
+      ts: Date.now()
+    };
+  },
+
+  // 看到 latest（v1.552.0，微信未读清零 同构）：贴底看到最新时把 lastSeen 推到当前
+  // 账尾——分割线不用这里撤（下一次 onShow resolveNewBase 重判自然消失，v1.550.0 原机制）。
+  // 收口点：点浮条回底/手动滚到底/贴底状态 onHide/onUnload（不贴底离开=没看完，红点语义同微信）
+  markUserSeen() {
+    const list = Array.isArray(this.messages) ? this.messages : [];
+    const tail = list.length ? list[list.length - 1] : null;
+    if (!tail) return;
+    store.saveLastSeen(tail.ts);
+  },
+
   // 上滑加载更早（v1.210.0，微信同构）：滚到顶把窗口再向前扩一页，锚定原第一条不跳位
   loadEarlier() {
     if (this._loadingEarlier || this._visibleFrom <= 0) return;
@@ -400,13 +447,15 @@ Page({
   },
 
   onShow() {
-    // 以下是新消息（v1.550.0，微信回会话未读分割线 同构）：onShow 快照「上次看到哪」——
-    // 账本尾 id+时刻；离开期间她先落账的话（补扫/夜间挂账补回）首条上方插灰字行，
-    // 每次回来重算（你先开聊就不标，微信分割线只标进入时刻的未读堆 同款）
-    this._newBase = {
-      tailId: (Array.isArray(this.messages) && this.messages.length) ? this.messages[this.messages.length - 1].id : "",
-      ts: Date.now()
-    };
+    // 以下是新消息（v1.550.0，微信回会话未读分割线 同构；v1.552.0 锚源升级 lastSeen）：
+    // 重判「上次看到哪」——lastSeen（贴底看到最新时存的账尾 ts）之后她先落账的话
+    // （上次会话 hidden 期间落的/冷启带账/补扫/夜间挂账补回）首条上方插灰字行；
+    // lastSeen 缺失或无新账走兜底快照（进页时刻账尾，之后异步落账照样标线，v1.550.0 原语义）。
+    // 回页有真未读堆且他没在看历史（follow）就不贴底，锚到第一条新消息（微信停未读堆首 同款）
+    this._newBase = this.resolveNewBase();
+    if (this._newBase.anchorId && this.data.follow) {
+      this.setData({ follow: false, scrollInto: this._newBase.anchorId });
+    }
     // 首次展示已在 onLoad 结算过，返回时才补算离开期间的心情。
     if (this.settings) this.mood = chatFlow.reenter().mood;
     // 键盘垫层退役（v1.431.7）：原生推页随键盘自动落回，无残留垫高可清
@@ -609,12 +658,14 @@ Page({
   },
 
   onHide() {
+    if (this.data.follow) this.markUserSeen(); // 贴底离开=看到最新（v1.552.0）；翻历史离开=没看完，lastSeen 不动（微信红点语义同款）
     this.flushDraft(); // 防抖窗内的草稿在切走前落盘（v1.431.2）
     this.stopCallBar(); // 绿条轮询随页隐收（回前台 onShow 再起）
   },
 
   onUnload() {
     this.unloaded = true;
+    if (this.data.follow) this.markUserSeen(); // 同 onHide（v1.552.0）
     this.flushDraft(); // 防抖窗内的草稿在销毁前落盘（v1.431.2）
     if (this._plusCloseTimer) clearTimeout(this._plusCloseTimer);
     if (this._sheetCloseTimer) clearTimeout(this._sheetCloseTimer);
@@ -2464,13 +2515,14 @@ Page({
       if (this.data.follow) this.setData({ follow: false });
     } else if (delta > 10 && !this.data.follow) {
       const dist = e.detail.scrollHeight - top - 520; // 520≈视口高(rpx→px 折算后的保守值)
-      if (dist < 80) this.setData({ follow: true, newCount: 0 });
+      if (dist < 80) { this.setData({ follow: true, newCount: 0 }); this.markUserSeen(); }
     }
   },
 
   onToBottom() {
     this._lastTop = undefined;
     this.setData({ follow: true, newCount: 0 });
+    this.markUserSeen();
     this.scrollBottom(true);
   },
 

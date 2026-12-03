@@ -4,6 +4,12 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.552.0 未读堆锚定·看到最新收口
+- **断形**：v1.550.0 的「以下是新消息」分割线只管插行不管锚——回到会话照旧贴底，分割线滚出视口，得自己往上翻；且 lastSeen 缺位（翻历史离开/离开期间没新账）时锚源不稳。微信进有未读的会话是停在未读堆首（第一条新消息顶到视口），且贴底离开才算看到最新（红点语义）。
+- **修法**：`store.js` markUserSeen/loadLastSeen——贴底态离开（滚到底恢复/点浮条回底/onHide/onUnload 四处收口）把 lastSeen 推到当前账尾，翻历史离开不动；chat.js `resolveNewBase()` 统一锚源——lastSeen 存的 ts 在账本里定位到真未读堆（hidden 落账/冷启带账），缺失/无新账走兜底进页时刻账尾（v1.550.0 原语义）；onLoad 首屏与 onShow 回页 follow 态都锚到第一条新消息（`follow:false`+`scrollInto=anchorId`，窗口外先扩窗同 revealIndex 同款），他在看历史（follow=false）不拉；清空聊天记录 lastSeen 一并重置。分割线行位置判定 v1.550.0 原规则不变，只是锚源与进页落点升级。
+- **验证**：smoke 2339→2342（+3 新钉 nm.seen/nm.anchor-ui/nm.seen-reset，nm.anchor 改锚，零删钉）；`node test/chat-unread-anchor-verify.js` 走真链路（落库+saveLastSeen 后 reLaunch）三态全过——正例锚定（follow=false/scrollInto=m4/线两侧贴旧消息三+离开期间她落的账一）、反例 lastSeen 指账尾贴底无行；截图目检视口停在未读堆，「以下是新消息+时刻」紧贴她的两条新账。
+- 模拟器程序化验证快照见 test/chat-unread-anchor-verify.js。
+
 ### v1.551.0 跳转落点高亮补全
 
 断形：v1.208.0 给引用跳转做了落点高亮（flashMessage——气泡外圈品牌绿光 1.2s 自退，跳过去了一眼看到是哪条），但这个微交互只接了引用一处——搜索回跳（v1.188.0 consumeSearchJump）、置顶条跳转（onPinJump）、提醒行跳回（onRemJump v1.415.0）三处都是裸 scrollInto 滚动定位零视觉反馈，跳到几百条前的历史消息还得自己在满屏气泡里找是哪条；微信里搜索结果点回跳/点置顶条跳原文，目标消息都带同款高亮闪烁，跳转必带高亮是同一个交互契约。

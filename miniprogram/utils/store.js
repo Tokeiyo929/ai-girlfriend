@@ -716,8 +716,32 @@ function savePin(ts) {
   return v;
 }
 
+const LAST_SEEN_KEY = "aigf_chat_last_seen";
+
+// 上次看到哪（v1.552.0，微信未读堆定位 同构）：他「贴底看到最新」时刻的账本尾消息 ts。
+// 按 ts 不按 id——onLoad 重排 id（"m"+序号）跨会话漂移，账按 ts 定位跨会话稳定（置顶/提醒同口径）。
+function loadLastSeen() {
+  try {
+    const v = storage.get(LAST_SEEN_KEY);
+    return typeof v === "number" && v > 0 ? v : 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
+function saveLastSeen(ts) {
+  const v = typeof ts === "number" && ts > 0 ? ts : 0;
+  try {
+    storage.set(LAST_SEEN_KEY, v);
+  } catch (e) {
+    // storage 异常静默
+  }
+  return v;
+}
+
 module.exports = {
   loadHistory, saveHistory, clearHistory, onHistoryCleared,
+  loadLastSeen, saveLastSeen,
   loadGallery, saveGallery,
   loadFavorites, saveFavorites,
   loadStickers, saveStickers, loadStickerAt, saveStickerAt,
