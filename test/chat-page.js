@@ -615,6 +615,14 @@ async function run() {
   storage.set("searchJump", { index: 9999 });
   page.consumeSearchJump();
   assert.equal(page.data.scrollInto, askId, "越界不动当前定位");
+  // v1.628.0 试听中切走先停播（无主之声家族第六员，favorites 先例同款）：结果条试听中切后台
+  // 页面隐没，onHide stopVoice 停播+清播放态，回页试听条不带残留高亮（微信离开即停同构）
+  sp.audio = { stop() { sp._stopped = (sp._stopped || 0) + 1; }, destroy() {} };
+  sp.setData({ playingVoice: 3 });
+  sp.onHide();
+  assert.equal(sp._stopped, 1, "试听中切后台 onHide 停播");
+  assert.equal(sp.data.playingVoice, "", "播放态一并清");
+  sp.onUnload();
 
   // v1.189.0 长按 → 收藏（微信长按→收藏同构）：副本进收藏夹独立留存，撤回灰字不收
   sendText(page, "这条值得留");

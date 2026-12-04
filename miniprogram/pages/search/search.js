@@ -415,6 +415,14 @@ Page({
     this.jumpBack(e.currentTarget.dataset.index);
   },
 
+  onHide() {
+    // 试听中切走先停播（v1.628.0，微信语音离开会话即停 同构——chat 页 v1.593 收声家族
+    // 同款，favorites 页 onPrompt 同款先例）：搜索页是语音试听页，她发的长语音播 1-2 分钟，
+    // 试听中切后台（Home/锁屏/切别的 app）页面隐没，音频在背后继续无主播。stopVoice 连
+    // playingVoice 态一并清，回页试听条不带残留高亮
+    this.stopVoice();
+  },
+
   onUnload() {
     this.stopVoice();
   }
