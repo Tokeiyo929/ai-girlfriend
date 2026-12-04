@@ -7291,6 +7291,22 @@ asyncTests.push(async function testHerlink() {
   ok("sync.banned-bypass", badBypass.length === 0, "存储旁路禁形：wx.setStorageSync 直调只许在 platform/storage.js 适配层内（v1.644 全仓清点），层外直调绕过存储适配。当前违例：" + (badBypass.join(", ") || "无"));
 })();
 
+// 三域双实例窗运行时用例接线钉（v1.646.0，test/ledger-page.js 的守门钉）：形状钉钉的是
+// 「对位代码在」，但「确认窗/网络窗里另一实例落账」的窗口语义只有真跑一遍落账链才验得
+// 出——ledger-page.js 用可控 showModal/wx.request 桩把窗内注入做进用例（相册批删/摘要
+// 网络/设置保存三域）。此钉钉用例文件在、三桩三用例锚在、npm test 接线在：文件被删/
+// 改名/掉出接线时这里先红，窗口语义不静默失守（v1.645 反门是字面层，本钉是接线层）。
+(function testLedgerWindowCases() {
+  let src = "";
+  try { src = require("fs").readFileSync(__dirname + "/ledger-page.js", "utf8"); } catch (e) {}
+  let scripts = "";
+  try { scripts = JSON.parse(require("fs").readFileSync(__dirname + "/package.json", "utf8")).scripts.test; } catch (e) {}
+  const anchors = ["modalCapture", "requestCapture", "galleryBatchDeleteWindow", "digestRoundNetworkWindow", "settingsSaveWindow"];
+  const missing = anchors.filter((a) => src.indexOf(a) < 0);
+  const wired = scripts.indexOf("ledger-page") >= 0;
+  ok("sync.window-cases", missing.length === 0 && wired, "三域双实例窗运行时用例须在 test/ledger-page.js 且接入 npm test（可控确认窗/网络窗桩 + 相册批删/摘要网络/设置保存三用例；v1.642/643/644 形状钉的运行时补强，删用例=窗口语义失守）。当前缺：" + (missing.join(", ") || "无") + (wired ? "" : "；npm test 未接 ledger-page"));
+})();
+
 asyncTests.push(async function testBackup() {
   // v1.433.0 聊天备份（微信「聊天记录备份与迁移」同构；ChatGPT-Web/LobeChat 导出导入同款思路）：
   // 纯逻辑模块 + 设置页入口——全部 aigf_* 数据键打包 JSON shareFileMessage 转发出去，

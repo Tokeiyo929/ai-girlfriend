@@ -29,7 +29,7 @@ module.exports = {
 
 ## 验证
 
-在仓库根目录运行以下命令，离线检查平台适配器、bridge 契约、页面逻辑、聊天规则、情绪、记忆和语音链。
+在仓库根目录运行以下命令，离线检查平台适配器、bridge 契约、页面逻辑、聊天规则、情绪、记忆、语音链和账本窗口链。
 
 ```sh
 npm --prefix test test
@@ -90,4 +90,4 @@ node ci/upload-miniprogram.js --version 1.429.14 --desc "本次改动说明" --r
 
 ## 版本记录
 
-当前版本为 v1.645.0。完整的历史实现记录见 [`docs/changelog.md`](docs/changelog.md)。
+当前版本为 v1.646.0。完整的历史实现记录见 [`docs/changelog.md`](docs/changelog.md)。
