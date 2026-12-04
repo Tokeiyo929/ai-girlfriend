@@ -6221,6 +6221,20 @@ asyncTests.push(async function testV1303() {
       chatSrc.indexOf("this.consumeCallTranscript();") < chatSrc.indexOf("const doCatchup =") &&
       chatSrc.indexOf("守卫基线取转录落账前的尾条（v1.610.0）") >= 0
   ); // onShow 主口转录消费在补看守卫之前（首次出现即主口；doCatchup 之后的第二次调用是 finish 收口补消费，v1.591.0 既有口）
+  // v1.611.0 断形（同族第七钉）：通话中回复轮零通话上下文——收起悬浮（v1.512.0）开了他
+  // 边通话边打字的路径，v1.608.0 放行「通话中她正常回」，但模型提示词层对通话态零感知：
+  // 她正和他通着电话，回复却按普通文字轮展开（问「在忙吗」、长篇展开、说「好久没打电话
+  // 了」，与她亲耳在讲的这通电话同页自相矛盾）。微信同构：通话中发微信她知道自己在电话
+  // 里，回的是通话间隙的短句。修法：requestAi extra 装配口加 callSys 轻锚——只描述事实
+  // 不夺轮（家族戏码照演照挂）；振铃中（还没接通）不注入；单实例旧世界聊天页埋底打不了
+  // 字，此路只在收起悬浮双实例栈可达，锚恒空零行为变化。chat-page 行为用例三态换装
+  //（通话中/振铃/无通话）断言锚注入与否。
+  ok(
+    "tx.incall",
+    chatSrc.indexOf("通话中上下文锚（v1.611.0）") >= 0 &&
+      chatSrc.indexOf("const callSys = liveCall && !liveCall.data.ringing") >= 0 &&
+      chatSrc.indexOf("fileSys + linkSys + callSys") >= 0
+  ); // requestAi 装配口注入通话锚：通话中她知道自己在电话里，回的是通话间隙的短句；振铃中不注入；家族戏码照演照挂
 
 
   // ---- sync.*：双实例账本回同步（v1.605.0，收起悬浮同栈双聊天实例断形）----
@@ -6835,7 +6849,7 @@ asyncTests.push(async function testHerlink() {
   const chjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8");
   const chxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf8");
   const chxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf8");
-  ok("lk.page", chjs.indexOf("chatFlow.maybeHerLink(") >= 0 && chjs.indexOf("store.loadHerlinkAt()") >= 0 && chjs.indexOf("store.saveHerlinkAt(lk.at)") >= 0 && chjs.indexOf("link: lk.link") >= 0 && chjs.indexOf("content: lk.text") >= 0 && chjs.indexOf("songSys || fileSys || linkSys") >= 0 && chjs.indexOf("fileSys + linkSys + (myStatus") >= 0 && chjs.indexOf("onLinkTap(e)") >= 0 && chjs.indexOf("openLinkCard: { title: m.link.title") >= 0 && chjs.indexOf("openLinkCard: null") >= 0);
+  ok("lk.page", chjs.indexOf("chatFlow.maybeHerLink(") >= 0 && chjs.indexOf("store.loadHerlinkAt()") >= 0 && chjs.indexOf("store.saveHerlinkAt(lk.at)") >= 0 && chjs.indexOf("link: lk.link") >= 0 && chjs.indexOf("content: lk.text") >= 0 && chjs.indexOf("songSys || fileSys || linkSys") >= 0 && chjs.indexOf("fileSys + linkSys + callSys + (myStatus") >= 0 && chjs.indexOf("onLinkTap(e)") >= 0 && chjs.indexOf("openLinkCard: { title: m.link.title") >= 0 && chjs.indexOf("openLinkCard: null") >= 0);
   ok("lk.wxml", chxml.indexOf("item.msg.link && !item.msg.recalled") >= 0 && chxml.indexOf('bindtap="onLinkTap"') >= 0 && chxml.indexOf("!item.msg.link && !item.msg.sticker}}") >= 0 && chxml.indexOf("openLinkCard") >= 0 && chxml.indexOf("个人小程序无法打开外部链接") >= 0 && chxss.indexOf(".link-card") >= 0 && chxss.indexOf(".link-title") >= 0 && chxss.indexOf(".lk-ov-note") >= 0);
 });
 

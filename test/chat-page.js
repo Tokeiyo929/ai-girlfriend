@@ -266,6 +266,32 @@ async function run() {
   page.onQuoteCancel();
   assert.equal(page.data.quote, "");
 
+  // v1.611.0 通话中上下文锚（收起悬浮双实例栈）：getCurrentPages 换装成「通话页活着」，
+  // 通话中回复轮 extra 带通话锚；振铃中（还没接通）/无通话零注入
+  const realPages = global.getCurrentPages;
+  flow.buildPayload = async (s, h, r, extra) => { capturedExtra = extra || ""; return { core: "", softs: [], messages: structuredClone(h) }; };
+  global.getCurrentPages = () => [{ route: "pages/call/call", destroyed: false, data: { ringing: false, video: false } }];
+  sendText(page, "电话里说不清，打字补充");
+  await settle();
+  assert.ok(capturedExtra.indexOf("通话——他边通话边发这条文字") >= 0, "通话中回复轮带通话上下文锚（v1.611.0）");
+  assert.ok(capturedExtra.indexOf("语音通话") >= 0, "锚带通话形态（语音）");
+  streams.at(-1).onFinish("嗯你电话里说");
+  await settle();
+  global.getCurrentPages = () => [{ route: "pages/call/call", destroyed: false, data: { ringing: true, video: true } }];
+  sendText(page, "还在响铃");
+  await settle();
+  assert.ok(capturedExtra.indexOf("他边通话边发这条文字") < 0, "振铃未接通不注入通话锚");
+  streams.at(-1).onFinish("响着呢");
+  await settle();
+  global.getCurrentPages = () => [];
+  sendText(page, "挂了电话再聊");
+  await settle();
+  assert.ok(capturedExtra.indexOf("他边通话边发这条文字") < 0, "无通话零注入");
+  streams.at(-1).onFinish("好");
+  await settle();
+  flow.buildPayload = realBuildPayload;
+  global.getCurrentPages = realPages;
+
   // v1.199.0 长按她的回复 → 翻译（微信长按→翻译同构）：外文消息出「翻译」项，译文灰字挂气泡内
   let translatedInput = "";
   const realTranslate = ai.translateText;

@@ -2538,7 +2538,18 @@ Page({
     // 滚动摘要（v1.257.0，SillyTavern Summarize 同构）：窗口外旧对话的脉络每轮常驻注入，
     // 账本有摘要才拼（pickDigest 空串零影响），补上「今天聊了一天的整体线索」
     const digestBlock = chatFlow.pickDigest(store.loadDigestState());
-    const extra = (sysExtra || "") + (this._cityShift || "") + unsayNote + diceSys + contactSys + locSys + songSys + fileSys + linkSys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + herQuoteSys + lore + digestBlock;
+    // 通话中上下文锚（v1.611.0）：收起悬浮（v1.512.0）开了他边通话边打字的路径，v1.608.0
+    // 放行「通话中她正常回」——但模型提示词层对通话态零感知：她正和他通着电话，回复却按
+    // 普通文字轮展开（问「在忙吗」、长篇展开、说「好久没打电话了」，与她亲耳在讲的这通
+    // 电话同页自相矛盾，v1.605-610 同族第七钉）。微信同构：通话中发微信她知道自己在电话
+    // 里，回的是通话间隙的短句。轻锚只描述事实不夺轮（家族戏码照演照挂）；振铃中（还没
+    // 接通）不注入；单实例旧世界聊天页埋底打不了字、此路只在收起悬浮双实例栈可达，锚恒
+    // 空零行为变化。
+    const liveCall = callBridge.findCall();
+    const callSys = liveCall && !liveCall.data.ringing
+      ? "〔你们正在进行" + (liveCall.data.video ? "视频" : "语音") + "通话——他边通话边发这条文字，你也知道自己在电话里：这条回复是通话间隙随手发的短文字，长话留到电话里说〕"
+      : "";
+    const extra = (sysExtra || "") + (this._cityShift || "") + unsayNote + diceSys + contactSys + locSys + songSys + fileSys + linkSys + callSys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + herQuoteSys + lore + digestBlock;
     this._cityShift = "";
     const version = this.historyVersion;
     const lifecycle = chatSession.createRequestLifecycle(version, () => this.historyVersion);
