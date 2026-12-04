@@ -250,8 +250,12 @@ Page({
     // 键盘垫层已退役（v1.431.7）：自垫层模式（adjust-position=false + margin-bottom）聚焦后
     // 必有两次 setData（kbH+scrollBottom），真机「输入不了/弹回/打不开」三轮全指向聚焦后复渲染
     // 杀 IME；回归 adjust-position 默认原生推页，聚焦路径零 setData
-    // 引用回复挂起态（v1.186.0）：她的摘录显示在输入栏上方，发送时进气泡与上下文
+    // 引用回复挂起态（v1.186.0）：她的摘录显示在输入栏上方，发送时进气泡与上下文；
+    // quoteImg 图片引用缩略图路径（v1.651.0，微信长按图片→引用 同构），quoteImgFail 记
+    // 已挂 chip 缩略图的 id（文件被清后灰字降级，页面对象不碰消息体、对位门零冲突）
     quote: "",
+    quoteImg: "",
+    quoteImgFail: {},
     // 头像图源：assets/avatar.png 存在即启用，加载失败回退灰人像 SVG（换头像只需丢一张图进 assets）
     avatarSrc: "",
     // 我的资料（v1.303.0）：右侧头像跟随设置页；未设头像回退灰底「我」占位
@@ -270,8 +274,10 @@ Page({
     // 引擎开屏：时间账+旅行落地+geo×mood+热点/天气刷新（编排层一手包办）
     const opened = chatFlow.pageOpen();
     this.mood = opened.mood;
-    // 载入历史并重排 id（保证页面内唯一、可恢复滚动锚点）
+    // 载入历史并重排 id（保证页面内唯一、可恢复滚动锚点）；缩略图失败记录按 id 记，
+    // 重排后 id 语义变，重载即清（挂掉的图重挂重报，有效图不再被旧记录误伤）
     const history = store.loadHistory().map((m, i) => Object.assign({}, m, { id: "m" + (i + 1) }));
+    this.setData({ quoteImgFail: {} });
     this.msgSeq = history.length + 1;
     this.historyVersion = 0;
     this.unsubscribeClear = store.onHistoryCleared(() => {
@@ -279,12 +285,14 @@ Page({
       this._quotePending = "";
       this._quoteWho = "";
       this._quotePendingId = "";
+      this._quotePendingImg = "";
       this._variantsPending = null;
       store.savePin(""); // 清空聊天记录：置顶跟着清（v1.414.0，置顶条静默消失）
       store.saveLastSeen(0); // lastSeen 跟着清（v1.552.0）：清空后无「上次看到哪」可言，回页走兜底快照
       store.saveExitPending(null);
       this.setData({ pinId: "", pinPreview: "" });
-      this.setMessages([], { streaming: false, ghostTyping: false, follow: true, scrollInto: "", quote: "", newCount: 0 });
+      this.setData({ quoteImgFail: {} });
+      this.setMessages([], { streaming: false, ghostTyping: false, follow: true, scrollInto: "", quote: "", quoteImg: "", newCount: 0 });
     });
     // 分页渲染（v1.210.0）：首屏只装配尾部一页，更早的滚到顶再装载
     this._visibleFrom = Math.max(0, history.length - PAGE_SIZE);
@@ -2427,12 +2435,13 @@ Page({
       ts: Date.now(),
       quote: this._quotePending,
       quoteId: this._quotePendingId,
-      quoteWho: this._quoteWho
+      quoteWho: this._quoteWho,
+      quoteImg: this._quotePendingImg || ""
     });
     if (!draft) return;
     const userMsg = draft.message;
     const messages = this.messages.concat(userMsg);
-    this.setData({ inputText: "", quote: "" });
+    this.setData({ inputText: "", quote: "", quoteImg: "" });
     this._inputText = ""; // 清空同步镜像（v1.235.1）
     this.setData({ hasInput: false });
     this.syncInputTall(""); // 发出即收全屏钮（v1.545.0）
@@ -2440,6 +2449,7 @@ Page({
     store.clearDraft(); // 发出即清草稿（v1.229.0，微信同款）
     this._quotePending = "";
     this._quotePendingId = "";
+    this._quotePendingImg = "";
     // 发送口对位落账（v1.633.0）：落账前先对位——双实例窗口（收起悬浮栈 v1.512.0）里另
     // 一实例在他打字期间落的账（消息/回复/清空）不被这份基于 onShow 旧镜像的整本覆写冲掉，
     // 他的新消息接到当前账本末尾；UI 与本轮上下文同用对位后的数组（另一实例的条目即见即入
@@ -3207,7 +3217,7 @@ Page({
     } else {
       items = ["复制", "收藏"];
     }
-    if (!m.videoPath && !m.sticker && !this.data.streaming && m.content && m.content !== "[语音]") items.push("引用"); // 微信长按任意消息都可引用；纯图无文字无从摘录；表情 content 恒「[表情]」占位无字可摘（v1.577.0，她侧 qr.menu 同家族口径）
+    if (!m.videoPath && !m.sticker && !this.data.streaming && (m.imgPath || (m.content && m.content !== "[语音]"))) items.push("引用"); // 微信长按任意消息都可引用；图片引用 v1.651.0 补齐（微信长按图片→引用 同构，缩略图挂条/chip，v1.577「纯图无文字无从摘录」的前提是摘字模型——缩略图替代摘字后口子重开）；表情 content 恒「[表情]」占位无字可摘（v1.577.0，她侧 qr.menu 同家族口径）
     // 编辑（v1.647.0，ChatGPT 编辑消息重生成 同构，v1.185 重新生成/v1.239 继续生成同家族）：改我
     // 发的话保存并重答——只有有字可改的纯文字条出（视频/语音/图/表情/卡牌/骰子占位无字可改，
     // 纯 emoji 无词同 v1.509 收窄口径）；流式中不出（同引用守卫）；其后她已回复完才出（他已
@@ -3989,18 +3999,20 @@ Page({
   // 引用挂起（v1.186.0，微信长按→引用同款）：摘录截 40 字挂在输入栏上方，发送时进气泡与上下文。
   // v1.193.0 起她的消息（who=her，默认）与自己的消息（who=self）都可引用——模型侧文案区分来源。
   setQuote(m, who) {
-    const q = m.content.length > 40 ? m.content.slice(0, 40) + "…" : m.content;
+    const q = (m.content || "").length > 40 ? m.content.slice(0, 40) + "…" : m.content || "";
     this._quotePending = q;
     this._quoteWho = who || "her";
     this._quotePendingId = m.id; // 原消息 id（v1.208.0）：随引用落库，点引用块跳回原文
-    this.setData({ quote: q });
+    this._quotePendingImg = m.imgPath || ""; // 图片引用缩略图（v1.651.0）：纯图无字摘图，图+配文摘字带图
+    this.setData({ quote: q, quoteImg: this._quotePendingImg });
   },
 
   onQuoteCancel() {
     this._quotePending = "";
     this._quoteWho = "";
     this._quotePendingId = "";
-    this.setData({ quote: "" });
+    this._quotePendingImg = "";
+    this.setData({ quote: "", quoteImg: "" });
   },
 
   // 点引用块跳原文（v1.208.0，微信同构）：滚到被引用那条消息并短暂高亮。
@@ -4012,6 +4024,30 @@ Page({
     if (idx < 0) return;
     this.setData({ follow: false, scrollInto: this.revealIndex(idx) || id }); // 窗口外先扩窗（v1.210.0）
     this.flashMessage(id);
+  },
+
+  // 点引用缩略图开原图（v1.651.0，微信点引用图看原图 同构）：复用 onPreviewImg 全段连滑，
+  // 引用的 path 本就是账内聊天图；多选态 chip 点按=勾选语义不抢（同气泡图多选分流）
+  onPreviewQuoteImg(e) {
+    if (this.data.multiOpen) return;
+    this.onPreviewImg(e);
+  },
+
+  // 挂起条缩略图挂掉（v1.651.0）：文件秒级被清的罕见口，灰字「图片」兜底不开裂图
+  onQuoteThumbErr() {
+    this._quotePendingImg = "";
+    if (!this.data.quote) this._quotePending = "图片";
+    this.setData({ quoteImg: "", quote: this.data.quote || "图片" });
+  },
+
+  // 气泡引用缩略图挂掉（v1.651.0，原图被清空间/删消息后）：按 id 记进页面对象降灰字，
+  // 不改消息体——对位门浅比较 quote/quote 系字段，内存改消息体会被判定漂移反复装回
+  onQuoteImgErr(e) {
+    const id = e.currentTarget.dataset.id;
+    if (!id || this.data.quoteImgFail[id]) return;
+    const patch = {};
+    patch["quoteImgFail." + id] = true;
+    this.setData(patch);
   },
 
   // 定位高亮（v1.208.0）：气泡外圈闪一下品牌浅光 1.2s 自退，滚过去了一眼能看到是哪条

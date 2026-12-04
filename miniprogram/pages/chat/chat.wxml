@@ -158,7 +158,12 @@
               <view class="loc-name">{{item.msg.location.name}}</view>
               <view wx:if="{{item.msg.location.address}}" class="loc-addr">{{item.msg.location.address}}</view>
             </view>
-            <view wx:if="{{item.msg.quote}}" class="quote-chip" data-id="{{item.msg.quoteId}}" bindtap="onQuoteJump">回应 {{item.msg.quote}}</view>
+            <!-- 引用块：文字摘录或图片缩略图（v1.651.0）；点块跳原文，点图开原图（catchtap 不冒泡），
+                 图被清 binderror 按 id 降灰字（页面对象 quoteImgFail，不动消息体） -->
+            <view wx:if="{{item.msg.quote || item.msg.quoteImg}}" class="quote-chip" data-id="{{item.msg.quoteId}}" bindtap="onQuoteJump">
+              <image wx:if="{{item.msg.quoteImg && !quoteImgFail[item.msg.id]}}" class="quote-chip-thumb" src="{{item.msg.quoteImg}}" mode="aspectFill" data-path="{{item.msg.quoteImg}}" catchtap="onPreviewQuoteImg" binderror="onQuoteImgErr" data-id="{{item.msg.id}}" />
+              <view wx:if="{{item.msg.quote}}" class="quote-chip-text">回应 {{item.msg.quote}}</view>
+            </view>
             <!-- 语音消息（v1.206.0）：chip 点按回放（微信点语音条同款），播放中变停止；
                  v1.221.0 起条宽随时长线性变宽（微信语音气泡同构）：72+秒数*6，320rpx 封顶；
                  v1.410.0 起转写字不再直出正文（微信语音条不带字同构），长按语音条→转文字才出灰字块 -->
@@ -198,7 +203,12 @@
             bindlongpress="onAiMsgLongPress"
           >
             <!-- 她引用回复（v1.407.0）：AI 气泡顶挂他的原话摘录（quote-chip 类与跳转全复用他侧链路），点跳原文 -->
-            <view wx:if="{{item.msg.quote}}" class="quote-chip" data-id="{{item.msg.quoteId}}" bindtap="onQuoteJump">回应 {{item.msg.quote}}</view>
+            <!-- 引用块：文字摘录或图片缩略图（v1.651.0）；点块跳原文，点图开原图（catchtap 不冒泡），
+                 图被清 binderror 按 id 降灰字（页面对象 quoteImgFail，不动消息体） -->
+            <view wx:if="{{item.msg.quote || item.msg.quoteImg}}" class="quote-chip" data-id="{{item.msg.quoteId}}" bindtap="onQuoteJump">
+              <image wx:if="{{item.msg.quoteImg && !quoteImgFail[item.msg.id]}}" class="quote-chip-thumb" src="{{item.msg.quoteImg}}" mode="aspectFill" data-path="{{item.msg.quoteImg}}" catchtap="onPreviewQuoteImg" binderror="onQuoteImgErr" data-id="{{item.msg.id}}" />
+              <view wx:if="{{item.msg.quote}}" class="quote-chip-text">回应 {{item.msg.quote}}</view>
+            </view>
             <!-- 她跟甩的表情包（v1.527.0，微信斗图同构）：字段镜像 user 侧 userMedia
                  （imgPath+sticker），图块/imgFail 占位/全屏预览全复用 user 侧链路，点图进
                  全屏预览（onPreviewImg，微信点表情包同款）；content "[表情]" 占位文字层
@@ -330,8 +340,11 @@
   <!-- 回看历史浮条：微信「↓ N条新消息」同构——有新回复时升级为绿底计条，平时纯箭头 -->
   <view wx:if="{{!follow}}" class="to-bottom {{newCount ? 'has-new' : ''}}" bindtap="onToBottom">{{newCount ? "↓ " + newCount + "条新消息" : "↓"}}</view>
 
-  <view wx:if="{{quote}}" class="quote-bar">
-    <view class="quote-text">回应 {{quote}}</view>
+  <!-- 引用挂起条：摘录灰字；图片引用（v1.651.0，微信长按图片→引用 同构）挂小方缩略图，
+       纯图无字只显图，图挂掉灰字「图片」兜底（onQuoteThumbErr） -->
+  <view wx:if="{{quote || quoteImg}}" class="quote-bar">
+    <image wx:if="{{quoteImg}}" class="quote-thumb" src="{{quoteImg}}" mode="aspectFill" binderror="onQuoteThumbErr" />
+    <view wx:if="{{quote}}" class="quote-text">回应 {{quote}}</view>
     <view class="quote-close" bindtap="onQuoteCancel">×</view>
   </view>
 

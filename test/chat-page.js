@@ -19,6 +19,7 @@ let sheetCalls = 0;
 let lastSheetItems = null;
 let clip = "";
 let navCalls = []; // navigateTo 录音（v1.528.0 拍一拍退役后头像单击直进资料卡，导航可见才可断言）
+let previewCalls = []; // previewMedia 录音（v1.651.0 引用缩略图点开原图走 onPreviewImg 全段连滑）
 const files = {
   readdir: ({ dirPath, success }) => success({ files: [...savedFiles].filter((p) => p.indexOf(dirPath + "/") === 0).map((path) => path.split("/").pop()) }),
   unlink: ({ filePath }) => savedFiles.delete(filePath),
@@ -49,6 +50,7 @@ global.wx = {
   showActionSheet: ({ itemList, success }) => { sheetCalls++; lastSheetItems = itemList; const q = sheetPickQueue.length ? sheetPickQueue.shift() : null; success({ tapIndex: q != null ? itemList.indexOf(q) : (actionSheetPick != null ? itemList.indexOf(actionSheetPick) : actionSheetChoice) }); },
   setClipboardData: ({ data }) => { clip = data; },
   chooseMedia: ({ success }) => success({ tempFiles: [{ tempFilePath: "/tmp/photo" }] }),
+  previewMedia: ({ urls }) => { previewCalls.push(urls.map((u) => u.url)); }, // v1.547.0 现代 viewer mock（引用缩略图用例断言）
   getImageInfo: ({ success }) => success({ type: "png" }),
   compressImage: ({ src, success }) => success({ tempFilePath: src }),
   // 语音消息（v1.206.0）：录音管理器单例 mock，start/stop 落录供页面流程用
@@ -720,6 +722,50 @@ async function run() {
   streams.at(-1).onFinish("好");
   await settle();
   flow.buildPayload = realBuildPayload2;
+
+  // v1.651.0 长按他的纯图 → 引用（微信长按图片→引用 同构）：v1.577「纯图无文字无从摘录」
+  // 前提被缩略图打破后重开——摘图不摘字，quoteImg/quoteId 随消息落库，quoteExtra 图片分
+  // 支告诉模型引用的是图；chip 缩略图挂掉按 id 记页面对象降灰字（消息体不动，对位门零冲突），
+  // 点缩略图走全屏预览、多选态不抢
+  const iqPayload = flow.buildPayload;
+  flow.buildPayload = async (s, h, r, extra) => { capturedExtra = extra || ""; return { core: "", softs: [], messages: structuredClone(h) }; };
+  const iqBase = store.loadHistory(); // 只追加不整本换装，收场还原
+  store.saveHistory(iqBase.concat([
+    { id: "iq0", role: "user", content: "", imgPath: "/test/aigf_photo/iq0.jpg", ts: Date.now() - 500 }
+  ]));
+  const iq = openPage();
+  const iqMsg = iq.messages.find((m) => m.imgPath === "/test/aigf_photo/iq0.jpg"); // onLoad 重排 id，按 imgPath 定位
+  actionSheetPick = "引用";
+  iq.onUserMsgLongPress({ currentTarget: { dataset: { id: iqMsg.id } } });
+  assert.equal(iq.data.quote, "", "纯图无字摘录空（摘图不摘字）");
+  assert.equal(iq.data.quoteImg, "/test/aigf_photo/iq0.jpg", "挂起条缩略图挂着");
+  sendText(iq, "看这张");
+  await settle();
+  streams.at(-1).onFinish("马上看");
+  await settle();
+  const iqLedger = store.loadHistory();
+  assert.equal(iqLedger.at(-2).content, "看这张", "引用轮正文照发");
+  assert.equal(iqLedger.at(-2).quote, "", "纯图引用 quote 空");
+  assert.equal(iqLedger.at(-2).quoteImg, "/test/aigf_photo/iq0.jpg", "引用图随消息落库（v1.651.0 新字段）");
+  assert.equal(iqLedger.at(-2).quoteId, iqMsg.id, "引用块可跳回原图");
+  assert.ok(capturedExtra.indexOf("他引用了自己发的图片") >= 0 && capturedExtra.indexOf("图注") < 0, "quoteExtra 图片分支：纯图只说发的图片，无图注括注");
+  assert.equal(iq.data.quote, "", "发送后挂起条收起");
+  assert.equal(iq.data.quoteImg, "", "挂起条连图一起收");
+  const iqSentId = iqLedger.at(-2).id;
+  iq.onQuoteImgErr({ currentTarget: { dataset: { id: iqSentId } } });
+  assert.equal(iq.data.quoteImgFail[iqSentId], true, "chip 缩略图挂掉按 id 记页面对象降灰字");
+  const iqSentMem = iq.messages.find((m) => m.role === "user" && m.quoteImg === "/test/aigf_photo/iq0.jpg"); // 双活页 onLoad 重排 id 会撞号（前序用例她侧回复同号），按引用图定位本条
+  assert.equal(iqSentMem.quoteImg, "/test/aigf_photo/iq0.jpg", "消息体不动——内容态对位门零冲突");
+  iq.onPreviewQuoteImg({ currentTarget: { dataset: { path: "/test/aigf_photo/iq0.jpg" } } });
+  assert.deepEqual(previewCalls.at(-1), ["/test/aigf_photo/iq0.jpg"], "点引用缩略图全屏预览（复用 onPreviewImg 全段连滑）");
+  iq.setData({ multiOpen: true });
+  iq.onPreviewQuoteImg({ currentTarget: { dataset: { path: "/test/aigf_photo/iq0.jpg" } } });
+  assert.equal(previewCalls.length, 1, "多选态点缩略图不进预览（勾选语义不抢，同气泡图多选分流）");
+  iq.setData({ multiOpen: false });
+  iq.onUnload();
+  store.saveHistory(iqBase); // 还原前序账，不把用例桩消息留给后序用例
+  actionSheetPick = null;
+  flow.buildPayload = iqPayload;
 
   // v1.188.0 查找聊天内容（微信搜索结果点按回跳同构）：搜索页→storage 交接→聊天页定位
   const sp = openPage(searchPage);

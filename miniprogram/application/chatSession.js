@@ -21,16 +21,22 @@ function createUserMessage(options) {
     content,
     ts: o.ts || Date.now()
   };
-  if (o.quote) {
-    message.quote = o.quote;
+  if (o.quote || o.quoteImg) {
+    message.quote = o.quote || "";
+    message.quoteImg = o.quoteImg || "";
     message.quoteId = o.quoteId || "";
   }
   return {
     message,
-    quoteExtra: o.quote
-      ? (o.quoteWho === "self" ? "他引用了自己说的「" : "他引用了你说的「") +
-        o.quote + "」来回应："
-      : ""
+    // 图片引用（v1.651.0，微信长按图片→引用 同构）：图注（配文/提取字）随括注带给模型，
+    // 纯图只说「发的图片」——图片本体在上下文里有 vision image_url/文本层，模型能对上哪张
+    quoteExtra: o.quoteImg
+      ? (o.quoteWho === "self" ? "他引用了自己发的图片" : "他引用了你发的图片") +
+        (o.quote ? "（图注「" + o.quote + "」）" : "") + "来回应："
+      : o.quote
+        ? (o.quoteWho === "self" ? "他引用了自己说的「" : "他引用了你说的「") +
+          o.quote + "」来回应："
+        : ""
   };
 }
 

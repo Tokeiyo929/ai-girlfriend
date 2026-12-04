@@ -351,6 +351,16 @@
   flex-shrink: 0;
 }
 
+/* 引用缩略图（v1.651.0，微信长按图片→引用 同构）：挂起条小方图 */
+.quote-thumb {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 8rpx;
+  margin-right: 16rpx;
+  flex-shrink: 0;
+  background: rgba(0, 0, 0, 0.06);
+}
+
 .quote-text {
   flex: 1;
   font-size: 26rpx;
@@ -368,8 +378,11 @@
   color: var(--wx-fg-sub);
 }
 
+/* 引用块（v1.208.0 文字摘录 / v1.651.0 图片缩略图）：图左文右一行，纯图只有图；
+   文字层单独收紧省略号（flex 容器上直接 ellipsis 失效） */
 .quote-chip {
-  display: block;
+  display: flex;
+  align-items: center;
   margin-bottom: 10rpx;
   padding: 8rpx 14rpx;
   border-left: 4rpx solid var(--wx-fg-sub);
@@ -378,10 +391,28 @@
   font-size: 24rpx;
   line-height: 1.4;
   color: var(--wx-fg-sub);
+  max-width: 100%;
+}
+
+.quote-chip-text {
+  flex: 1;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 100%;
+}
+
+.quote-chip-thumb {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 6rpx;
+  margin-right: 12rpx;
+  flex-shrink: 0;
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.quote-chip-thumb:last-child {
+  margin-right: 0;
 }
 
 /* 她发的名片卡（v1.268.0，微信推荐名片同构）：灰白卡+首字头像块+名字/身份行+右侧「名片」

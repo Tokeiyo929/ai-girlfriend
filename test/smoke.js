@@ -4222,7 +4222,7 @@ asyncTests.push(async function testDraft() {
 
   ok("dg.store", storeSrc.indexOf('DRAFT_KEY = "aigf_draft"') >= 0 && storeSrc.indexOf("loadDraft, saveDraft, clearDraft") >= 0 && storeSrc.indexOf('typeof v === "string" ? v : ""') >= 0, "草稿存原文（读回字符串防呆），导出成对");
   ok("dg.input", src.indexOf("store.saveDraft(e.detail.value);") < 0 && src.indexOf("this._draftTimer") >= 0 && src.indexOf("if (!this.data.inputText) {") >= 0 && src.indexOf("const draft = store.loadDraft();") >= 0, "onInput 草稿 500ms 防抖（v1.431.2 逐键 setStorageSync 真机卡输入法退役），onShow 输入框空才回填（不覆盖正在打的字）");
-  ok("dg.clear", src.indexOf('this.setData({ inputText: "", quote: "" });\n    this._inputText = "";') >= 0 && src.indexOf("store.clearDraft();") >= 0 && src.indexOf("store.saveDraft(m.editBack);") >= 0, "发出即清草稿（镜像同步），撤回编辑填回输入栏同步入账");
+  ok("dg.clear", src.indexOf('this.setData({ inputText: "", quote: "", quoteImg: "" });\n    this._inputText = "";') >= 0 && src.indexOf("store.clearDraft();") >= 0 && src.indexOf("store.saveDraft(m.editBack);") >= 0, "发出即清草稿（镜像同步），撤回编辑填回输入栏同步入账");
   ok("dg.wipe", setJs.indexOf("store.clearHistory();\n          store.clearDraft();") >= 0, "清空聊天记录连草稿一起清（微信同款）");
 });
 
@@ -4459,12 +4459,13 @@ asyncTests.push(async function testHerQuote() {
     return gate >= 0 && gate < mount && mount < before && sys >= 0;
   })(), "编排层：决策门拦家族戏码/续写/重试/变体轮，aiMsg 挂 quote 在流式开笔之前（首帧先出引用块再打字），轻锚并入 extra 注入本轮");
   ok("hq.wxml", (function () {
-    const chip = '<view wx:if="{{item.msg.quote}}" class="quote-chip" data-id="{{item.msg.quoteId}}" bindtap="onQuoteJump">回应 {{item.msg.quote}}</view>';
+    const chip = 'class="quote-chip" data-id="{{item.msg.quoteId}}" bindtap="onQuoteJump"';
     const first = wxml.indexOf(chip);
     const aiMark = wxml.indexOf("她引用回复（v1.407.0）"); // AI 分支专属注释锚（user 分支在前、AI 骰面在后，不能用全局 dice-face 定位）
     const aiChip = aiMark >= 0 ? wxml.indexOf(chip, aiMark) : -1;
-    return first >= 0 && aiMark > 0 && aiChip > aiMark && aiChip < wxml.indexOf("dice-face", aiMark); // AI 气泡顶：chip 在骰面卡之前
-  })(), "AI 气泡顶挂 quote-chip（类与 onQuoteJump 跳转全复用他侧链路），与 user 分支同款节点共两处");
+    return first >= 0 && aiMark > 0 && aiChip > aiMark && aiChip < wxml.indexOf("dice-face", aiMark) // AI 气泡顶：chip 在骰面卡之前
+      && wxml.indexOf('class="quote-chip-thumb"', first) > 0; // v1.651.0 chip 内缩略图渲染位（wx:if 摘录或图）
+  })(), "AI 气泡顶挂 quote-chip（类与 onQuoteJump 跳转全复用他侧链路；v1.651.0 图片引用缩略图同 chip），与 user 分支同款节点共两处");
   ok("hq.whole", tgSrc.indexOf('"quote"') >= 0, "REPLY_WHOLE_KEYS 含 quote——带引用的 AI 消息分条时整条保留（引用块不碎）");
   ok("hq.export", typeof cf.pickHerQuote === "function", "chatFlow 导出 pickHerQuote");
 });
@@ -5712,11 +5713,18 @@ asyncTests.push(async function testQuoteReply() {
   const session = require("fs").readFileSync(__dirname + "/../miniprogram/application/chatSession.js", "utf-8");
   // v1.577.0 她侧引用守卫：视频条+表情条不出引用（裸占位无从摘录，同他侧 uq.menu 口径镜像）
   ok("qr.menu", src.indexOf('if (!m.videoPath && !m.sticker) items.push("引用");') >= 0 && src.indexOf("setQuote(m)") >= 0 && src.indexOf("onQuoteCancel") >= 0, "引用菜单两侧口径齐（v1.577.0）：她侧非流式出引用但视频/表情条收窄——「[视频]」「[表情]」占位写进摘录+quoteExtra 送模型，占位不冒充可引用文本（v1.574 结算收窄家族）；两侧表情 content 恒「[表情]」无配文（v1.527.0），v1.576「表情 caption 摘原文」系错误前提；她侧视频创建链路已退役，防御位同 v1.575 朗读守卫；他侧 uq.menu 同口径镜像");
-  ok("qr.truncate", src.indexOf("m.content.length > 40") >= 0 && src.indexOf('m.content.slice(0, 40) + "…"') >= 0);
+  ok("qr.truncate", src.indexOf('(m.content || "").length > 40') >= 0 && src.indexOf('m.content.slice(0, 40) + "…"') >= 0);
   ok("qr.send-consume", (src.indexOf("userMsg.quote = this._quotePending;") >= 0 && src.indexOf("他引用了你说的「") >= 0 && src.indexOf("this.requestAi(messages, quoteExtra)") >= 0) || (src.indexOf("chatSession.createUserMessage") >= 0 && session.indexOf("message.quote = o.quote") >= 0 && session.indexOf("他引用了你说的「") >= 0 && src.indexOf("this.requestAi(aligned, draft.quoteExtra)") >= 0)); // v1.633.0 发送口对位落账，requestAi 与上屏同用对位后的数组（引用随锚照交）
-  ok("qr.clear-guard", src.indexOf('this.setData({ inputText: "", quote: "" });') >= 0 && src.indexOf('this._quotePending = "";') >= 0);
+  ok("qr.clear-guard", src.indexOf('this.setData({ inputText: "", quote: "", quoteImg: "" });') >= 0 && src.indexOf('this._quotePending = "";') >= 0);
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   ok("qr.wxml", wxml.indexOf('class="quote-bar"') >= 0 && wxml.indexOf('class="quote-chip"') >= 0 && wxml.indexOf('bindtap="onQuoteCancel"') >= 0);
+  // v1.651.0 图片引用（微信长按图片→引用 同构）：纯图重开口+缩略图挂条/chip，摘字通道旁并摘图通道
+  const qcss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
+  ok("qr.img-set", src.indexOf('this._quotePendingImg = m.imgPath || "";') >= 0 && src.indexOf("quoteImg: this._quotePendingImg") >= 0 && session.indexOf("message.quoteImg = o.quoteImg") >= 0, "setQuote 挂图随引用落库（纯图无字 quote 空只挂 quoteImg），send 经 createUserMessage 进消息体——图注有字则 quote/quoteImg 双挂同条");
+  ok("qr.img-extra", session.indexOf('(o.quoteWho === "self" ? "他引用了自己发的图片" : "他引用了你发的图片")') >= 0 && session.indexOf('（图注「" + o.quote + "」）') >= 0, "quoteExtra 图片分支：图注（配文/提取字）随括注带给模型，纯图只说「发的图片」——图片本体在上下文 vision image_url/文本层里，模型能对上哪张");
+  ok("qr.img-bar", wxml.indexOf('wx:if="{{quote || quoteImg}}" class="quote-bar"') >= 0 && wxml.indexOf('class="quote-thumb"') >= 0 && wxml.indexOf('binderror="onQuoteThumbErr"') >= 0, "挂起条缩略图（纯图无字只显图，图挂 onQuoteThumbErr 灰字兜底）");
+  ok("qr.img-chip", (wxml.match(/quoteImgFail\[item\.msg\.id\]/g) || []).length === 2 && wxml.indexOf('class="quote-chip-thumb"') >= 0 && wxml.indexOf('catchtap="onPreviewQuoteImg"') >= 0 && wxml.indexOf('binderror="onQuoteImgErr"') >= 0, "两侧 chip 缩略图点开原图（catchtap 不冒泡出 onQuoteJump），被清按 id 降灰字——页面对象 quoteImgFail 不碰消息体，内容态对位门零冲突（translated 同款不入门）；onShow 重载即清（消息 id 每次加载重排）");
+  ok("qr.img-css", qcss.indexOf(".quote-thumb") >= 0 && qcss.indexOf(".quote-chip-thumb") >= 0 && qcss.indexOf(".quote-chip-text") >= 0, "缩略图样式：图左文右 flex 行，文字层单独收紧省略号");
 });
 
 asyncTests.push(async function testNewMsgBadge() {
@@ -5724,7 +5732,7 @@ asyncTests.push(async function testNewMsgBadge() {
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   ok("nm.glue", src.indexOf("attempt0 === 0 && !cont") >= 0 && src.indexOf("this.data.newCount + 1") >= 0, "一轮一条，自动重试同一轮/继续生成延续均不重复计（v1.239.0）");
   ok("nm.reset", src.indexOf("{ follow: true, newCount: 0 }") >= 0 && src.indexOf("follow: true, newCount: 0 });") >= 0, "点浮条/滑回底部都清零");
-  ok("nm.clear-guard", src.indexOf('quote: "", newCount: 0') >= 0, "清空聊天连浮条计数一起清");
+  ok("nm.clear-guard", src.indexOf('quote: "", quoteImg: "", newCount: 0') >= 0, "清空聊天连浮条计数一起清");
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   ok("nm.wxml", wxml.indexOf("has-new") >= 0 && wxml.indexOf("条新消息") >= 0, "浮条条件类+计条文案");
   const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
@@ -5735,7 +5743,7 @@ asyncTests.push(async function testUserQuote() {
   // v1.193.0 长按自己的消息→引用（微信长按任意消息→引用同构）：来源区分，纯图不引用
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   const session = require("fs").readFileSync(__dirname + "/../miniprogram/application/chatSession.js", "utf-8");
-  ok("uq.menu", src.indexOf('if (!m.videoPath && !m.sticker && !this.data.streaming && m.content && m.content !== "[语音]") items.push("引用");') >= 0 && src.indexOf('this.setQuote(m, "self")') >= 0, "他菜单非流式+有文字才出引用（[语音]/[表情] 占位无字不出，v1.577.0 表情同她侧 qr.menu 口径），走 setQuote(self)");
+  ok("uq.menu", src.indexOf('if (!m.videoPath && !m.sticker && !this.data.streaming && (m.imgPath || (m.content && m.content !== "[语音]"))) items.push("引用");') >= 0 && src.indexOf('this.setQuote(m, "self")') >= 0, "他菜单非流式+有文字或图才出引用（[语音]/[表情] 占位无字不出，v1.577.0 表情同她侧 qr.menu 口径；纯图 v1.651.0 重开——微信长按图片→引用，缩略图替代摘字后「无文字无从摘录」前提不成立），走 setQuote(self)");
   ok("uq.who", src.indexOf('this._quoteWho = who || "her";') >= 0 && (src.indexOf('this._quoteWho === "self" ? "他引用了自己说的「"') >= 0 || session.indexOf('o.quoteWho === "self" ? "他引用了自己说的「"') >= 0), "引用来源进模型文案，默认她");
   ok("uq.clear", src.indexOf('this._quoteWho = "";') >= 0, "取消与清空都连来源一起清");
 });
