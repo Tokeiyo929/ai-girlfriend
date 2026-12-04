@@ -292,6 +292,19 @@ async function run() {
   flow.buildPayload = realBuildPayload;
   global.getCurrentPages = realPages;
 
+  // v1.617.0 通话中按住说话不可用（收起悬浮双实例栈，通话同族第九钉）：守卫拦在开录前
+  //——recording 不亮；无通话照常开录（守卫放行进正常链），收尾 onTalkCancel 防录音态
+  // 泄漏（onHide 录音中切走先取消同款口径）
+  const realPagesVo = global.getCurrentPages;
+  global.getCurrentPages = () => [{ route: "pages/call/call", destroyed: false, data: { ringing: false, video: false } }];
+  page.onTalkStart({ touches: [{ clientY: 0 }] });
+  assert.equal(page.data.recording, false, "通话中按住不开录");
+  global.getCurrentPages = realPagesVo;
+  page.onTalkStart({ touches: [{ clientY: 0 }] });
+  assert.equal(page.data.recording, true, "无通话照常开录");
+  page.onTalkCancel();
+  await settle();
+
   // v1.199.0 长按她的回复 → 翻译（微信长按→翻译同构）：外文消息出「翻译」项，译文灰字挂气泡内
   let translatedInput = "";
   const realTranslate = ai.translateText;

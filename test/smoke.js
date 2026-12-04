@@ -4266,6 +4266,20 @@ asyncTests.push(async function testVoice() {
   const lifecycle = require("fs").readFileSync(__dirname + "/../miniprogram/application/chatLifecycle.js", "utf-8");
   ok("vo.dir", (src.indexOf("VOICE_DIR = wx.env.USER_DATA_PATH") >= 0 || src.indexOf('VOICE_DIR = files.root() + "/aigf_voice"') >= 0) && src.indexOf("/aigf_voice") >= 0, "录音拷独立目录（temp 路径会失效，独立于 /aigf_chat 同视频理由）");
   ok("vo.rec", src.indexOf("duration: 60000") >= 0 && src.indexOf('format: "mp3"') >= 0 && src.indexOf("onTalkStart(e)") >= 0 && src.indexOf("onTalkCancel()") >= 0 && src.indexOf("_voiceCancel") >= 0, "按住开录 60s 上限 mp3，touchcancel/取消区松手取消不发送（v1.214.0 起起点 Y 随 touchstart 记）");
+  // v1.617.0 断形（通话同族第九钉）：通话中聊天页按住说话照录——收起悬浮（v1.512.0）双
+  // 实例栈输入面板全开，语音条与语音输入浮层（两条录音路都绑 onTalkStart）按住照录：麦克
+  // 风正被通话占着，通话中再发一条 [语音] 消息自相矛盾——他已在电话里跟她说话，语音消息
+  // 是给不在场的人听的；她说「听到你说的」指通话原话（挂断才入账），不是这条 [语音]。
+  // 微信同构：通话本身就是语音，通话中想说话走通话页按住说话（v1.432.0 通话内转写），聊
+  // 天页只能打字。修法：onTalkStart 守卫链并入同款探针（v1.607/608/609 家族探针），一处
+  // 全挡两条录音路；toast「通话中使用不了」（streaming 守卫 toast 同款先例）——按住没反
+  // 应会让人困惑；切模式/开浮层不挡（面板可见按住才拦，微信同款）；单实例旧世界埋底打不
+  // 了字，此路不可达零行为变化。chat-page 行为用例：通话中 recording 不亮，无通话照常开录。
+  ok(
+    "vo.incall",
+    src.indexOf("通话中不录音（v1.617.0，!callBridge.findCall() 同款探针，通话同族第九钉）") >= 0 &&
+      src.indexOf("if (callBridge.findCall()) {\n      wx.showToast({ title: \"通话中使用不了\", icon: \"none\" });\n      return;\n    }\n    this._voiceCancel = false;") >= 0
+  ); // 按住说话守卫：拦在开录前（recording 不亮），语音条+语音输入浮层同走此口一处全挡
   const asrSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/asr.js", "utf-8");
   ok("vo.asr", asrSrc.indexOf("api.siliconflow.cn/v1/audio/transcriptions") >= 0 && asrSrc.indexOf("FunAudioLLM/SenseVoiceSmall") >= 0 && asrSrc.indexOf('"Bearer " + key') >= 0 && asrSrc.indexOf('resolve("")') >= 0 && src.indexOf("asr.transcribe(tempPath, key).then((raw) =>") >= 0, "SiliconFlow ASR 转写（v1.432.0 抽 utils/asr.js 供聊天页/通话页共用；与语义检索共用 siliconKey），失败/无 key 空文案降级，聊天页接管线");
   const pushFn = src.slice(src.indexOf("pushVoice(dest"), src.indexOf("playVoice(e)"));

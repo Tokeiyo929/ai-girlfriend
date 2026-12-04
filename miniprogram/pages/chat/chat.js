@@ -1511,6 +1511,18 @@ Page({
       return;
     }
     if (!this.checkApiKey()) return;
+    // 通话中不录音（v1.617.0，!callBridge.findCall() 同款探针，通话同族第九钉）：收起悬浮
+    //（v1.512.0）开了边通话边打字的路径，聊天页输入面板全开——语音条和语音输入浮层（两条
+    // 录音路都绑 onTalkStart）按住照录：麦克风正被通话占着，录出来的东西发成 [语音] 消息
+    // 还开着回复轮。微信同构：通话本身就是语音——他已在电话里跟她说话，再发一条语音消息
+    // 是给不在场的人听的；她说「听到你说的」指通话原话（挂断才入账），不是这条 [语音]。
+    // 通话中想说话走通话页按住说话（v1.432.0 通话内转写），想发字打字；切模式/开浮层不挡
+    //（面板可见按住才拦，微信同款），单实例旧世界聊天页埋底打不了字，此路不可达守卫恒真
+    // 零行为变化。
+    if (callBridge.findCall()) {
+      wx.showToast({ title: "通话中使用不了", icon: "none" });
+      return;
+    }
     this._voiceCancel = false;
     this._talkZone = false;
     this.setData({ recording: true, talkCancel: false, talkLeft: 0 });
