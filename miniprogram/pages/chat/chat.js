@@ -280,6 +280,12 @@ Page({
       this._variantsPending = null;
       store.savePin(""); // 清空聊天记录：置顶跟着清（v1.414.0，置顶条静默消失）
       store.saveLastSeen(0); // lastSeen 跟着清（v1.552.0）：清空后无「上次看到哪」可言，回页走兜底快照
+      // 挂账跟着清（v1.631.0，pin/lastSeen 孤儿同款）：挂账是「他发了话她没回上」的凭证，
+      // 指向账本里的具体消息——clean 的 cancelPending 弃轮不落账，exitPending 原地存活；
+      // 夜里重发一条 sleepPend = load() || 新建，count 累积在旧 ts 上（ts 不更新），
+      // 睡醒补看「你在我睡着的时候（旧时刻）发来的消息」指向账里已被清掉的消息。
+      store.saveSleepPending(null); // 挂账跟着清（v1.631.0）
+      store.saveExitPending(null); // 挂账跟着清（v1.631.0）：凭证消息已被清空，补回门无账可对
       this.setData({ pinId: "", pinPreview: "" });
       this.setMessages([], { streaming: false, ghostTyping: false, follow: true, scrollInto: "", quote: "", newCount: 0 });
     });

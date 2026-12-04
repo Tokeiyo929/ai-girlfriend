@@ -1018,6 +1018,26 @@ async function run() {
   assert.equal(mu.data.multiOpen, true, "守卫早退不收面板");
   mu.onUnload();
 
+  // v1.631.0 清空聊天记录挂账跟着清（pin/lastSeen 孤儿同款）：挂账是「他发了话她没回上」
+  // 的凭证，指向账本里的具体消息——clean 订阅清了 quote/pin/lastSeen/草稿/摘要，唯独漏了
+  // 挂账：clean 的 cancelPending 弃轮不落账，exitPending 原地存活；夜里重发一条
+  // sleepPend = load() || 新建，count 累积在旧 ts 上（ts 不更新），睡醒补看「你在我睡着的
+  // 时候（旧时刻）发来的消息」指向账里已被清掉的消息，她的话与账本自相矛盾。微信同构：
+  // 清空聊天记录后一切归零，不存在指向已删消息的欠回复语义。
+  const cl = openPage();
+  sendText(cl, "清空前挂账的话");
+  await settle();
+  streams.at(-1).onDelta("还", "还没回上"); // 轮没走完他就清账（清账弃轮同款场景）
+  assert.ok(store.loadExitPending(), "离开挂账已挂（requestAi 开局即挂）");
+  store.saveSleepPending({ ts: Date.now() - 3600000, count: 1 }); // 模拟睡前挂账共存（夜里发的凭证）
+  store.clearHistory(); // 两个清空入口（聊天信息/设置）同走 store.clearHistory→订阅链
+  assert.equal(store.loadExitPending(), null, "清空后离开挂账跟着清");
+  assert.equal(store.loadSleepPending(), null, "清空后睡前挂账跟着清（count 累积链断在源头）");
+  const clStreams = streams.length;
+  cl.onShow(); // 弃轮回页：账空尾条 null，补看/补回门不再有旧挂账可消费
+  assert.equal(streams.length, clStreams, "挂账已清，回页不开补看轮回应不存在的消息");
+  cl.onUnload();
+
   // 流式守卫：流式中她的回复还没落库，内存是唯一最新——重读会抹掉流式气泡，onShow 跳过同步
   const a2 = openPage();
   sendText(a2, "流式中的话");
