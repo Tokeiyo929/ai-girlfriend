@@ -2688,8 +2688,15 @@ Page({
       // 旗标消耗一次即清，失败/取消轮也在（下一轮收口照样补）；此刻 streaming 已
       // 落 false（同块 setMessages），守卫只防 cont 分支路径等异常时序重复起轮
       if (this._pendingVoiceReply && !this.data.streaming) {
-        this._pendingVoiceReply = false;
-        this.requestAi(this.messages);
+        // 通话中不补答（v1.622.0，!callBridge.findCall() 同款探针，通话同族第十四钉）：
+        // 通话开始前已挂起的语音轮会在通话中的落定点插进来起轮——v1.617 只挡了通话中录
+        // 音入口，挡不住先挂起的这枚旗标。微信同构：她正在跟他通话，不会突然插一句「刚
+        // 才那条语音听过了」——补答只属于不在场的对话，旗标不清，挂断回页下一轮落定照
+        // 常收口（v1.590「下一轮收口」语义原样，只是下一轮推到挂断后）。
+        if (!callBridge.findCall()) {
+          this._pendingVoiceReply = false;
+          this.requestAi(this.messages);
+        }
       }
     };
 

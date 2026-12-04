@@ -405,6 +405,39 @@ async function run() {
   store.saveHistory(store.loadHistory().slice(0, fxBefore)); // 账本裁回原长
   await settle();
 
+  // v1.622.0 通话中不补答挂起语音轮（通话同族第十四钉）：通话开始前已挂起的
+  // _pendingVoiceReply（v1.590 转写撞流式挂起）会在通话中的落定点插进来起轮——她正在
+  // 跟他通话，不会突然插一句「刚才那条语音听过了」。直接操纵旗标测收口守卫本身（绕开
+  // 转写链）：通话中落定旗标不清不补答，挂断后下一轮落定旗标清+补答轮起。独立实例开演
+  // +收场裁账，同 v1.620 用例口径。
+  const pendPage = openPage();
+  const pendBefore = store.loadHistory().length;
+  const realPagesPend = global.getCurrentPages;
+  pendPage._pendingVoiceReply = true; // 模拟 v1.590 挂起态（转写落地撞流式）
+  global.getCurrentPages = () => [{ route: "pages/call/call", destroyed: false, data: { ringing: false, video: false } }];
+  sendText(pendPage, "通话中发条消息");
+  await settle();
+  const pendStreams = streams.length;
+  streams.at(-1).onFinish("我在电话里呢");
+  await settle();
+  await settle();
+  assert.equal(pendPage._pendingVoiceReply, true, "通话中落定旗标不清");
+  assert.equal(streams.length, pendStreams, "通话中不补答起轮");
+  global.getCurrentPages = realPagesPend;
+  sendText(pendPage, "挂断后发条消息");
+  await settle();
+  streams.at(-1).onFinish("挂断回来啦");
+  await settle();
+  await settle();
+  assert.equal(pendPage._pendingVoiceReply, false, "挂断后落定旗标清");
+  assert.equal(streams.length, pendStreams + 2, "挂断轮+补答轮各起一流");
+  streams.at(-1).onFinish("刚才那条语音听到了");
+  await settle();
+  await settle();
+  pendPage.onUnload();
+  store.saveHistory(store.loadHistory().slice(0, pendBefore)); // 账本裁回原长
+  await settle();
+
   // v1.199.0 长按她的回复 → 翻译（微信长按→翻译同构）：外文消息出「翻译」项，译文灰字挂气泡内
   let translatedInput = "";
   const realTranslate = ai.translateText;

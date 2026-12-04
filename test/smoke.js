@@ -4293,6 +4293,16 @@ asyncTests.push(async function testVoice() {
     src.indexOf("通话中不自动转语音（v1.620.0，!callBridge.findCall() 同款探针，通话同族第十二钉）") >= 0 &&
       src.indexOf("if (!force && callBridge.findCall()) return null;") >= 0
   ); // maybeSpeak 自动转链守卫：force 朗读不拦（用户主动），挂账/补看轮挂断后照常转
+  // v1.622.0 通话中不补答挂起语音轮（通话同族第十四钉）：v1.617 只挡了通话中录音入口，
+  // 挡不住通话开始前已挂起的 _pendingVoiceReply 旗标——转写落地时她正流式（v1.590.0），
+  // 这轮落定点若撞上活通话，补答轮照样起：她正在跟他通话，不会突然插一句「刚才那条语音
+  // 听过了」。修法：finish 收口补答块挂同款探针——通话中旗标不清不补，挂断回页下一轮落
+  // 定照常收口（v1.590「下一轮收口」语义原样，只是下一轮推到挂断后）。
+  ok(
+    "vo.incallpend",
+    src.indexOf("通话中不补答（v1.622.0，!callBridge.findCall() 同款探针，通话同族第十四钉）") >= 0 &&
+      src.indexOf("if (!callBridge.findCall()) {\n          this._pendingVoiceReply = false;\n          this.requestAi(this.messages);\n        }") >= 0
+  ); // 挂起补答守卫：旗标不清留到挂断后，v1.590 旗标消耗语义不变
   const asrSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/asr.js", "utf-8");
   ok("vo.asr", asrSrc.indexOf("api.siliconflow.cn/v1/audio/transcriptions") >= 0 && asrSrc.indexOf("FunAudioLLM/SenseVoiceSmall") >= 0 && asrSrc.indexOf('"Bearer " + key') >= 0 && asrSrc.indexOf('resolve("")') >= 0 && src.indexOf("asr.transcribe(tempPath, key).then((raw) =>") >= 0, "SiliconFlow ASR 转写（v1.432.0 抽 utils/asr.js 供聊天页/通话页共用；与语义检索共用 siliconKey），失败/无 key 空文案降级，聊天页接管线");
   const pushFn = src.slice(src.indexOf("pushVoice(dest"), src.indexOf("playVoice(e)"));
