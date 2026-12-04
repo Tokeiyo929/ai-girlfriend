@@ -545,7 +545,13 @@ Page({
     //——先 destroy 音频再 unlink（播着删会失败），与 onLoad 自洁/清空聊天第四目录三面合围
     cleanDir(files.root() + "/aigf_call", new Set());
     const duration = this.data.ringing ? "" : this.data.timeLabel; // 振铃中挂断=没接通，无时长
-    if (this.transcript.length) {
+    // 接通就落账（v1.625.0，通话同族第十七钉）：交接键原以「有原话」为门——拨出接通后一言
+    // 不发就挂（connect 只起时钟不开口）或整通语音转写全败（空文案一律不入 transcript），
+    // transcript 空但 duration 非空，交接键整个不挂，这通电话在账本里零痕迹：没有原话行、
+    // 没有通话时长灰字，重启后她完全不知道打过这通电话。微信通话列表接通就落「通话时长」，
+    // 00:03 的空通话照记。修法零新机制一处：有原话或有时长都挂交接（振铃中挂断 duration=""，
+    // 口径不变），消费侧同钉放宽空原话门（chat.js consumeCallTranscript 同版注锚）
+    if (this.transcript.length || duration) {
       // v1.463.0 video 标志随段交接：聊天页灰字「视频通话时长」按这个分岔（微信通话记录行同构）
       handoffs.put("callTranscript", { messages: this.transcript, duration, video: this.data.video });
     }

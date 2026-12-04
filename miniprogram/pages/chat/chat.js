@@ -761,7 +761,10 @@ Page({
     // 窗口真实存在）。守卫前置，交接键留在箱里，finish 收口/下一次 onShow 再收
     if (this.data.streaming || this.unloaded) return;
     const call = handoffs.take("callTranscript");
-    if (!call || !Array.isArray(call.messages) || !call.messages.length) return;
+    // 空原话照收（v1.625.0，通话同族第十七钉）：call.js 侧对「接通零原话」的通话也挂交接
+    //（拨出接通一言不发/整通转写全败，微信空通话也落通话记录行同构）——原话数组允许为空，
+    // 只挡没有交接键/键形不对；零原话时尾落「通话时长」灰字一条（pat 家族不进 LLM）
+    if (!call || !Array.isArray(call.messages)) return;
     let hist = this.messages.slice();
     call.messages.forEach((m) => {
       if (m && (m.role === "user" || m.role === "ai") && m.content) {

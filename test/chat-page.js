@@ -467,6 +467,26 @@ async function run() {
   store.saveHistory(store.loadHistory().slice(0, ringBefore)); // 账本裁回原长
   await settle();
 
+  // v1.625.0 接通零原话通话不蒸发（通话同族第十七钉）：拨出接通一言不发就挂——通话页
+  // transcript 空、duration 非空，call.js 侧照挂交接（有原话或有时长），消费侧放宽空原话门
+  // 只挡键形不对：尾落一条「通话时长 00:05」灰字（pat 家族不进 LLM，微信通话列表接通就落
+  // 通话记录行同构，00:03 的空通话照记）。原话链原样（数组逐条+时长尾行），消费即清不重复。
+  const silentPage = openPage();
+  const silentBefore = store.loadHistory().length;
+  wx.setStorageSync("callTranscript", { messages: [], duration: "00:05", video: false });
+  silentPage.onShow();
+  await settle();
+  const silentHist = store.loadHistory();
+  assert.equal(silentHist.length, silentBefore + 1, "零原话交接消费后账本+1");
+  assert.ok(silentHist.at(-1).content.indexOf("通话时长 00:05") >= 0, "空通话落通话时长灰字");
+  assert.equal(silentHist.at(-1).role, "pat", "灰字 pat 家族不进 LLM");
+  silentPage.onShow();
+  await settle();
+  assert.equal(store.loadHistory().length, silentBefore + 1, "交接键消费即清不重复落账");
+  silentPage.onUnload();
+  store.saveHistory(store.loadHistory().slice(0, silentBefore)); // 账本裁回原长
+  await settle();
+
   // v1.199.0 长按她的回复 → 翻译（微信长按→翻译同构）：外文消息出「翻译」项，译文灰字挂气泡内
   let translatedInput = "";
   const realTranslate = ai.translateText;
