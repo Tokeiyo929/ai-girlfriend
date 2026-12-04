@@ -194,6 +194,14 @@ async function run() {
   // 未配 key：不发起上传直接落 [语音]（asr 降级收口在页面侧）
   chat.settings = { ...chat.settings, siliconKey: "" };
   const upBefore = uploads.length;
+  // 防同毫秒假对位：上一条转写失败的 [语音] 占位与本条 role+content 全同，alignLedgerSave
+  // 的 ts+content 对位（v1.633/637 口径，账本无稳定 id）在同毫秒时把本条误判「轮内已入账」
+  // 整条吞掉。真机录语音隔秒 ts 必不同，测试两条落库可同毫秒——把上一条 ts 拉开一秒恢复真机时序
+  const hVoice = store.loadHistory();
+  if (hVoice.length >= 2 && hVoice.at(-2).content === "[语音]") {
+    hVoice.at(-2).ts -= 1000;
+    store.saveHistory(hVoice);
+  }
   chat.onTalkStart(TALK_TOUCH);
   chat.onTalkEnd();
   recorderEvents({ tempFilePath: "/tmp/talk3.mp3", duration: 700 });

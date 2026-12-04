@@ -4,6 +4,7 @@ const config = require("../miniprogram/utils/config");
 const flow = require("../miniprogram/utils/chatFlow");
 const ai = require("../miniprogram/utils/ai");
 const store = require("../miniprogram/utils/store");
+const reminder = require("../miniprogram/utils/reminder"); // v1.650.0 语音条提醒运行时用例（onRemind 通用链落库断言）
 
 const storage = new Map();
 const streams = [];
@@ -13,6 +14,7 @@ const savedFiles = new Set();
 let photoDir;
 let actionSheetChoice = 0;
 let actionSheetPick = null; // 按文本选点（优先于索引，防菜单演进踩位——v1.239.0 加「继续」后翻译从 4 挪到 5 的教训）
+let sheetPickQueue = []; // 嵌套二级菜单按序取点（v1.650.0 语音条提醒：一级语音菜单→二级 onRemind 档位菜单；空队列回落 actionSheetPick/Choice 原口径）
 let sheetCalls = 0;
 let lastSheetItems = null;
 let clip = "";
@@ -44,7 +46,7 @@ global.wx = {
   createInnerAudioContext: () => ({ src: "", loop: false, onError() {}, stop() {}, play() {}, destroy() {} }),
   navigateTo: ({ url }) => { navCalls.push(url); },
   navigateBack() {},
-  showActionSheet: ({ itemList, success }) => { sheetCalls++; lastSheetItems = itemList; success({ tapIndex: actionSheetPick != null ? itemList.indexOf(actionSheetPick) : actionSheetChoice }); },
+  showActionSheet: ({ itemList, success }) => { sheetCalls++; lastSheetItems = itemList; const q = sheetPickQueue.length ? sheetPickQueue.shift() : null; success({ tapIndex: q != null ? itemList.indexOf(q) : (actionSheetPick != null ? itemList.indexOf(actionSheetPick) : actionSheetChoice) }); },
   setClipboardData: ({ data }) => { clip = data; },
   chooseMedia: ({ success }) => success({ tempFiles: [{ tempFilePath: "/tmp/photo" }] }),
   getImageInfo: ({ success }) => success({ type: "png" }),
@@ -636,6 +638,30 @@ async function run() {
   assert.equal(rows().at(-1).msg.content, "You too!", "重答轮新回复落屏");
   ai.translateText = realTranslate;
   actionSheetPick = null;
+
+  // v1.650.0 长按语音条 → 提醒（微信长按语音条→提醒 同构，v1.415 提醒同构在语音条收窄家族
+  // 的漏网）：语音条 chip catchlongpress 拦长按走专用菜单（v1.228），通用菜单的提醒项到不了
+  // 语音条；补进专用菜单后走 onRemind 通用链——嵌套二级菜单（一级语音菜单→二级档位菜单）
+  // 桩按 sheetPickQueue 排队取点，用完清残留
+  const vrBase = store.loadHistory(); // 只追加不整本换装：后序用例（撤回链）还要用前序账，收场还原
+  const vrTs = Date.now() - 1000; // 她侧语音条 ts 钉住，落库断言精确对位
+  store.saveHistory(vrBase.concat([
+    { id: "vr0", role: "user", content: "提醒底", ts: vrTs - 1000 },
+    { id: "vr1", role: "ai", content: "她说的话", voicePath: "/test/aigf_voice/vr.mp3", voiceSec: 3, ts: vrTs }
+  ]));
+  const vr = openPage();
+  const vrMsg = vr.messages.find((m) => m.content === "她说的话"); // onLoad 重排 id（置顶/提醒跳转同款约束），按 content 定位
+  sheetPickQueue = ["提醒", "1小时后"];
+  vr.onVoiceRate({ currentTarget: { dataset: { id: vrMsg.id } } });
+  await settle();
+  const vrRem = reminder.load();
+  assert.equal(vrRem.length, 1, "语音条菜单提醒项落库一条");
+  assert.ok(vrRem[0].msgTs === vrTs && vrRem[0].preview === "她说的话", "msgTs+preview 走 onRemind 通用链（她侧语音条预览是转写文）");
+  assert.ok(vrRem[0].at > Date.now() + 55 * 60 * 1000, "1小时后档位晚于当下");
+  sheetPickQueue = [];
+  reminder.save([]);
+  vr.onUnload();
+  store.saveHistory(vrBase); // 还原前序账，不把用例桩消息留给后序用例
 
   // v1.187.0 长按自己的消息 → 撤回（微信原生 2 分钟撤回同构）：灰字留账本，不挖洞
   sendText(page, "打错字了");
