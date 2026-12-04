@@ -4,6 +4,9 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.630.0
+- 多选删除切走回来 0 条被删还虚报「已删除 N 条」v1.630.0——多选态（multiOpen/selCount/selected 圈）只挂内存不落库，多选开着期间账本有变更（她落账新消息/通话灰字/另一实例改账），切走再回来 onShow 条数门重读装回（v1.605.0）读账本重装，fresh 新对象天然丢 selected：勾选圈全空但 selCount 旧数挂着，面板顶部还写着「已选 2 条」，点删除确认后 multiDelete 的 filter(!m.selected) 不过滤任何条——0 条被删、saveHistory 原账照存，toast 虚报「已删除 2 条」（账本回同步同族第五处漂移，v1.618 背景/v1.624 内容态/v1.626 草稿之后第五钉） 断形：条数守卫与内容态对位门（v1.624.0）都只保消息形态，selected 不在落账字段集里，重装链就是杀勾选的那一刀；同族漂移全家都是「切走回来页面与账本自相矛盾，重启才跳对」，这员更毒——页面不展示错误形态而是行动虚报（删了说删了）。微信同构：微信多选切走回来勾选保留，不会静默吃掉勾选还虚报删除。修法（零新机制，重装链一行）：按位回填——账本条目无稳定唯一 id（ts 同毫秒可撞，按 ts 回填会过勾，测试当场抓获 2 勾变 4 勾），与本门对位浅比较同口径（失败气泡只挂尾部、变更只有尾部追加与原地落账），内存扣除尾部失败气泡后与账本按序对位，cur[i].selected 原位落在 merged[i]；selCount 数合并后真勾的条数（含 lost 失败气泡原对象上的勾选），multiOpen 开着且计数变了才 setData。边界：multiOpen 关着勾选本就清零零触发零伤、账本里已不在的按真实存活回填计数随真值走不虚挂（另一实例清空聊天记录回页 selCount 归 0，multiDelete 的 !selCount 守卫兜住不虚报）、流式中不重读链原样（streaming 守卫前置）、单实例回页条数恒等零触发零伤。smoke 2480→2481（+1 钉 sync.multikept 注释锚+按位回填合钉+setData 门形状；sync.reload 钉锚随重装链换装移交），chat-page 行为用例（多选切走回来勾选按位保留+selCount 真值/multiDelete 真删真落账不虚报/空账装回计数随真值归零+守卫早退不收面板），README/changelog 同步 v1.630.0
+
 ### v1.629.0
 - 设置页提示音试听切走铃声在背后继续 v1.629.0——换提示音试听（v1.538.0 即用即建即毁，_tonePrev 播 .wav，onUnload 兜底收口）点开试听在响，此时 navigateTo 资料页/相册/锁屏/切别的 app：settingsPage 根本没有 onHide——页面隐没不走 onUnload，铃声从别的页面背后继续响到播完（无主之声家族第七员） 断形：v1.628 修搜索页试听（第六员）时只搜了 search 页，settings 页同病漏网；全项目 createInnerAudioContext 七处对齐过——chat 三处（v1.596/v1.627 已收）、favorites 两处（有收口先例）、search（v1.628 已收）、call 两处（通话本体切走继续=微信通话同构+挂断 onUnload 兜底）、settings 是唯一漏网。微信同构：微信设置里换提示音试听切走即停，离开当前页声音不延续。修法（零新机制，收口提函数+onHide 一行）：onUnload 里的 _tonePrev 收口提成 stopTonePrev()（幂等），onHide 挂 this.stopTonePrev()、onUnload 同改调用——双挂收口，无试听恒零触发。边界：试听无 UI 播放态（纯声音无高亮要清）、_tonePrev 播完 onEnded/onError 自毁照走（try 兜底已毁幂等）、onHide 与 onUnload 先后双调第二次 _tonePrev 已 null 恒安全。smoke 2479→2480（+1 钉 vs.tonehide 注释锚+stopTonePrev 合钉+onHide/onUnload 双挂形状），chat-page 行为用例（试听中切走 onHide 停播+播放器置空/onUnload 二次收口幂等），README/changelog 同步 v1.629.0
 

@@ -975,6 +975,49 @@ async function run() {
   assert.equal(dr.data.hasInput, false);
   dr.onUnload();
 
+  // v1.630.0 多选勾选保留（多选态切走，账本回同步同族第五处漂移）：多选态（multiOpen/
+  // selCount/selected 圈）只挂内存不落库——多选开着期间账本有变更（她落账新消息），切走
+  // 回来 onShow 条数门重装读账本，fresh 新对象天然丢 selected：勾选圈全空但 selCount 旧数
+  // 挂着，multiDelete 的 filter(!m.selected) 不过滤任何条——0 条被删、saveHistory 原账照
+  // 存，toast 虚报「已删除 N 条」（条数守卫/对位门只保消息形态不保多选态）。微信同构：
+  // 多选切走回来勾选保留，不静默吃勾选不虚报删除。
+  const mu = openPage(); // 沉底实例
+  sendText(mu, "多选前的话一");
+  await settle();
+  streams.at(-1).onFinish("她回一");
+  await settle();
+  await settle();
+  sendText(mu, "多选前的话二");
+  await settle();
+  streams.at(-1).onFinish("她回二");
+  await settle();
+  await settle();
+  const muFrozenLen = mu.messages.length; // 4 条（两轮对话全落账）
+  mu.messages.find((m) => m.content === "多选前的话一").selected = true;
+  mu.messages.find((m) => m.content === "多选前的话二").selected = true;
+  mu.setData({ multiOpen: true, selCount: 2 });
+  store.saveHistory(mu.messages.map((m) => Object.assign({}, m)).concat([{ role: "ai", content: "多选期间她落的新话", ts: Date.now() + 1 }])); // 多选期间账本变更（她落账/另一实例改账）
+  mu.onShow(); // 挂断 backToChat：条数不等（27≠26）触发重读装回
+  assert.equal(mu.data.multiOpen, true, "多选面板不被重装吃掉");
+  assert.ok(mu.messages.find((m) => m.content === "多选前的话一").selected, "勾选按位回填（微信多选切走回来勾选保留）");
+  assert.ok(mu.messages.find((m) => m.content === "多选前的话二").selected, "第二条勾选同款保留");
+  assert.equal(mu.data.selCount, 2, "selCount 重算跟真值");
+  const muReloadedLen = mu.messages.length; // 重装后含她多选期间落的那条新话（账本真值）
+  mu.multiDelete(); // showModal 桩恒确认：filter(!m.selected) 现在真的过滤（重装前 0 条被删只出 toast）
+  assert.equal(mu.messages.length, muReloadedLen - 2, "删除真的删了勾选的两条");
+  assert.equal(store.loadHistory().length, muReloadedLen - 2, "账本同步落删（不虚报）");
+  assert.equal(mu.data.multiOpen, false, "删完收多选面板");
+  // 账本里勾选的条没了（另一实例清空聊天记录）→ 按真实存活回填，计数随真值归零不虚挂
+  mu.messages[0].selected = true;
+  mu.setData({ multiOpen: true, selCount: 1 });
+  store.saveHistory([]);
+  mu.onShow(); // fresh 空 ≠ base：重装，勾选全部落空
+  assert.equal(mu.messages.length, 0, "空账装回");
+  assert.equal(mu.data.selCount, 0, "计数随真值归零（multiDelete 守卫 !selCount 兜住不虚报）");
+  mu.multiDelete(); // selCount 0 守卫直接早退
+  assert.equal(mu.data.multiOpen, true, "守卫早退不收面板");
+  mu.onUnload();
+
   // 流式守卫：流式中她的回复还没落库，内存是唯一最新——重读会抹掉流式气泡，onShow 跳过同步
   const a2 = openPage();
   sendText(a2, "流式中的话");

@@ -501,9 +501,27 @@ Page({
         }
       }
       if (fresh.length !== base || drifted) {
-        const merged = fresh.concat(lost).map((m, i) => Object.assign({}, m, { id: "m" + (i + 1) }));
+        // 多选勾选保留（v1.630.0，账本回同步同族第五处漂移）：多选态（multiOpen/selCount/
+        // selected 圈）只挂内存不落库——多选开着期间账本有变更（她落账新消息/通话灰字/
+        // 另一实例改账），切走回来本门重装读账本，fresh 新对象天然丢 selected：勾选圈全空
+        // 但 selCount 旧数挂着，点删除确认后 multiDelete 的 filter(!m.selected) 不过滤任何
+        // 条——0 条被删、saveHistory 原账照存，toast 虚报「已删除 N 条」（条数守卫/对位门
+        // 只保消息形态不保多选态，本门重装就是杀勾选的那一刀）。微信同构：多选切走回来
+        // 勾选保留，不会静默吃掉勾选还虚报删除。修法（零新机制，重装链一行）：按位回填——
+        // 账本条目无稳定唯一 id（ts 同毫秒可撞，按 ts 回填会过勾），本门对位浅比较同口径
+        // （失败气泡只挂尾部、变更只有尾部追加与原地落账），内存扣除尾部失败气泡后与账本
+        // 按序对位，cur[i].selected 原位落在 merged[i]；selCount 数合并后真勾的条数（含
+        // lost 失败气泡原对象上的勾选），多选开着且计数变了才 setData（multiOpen 关着勾选
+        // 本就清零不动）；账本里已不在的按真实存活回填，计数随真值走不虚挂。
+        const merged = fresh.concat(lost).map((m, i) => {
+          const o = Object.assign({}, m, { id: "m" + (i + 1) });
+          if (i < base && cur[i] && cur[i].selected) o.selected = true; // 勾选按位保留
+          return o;
+        });
+        const selCount = merged.filter((m) => m.selected).length;
         this.msgSeq = merged.length + 1;
         this.setMessages(merged);
+        if (this.data.multiOpen && this.data.selCount !== selCount) this.setData({ selCount: selCount });
       }
     }
     // 双实例背景回同步（v1.618.0，账本回同步同族第二处漂移）：背景只在 onLoad 读一次——

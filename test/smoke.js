@@ -6392,9 +6392,9 @@ asyncTests.push(async function testV1303() {
   ); // 内容态对位门（v1.624.0，账本回同步同族第三处漂移）：撤回/贴表情回应/语音首播已听是「条数恒等的原地落账」（recallMsg/onReactTap/onReactRemove/playVoice 四处 saveHistory），条数守卫比不到——双实例栈里压顶实例撤回一条（账本已成灰字）/贴了回应/点开她侧语音（账本已亮已听），挂断 backToChat 落回沉底实例 onShow 条数恒等零触发，气泡挂原文原图、没有回应、语音还挂未听浅色，重启才跳对；对位浅比较四处写的可见字段并集，任一不等走同一重读装回链，账本读本来就全量 O(n) 零边际
   ok(
     "sync.reload",
-    chatSrc.indexOf("const merged = fresh.concat(lost).map((m, i) => Object.assign({}, m, { id: \"m\" + (i + 1) }));") >= 0 &&
+    chatSrc.indexOf("const o = Object.assign({}, m, { id: \"m\" + (i + 1) });") >= 0 &&
       chatSrc.indexOf("this.msgSeq = merged.length + 1;") >= 0
-  ); // 重读装回 onLoad 同款 id 重排 + msgSeq 对齐；失败气泡原位保留尾部（微信发送失败的消息留在会话里等重试同款）
+  ); // 重读装回 onLoad 同款 id 重排 + msgSeq 对齐；失败气泡原位保留尾部（微信发送失败的消息留在会话里等重试同款）；v1.630.0 起重装链同体内挂多选勾选按位回填（见 sync.multikept）
   ok(
     "sync.position",
     chatSrc.indexOf("// 双实例账本回同步（v1.605.0") < chatSrc.indexOf("this._newBase = this.resolveNewBase();")
@@ -6410,6 +6410,12 @@ asyncTests.push(async function testV1303() {
       chatSrc.indexOf("if (draft !== this._inputText) {") >= 0 &&
       chatSrc.indexOf("if (draft) this.syncInputTall(draft); // 替换现框内容同刷全屏钮（editBack 回填同款）") >= 0
   ); // 草稿非空对位门（v1.626.0，账本回同步同族第四处漂移）：onShow 草稿回填守卫「输入框空才回填」在双实例栈里失效——压顶实例改过草稿（onHide/onUnload flushDraft 离开前落账），挂断 backToChat 落回沉底实例，本框挂旧字、账已是新字，守卫不回填他通话前改的字回页看不见，重启才跳对；镜像与账不等⟺离开期间别的实例改过草稿，以账为准替换（含账空清栏），单实例恒等零触发零伤
+  ok(
+    "sync.multikept",
+    chatSrc.indexOf("if (i < base && cur[i] && cur[i].selected) o.selected = true; // 勾选按位保留") >= 0 &&
+      chatSrc.indexOf("const selCount = merged.filter((m) => m.selected).length;") >= 0 &&
+      chatSrc.indexOf("if (this.data.multiOpen && this.data.selCount !== selCount) this.setData({ selCount: selCount });") >= 0
+  ); // 多选勾选保留（v1.630.0，账本回同步同族第五处漂移）：多选态只挂内存不落库——多选开着期间账本变更（她落账/通话灰字/另一实例改账），切走回来 onShow 条数门重装读账本，fresh 新对象天然丢 selected：勾选圈全空但 selCount 旧数挂着，multiDelete 的 filter(!m.selected) 不过滤任何条——0 条被删 saveHistory 原账照存，toast 虚报「已删除 N 条」（条数守卫/对位门只保消息形态不保多选态）。修法零新机制按位回填：账本条目无稳定唯一 id（ts 同毫秒可撞，按 ts 回填会过勾），与本门对位浅比较同口径（失败气泡只挂尾部/变更只有尾部追加与原地落账），cur[i].selected 原位落 merged[i]，selCount 数合并后真勾条数（multiOpen 开着且变了才 setData，账本里已不在的按真实存活回填计数随真值走）；微信多选切走回来勾选保留 同构
 
   // ---- me.*：我的资料（头像昵称）----
   delete storage.aigf_me;
