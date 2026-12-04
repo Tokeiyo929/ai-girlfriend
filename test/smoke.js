@@ -7245,6 +7245,52 @@ asyncTests.push(async function testHerlink() {
   ok("rq.dir-require-none", bad.length === 0, "relative require 不得指向目录——微信无 index.js 目录解析，Node 能过但真机/IDE 编译期 module not defined 白屏。当前违例：" + (bad.join(", ") || "无"));
 }
 
+// 账本回同步同族禁形机械扫（v1.645.0，家族防回归守门钉，v1.633–644 十九钉收官后的反门）：
+// 正面钉（sync.* 各钉钉「对位形状存在」）防不了新代码把已修形状改回去，加反面钉扫
+// 「已收编禁形字面全仓零出现」。三禁形：① store.saveHistory(this.messages)——聊天页
+// 旧镜像整本裸存（v1.636 改态口收编后全仓零出现，正确形是 alignLedgerSave 对位/三元
+// 原位补丁/三元剔除，v1.605.0 边界条款明示双实例双写窗口里裸存=另一实例条目静默蒸发）；
+// ② config.saveSettings(this.data.form)——设置页整包写回 onShow 冻结快照（v1.644 改
+// form0 窗前基准+只交改动字段后零出现，双实例窗里另一实例改的参数被冲回陈旧值）；
+// ③ wx.setStorageSync( 出现在 platform/storage.js 之外——存储旁路（v1.644 全仓清点：
+// 唯一真实直调在 storage.js:15，chat.js:949/store.js:617 的命中都在防抖注释里）。
+// 剥注释再扫（同 rq.dir-require-none 口径）：注释常引用反例字面，注释字面不该触发断言。
+(function testLedgerBannedWrite() {
+  const fsMod = require("fs");
+  const stripLineComment = (line) => {
+    let q = null;
+    for (let i = 0; i < line.length; i += 1) {
+      const ch = line[i];
+      if (q) {
+        if (ch === "\\") { i += 1; continue; }
+        if (ch === q) q = null;
+        continue;
+      }
+      if (ch === "'" || ch === '"' || ch === "`") { q = ch; continue; }
+      if (ch === "/" && line[i + 1] === "/") return line.slice(0, i);
+    }
+    return line;
+  };
+  const strip = (src) => src.replace(/\/\*[\s\S]*?\*\//g, " ").split("\n").map(stripLineComment).join("\n");
+  const badMirror = [];
+  const badBypass = [];
+  const walk = (dir) => {
+    for (const f of fsMod.readdirSync(dir)) {
+      const p = dir + "/" + f;
+      if (fsMod.statSync(p).isDirectory()) walk(p);
+      else if (/\.js$/.test(f)) {
+        const src = strip(fsMod.readFileSync(p, "utf8"));
+        if (src.indexOf("store.saveHistory(this.messages)") >= 0) badMirror.push(p + " #1");
+        if (src.indexOf("config.saveSettings(this.data.form)") >= 0) badMirror.push(p + " #2");
+        if (src.indexOf("wx.setStorageSync(") >= 0 && p.replace(/\\/g, "/").indexOf("platform/storage.js") < 0) badBypass.push(p);
+      }
+    }
+  };
+  walk("miniprogram");
+  ok("sync.banned-mirror", badMirror.length === 0, "旧镜像整本裸存禁形回流：saveHistory(this.messages)/saveSettings(this.data.form) 已被对位/补丁/剔除形状收编（v1.636/v1.644），回锅=双实例窗里另一实例落的账静默蒸发。当前违例：" + (badMirror.join(", ") || "无"));
+  ok("sync.banned-bypass", badBypass.length === 0, "存储旁路禁形：wx.setStorageSync 直调只许在 platform/storage.js 适配层内（v1.644 全仓清点），层外直调绕过存储适配。当前违例：" + (badBypass.join(", ") || "无"));
+})();
+
 asyncTests.push(async function testBackup() {
   // v1.433.0 聊天备份（微信「聊天记录备份与迁移」同构；ChatGPT-Web/LobeChat 导出导入同款思路）：
   // 纯逻辑模块 + 设置页入口——全部 aigf_* 数据键打包 JSON shareFileMessage 转发出去，
