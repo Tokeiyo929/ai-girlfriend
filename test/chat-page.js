@@ -39,6 +39,7 @@ global.wx = {
   showModal: ({ success }) => success({ confirm: true }),
   showToast() {},
   vibrateShort() {}, // 触感反馈（v1.231.0）：mock 空实现
+  setInnerAudioOption() {}, // 听筒/倍速全局设置 mock（playVoiceOf 落地即设，无 mock TypeError）
   // 消息提示音（v1.534.0）：InnerAudioContext 单例 mock（stop/play/destroy 空实现），
   // finish 落定总走 msgTone，无 mock 会 TypeError
   createInnerAudioContext: () => ({ src: "", loop: false, onError() {}, stop() {}, play() {}, destroy() {} }),
@@ -1248,6 +1249,104 @@ async function run() {
   tts2.synthesize = realTts2;
   delete files.writeFile;
   ms.onUnload();
+
+  // v1.636.0 原地改态五口对位落账（账本回同步同族第十一钉·写账侧第四员）：五口是同步口，
+  // 口内没有 await/定时器，但镜像有龄——另一实例（收起悬浮双实例栈）的后台落账链（未接听
+  // 30s 灰字/流式 finish）落在本页上次对账之后，前台一直开着 v1.624 读侧门不触发，裸存
+  // this.messages 整本覆写=别家条目静默蒸发（重启也救不回）。微信同构：贴回应/撤回/切变体/
+  // 点开语音是本条自己的事，不动同时段另一边聊出来的话。
+  // 真实链路一：贴回应/撤回应/已听三口（content 不变，三元直配原位补丁）
+  store.saveHistory([
+    { id: "ra0", role: "user", content: "回应底", ts: 1 },
+    { id: "ra1", role: "ai", content: "回应回", voicePath: "/test/aigf_voice/a.mp3", ts: 2 }
+  ]);
+  const ra = openPage();
+  store.saveHistory(store.loadHistory().concat({ id: "rax1", role: "user", content: "回应窗口另一实例插话", ts: 3 }));
+  const raMsg = ra.messages.find((m) => m.content === "回应回");
+  ra.setData({ reactTargetId: raMsg.id });
+  ra.onReactTap({ currentTarget: { dataset: { emoji: "❤️" } } });
+  await settle();
+  let raLedger = store.loadHistory();
+  assert.equal(raLedger.length, 3, "贴回应口对位：另一实例插话不被旧镜像整本覆写蒸发");
+  assert.equal(raLedger.find((m) => m.content === "回应回").reaction, "❤️", "reaction 按三元原位补丁进账");
+  ra.setData({ reactTargetId: raMsg.id }); // 面板每点一次即收（closeSheet 清 reactTargetId），重开再点才是同款取消
+  ra.onReactTap({ currentTarget: { dataset: { emoji: "❤️" } } });
+  await settle();
+  assert.equal(store.loadHistory().find((m) => m.content === "回应回").reaction, "", "再点同款=取消（toggle 同走对位补丁）");
+  ra.setData({ reactTargetId: raMsg.id });
+  ra.onReactTap({ currentTarget: { dataset: { emoji: "❤️" } } });
+  await settle();
+  ra.onReactRemove({ currentTarget: { dataset: { id: raMsg.id } } });
+  await settle();
+  assert.equal(store.loadHistory().find((m) => m.content === "回应回").reaction, "", "撤回应同口径（三元原位补丁回空）");
+  ra.audio = { onEnded() {}, onError() {}, onTimeUpdate() {}, pause() {}, stop() {}, play() {}, destroy() {}, src: "", playbackRate: 1, duration: 100, currentTime: 10 };
+  ra.data.messages = ra.messages; // harness 未种子化渲染 data（openPage 裸对象），已听口的 messages[vi] 定位用；x.msg 门对裸条目返 -1 跳过渲染 setData
+  ra.playVoiceOf(ra.messages.find((m) => m.content === "回应回"));
+  await settle();
+  raLedger = store.loadHistory();
+  assert.equal(raLedger.length, 3, "已听口对位：另一实例插话不被旧镜像整本覆写蒸发");
+  assert.equal(raLedger.find((m) => m.content === "回应回").played, true, "played 按三元原位补丁进账");
+  assert.ok(raLedger.find((m) => m.content === "回应窗口另一实例插话"), "窗口里另一实例条目原样保留（补丁不重排）");
+  // 账里找不到（被清空）：放弃本口落账，回应只挂页面
+  store.saveHistory([{ id: "ra2", role: "ai", content: "别的", ts: 9 }]);
+  ra.setData({ reactTargetId: ra.messages.find((m) => m.content === "回应底").id });
+  ra.onReactTap({ currentTarget: { dataset: { emoji: "👍" } } });
+  await settle();
+  assert.deepEqual(store.loadHistory().map((m) => m.content), ["别的"], "消息已不在账：贴回应放弃本口落账");
+  // 真实链路二：撤回口（content 本身改写，改前三元快照+撤回字段组原位补丁）
+  const rqNow = Date.now();
+  store.saveHistory([
+    { id: "rq0", role: "user", content: "撤回底", quote: "引用句", ts: rqNow },
+    { id: "rq1", role: "user", content: "", imgPath: "/test/aigf_chat/rq.jpg", ts: rqNow + 1 },
+    { id: "rq9", role: "user", content: "撤回丙", ts: rqNow + 2 }
+  ]);
+  const rq = openPage();
+  store.saveHistory(store.loadHistory().concat({ id: "rqx1", role: "user", content: "撤回窗口另一实例插话", ts: rqNow + 3 }));
+  rq.recallMsg(rq.messages.find((m) => m.content === "撤回底"));
+  await settle();
+  let rqLedger = store.loadHistory();
+  assert.equal(rqLedger.length, 4, "撤回口对位：另一实例插话不被旧镜像整本覆写蒸发");
+  const rqRecalled = rqLedger.find((m) => m.recalled);
+  assert.equal(rqRecalled.content, "你撤回了一条消息", "撤回灰字按改前三元原位补丁进账");
+  assert.equal(rqRecalled.editBack, "撤回底", "editBack 原文另存随补丁进账");
+  assert.equal(rqRecalled.quote, "", "quote 随撤回字段组清空");
+  assert.ok(rqLedger.find((m) => m.content === "撤回窗口另一实例插话"), "窗口里另一实例条目原样保留");
+  rq.recallMsg(rq.messages.find((m) => m.imgPath));
+  await settle();
+  const rqImg = store.loadHistory().find((m) => m.ts === rqNow + 1);
+  assert.equal(rqImg.content, "你撤回了一条消息", "图消息撤回同口径（改前三元含空 content）");
+  assert.equal(rqImg.imgPath, "", "imgPath 随撤回字段组清空");
+  assert.ok(store.loadHistory().find((m) => m.content === "撤回窗口另一实例插话"), "图消息撤回后插话仍保留");
+  // 账里找不到（停留窗口里被清空）：放弃本口落账，不把旧镜像硬写回
+  store.saveHistory([{ id: "rq2", role: "ai", content: "别的", ts: 9 }]);
+  rq.recallMsg(rq.messages.find((m) => m.content === "撤回丙"));
+  await settle();
+  assert.deepEqual(store.loadHistory().map((m) => m.content), ["别的"], "消息已不在账：撤回放弃本口落账");
+  rq.onUnload();
+  ra.onUnload();
+  // 真实链路三：变体切换口（content 替换成切中变体，切换前三元快照+content/variantIndex 补丁）
+  store.saveHistory([
+    { id: "vw0", role: "user", content: "变体底", ts: 1 },
+    { id: "vw1", role: "ai", content: "变体一", variants: ["变体一", "变体二", "变体三"], variantIndex: 0, ts: 2 }
+  ]);
+  const vw = openPage();
+  store.saveHistory(store.loadHistory().concat({ id: "vwx1", role: "user", content: "变体窗口另一实例插话", ts: 3 }));
+  const vwMsg = vw.messages.find((m) => m.variants);
+  vw.onVariantSwipe({ currentTarget: { dataset: { id: vwMsg.id, dir: 1 } } });
+  await settle();
+  let vwLedger = store.loadHistory();
+  assert.equal(vwLedger.length, 3, "变体口对位：另一实例插话不被旧镜像整本覆写蒸发");
+  const vwSwiped = vwLedger.find((m) => m.variants);
+  assert.equal(vwSwiped.content, "变体二", "切中变体按切换前三元原位补丁进账");
+  assert.equal(vwSwiped.variantIndex, 1, "variantIndex 随补丁进账");
+  assert.deepEqual(vwSwiped.variants, ["变体一", "变体二", "变体三"], "variants 数组不动");
+  assert.ok(vwLedger.find((m) => m.content === "变体窗口另一实例插话"), "窗口里另一实例条目原样保留");
+  // 账里找不到（清空）：放弃本口落账
+  store.saveHistory([{ id: "vw2", role: "ai", content: "别的", ts: 9 }]);
+  vw.onVariantSwipe({ currentTarget: { dataset: { id: vwMsg.id, dir: 1 } } });
+  await settle();
+  assert.deepEqual(store.loadHistory().map((m) => m.content), ["别的"], "消息已不在账：变体切换放弃本口落账");
+  vw.onUnload();
 
   // 流式守卫：流式中她的回复还没落库，内存是唯一最新——重读会抹掉流式气泡，onShow 跳过同步
   const a2 = openPage();

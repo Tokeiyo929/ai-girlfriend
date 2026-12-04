@@ -4037,7 +4037,7 @@ asyncTests.push(async function testRecall() {
   ok("rc.menu", src.indexOf("onUserMsgLongPress") >= 0 && src.indexOf('items.push("撤回")') >= 0 && src.indexOf("m.recalled") >= 0);
   ok("rc.two-min", src.indexOf("Date.now() - m.ts < 2 * 60 * 1000") >= 0);
   ok("rc.swap", src.indexOf('m.content = "你撤回了一条消息";') >= 0 && src.indexOf("m.recalled = true;") >= 0 && src.indexOf('m.imgPath = "";') >= 0 && src.indexOf('m.quote = "";') >= 0);
-  ok("rc.persist", src.indexOf("store.saveHistory(this.messages);") >= 0 && src.indexOf('title: "已撤回"') >= 0);
+  ok("rc.persist", src.indexOf("撤回对位落账（v1.636.0") >= 0 && src.indexOf("fresh[hit].recalledAt = m.recalledAt;") >= 0 && src.indexOf('title: "已撤回"') >= 0, "撤回落账对位补丁（v1.636.0 改态五口对位见 sync.recall-align，钉锚随换装移交）：裸存旧镜像整本覆写会蒸发另一实例条目，改前三元原位补丁撤回字段组");
   // 删除（v1.529.0，微信长按→删除 同构）：2 分钟撤回窗过后长按自己消息同位次出「删除」
   // （8.x 撤回/删除同槽互换，窗内以撤回为主不出删除）——此前窗后只剩多选批量删，单独入口缺着
   ok("rc.del", src.indexOf('else items.push("删除");') >= 0 && src.indexOf('if (pick === "删除") this.delUserMsg(m);') >= 0 && src.indexOf("delUserMsg(m) {") >= 0 && src.indexOf('title: "删除这条消息"') >= 0 && src.indexOf('this.setMessages(this.messages); // 分页渲染下重装窗口（v1.210.0），时间条重算') >= 0 && src.indexOf("delReply(m) {") >= 0, "撤回槽位换删+delUserMsg 二次确认落账（delReply 同款口径：播放中语音先停、refreshPin 置顶校验、媒体文件不删由孤儿回收兜底），流式中拦");
@@ -6469,6 +6469,23 @@ asyncTests.push(async function testV1303() {
       chatSrc.indexOf("批删确认窗对位落账（v1.635.0") >= 0 &&
       chatSrc.indexOf("kept.length !== fresh.length) store.saveHistory(kept);") >= 0
   ); // 用户窗口对位落账·删除三口（v1.635.0 同族）：delUserMsg/delReply 单删与 multiDelete 批删的确认弹窗都是用户分钟级窗口，确认后裸存删完的 this.messages 整本覆写=窗口里另一实例条目蒸发。单删两口按改前三元在当前账本原位删除（fresh.splice），批删口勾选条目按三元逐条剔除（kept，一条都没找到=弹窗里被清空不落账）；账里找不到的放弃本口（页面同删即一致，不把旧镜像硬写回）
+  ok(
+    "sync.react-align",
+    chatSrc.indexOf("回应对位落账（v1.636.0") >= 0 &&
+      chatSrc.indexOf("fresh[hit].reaction = m.reaction;") >= 0 &&
+      chatSrc.indexOf("已听对位落账（v1.636.0") >= 0 &&
+      chatSrc.indexOf("fresh[hit].played = true;") >= 0 &&
+      (chatSrc.match(/x\.role === m\.role && x\.content === m\.content && x\.ts === m\.ts/g) || []).length >= 4
+  ); // 原地改态对位落账·三口（v1.636.0，账本回同步同族第十一钉·写账侧第四员前半）：贴回应（onReactTap 再点=取消）/撤回应（onReactRemove）/语音已听（playVoiceOf 首播点亮）三个同步口裸存 this.messages 整本覆写——口内无 await 但镜像有龄，另一实例（收起悬浮双实例栈 v1.512.0）的后台落账链（未接听 30s 灰字/流式 finish）落在本页上次对账之后，前台一直开着 v1.624 读侧门不触发，一存把别家条目覆写蒸发。三口 content 不变，role/content/ts 三元直配当前账本原位补丁本口字段（reaction/played），其余条目原样保留；账里找不到（被清空/被删）放弃本口落账（回应/浅色只挂页面，回页重装按账本走），不整对象替换防 selected 页面字段漏进账本
+  ok(
+    "sync.recall-align",
+    (chatSrc.match(/x\.role === origin\.role && x\.content === origin\.content && x\.ts === origin\.ts/g) || []).length >= 3 &&
+      chatSrc.indexOf("撤回对位落账（v1.636.0") >= 0 &&
+      chatSrc.indexOf("fresh[hit].recalledAt = m.recalledAt;") >= 0 &&
+      chatSrc.indexOf("if (editBack) fresh[hit].editBack = editBack;") >= 0 &&
+      chatSrc.indexOf("变体切换对位落账（v1.636.0") >= 0 &&
+      chatSrc.indexOf("fresh[hit].variantIndex = idx;") >= 0
+  ); // 原地改态对位落账·content 改写两口（v1.636.0 同族后半）：撤回（recallMsg 把 content 本身改写成灰字+清 imgPath/videoPath/voicePath/quote+editBack 另挂）与变体切换（onVariantSwipe 把 content 替换成切中的变体）都是 content 被本口改写的改态口——三元身份取改前/切换前快照（改前 content 在账本里才找得到），在当前账本原位补丁本口字段组（撤回五清+recalled/recalledAt/editBack；变体 content+variantIndex，variants 数组不动），其余条目原样保留；账里找不到放弃本口落账不硬写回（灰字/新变体仍挂页面，回页重装按账本走）。origin 计数 ≥3 含 v1.635.0 改稿口同款改前三元快照（见 sync.userwin）
 
   // ---- me.*：我的资料（头像昵称）----
   delete storage.aigf_me;

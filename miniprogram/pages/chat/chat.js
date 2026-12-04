@@ -495,6 +495,9 @@ Page({
       // 门旁挂第二门——fresh 与内存扣除尾部失败气泡后按序对位，逐条比四处原地落账写的
       // 可见字段并集，任一不等即走同一重读装回链（原链 id 重排/msgSeq 对齐/setMessages
       // 全带出）。账本读本来就全量，O(n) 浅比较零边际；单实例回页内存=账本恒等零触发零伤。
+      // v1.636.0 起四处写账口本身已改三元原位补丁（sync.react-align/sync.recall-align），
+      // 本门仍在——读侧门管另一实例后台改账后的回页装回，写口对位管别把别家条目覆写蒸发，
+      // 两道互不相替。
       let drifted = false;
       if (fresh.length === base) {
         for (let i = 0; i < base; i++) {
@@ -1542,7 +1545,18 @@ Page({
     const m = this.messages.find((x) => x.id === id);
     if (!m) return this.onReactClose();
     m.reaction = m.reaction === emoji ? "" : emoji;
-    store.saveHistory(this.messages);
+    // 回应对位落账（v1.636.0，账本回同步同族第十一钉·写账侧第四员）：贴回应是原地改态（content
+    // 不变），同步口无自带窗口但镜像有龄——另一实例（收起悬浮双实例栈 v1.512.0）的后台落账链
+    //（未接听 30s 灰字/流式 finish）落在本页上次对账之后，裸存 this.messages 整本覆写=那条静默
+    // 蒸发（v1.624 读侧门只在 onShow 跑，前台一直开着触发不了）。按三元在当前账本原位补丁
+    // reaction，其余条目原样保留；账里找不到（被清空/被删）放弃本口落账，回应只挂页面，回页
+    // 重装按账本走
+    const fresh = store.loadHistory() || [];
+    const hit = fresh.findIndex((x) => x && x.role === m.role && x.content === m.content && x.ts === m.ts);
+    if (hit >= 0) {
+      fresh[hit].reaction = m.reaction;
+      store.saveHistory(fresh);
+    }
     const path = "renderList[" + this._renderIndex[id] + "].msg";
     this.closeSheet("react", { [path + ".reaction"]: m.reaction, reactOpen: false, reactQuickOpen: false, reactTargetId: "", reactCur: "" });
   },
@@ -1590,7 +1604,14 @@ Page({
     const m = this.messages.find((x) => x.id === id);
     if (!m || !m.reaction) return;
     m.reaction = "";
-    store.saveHistory(this.messages);
+    // 撤回应同贴回应口径（v1.636.0，sync.react-align 同族）：三元原位补丁 reaction，账里
+    // 找不到（被清空/被删）放弃本口落账
+    const fresh = store.loadHistory() || [];
+    const hit = fresh.findIndex((x) => x && x.role === m.role && x.content === m.content && x.ts === m.ts);
+    if (hit >= 0) {
+      fresh[hit].reaction = "";
+      store.saveHistory(fresh);
+    }
     const path = "renderList[" + this._renderIndex[id] + "].msg";
     this.setData({ [path + ".reaction"]: "" });
   },
@@ -1857,7 +1878,14 @@ Page({
     //（微信自己发的语音条不挂未读），只她侧入库 played:false、两侧播放都可点亮
     if (m.played !== true) {
       m.played = true;
-      store.saveHistory(this.messages);
+      // 已听对位落账（v1.636.0，同贴回应口径 sync.react-align）：三元原位补丁 played，账里
+      // 找不到放弃本口落账（未听浅色回页重装按账本走）
+      const fresh = store.loadHistory() || [];
+      const hit = fresh.findIndex((x) => x && x.role === m.role && x.content === m.content && x.ts === m.ts);
+      if (hit >= 0) {
+        fresh[hit].played = true;
+        store.saveHistory(fresh);
+      }
       const vi = this.data.messages.findIndex((x) => x.msg && x.msg.id === m.id);
       if (vi >= 0) this.setData({ ["messages[" + vi + "].msg.played"]: true });
     }
@@ -3837,6 +3865,7 @@ Page({
       this.audio.stop();
       this.setData({ playingVoice: "", pausedVoice: "", voiceProg: 0 });
     }
+    const origin = { role: m.role, content: m.content, ts: m.ts }; // 改前三元（撤回对位身份，v1.636.0）——下面 content 本身要改写成灰字
     const editBack = m.videoPath || m.voicePath ? "" : m.content || ""; // 视频/语音撤回无字可恢复（占位与录音非文字话，同纯图）
     m.content = "你撤回了一条消息";
     m.recalled = true;
@@ -3857,7 +3886,24 @@ Page({
       [path + ".quote"]: "",
       ...(editBack ? { [path + ".editBack"]: editBack } : {})
     });
-    store.saveHistory(this.messages);
+    // 撤回对位落账（v1.636.0，账本回同步同族第十一钉·写账侧第四员）：撤回把 content 本身改写
+    // 成灰字（imgPath/videoPath/voicePath/quote 一并清、editBack 另挂），整对象替换会把内存态
+    // 漏进账本（fresh 条目与内存对象分离，v1.635 口径）——按改前三元在当前账本原位补丁撤回字段
+    // 组，其余条目原样保留；账里找不到（停留窗口里被清空/被删）放弃本口落账，不把旧镜像硬写
+    // 回（灰字仍挂页面，回页重装按账本走）
+    const fresh = store.loadHistory() || [];
+    const hit = fresh.findIndex((x) => x && x.role === origin.role && x.content === origin.content && x.ts === origin.ts);
+    if (hit >= 0) {
+      fresh[hit].content = m.content;
+      fresh[hit].recalled = true;
+      fresh[hit].recalledAt = m.recalledAt;
+      fresh[hit].imgPath = "";
+      fresh[hit].videoPath = "";
+      fresh[hit].voicePath = "";
+      fresh[hit].quote = "";
+      if (editBack) fresh[hit].editBack = editBack;
+      store.saveHistory(fresh);
+    }
     wx.showToast({ title: "已撤回", icon: "none" });
   },
 
@@ -3953,9 +3999,19 @@ Page({
     if (!m || !m.variants || m.variants.length < 2 || this.data.streaming) return;
     const idx = m.variantIndex + Number(e.currentTarget.dataset.dir);
     if (idx < 0 || idx >= m.variants.length) return;
+    const origin = { role: m.role, content: m.content, ts: m.ts }; // 切换前三元（变体对位身份，v1.636.0）——content 即将替换成新变体
     m.variantIndex = idx;
     m.content = m.variants[idx];
-    store.saveHistory(this.messages);
+    // 变体切换对位落账（v1.636.0，同撤回口径 sync.recall-align）：切中的变体替换 content——
+    // 按切换前三元在当前账本原位补丁 content+variantIndex，其余条目原样保留；账里找不到放弃
+    // 本口落账（气泡已切，回页重装按账本走）
+    const fresh = store.loadHistory() || [];
+    const hit = fresh.findIndex((x) => x && x.role === origin.role && x.content === origin.content && x.ts === origin.ts);
+    if (hit >= 0) {
+      fresh[hit].content = m.content;
+      fresh[hit].variantIndex = idx;
+      store.saveHistory(fresh);
+    }
     const path = "renderList[" + this._renderIndex[m.id] + "].msg";
     this.setData({ [path + ".content"]: m.content, ["renderList[" + this._renderIndex[m.id] + "].md"]: this.mdOf(m), [path + ".variantIndex"]: idx });
   },
