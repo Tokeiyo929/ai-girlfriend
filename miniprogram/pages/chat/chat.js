@@ -1861,6 +1861,14 @@ Page({
   //（成功/失败都回传，调用方决定要不要反馈——自动转链静默，朗读链要 toast）。
   async maybeSpeak(m, text, force) {
     if (!text || (!force && !store.loadAiVoice()) || this.unloaded) return null;
+    // 通话中不自动转语音（v1.620.0，!callBridge.findCall() 同款探针，通话同族第十二钉）：收起
+    // 悬浮（v1.512.0）里回复轮照跑，语音开关开着时落定的回复经 settleReply speak 回调走自动
+    // 转链——语音气泡落账。微信同构：正通着话她的每一句话都走通话（通话内转写已在他耳边），
+    // 聊天页再挂一条她的语音条=她在电话里又给你发了条语音，同页双声源；真有话电话里说，
+    // 挂断回页才轮到「发语音」。只拦自动转链——长按朗读（force=true）是用户主动点的动作，
+    // 通话中想回听照常可点（面板可见才点得到，同 v1.617 口径）；合成/写盘/挂条全在守卫后，
+    // 短路零开销。单实例旧世界通话时聊天页不可见，此路不可达守卫恒真零行为变化。
+    if (!force && callBridge.findCall()) return null;
     const buf = await tts.synthesize(text, this.settings.siliconKey || "", store.loadTtsVoice());
     if (!buf || this.unloaded || this._renderIndex[m.id] === undefined) return null;
     const path = VOICE_DIR + "/v" + Date.now() + ".mp3";

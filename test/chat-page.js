@@ -335,6 +335,45 @@ async function run() {
   store.saveHistory(store.loadHistory().slice(0, famBefore)); // 账本裁回原长：轮数门/lastSeen 链恢复原位
   await settle();
 
+  // v1.620.0 通话中不自动转语音（通话同族第十二钉）：语音开关开着时，通话中的回复落定经
+  // settleReply speak 回调走 maybeSpeak 自动转链——语音气泡落账。微信同构：正通着话她的
+  // 每一句话都走通话（通话内转写已在他耳边），聊天页再挂语音条=她在电话里又发了条语音，
+  // 同页双声源。stub 合成计数：通话中零调用（守卫短路在合成前），挂断后照常转、语音条落上；
+  // 长按朗读（force=true）不走此用例链（用户主动动作不拦，v1.617 同口径）。独立实例开演
+  // +收场裁账，同 v1.619 用例口径。
+  files.writeFile = ({ success }) => success(); // maybeSpeak 写盘挂条（守卫后才会走到）
+  const tts = require("../miniprogram/utils/tts");
+  const realTts = tts.synthesize;
+  let ttsCalls = 0;
+  tts.synthesize = async () => { ttsCalls++; return new Uint8Array([1, 2, 3]); };
+  store.saveAiVoice(true);
+  const vtPage = openPage();
+  const vtBefore = store.loadHistory().length;
+  const realPagesVt = global.getCurrentPages;
+  global.getCurrentPages = () => [{ route: "pages/call/call", destroyed: false, data: { ringing: false, video: false } }];
+  sendText(vtPage, "通话中发条消息");
+  await settle();
+  streams.at(-1).onFinish("我在电话里呢");
+  await settle();
+  await settle();
+  assert.equal(ttsCalls, 0, "通话中不触发自动转语音");
+  assert.equal(store.loadHistory().some((m) => m.voicePath), false, "通话中不落语音条");
+  global.getCurrentPages = realPagesVt;
+  sendText(vtPage, "挂断后发条消息");
+  await settle();
+  streams.at(-1).onFinish("挂断回来啦");
+  await settle();
+  await settle();
+  assert.equal(ttsCalls, 1, "无通话照常转");
+  const vtVoice = store.loadHistory().filter((m) => m.voicePath);
+  assert.equal(vtVoice.length, 1, "语音条落上");
+  tts.synthesize = realTts;
+  store.saveAiVoice(false); // 开关同撤：后续用例回复落定不再进自动转链
+  delete files.writeFile; // 收场撤 mock，后续用例零污染
+  vtPage.onUnload();
+  store.saveHistory(store.loadHistory().slice(0, vtBefore)); // 账本裁回原长
+  await settle();
+
   // v1.199.0 长按她的回复 → 翻译（微信长按→翻译同构）：外文消息出「翻译」项，译文灰字挂气泡内
   let translatedInput = "";
   const realTranslate = ai.translateText;

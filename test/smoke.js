@@ -4280,6 +4280,19 @@ asyncTests.push(async function testVoice() {
     src.indexOf("通话中不录音（v1.617.0，!callBridge.findCall() 同款探针，通话同族第九钉）") >= 0 &&
       src.indexOf("if (callBridge.findCall()) {\n      wx.showToast({ title: \"通话中使用不了\", icon: \"none\" });\n      return;\n    }\n    this._voiceCancel = false;") >= 0
   ); // 按住说话守卫：拦在开录前（recording 不亮），语音条+语音输入浮层同走此口一处全挡
+  // v1.620.0 通话中不自动转语音（通话同族第十二钉）：收起悬浮（v1.512.0）里回复轮照跑，
+  // 「她发语音」开关开着时落定的回复经 settleReply speak 回调走 maybeSpeak 自动转链——
+  // 语音气泡落账。微信同构：正通着话她的每一句话都走通话（通话内转写已在他耳边），聊天页
+  // 再挂一条她的语音条=她在电话里又给你发了条语音，同页双声源；真有话电话里说，挂断回页
+  // 才轮到「发语音」。修法：maybeSpeak 自动转链入口加同款探针 return null——合成/写盘/挂
+  // 条全在守卫后短路零开销；只拦自动转链，长按朗读（force=true）是用户主动点的动作通话中
+  // 想回听照常可点（面板可见才点得到，同 v1.617 口径）。chat-page 行为用例：通话中 stub
+  // 合成不触发，挂断后照常转。
+  ok(
+    "vo.incalltts",
+    src.indexOf("通话中不自动转语音（v1.620.0，!callBridge.findCall() 同款探针，通话同族第十二钉）") >= 0 &&
+      src.indexOf("if (!force && callBridge.findCall()) return null;") >= 0
+  ); // maybeSpeak 自动转链守卫：force 朗读不拦（用户主动），挂账/补看轮挂断后照常转
   const asrSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/asr.js", "utf-8");
   ok("vo.asr", asrSrc.indexOf("api.siliconflow.cn/v1/audio/transcriptions") >= 0 && asrSrc.indexOf("FunAudioLLM/SenseVoiceSmall") >= 0 && asrSrc.indexOf('"Bearer " + key') >= 0 && asrSrc.indexOf('resolve("")') >= 0 && src.indexOf("asr.transcribe(tempPath, key).then((raw) =>") >= 0, "SiliconFlow ASR 转写（v1.432.0 抽 utils/asr.js 供聊天页/通话页共用；与语义检索共用 siliconKey），失败/无 key 空文案降级，聊天页接管线");
   const pushFn = src.slice(src.indexOf("pushVoice(dest"), src.indexOf("playVoice(e)"));
