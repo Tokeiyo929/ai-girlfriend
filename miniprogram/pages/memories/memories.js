@@ -23,9 +23,24 @@ Page({
   },
 
   reload() {
-    const active = memory.loadMemory().map((m) => ({ text: m.text, stars: starsOf(m.w) }));
-    const past = memory.loadPast().map((m) => ({ text: m.text, until: m.until || "" }));
+    // v1.640.0 账本回同步同族（窗前下标盲用收编）：行带 ts 身份下账，删除端重定位用
+    const active = memory.loadMemory().map((m) => ({ text: m.text, stars: starsOf(m.w), ts: m.ts }));
+    const past = memory.loadPast().map((m) => ({ text: m.text, until: m.until || "", ts: m.ts }));
     this.setData({ active, past });
+  },
+
+  // v1.640.0 账本回同步同族（窗前下标盲用收编）共用：按 text+ts 身份在当下账里定位——
+  // 原位全同直接用，否则向外就近重定位（页面开着时后台提炼结算 v1.638 口/做梦整理落账，
+  // onShow 渲染的下标错位）。text/ts 入账后不改（无编辑口），身份稳定。找不到=-1（窗里
+  // 已被结算删掉/封存进过去账）
+  locateMem(list, idx, text, ts) {
+    const same = (m) => !!m && m.text === text && m.ts === ts;
+    if (idx >= 0 && idx < list.length && same(list[idx])) return idx;
+    for (let d = 1; d < list.length; d++) {
+      if (idx - d >= 0 && same(list[idx - d])) return idx - d;
+      if (idx + d < list.length && same(list[idx + d])) return idx + d;
+    }
+    return -1;
   },
 
   onDraft(e) {
@@ -46,12 +61,19 @@ Page({
   },
 
   // 删现行条目：手动删=真删（记错的没留痕必要），不走红字二次确认——单项删除轻，
-  // 与清空聊天那种不可逆大动作不是一个重量级
+  // 与清空聊天那种不可逆大动作不是一个重量级。v1.640.0 账本回同步同族：删的是当下账里
+  // text+ts 对上的那条（原位不符就近重定位），页面开着时后台提炼结算/做梦整理落账后
+  // onShow 渲染的下标错位——盲删会错删邻居（手动删真删没痕迹，重启救不回）。找不到=
+  // 这条在窗里已被结算删掉/封存，刷新回显当下账（意图已达成，静默）
   onDelete(e) {
-    const idx = e.currentTarget.dataset.index;
+    const d = e.currentTarget.dataset;
     const next = memory.loadMemory();
-    if (idx < 0 || idx >= next.length) return;
-    next.splice(idx, 1);
+    const hit = this.locateMem(next, Number(d.index), d.text, d.ts == null ? null : Number(d.ts));
+    if (hit < 0) {
+      this.reload();
+      return;
+    }
+    next.splice(hit, 1);
     memory.saveMemory(next);
     this.reload();
   },
@@ -62,10 +84,15 @@ Page({
   },
 
   onDeletePast(e) {
-    const idx = e.currentTarget.dataset.index;
+    // v1.640.0 账本回同步同族：同 onDelete 口径——text+ts 身份重定位，找不到刷新回显
+    const d = e.currentTarget.dataset;
     const next = memory.loadPast();
-    if (idx < 0 || idx >= next.length) return;
-    next.splice(idx, 1);
+    const hit = this.locateMem(next, Number(d.index), d.text, d.ts == null ? null : Number(d.ts));
+    if (hit < 0) {
+      this.reload();
+      return;
+    }
+    next.splice(hit, 1);
     memory.savePast(next);
     this.reload();
   }

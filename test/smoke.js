@@ -7316,8 +7316,14 @@ asyncTests.push(async function testBackup() {
   const memWxss = read("pages/memories/memories.wxss");
   const appJsonM = read("app.json");
   ok("mm.mod", appJsonM.indexOf('"pages/memories/memories"') >= 0 && memJs.indexOf('require("../../utils/memory")') >= 0 && memJs.indexOf("onShow() {\n    this.reload();") >= 0 && memJs.indexOf("starsOf") >= 0, "记忆页四件套+app.json 注册：onShow 即载账本，重要级星级展示（wOf 同档默认 3）");
-  ok("mm.save", memJs.indexOf('memory.saveMemory(memory.loadMemory().concat([{ text, w: 3, ts: Date.now() }]))') >= 0 && memJs.indexOf("先写点她想记住的事") >= 0 && memJs.indexOf("next.splice(idx, 1);\n    memory.saveMemory(next);") >= 0, "手动补一条默认 w=3 入账本（空文案不进）；删现行=真删走 saveMemory（记错的没留痕必要，与 AI 封存分工）");
+  ok("mm.save", memJs.indexOf('memory.saveMemory(memory.loadMemory().concat([{ text, w: 3, ts: Date.now() }]))') >= 0 && memJs.indexOf("先写点她想记住的事") >= 0 && memJs.indexOf("next.splice(hit, 1);\n    memory.saveMemory(next);") >= 0, "手动补一条默认 w=3 入账本（空文案不进）；删现行=真删走 saveMemory（记错的没留痕必要，与 AI 封存分工；v1.640.0 起删当下账里身份对上的那条，锚随重定位换装移交见 mm.del-locate）");
   ok("mm.past", memJs.indexOf("memory.loadPast()") >= 0 && memJs.indexOf("memory.savePast(next)") >= 0 && memWxml.indexOf("onTogglePast") >= 0 && memWxml.indexOf("为止") >= 0, "过去账本可视面：折叠收纳 AI 封存的旧事实（until 展示），可删同款真删");
+  ok("mm.del-locate", memJs.indexOf("locateMem(list, idx, text, ts)") >= 0
+    && memJs.indexOf("locateMem(next, Number(d.index), d.text, d.ts == null ? null : Number(d.ts))") >= 0
+    && memJs.indexOf("ts: m.ts") >= 0
+    && memWxml.indexOf('data-text="{{item.text}}" data-ts="{{item.ts}}"') >= 0
+    && (memWxml.match(/data-text=/g) || []).length === 2
+    && memJs.indexOf("if (hit < 0) {\n      this.reload();\n      return;\n    }") >= 0, "记忆管理页删除口身份重定位（v1.640.0，账本回同步同族第十五钉·记忆账本第二员，v1.639 评论区/收藏同族换形）：v1.638.0 边界曾记「记忆管理页三口无 await 无窗零改动」——那是从整本覆写角度（onAdd/onDelete fresh-load 不覆写别家条目），但删除两口的下标是 onShow 渲染时的冻结下标，页面开着时后台提炼结算（v1.638 口，秒级～数十秒窗）/做梦整理（%8）/城市变迁落账后账本增删移位，tap 时 loadMemory() 刷的是新账、idx 还是窗前旧下标——盲 splice 错删邻居（手动删=真删无痕迹，重启救不回，v1.635 放弃落账同款断形反相：账本真少了一条）。修法（零新机制，快照对位同族换形）：reload 行带 ts 身份下账+wxml 绑 data-text/data-ts，onDelete/onDeletePast 走 locateMem 原位全同直接用、否则 text+ts 向外就近重定位（text/ts 入账后不改无编辑口，身份稳定），找不到=窗里已被结算删掉/封存进过去账，刷新回显当下账（意图已达成，静默）。边界：onAdd 无下标口原样、过去账本同口径（del 封存也移位）、同 text+ts 撞条取首个（applyOps 单批去重+手动补记 ts 间隔，撞面为空）");
   ok("mm.ui", memWxml.indexOf('bindtap="onDelete"') >= 0 && memWxml.indexOf("教她记住") >= 0 && memWxml.indexOf('bindtap="onAdd"') >= 0 && memWxss.indexOf(".mem-del") >= 0 && memWxss.indexOf(".mem-add") >= 0, "记忆条目删除钮+输入区「记下」按钮样式落位（红字删除同 multiDelete 家族）");
   ok("mm.wire", settingsWxml.indexOf('bindtap="onMemories"') >= 0 && settingsWxml.indexOf("上限 240") >= 0 && settingsWxml.indexOf("上限 120") < 0 && settingsSrc.indexOf('wx.navigateTo({ url: "/pages/memories/memories" })') >= 0, "设置页长期记忆行改导航入口（ChatGPT 记忆管理同构），顺路修陈旧口径 120→240（v1.178.0 起就是 240）");
   // 他的档案管理页（v1.440.0，ChatGPT 记忆管理同构姊妹篇）：她了解的他此前只有设置页

@@ -7,7 +7,7 @@
         <view class="mem-text">{{item.text}}</view>
         <view class="mem-stars">{{item.stars}}</view>
       </view>
-      <view class="weui-cell__ft mem-del" data-index="{{index}}" bindtap="onDelete">删除</view>
+      <view class="weui-cell__ft mem-del" data-index="{{index}}" data-text="{{item.text}}" data-ts="{{item.ts}}" bindtap="onDelete">删除</view>
     </view>
     <view wx:if="{{!active.length}}" class="weui-cell"><view class="weui-cell__bd mem-empty">还没有——聊着聊着她会自己记</view></view>
   </view>
@@ -22,7 +22,7 @@
         <view class="mem-text past">{{item.text}}</view>
         <view class="mem-stars">{{item.until}} 为止</view>
       </view>
-      <view class="weui-cell__ft mem-del" data-index="{{index}}" bindtap="onDeletePast">删除</view>
+      <view class="weui-cell__ft mem-del" data-index="{{index}}" data-text="{{item.text}}" data-ts="{{item.ts}}" bindtap="onDeletePast">删除</view>
     </view>
     <view wx:if="{{!past.length}}" class="weui-cell"><view class="weui-cell__bd mem-empty">没有过时的旧账</view></view>
   </view>
