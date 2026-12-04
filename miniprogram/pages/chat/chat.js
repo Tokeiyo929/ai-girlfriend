@@ -2544,10 +2544,13 @@ Page({
     // 电话同页自相矛盾，v1.605-610 同族第七钉）。微信同构：通话中发微信她知道自己在电话
     // 里，回的是通话间隙的短句。轻锚只描述事实不夺轮（家族戏码照演照挂）；振铃中（还没
     // 接通）不注入；单实例旧世界聊天页埋底打不了字、此路只在收起悬浮双实例栈可达，锚恒
-    // 空零行为变化。
+    // 空零行为变化。v1.616.0 措辞形态中立（同族第八钉）：锚原本把他的消息硬说成「这条
+    // 文字」——收起悬浮路径聊天页输入面板全开，通话中发照片（v1.613 纯图轮同形态）/语音/
+    // 视频同样可达，账本里是照片、锚却说「发这条文字」，提示词层同页自相矛盾。改「发来
+    // 这条消息」不点名形态：消息是什么模型在账本里看得见，锚只补「在通话中」这个事实。
     const liveCall = callBridge.findCall();
     const callSys = liveCall && !liveCall.data.ringing
-      ? "〔你们正在进行" + (liveCall.data.video ? "视频" : "语音") + "通话——他边通话边发这条文字，你也知道自己在电话里：这条回复是通话间隙随手发的短文字，长话留到电话里说〕"
+      ? "〔你们正在进行" + (liveCall.data.video ? "视频" : "语音") + "通话——他边通话边发来这条消息，你也知道自己在电话里：这条回复是通话间隙随手发的短文字，长话留到电话里说〕"
       : "";
     const extra = (sysExtra || "") + (this._cityShift || "") + unsayNote + diceSys + contactSys + locSys + songSys + fileSys + linkSys + callSys + (myStatus ? "〔他现在的状态是 " + myStatus.emoji + " " + myStatus.label + "〕" : "") + (authorNote ? "〔他常驻的叮嘱：" + authorNote + "〕" : "") + herQuoteSys + lore + digestBlock;
     this._cityShift = "";

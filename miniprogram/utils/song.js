@@ -23,7 +23,8 @@ const POOL_CAP = 12;
 // facts→歌池解析（v1.612.0）：只认 key 以 music: 开头的条目，fact 文案是 push-neon 的
 // 固定格式「他收藏的歌「title」——artist（专辑《album》）」（artist/专辑/B站后缀都可缺省），
 // 正则拆回结构；解析不出「」的残缺文案整条丢弃，同 title 去重（收藏改条目同歌重复），保持
-// 入参顺序（调用方传 ts 降序的 loadFacts 结果即「最近收藏优先」）。纯函数，编排在 chatFlow。
+// 入参顺序（调用方传 ts 降序的 currentFacts(loadFacts())——每 key 取 ts 最新再保序，即
+// 「他现在收藏的、最近收藏优先」，v1.615.0 池源口径同家族）。纯函数，编排在 chatFlow。
 function poolFromFacts(facts) {
   const seen = {};
   const pool = [];
