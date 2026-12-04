@@ -374,6 +374,37 @@ async function run() {
   store.saveHistory(store.loadHistory().slice(0, vtBefore)); // 账本裁回原长
   await settle();
 
+  // v1.621.0 通话中不演被动反馈（通话同族第十三钉）：她回复落定的三连被动形态（彩蛋雨/
+  // 提示音/震动）通话中全收——正通着话她的声音就在他耳边，页面上再响再震再飘雨=同页三重
+  // 重复通知。两轮回复同用「么么哒」对照：通话中落定零震动零彩蛋，挂断后落定震动一记+
+  // 彩蛋雨落层。独立实例开演+收场裁账，同 v1.620 用例口径。
+  let buzzCalls = 0;
+  const realVib = global.wx.vibrateShort;
+  global.wx.vibrateShort = () => { buzzCalls++; };
+  const fxPage = openPage();
+  const fxBefore = store.loadHistory().length;
+  const realPagesFx = global.getCurrentPages;
+  global.getCurrentPages = () => [{ route: "pages/call/call", destroyed: false, data: { ringing: false, video: false } }];
+  sendText(fxPage, "通话中发条消息");
+  await settle();
+  streams.at(-1).onFinish("么么哒");
+  await settle();
+  await settle();
+  assert.equal(buzzCalls, 0, "通话中落定不震");
+  assert.equal(fxPage.data.fxCells.length, 0, "通话中落定不飘彩蛋");
+  global.getCurrentPages = realPagesFx;
+  sendText(fxPage, "挂断后发条消息");
+  await settle();
+  streams.at(-1).onFinish("么么哒");
+  await settle();
+  await settle();
+  assert.equal(buzzCalls, 1, "无通话落定照震");
+  assert.equal(fxPage.data.fxCells.length, 14, "无通话彩蛋雨落层（14 粒同微信量级）");
+  global.wx.vibrateShort = realVib; // 收场撤 mock
+  fxPage.onUnload();
+  store.saveHistory(store.loadHistory().slice(0, fxBefore)); // 账本裁回原长
+  await settle();
+
   // v1.199.0 长按她的回复 → 翻译（微信长按→翻译同构）：外文消息出「翻译」项，译文灰字挂气泡内
   let translatedInput = "";
   const realTranslate = ai.translateText;
