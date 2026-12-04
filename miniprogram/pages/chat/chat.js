@@ -211,9 +211,12 @@ Page({
     ocrOpen: false,
     ocrText: "",
     // 编辑她的回复（v1.211.0，SillyTavern Edit message 同构）：半屏改稿面板，editId 指向改哪条
+    // editRole（v1.647.0）："ai" 改她的回复（纯改稿），"user" 改我的话保存并重答（ChatGPT 编辑重生成同构）
     editOpen: false,
     editId: "",
     editDraft: "",
+    editRole: "",
+    editTitle: "",
     // 贴表情面板（v1.225.0，微信长按消息→贴表情同构）：reactTargetId 指向贴哪条
     reactOpen: false,
     reactTargetId: "",
@@ -1570,6 +1573,68 @@ Page({
     }
     const path = "renderList[" + this._renderIndex[id] + "].msg";
     this.closeSheet("react", { [path + ".reaction"]: m.reaction, reactOpen: false, reactQuickOpen: false, reactTargetId: "", reactCur: "" });
+  },
+
+  // 保存并重答（v1.647.0，ChatGPT 编辑消息重生成 同构，v1.185 重新生成/v1.239 继续生成同家族）：
+  // 改我发的话，其后她基于旧话的回复整段截掉重新生成。旧回复不收变体库（v1.195.0 swipe 语义
+  // 是「同轮不同答」，语境已变旧答案无意义），新回复落定为全新一条；变体挂账不设，落定链
+  // _variantsPending 分支自然不触发
+  saveEditUser() {
+    const id = this.data.editId;
+    const draft = (this.data.editDraft || "").trim();
+    if (!id || !draft || this.unloaded || this.data.streaming) {
+      this.cancelEdit();
+      return;
+    }
+    const m = this.messages.find((x) => x.id === id);
+    if (!m || m.content === draft) {
+      this.cancelEdit();
+      return;
+    }
+    const midx = this.messages.findIndex((x) => x.id === id);
+    if (midx < 0) {
+      this.cancelEdit();
+      return;
+    }
+    // 改稿窗口对位落账（账本回同步同族口径，v1.635 saveEdit 同款）：半屏面板分钟级窗，
+    // 改前三元快照（此处 m.content 还没动）在当下账本倒序定位（同 alignLedgerSave 扫描方向，
+    // 同文可多条不按下标）原位补丁新文案——窗里另一实例落的账原样保留；账里找不到（面板开着
+    // 时被清空/被删）静默取消不落库（v1.636 找不到不硬写口径）
+    const origin = { role: "user", content: m.content, ts: m.ts };
+    const fresh = store.loadHistory() || [];
+    let hit = -1;
+    for (let i = fresh.length - 1; i >= 0; i -= 1) {
+      const x = fresh[i];
+      if (x && x.role === "user" && x.content === origin.content && x.ts === origin.ts) { hit = i; break; }
+    }
+    if (hit < 0) {
+      this.cancelEdit();
+      return;
+    }
+    // hit 之后账里若已有他的新话（菜单按「后面没有他的消息」出项，此场景只能是双实例窗里
+    // 另一实例续了话）——对话已往前走，旧话编辑重答落不回去，放弃本口落账（同 v1.636 口径，
+    // 不把另一实例发的话一起截掉=账本回同步家族禁形）
+    for (let i = hit + 1; i < fresh.length; i += 1) {
+      if (fresh[i] && fresh[i].role === "user") {
+        this.cancelEdit();
+        return;
+      }
+    }
+    // 原位补丁+整段截除合一：其后她基于旧话的回复全部不要（slice(0, hit+1)）
+    fresh[hit].content = draft;
+    store.saveHistory(fresh.slice(0, hit + 1));
+    m.content = draft;
+    const path = "renderList[" + this._renderIndex[id] + "].msg";
+    this.cancelEdit();
+    this.setData({
+      [path + ".content"]: draft,
+      ["renderList[" + this._renderIndex[id] + "].md"]: this.mdOf(m) // 编辑改稿 md 同步（v1.236.0）
+    });
+    // 内存截断交给 requestAi 开笔 setMessages 整本换装（regenerateReply 同款姿势）：hist 截到
+    // 本条为止，旧回复随开笔出内存；落定对位接账本末尾。重答轮是 attempt0=0 开局轮（迟滞/
+    // 离开挂账/睡觉门全按开局轮走），被撞退出时账本已是改后截断态、旧回复留在屏上由 onShow
+    // 对位门兜底（v1.605）
+    this.requestAi(this.messages.slice(0, midx + 1));
   },
 
   // 双击消息气泡=弹快捷回应条（v1.235.0，微信双击消息→回应 同构）：350ms 双击窗（微信
@@ -3194,6 +3259,14 @@ Page({
       items = ["复制", "收藏"];
     }
     if (!m.videoPath && !m.sticker && !this.data.streaming && m.content && m.content !== "[语音]") items.push("引用"); // 微信长按任意消息都可引用；纯图无文字无从摘录；表情 content 恒「[表情]」占位无字可摘（v1.577.0，她侧 qr.menu 同家族口径）
+    // 编辑（v1.647.0，ChatGPT 编辑消息重生成 同构，v1.185 重新生成/v1.239 继续生成同家族）：改我
+    // 发的话保存并重答——只有有字可改的纯文字条出（视频/语音/图/表情/卡牌/骰子占位无字可改，
+    // 纯 emoji 无词同 v1.509 收窄口径）；流式中不出（同引用守卫）；其后她已回复完才出（他已
+    // 续话的旧话编辑重答落不回去，ChatGPT 编辑中间消息同款不出——账本无稳定 id，同文多条
+    // 三元定位会错位到最近同文条，v1.633 alignLedgerSave 扫描方向同款约束）
+    const uat = this.messages.findIndex((x) => x.id === id);
+    const laterUser = this.messages.some((x, i) => i > uat && x.role === "user");
+    if (!laterUser && !m.videoPath && !m.voicePath && !m.imgPath && !m.sticker && !m.type && !isCardMsg(m) && !isPureEmoji(m.content) && !this.data.streaming && m.content && m.content !== "[语音]") items.push("编辑");
     if (Date.now() - m.ts < 2 * 60 * 1000) items.push("撤回"); // 微信 2 分钟撤回窗
     else items.push("删除"); // v1.529.0（微信长按→删除 同构）：窗过后微信同位次出「删除」——8.x 撤回/删除同槽互换，窗内以撤回为主；此前窗后只剩多选批量删，单独入口一直缺着
     items.push("贴表情"); // v1.225.0（微信长按消息→贴表情同构）：任何未撤回消息都可贴
@@ -3207,6 +3280,7 @@ Page({
       success: (res) => {
         const pick = items[res.tapIndex];
         if (pick === "撤回") this.recallMsg(m);
+        else if (pick === "编辑") this.onEditUserMsg(m);
         else if (pick === "删除") this.delUserMsg(m);
         else if (pick === "引用") this.setQuote(m, "self");
         else if (pick === "贴表情") this.openReact(m.id);
@@ -3501,7 +3575,13 @@ Page({
   // 中途退出/流式中保存一律静默取消不落库
   onEditMsg(m) {
     // Contract: editOpen: true, editId: m.id, editDraft: m.content
-    this.setData({ editOpen: true, sheetClosing: false, sheetKind: "", editId: m.id, editDraft: m.content, reactQuickOpen: false });
+    this.setData({ editOpen: true, sheetClosing: false, sheetKind: "", editId: m.id, editDraft: m.content, editRole: "ai", editTitle: "编辑她的回复", reactQuickOpen: false });
+  },
+  // 编辑我的消息（v1.647.0，ChatGPT 编辑消息重生成 同构）：半屏面板同款姿势（v1.211.0 editOpen
+  // 家族），保存走 saveEditUser 改话并重答
+  onEditUserMsg(m) {
+    // Contract: editOpen: true, editId: m.id, editDraft: m.content
+    this.setData({ editOpen: true, sheetClosing: false, sheetKind: "", editId: m.id, editDraft: m.content, editRole: "user", editTitle: "编辑我的消息", reactQuickOpen: false });
   },
 
   onEditInput(e) {
@@ -3513,6 +3593,10 @@ Page({
   },
 
   saveEdit() {
+    if (this.data.editRole === "user") {
+      this.saveEditUser();
+      return;
+    }
     const id = this.data.editId;
     const draft = (this.data.editDraft || "").trim();
     if (!id || !draft || this.unloaded || this.data.streaming) {

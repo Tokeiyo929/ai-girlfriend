@@ -66,6 +66,7 @@ Object.assign(flow, {
   // v1.423.0 拼装上云：buildPayload 产原料形 {core,softs,messages}，chatStream 收 ingredients
   buildPayload: async (_, history) => ({ core: "", softs: [], messages: structuredClone(history) }),
   consolidateRound: async () => ({}),
+  digestRound: async () => ({}), // 摘要轮不进聊天页用例（v1.647.0 编辑重答用例多轮对话跨过摘要门，摘要语义归 ledger-page.js 窗口用例管）
   // 固定主动互动的结果，避免随机事件改变聊天页测试中的消息顺序。
   maybeUnsay: () => null, maybeDice: () => null, maybeCallin: () => null, maybeContact: () => null, maybeHerloc: () => null, maybeSong: () => null, maybeHerFile: () => null, maybeHerLink: () => null,
   // v1.404 输入前迟滞睡在假 setTimeout 里永不醒（resolve 被 parked），开局轮永远开不出流——
@@ -544,6 +545,51 @@ async function run() {
   assert.ok(lastSheetItems.indexOf("翻译") < 0 && lastSheetItems.indexOf("编辑") >= 0 && lastSheetItems.indexOf("删除") >= 0, "中文消息菜单无翻译项，含编辑与删除");
   ai.translateText = realTranslate;
 
+  // v1.647.0 编辑我的消息并重答（ChatGPT 编辑消息重生成 同构）：改话原位补丁+其后回复整段截除+新轮
+  sendText(page, "今天天气怎么样");
+  await settle();
+  const wxStream = streams.at(-1);
+  wxStream.onFinish("挺好的呀");
+  await settle();
+  const editMsgId = rows().at(-2).msg.id;
+  actionSheetPick = "编辑";
+  page.onUserMsgLongPress({ currentTarget: { dataset: { id: editMsgId } } });
+  assert.ok(page.data.editOpen && page.data.editRole === "user" && page.data.editTitle === "编辑我的消息", "编辑面板开着且角色为 user");
+  page.onEditInput({ detail: { value: "明天天气怎么样" } });
+  page.saveEdit();
+  await settle();
+  assert.equal(page.data.editOpen, false, "保存后面板收起");
+  const editHist = store.loadHistory();
+  assert.equal(editHist.at(-1).role, "user", "账尾回到他的话");
+  assert.equal(editHist.at(-1).content, "明天天气怎么样", "原话补丁=改后文案");
+  assert.ok(!editHist.some((m) => m.content === "挺好的呀"), "她基于旧话的回复整段截除");
+  assert.equal(streams.at(-1) !== wxStream, true, "新重答轮已开");
+  streams.at(-1).onFinish("明天有小雨，记得带伞");
+  await settle();
+  assert.equal(rows().at(-1).msg.content, "明天有小雨，记得带伞", "新回复落屏");
+  assert.equal(store.loadHistory().at(-2).content, "明天天气怎么样", "新回复接在改后的话后");
+  actionSheetPick = null;
+  // 双实例窗守卫（账本回同步同族口径）：窗里另一实例续了他的话 → 放弃本口落账，不截别人发的
+  sendText(page, "你在干嘛");
+  await settle();
+  const busyStream = streams.at(-1);
+  busyStream.onFinish("刚洗完澡");
+  await settle();
+  const busyId = rows().at(-2).msg.id;
+  const streamCount = streams.length;
+  actionSheetPick = "编辑";
+  page.onUserMsgLongPress({ currentTarget: { dataset: { id: busyId } } });
+  page.onEditInput({ detail: { value: "你现在在干嘛" } });
+  store.saveHistory(store.loadHistory().concat({ id: "x1", role: "user", content: "今晚一起吃饭", ts: 999 })); // 窗里另一实例续话
+  page.saveEdit();
+  await settle();
+  const busyHist = store.loadHistory();
+  assert.ok(busyHist.some((m) => m.content === "今晚一起吃饭"), "另一实例续的话原样保留");
+  assert.ok(busyHist.some((m) => m.content === "你在干嘛"), "旧话未补丁（放弃本口，v1.636 口径）");
+  assert.equal(streams.length, streamCount, "放弃时不开重答轮");
+  assert.equal(page.data.editOpen, false, "面板仍收起");
+  actionSheetPick = null;
+
   // v1.187.0 长按自己的消息 → 撤回（微信原生 2 分钟撤回同构）：灰字留账本，不挖洞
   sendText(page, "打错字了");
   await settle();
@@ -551,7 +597,7 @@ async function run() {
   typoStream.onFinish("嗯?");
   await settle();
   const typoId = rows().at(-2).msg.id;
-  actionSheetChoice = 3; // v1.193.0 起他的菜单是 [复制,收藏,引用,撤回]，撤回移到 3
+  actionSheetChoice = 4; // v1.647.0 起他的菜单是 [复制,收藏,引用,编辑,撤回]，撤回移到 4
   page.onUserMsgLongPress({ currentTarget: { dataset: { id: typoId } } });
   const recalledMsg = rows().at(-2).msg;
   assert.equal(recalledMsg.content, "你撤回了一条消息");

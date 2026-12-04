@@ -499,11 +499,11 @@
   <!-- 编辑她的回复（v1.211.0，SillyTavern Edit message 同构）：半屏改稿面板，保存落库（上下文/导出同步新文案），语音与译文随旧文字失效 -->
   <view wx:if="{{editOpen || (sheetClosing && sheetKind === 'edit')}}" class="plus-mask {{sheetClosing && sheetKind === 'edit' ? 'closing' : ''}}" bindtap="cancelEdit"></view>
   <view wx:if="{{editOpen || (sheetClosing && sheetKind === 'edit')}}" class="plus-panel edit-panel {{editOpen ? 'open' : ''}} {{sheetClosing && sheetKind === 'edit' ? 'closing' : ''}}" style="{{editOpen ? 'transform:translate3d(0,0,0);animation:weuiSlideUp .22s cubic-bezier(.22,.61,.36,1) both;' : 'animation:weuiSlideDown .22s cubic-bezier(.22,.61,.36,1) both;'}}">
-    <view class="edit-title">编辑她的回复</view>
+    <view class="edit-title">{{editTitle || '编辑她的回复'}}</view>
     <textarea class="edit-input" value="{{editDraft}}" bindinput="onEditInput" maxlength="2000" auto-height />
     <view class="edit-actions">
       <view class="edit-cancel" bindtap="cancelEdit">取消</view>
-      <view class="edit-save" bindtap="saveEdit">保存</view>
+      <view class="edit-save" bindtap="saveEdit">{{editRole === 'user' ? '保存并重答' : '保存'}}</view>
     </view>
   </view>
 

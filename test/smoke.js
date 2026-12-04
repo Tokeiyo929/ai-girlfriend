@@ -5781,6 +5781,16 @@ asyncTests.push(async function testUserSongSend() {
   ok("us.render", chatWxml.indexOf("我分享的歌曲（v1.475.0") >= 0 && chatWxml.indexOf('wx:if="{{item.msg.song && !item.msg.recalled}}" class="sg-card"') >= 0 && chatWxml.indexOf("!item.msg.contact && !item.msg.song && !item.msg.location && !item.msg.type") >= 0, "他侧歌卡渲染（chat.wxml，v1.475.0 微信 ⊕→音乐 同构收尾）：v1.459.0 同款只落结构没渲染卡气泡一直裸文字 [歌曲] 标——user 分支挂 sg-card（复用她侧 sg-cover/sg-main/sg-title/sg-artist/sg-badge 全套，纯展示不可点她侧同款口径）；content 文字层排除链补 !song 防 [歌曲] 占位双份出");
 });
 
+asyncTests.push(async function testUserEditResend() {
+  // v1.647.0 编辑我的消息并重答（ChatGPT 编辑消息重生成 同构，v1.185 重新生成/v1.239 继续生成同家族）：
+  // 长按我的话→改文→保存并重答——她基于旧话的回复整段截掉重新生成
+  const chatSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
+  ok("us.edit", chatSrc.indexOf("const uat = this.messages.findIndex((x) => x.id === id);") >= 0 && chatSrc.indexOf("!laterUser && !m.videoPath && !m.voicePath && !m.imgPath && !m.sticker && !m.type && !isCardMsg(m) && !isPureEmoji(m.content)") >= 0 && chatSrc.indexOf('else if (pick === "编辑") this.onEditUserMsg(m);') >= 0 && chatSrc.indexOf('editRole: "user", editTitle: "编辑我的消息"') >= 0, "菜单与面板（chat.js onUserMsgLongPress/onEditUserMsg）：编辑项只出在有字可改的纯文字条（视频/语音/图/表情/卡牌/骰子占位无字可改同 v1.509 收窄家族）且其后她已回复完（他已续话的旧话编辑重答落不回去，账本无稳定 id 同文多条三元定位会错位，v1.633 扫描方向同款约束）；editRole/editTitle 数据驱动半屏面板（v1.211 editOpen 家族复用，wxml 标题与按钮文案随角色切）");
+  const chatWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
+  ok("us.edit-wxml", chatWxml.indexOf("{{editTitle || '编辑她的回复'}}") >= 0 && chatWxml.indexOf("{{editRole === 'user' ? '保存并重答' : '保存'}}") >= 0, "面板动态（chat.wxml edit-panel）：标题 {{editTitle}}、按钮文案 user 角色切「保存并重答」——改话和重答一体提交（ChatGPT 同款），纯改字不重答会让对话历史与她的回复脱节不做");
+  ok("us.edit-save", chatSrc.indexOf('if (this.data.editRole === "user") {\n      this.saveEditUser();') >= 0 && chatSrc.indexOf('if (x && x.role === "user" && x.content === origin.content && x.ts === origin.ts) { hit = i; break; }') >= 0 && chatSrc.indexOf("store.saveHistory(fresh.slice(0, hit + 1));") >= 0 && chatSrc.indexOf("不把另一实例发的话一起截掉=账本回同步家族禁形") >= 0 && chatSrc.indexOf("this.requestAi(this.messages.slice(0, midx + 1));") >= 0, "保存并重答链（chat.js saveEditUser）：改前三元倒序定位原位补丁（账本回同步同族口径，v1.635 saveEdit 同款窗里另一实例落的账保留）+hit 之后她基于旧话的回复整段截除；hit 后账里已有他的新话（窗里另一实例续话）=对话已往前走放弃本口落账（v1.636 找不到不硬写口径）；旧回复不收变体库（语境已变旧答案无意义，v1.195 swipe 语义是同轮不同答）；内存截断交 requestAi 开笔 setMessages 整本换装（regenerateReply 同款姿势），重答轮是开局轮迟滞/离开挂账/睡觉门全按开局轮走");
+});
+
 asyncTests.push(async function testVoiceInput() {
   // v1.465.0 语音输入（微信 ⊕→语音输入 同构）：按住说话松手转文字进输入框可改再发（微信同款
   // 不直接发送、不出语音条）——录音/ASR 链全在（recorder 单例 + asr.transcribe），只差一格接法
