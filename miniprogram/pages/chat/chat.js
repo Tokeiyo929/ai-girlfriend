@@ -1581,14 +1581,18 @@ Page({
         return;
       }
     }
-    // 原位补丁+整段截除合一：其后她基于旧话的回复全部不要（slice(0, hit+1)）
+    // 原位补丁+整段截除合一：其后她基于旧话的回复全部不要（slice(0, hit+1)）；译文随旧文字
+    // 失效一并清（v1.649.0 他侧翻译同家族，她侧 saveEdit v1.635 同款先例——先翻译再改字，
+    // 灰字是旧文的译文，挂着就错位）；译文不落库（v1.199 口径），账本条目本就无此字段
     fresh[hit].content = draft;
     store.saveHistory(fresh.slice(0, hit + 1));
     m.content = draft;
+    m.translated = "";
     const path = "renderList[" + this._renderIndex[id] + "].msg";
     this.cancelEdit();
     this.setData({
       [path + ".content"]: draft,
+      [path + ".translated"]: "",
       ["renderList[" + this._renderIndex[id] + "].md"]: this.mdOf(m) // 编辑改稿 md 同步（v1.236.0）
     });
     // 内存截断交给 requestAi 开笔 setMessages 整本换装（regenerateReply 同款姿势）：hist 截到
@@ -3204,6 +3208,15 @@ Page({
     const uat = this.messages.findIndex((x) => x.id === id);
     const laterUser = this.messages.some((x, i) => i > uat && x.role === "user");
     if (!laterUser && !m.videoPath && !m.voicePath && !m.imgPath && !m.sticker && !m.type && !isCardMsg(m) && !isPureEmoji(m.content) && !this.data.streaming && m.content && m.content !== "[语音]") items.push("编辑");
+    // 翻译（v1.649.0，微信长按→翻译同构，她侧 v1.199.0 先例他侧镜像）：打的外文长按翻成中文
+    // 自查（correct 纠错域同场景——发外文先看写得对不对再发）——译过了出「不翻译」收回；只有
+    // 有字可翻的纯文字条出（视频/语音/图/表情/卡牌/骰子占位无字可翻，同 v1.509 收窄家族；
+    // 语音条微信同场景也不出翻译）；中文含 CJK 视为已懂不出项（微信对中文也不出），纯 emoji
+    // 无词同 v1.509 口径；流式中不出（同她侧 v1.199 守卫块口径）；译文只存内存不落库
+    if (!m.videoPath && !m.voicePath && !m.imgPath && !m.sticker && !m.type && !isCardMsg(m) && m.content && m.content !== "[语音]" && !this.data.streaming) {
+      if (m.translated) items.push("不翻译");
+      else if (!/[\u4e00-\u9fff]/.test(m.content) && !isPureEmoji(m.content)) items.push("翻译");
+    }
     if (Date.now() - m.ts < 2 * 60 * 1000) items.push("撤回"); // 微信 2 分钟撤回窗
     else items.push("删除"); // v1.529.0（微信长按→删除 同构）：窗过后微信同位次出「删除」——8.x 撤回/删除同槽互换，窗内以撤回为主；此前窗后只剩多选批量删，单独入口一直缺着
     items.push("贴表情"); // v1.225.0（微信长按消息→贴表情同构）：任何未撤回消息都可贴
@@ -3218,6 +3231,8 @@ Page({
         const pick = items[res.tapIndex];
         if (pick === "撤回") this.recallMsg(m);
         else if (pick === "编辑") this.onEditUserMsg(m);
+        else if (pick === "翻译") this.translateMsg(m); // v1.649.0 他侧翻译（同款通用链，她侧 v1.199.0 translateMsg 先例）
+        else if (pick === "不翻译") this.untranslateMsg(m);
         else if (pick === "删除") this.delUserMsg(m);
         else if (pick === "引用") this.setQuote(m, "self");
         else if (pick === "贴表情") this.openReact(m.id);

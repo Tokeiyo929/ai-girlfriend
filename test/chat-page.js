@@ -595,6 +595,48 @@ async function run() {
   assert.equal(page.data.editOpen, false, "面板仍收起");
   actionSheetPick = null;
 
+  // v1.649.0 长按他的消息 → 翻译（她侧 v1.199.0 先例他侧镜像）：他打的外文出「翻译」，译文灰字挂
+  // user 气泡（同微信译文追加同气泡）；先翻译再编辑改字，译文随旧文字失效（saveEditUser 清译文
+  // 三件，v1.635 saveEdit 同款先例——先翻再改灰字是旧文的译文挂着就错位）
+  // 中文他侧消息菜单无翻译项（微信对中文也不出，她侧 v1.199 同款口径）
+  actionSheetChoice = 0;
+  page.onUserMsgLongPress({ currentTarget: { dataset: { id: busyId } } });
+  assert.ok(lastSheetItems.indexOf("翻译") < 0 && lastSheetItems.indexOf("编辑") >= 0, "中文他侧菜单无翻译项，含编辑");
+  let userTranslatedInput = "";
+  ai.translateText = async (settings, text) => { userTranslatedInput = text; return "Mock 他译"; };
+  sendText(page, "Nice to meet you");
+  await settle();
+  const myEnStream = streams.at(-1);
+  myEnStream.onFinish("Nice to meet you too!");
+  await settle();
+  const myEnId = rows().at(-2).msg.id;
+  actionSheetPick = "翻译";
+  page.onUserMsgLongPress({ currentTarget: { dataset: { id: myEnId } } });
+  await settle();
+  assert.equal(userTranslatedInput, "Nice to meet you", "他的原文进翻译请求");
+  assert.equal(rows().at(-2).msg.translated, "Mock 他译", "译文挂进他侧气泡渲染");
+  actionSheetPick = "不翻译";
+  page.onUserMsgLongPress({ currentTarget: { dataset: { id: myEnId } } });
+  await settle();
+  assert.equal(rows().at(-2).msg.translated, "", "不翻译清他侧译文");
+  actionSheetPick = "翻译";
+  page.onUserMsgLongPress({ currentTarget: { dataset: { id: myEnId } } });
+  await settle();
+  assert.equal(rows().at(-2).msg.translated, "Mock 他译", "重翻挂回");
+  actionSheetPick = "编辑";
+  page.onUserMsgLongPress({ currentTarget: { dataset: { id: myEnId } } });
+  assert.ok(page.data.editOpen && page.data.editRole === "user", "编辑面板开着（其后她已回复完）");
+  page.onEditInput({ detail: { value: "Pleased to meet you" } });
+  page.saveEdit();
+  await settle();
+  assert.equal(rows().at(-2).msg.translated, "", "编辑改字清译文");
+  assert.equal(store.loadHistory().at(-1).content, "Pleased to meet you", "改字落账");
+  streams.at(-1).onFinish("You too!");
+  await settle();
+  assert.equal(rows().at(-1).msg.content, "You too!", "重答轮新回复落屏");
+  ai.translateText = realTranslate;
+  actionSheetPick = null;
+
   // v1.187.0 长按自己的消息 → 撤回（微信原生 2 分钟撤回同构）：灰字留账本，不挖洞
   sendText(page, "打错字了");
   await settle();

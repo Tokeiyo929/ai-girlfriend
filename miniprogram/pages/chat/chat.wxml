@@ -168,6 +168,10 @@
             <view wx:if="{{item.msg.voicePath && !item.msg.recalled && item.msg.content !== '[语音]' && showTranscript === item.msg.id}}" class="vt-block" data-id="{{item.msg.id}}" catchtap="onHideTranscript">{{item.msg.content}} <text class="vt-fold">收起</text></view>
             <block wx:if="{{item.msg.recalled}}">你撤回了一条消息 <text wx:if="{{item.msg.editBack}}" class="re-edit" data-id="{{item.msg.id}}" catchtap="onRecallEdit">重新编辑</text></block>
             <block wx:elif="{{item.msg.content && !item.msg.voicePath && !item.msg.videoPath && !item.msg.file && !item.msg.contact && !item.msg.song && !item.msg.location && !item.msg.type && !item.msg.sticker}}"><text class="{{item.pureEmoji ? 'bare-emoji' : ''}}">{{item.msg.content}}</text></block>
+            <!-- 我发的消息译文灰字块（v1.649.0，微信长按→翻译同构，她侧 v1.199.0 先例他侧镜像）：
+                 长按自己的外文消息→翻译，译文挂气泡内灰字（样式复用 .translated 同款）；撤回灰字态
+                 不渲染（同 vt-block 撤回收窄口径）；只存内存不落库（v1.199 口径），重进即消 -->
+            <view wx:if="{{item.msg.translated && !item.msg.recalled}}" class="translated">{{item.msg.translated}}</view>
           </view>
           <!-- 贴表情（v1.225.0，微信贴表情同构）：气泡右下角挂回执贴纸，点击撤销 -->
           <view wx:if="{{item.msg.reaction}}" class="react-tag" data-id="{{item.msg.id}}" catchtap="onReactRemove">{{item.msg.reaction}}</view>

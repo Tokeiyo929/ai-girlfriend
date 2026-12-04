@@ -5456,6 +5456,13 @@ asyncTests.push(async function testUserEditResend() {
   const chatWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   ok("us.edit-wxml", chatWxml.indexOf("{{editTitle || '编辑她的回复'}}") >= 0 && chatWxml.indexOf("{{editRole === 'user' ? '保存并重答' : '保存'}}") >= 0, "面板动态（chat.wxml edit-panel）：标题 {{editTitle}}、按钮文案 user 角色切「保存并重答」——改话和重答一体提交（ChatGPT 同款），纯改字不重答会让对话历史与她的回复脱节不做");
   ok("us.edit-save", chatSrc.indexOf('if (this.data.editRole === "user") {\n      this.saveEditUser();') >= 0 && chatSrc.indexOf('if (x && x.role === "user" && x.content === origin.content && x.ts === origin.ts) { hit = i; break; }') >= 0 && chatSrc.indexOf("store.saveHistory(fresh.slice(0, hit + 1));") >= 0 && chatSrc.indexOf("不把另一实例发的话一起截掉=账本回同步家族禁形") >= 0 && chatSrc.indexOf("this.requestAi(this.messages.slice(0, midx + 1));") >= 0, "保存并重答链（chat.js saveEditUser）：改前三元倒序定位原位补丁（账本回同步同族口径，v1.635 saveEdit 同款窗里另一实例落的账保留）+hit 之后她基于旧话的回复整段截除；hit 后账里已有他的新话（窗里另一实例续话）=对话已往前走放弃本口落账（v1.636 找不到不硬写口径）；旧回复不收变体库（语境已变旧答案无意义，v1.195 swipe 语义是同轮不同答）；内存截断交 requestAi 开笔 setMessages 整本换装（regenerateReply 同款姿势），重答轮是开局轮迟滞/离开挂账/睡觉门全按开局轮走");
+
+  // 翻译（v1.649.0，微信长按→翻译同构，她侧 v1.199.0 先例他侧镜像）：打的外文长按翻成中文
+  // 自查（correct 纠错域同场景——发外文先看写得对不对再发），translateMsg/untranslateMsg
+  // 通用链零改直复（_renderIndex 对两侧消息都有，.translated 样式与 .vt-block 绿底灰字同款
+  // 零新增）
+  ok("us.translate", chatSrc.indexOf("if (m.translated) items.push(\"不翻译\");") >= 0 && chatSrc.indexOf("else if (!/[\\u4e00-\\u9fff]/.test(m.content) && !isPureEmoji(m.content)) items.push(\"翻译\");") >= 0 && chatSrc.indexOf('else if (pick === "翻译") this.translateMsg(m); // v1.649.0 他侧翻译（同款通用链，她侧 v1.199.0 translateMsg 先例）') >= 0 && chatSrc.indexOf('else if (pick === "不翻译") this.untranslateMsg(m);') >= 0 && chatSrc.indexOf("m.translated = \"\";\n    const path") >= 0 && chatSrc.indexOf('[path + ".translated"]: "",') >= 0, "他侧翻译菜单+编辑清译文（chat.js onUserMsgLongPress/saveEditUser）：译过了出「不翻译」、无 CJK 才出「翻译」（中文含 CJK 视为已懂不出项，微信对中文也不出；纯 emoji 无词同 v1.509 收窄口径），只有纯文字条出（视频/语音/图/表情/卡牌/骰子占位无字可翻同 v1.509 收窄家族，语音条微信同场景也不出翻译）、流式中不出（同她侧 v1.199 守卫块口径）；pick 分支接同款通用链 translateMsg/untranslateMsg（她侧 v1.199.0 先例，_renderIndex 对两侧消息都有零改直复）；saveEditUser 补清译文三件（m.translated + setData patch，她侧 saveEdit v1.635 同款先例——先翻译再改字灰字是旧文的译文挂着就错位；译文不落库 v1.199 口径，账本条目本就无此字段）");
+  ok("us.translate-wxml", chatWxml.indexOf('<view wx:if="{{item.msg.translated && !item.msg.recalled}}" class="translated">{{item.msg.translated}}</view>') >= 0, "他侧译文灰字渲染（chat.wxml user 气泡）：译文挂气泡内灰字（同微信译文追加在同气泡里），样式复用 .translated（与 .vt-block 完全同款 --wx-fg-sub+--wx-line，vt-block 是 user 气泡内绿底灰字现成先例 v1.410）；撤回灰字态不渲染（!item.msg.recalled 守卫同 vt-block 撤回收窄口径）；只存内存不落库重进即消");
 });
 
 asyncTests.push(async function testVoiceInput() {
