@@ -29,4 +29,26 @@ function backToCall() {
   return true;
 }
 
-module.exports = { findCall, backToCall };
+// 拨出前先收她的来电浮条（v1.623.0，微信来电浮层模态 同构）：来电浮条是页面内组件
+// 非模态——她来电振铃中他仍可 ⊕语音/⊕视频/资料页拨出第二通（双发起竞争）：两通同时
+// 挂着（她的浮条+他的拨出），30s 超时 callinMiss 在通话进行中把「未接听」灰字落进账本，
+// 与挂断落账的通话时长同页自相矛盾——正通着话的两人账里躺着「未接听」。微信同构：来
+// 电浮层是模态的，拨出前必须先处理她的来电——拨出=没接，按拒接同口径 callinDecline
+// 收走（停铃/清 30s 超时/收浮条/落「未接听」灰字），账本读作「她的未接来电行 + 他随后
+// 拨出的通话记录」两条并存，微信通话列表同构。栈内找到挂浮条的聊天实例就地调它的
+// callinDecline（接听/拒接同款页面方法原链，零新机制）；没有浮条返回 false 调用方照走
+//（单实例旧世界/离线测试宿主空栈恒 false 零行为变化）。
+function declineRinging() {
+  const pages = pageStack();
+  for (let i = pages.length - 1; i >= 0; i--) {
+    const p = pages[i];
+    if (p.route === "pages/chat/chat" && !p.unloaded && p.data && p.data.callin && p.data.callin.open &&
+        typeof p.callinDecline === "function") {
+      p.callinDecline();
+      return true;
+    }
+  }
+  return false;
+}
+
+module.exports = { findCall, backToCall, declineRinging };

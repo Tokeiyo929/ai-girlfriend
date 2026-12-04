@@ -159,6 +159,7 @@ Page({
 
   goCall() {
     if (callBridge.backToCall()) return; // 通话收起中再点入口=回那通电话，不叠第二通（v1.512.0）
+    callBridge.declineRinging(); // 拨出前收她的来电浮条（振铃中拨出=没接，v1.623.0 同 onPlusCall）
     wx.navigateTo({ url: "/pages/call/call", fail() {} });
   },
 

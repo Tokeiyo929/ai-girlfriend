@@ -438,6 +438,35 @@ async function run() {
   store.saveHistory(store.loadHistory().slice(0, pendBefore)); // 账本裁回原长
   await settle();
 
+  // v1.623.0 拨出前收她的来电浮条（通话同族第十五钉）：来电浮条是页面内组件非模态，
+  // 振铃中他仍可 ⊕语音/⊕视频/资料页拨出第二通（双发起竞争）——浮条不收 30s 后
+  // callinMiss 在通话进行中把「未接听」灰字落进账本，与挂断落账的通话时长同页自相
+  // 矛盾（正通着话的两人账里躺着「未接听」）。微信来电浮层是模态的，拨出前必须先
+  // 处理她的来电——拨出=没接，按拒接同口径 declineRinging 栈内找挂浮条的聊天实例
+  // 就地 callinDecline。真实页面实例挂浮条进栈：onPlusCall 先收浮条（callinDecline
+  // 原链落「未接听」灰字）再 navigateTo 拨出，账本读作「她的未接来电行+他随后拨出的
+  // 通话记录」两条并存；无浮条拨出照走（恒 false 零行为变化）。收场裁账同族口径。
+  const ringPage = openPage();
+  const ringBefore = store.loadHistory().length;
+  const realPagesDial = global.getCurrentPages;
+  const realNavDial = global.wx.navigateTo;
+  const navDials = [];
+  global.wx.navigateTo = ({ url }) => { navDials.push(url); };
+  ringPage.setData({ callin: { open: true, opener: "喂？", note: "她主动打来了语音电话", mode: "voice" } });
+  global.getCurrentPages = () => [{ route: "pages/chat/chat", unloaded: false, data: ringPage.data, callinDecline: () => ringPage.callinDecline() }];
+  ringPage.onPlusCall();
+  assert.equal(ringPage.data.callin.open, false, "拨出前浮条收走（拒接同口径原链）");
+  assert.ok(store.loadHistory().at(-1).content.indexOf("未接听") >= 0, "拨出=没接，未接听灰字落账");
+  assert.equal(navDials.at(-1), "/pages/call/call", "收完浮条照常拨出");
+  global.getCurrentPages = () => [{ route: "pages/chat/chat", unloaded: false, data: { callin: { open: false } } }];
+  ringPage.onPlusVideoCall();
+  assert.equal(navDials.at(-1), "/pages/call/call?mode=video", "无浮条拨出照走（恒 false 零行为变化）");
+  global.getCurrentPages = realPagesDial;
+  global.wx.navigateTo = realNavDial; // 收场撤 mock
+  ringPage.onUnload();
+  store.saveHistory(store.loadHistory().slice(0, ringBefore)); // 账本裁回原长
+  await settle();
+
   // v1.199.0 长按她的回复 → 翻译（微信长按→翻译同构）：外文消息出「翻译」项，译文灰字挂气泡内
   let translatedInput = "";
   const realTranslate = ai.translateText;

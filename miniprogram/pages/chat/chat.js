@@ -994,18 +994,24 @@ Page({
   },
 
   // 语音通话（v1.262.0，微信 →语音通话 同构）：⊕ 面板进全屏通话页；账本零直写，
-  // 挂断整段走 callTranscript 交接回这里统一入账（onShow consumeCallTranscript）
+  // 挂断整段走 callTranscript 交接回这里统一入账（onShow consumeCallTranscript）。
+  // 她来电振铃中再拨出先按拒接同口径收走浮条（v1.623.0，微信来电浮层模态同构）：
+  // 拨出=没接，浮条不收 30s 后 callinMiss 会在通话进行中落「未接听」灰字与挂断
+  // 落账的通话时长同页自相矛盾。
   onPlusCall() {
     this.dismissPlus({ stickerOpen: false, smileOpen: false, reactOpen: false, reactQuickOpen: false });
     if (callBridge.backToCall()) return; // 通话收起中再点入口=回那通电话，不叠第二通（v1.512.0）
+    callBridge.declineRinging(); // 拨出前收她的来电浮条（振铃中拨出=没接，v1.623.0）
     wx.navigateTo({ url: "/pages/call/call", fail() {} });
   },
 
   // 视频通话（v1.460.0，微信 ⊕→视频通话 同构）：同 onPlusCall 链进通话页带 mode=video
-  // 开视频态；账本交接同款零直写（挂断整段 callTranscript 回这里统一入账）
+  // 开视频态；账本交接同款零直写（挂断整段 callTranscript 回这里统一入账）；浮条收条
+  // 同款（v1.623.0）
   onPlusVideoCall() {
     this.dismissPlus({ stickerOpen: false, smileOpen: false, reactOpen: false, reactQuickOpen: false });
     if (callBridge.backToCall()) return; // 同上守卫：收起中的通话别被第二通盖掉（v1.512.0）
+    callBridge.declineRinging(); // 拨出前收她的来电浮条（振铃中拨出=没接，v1.623.0）
     wx.navigateTo({ url: "/pages/call/call?mode=video", fail() {} });
   },
 
