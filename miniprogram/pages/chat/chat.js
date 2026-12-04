@@ -472,12 +472,35 @@ Page({
     // 唯一最新（她的回复 finish 才落库，重读会抹掉流式气泡）不重读；非流式中双写不变量
     // 下内存=账本，漂移只来自另一实例——账本条数与内存（扣除不入账的失败气泡）不一致
     // 即重读装回（onLoad 同款 id 重排、msgSeq 对齐；内存独有的失败气泡尾部原位保留，
-    // 微信发送失败的消息留在会话里等重试同款）。单实例回页条数恒等，零触发零伤。
+    // 微信发送失败的消息留在会话里等重试同款）。单实例回页条数恒等、内容态恒等（v1.624.0
+    // 对位门），零触发零伤。
     if (!this.data.streaming && !this._variantsPending) {
       const cur = Array.isArray(this.messages) ? this.messages : [];
       const lost = cur.filter((m) => m && m.failed);
       const fresh = store.loadHistory();
-      if (fresh.length !== cur.length - lost.length) {
+      const base = cur.length - lost.length;
+      // 内容态对位门（v1.624.0，账本回同步同族第三处漂移）：撤回/贴表情回应/语音首播已听
+      // 是「条数恒等的原地落账」（recallMsg/onReactTap/onReactRemove/playVoice 四处
+      // saveHistory），条数守卫比不到——双实例栈里压顶实例撤回一条（账本已成灰字）、贴了
+      // 回应、点开她侧语音（账本已亮已听），挂断 backToChat（v1.604.0）落回沉底实例
+      // onShow：条数恒等零触发，气泡还挂着原文原图、没有回应、语音还挂未听浅色，页面与
+      // 账本自相矛盾，重启才跳对。微信同构：切会话回来消息形态以账本为准（撤回灰字/回应
+      // 在/已听不灰），不会「撤回要重启才生效」。修法（零新机制，对位浅比较一处）：条数
+      // 门旁挂第二门——fresh 与内存扣除尾部失败气泡后按序对位，逐条比四处原地落账写的
+      // 可见字段并集，任一不等即走同一重读装回链（原链 id 重排/msgSeq 对齐/setMessages
+      // 全带出）。账本读本来就全量，O(n) 浅比较零边际；单实例回页内存=账本恒等零触发零伤。
+      let drifted = false;
+      if (fresh.length === base) {
+        for (let i = 0; i < base; i++) {
+          const c = cur[i] || {}, f = fresh[i] || {};
+          if ((c.content || "") !== (f.content || "") || !!c.recalled !== !!f.recalled ||
+              (c.imgPath || "") !== (f.imgPath || "") || (c.videoPath || "") !== (f.videoPath || "") ||
+              (c.voicePath || "") !== (f.voicePath || "") || (c.quote || "") !== (f.quote || "") ||
+              (c.editBack || "") !== (f.editBack || "") || (c.reaction || "") !== (f.reaction || "") ||
+              !!c.played !== !!f.played) { drifted = true; break; }
+        }
+      }
+      if (fresh.length !== base || drifted) {
         const merged = fresh.concat(lost).map((m, i) => Object.assign({}, m, { id: "m" + (i + 1) }));
         this.msgSeq = merged.length + 1;
         this.setMessages(merged);

@@ -6374,8 +6374,16 @@ asyncTests.push(async function testV1303() {
   ok(
     "sync.drift",
     chatSrc.indexOf("const lost = cur.filter((m) => m && m.failed);") >= 0 &&
-      chatSrc.indexOf("if (fresh.length !== cur.length - lost.length) {") >= 0
+      chatSrc.indexOf("const base = cur.length - lost.length;") >= 0 &&
+      chatSrc.indexOf("if (fresh.length !== base || drifted) {") >= 0
   ); // 条数对账扣除不入账的失败气泡——单实例回页条数恒等零触发，双实例漂移即重读
+  ok(
+    "sync.content",
+    chatSrc.indexOf("if (fresh.length === base) {") >= 0 &&
+      chatSrc.indexOf("!!c.recalled !== !!f.recalled") >= 0 &&
+      chatSrc.indexOf("(c.reaction || \"\") !== (f.reaction || \"\")") >= 0 &&
+      chatSrc.indexOf("!!c.played !== !!f.played") >= 0
+  ); // 内容态对位门（v1.624.0，账本回同步同族第三处漂移）：撤回/贴表情回应/语音首播已听是「条数恒等的原地落账」（recallMsg/onReactTap/onReactRemove/playVoice 四处 saveHistory），条数守卫比不到——双实例栈里压顶实例撤回一条（账本已成灰字）/贴了回应/点开她侧语音（账本已亮已听），挂断 backToChat 落回沉底实例 onShow 条数恒等零触发，气泡挂原文原图、没有回应、语音还挂未听浅色，重启才跳对；对位浅比较四处写的可见字段并集，任一不等走同一重读装回链，账本读本来就全量 O(n) 零边际
   ok(
     "sync.reload",
     chatSrc.indexOf("const merged = fresh.concat(lost).map((m, i) => Object.assign({}, m, { id: \"m\" + (i + 1) }));") >= 0 &&

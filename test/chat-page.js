@@ -877,6 +877,40 @@ async function run() {
   assert.equal(c.data.chatBgSrc, "", "重置回默认同步");
   c.onUnload();
 
+  // v1.624.0 双实例内容态回同步（v1.605.0/v1.618.0 账本回同步同族第三处漂移）：撤回/贴表情
+  // 回应/语音首播已听都是「条数恒等的原地落账」（条数守卫比不到）——压顶实例撤回一条（账本
+  // 已成灰字）、贴了回应、点开她侧语音（账本已亮），挂断 backToChat 落回沉底实例 onShow：
+  // 气泡形态以账本为准（微信切会话回来撤回灰字/回应在/已听不灰），不重启也跳对。
+  const d = openPage(); // 沉底实例
+  sendText(d, "等下撤回这条");
+  await settle();
+  streams.at(-1).onFinish("她回了句关键话");
+  await settle();
+  await settle();
+  d.messages.push({ id: "m" + d.msgSeq++, role: "ai", content: "[语音]", voicePath: "/tmp/voice-drift.mp3", played: false, ts: Date.now() });
+  store.saveHistory(d.messages); // 她侧语音条落账（v1.521.0 未听口径 played:false 入库）
+  const dFrozenLen = d.messages.length; // 沉底实例内存冻结（此后原地落账条数恒等）
+  const driftedLedger = store.loadHistory().map((m) => Object.assign({}, m)); // 模拟压顶实例读账
+  const dMine = driftedLedger.find((m) => m.content === "等下撤回这条");
+  dMine.content = "你撤回了一条消息";
+  dMine.recalled = true;
+  dMine.recalledAt = Date.now();
+  dMine.editBack = "等下撤回这条"; // recallMsg 原地落账写集（灰字+蓝字重新编辑锚）
+  driftedLedger.find((m) => m.content === "她回了句关键话").reaction = "🌸"; // onReactTap 原地落账
+  driftedLedger.find((m) => m.voicePath === "/tmp/voice-drift.mp3").played = true; // playVoice 首播已听原地落账
+  store.saveHistory(driftedLedger);
+  assert.equal(d.messages.length, dFrozenLen, "沉底实例内存冻结（条数恒等，条数守卫接不住）");
+  d.onShow(); // 挂断 backToChat：内容态对位门触发同一重读装回链
+  assert.equal(d.messages.length, dFrozenLen, "重读装回条数不变（账本同账）");
+  const dRecalled = d.messages.find((m) => m.editBack === "等下撤回这条");
+  assert.ok(dRecalled && dRecalled.recalled && dRecalled.content === "你撤回了一条消息", "撤回灰字装回沉底实例");
+  assert.equal(d.messages.find((m) => m.content === "她回了句关键话").reaction, "🌸", "回应装回沉底实例");
+  assert.equal(d.messages.find((m) => m.voicePath === "/tmp/voice-drift.mp3").played, true, "已听装回沉底实例");
+  const dShow = JSON.stringify(d.messages);
+  d.onShow(); // 对位恒等（内存=账本）：零触发不重排
+  assert.equal(JSON.stringify(d.messages), dShow, "内容态恒等零触发");
+  d.onUnload(); // 双实例用例收场照 baseline 纪律：onLoad 挂的真实 30s 提醒 interval 不清则进程不退
+
   // 流式守卫：流式中她的回复还没落库，内存是唯一最新——重读会抹掉流式气泡，onShow 跳过同步
   const a2 = openPage();
   sendText(a2, "流式中的话");
