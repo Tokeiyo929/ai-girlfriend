@@ -483,6 +483,14 @@ Page({
         this.setMessages(merged);
       }
     }
+    // 双实例背景回同步（v1.618.0，账本回同步同族第二处漂移）：背景只在 onLoad 读一次——
+    // 收起悬浮双实例栈里 chat(1) 沉底内存冻结在进通话时刻，通话中 chat(3) 换了背景（或
+    // 重置回默认），挂断 backToChat（v1.604.0）落回 chat(1) onShow 显示的还是旧背景，
+    // store 里已是新值（重启才跳对）。微信背景是即时设置——回页所见与 store 真值恒等；
+    // storage 读便宜，不等才 setData（单实例恒等零触发零伤，不进上面 streaming 守卫块——
+    // 背景无流式覆盖顾虑，其余会话级开关本就用时现读无此漂移）。
+    const bgSrc = store.loadChatBg();
+    if (this.data.chatBgSrc !== bgSrc) this.setData({ chatBgSrc: bgSrc });
     // 以下是新消息（v1.550.0，微信回会话未读分割线 同构；v1.552.0 锚源升级 lastSeen）：
     // 重判「上次看到哪」——lastSeen（贴底看到最新时存的账尾 ts）之后她先落账的话
     // （上次会话 hidden 期间落的/冷启带账/补扫/夜间挂账补回）首条上方插灰字行；

@@ -700,6 +700,21 @@ async function run() {
   a.onUnload();
   b.onUnload(); // 双实例用例收场照 baseline 纪律：onLoad 挂的真实 30s 提醒 interval 不清则进程不退
 
+  // v1.618.0 双实例背景回同步（v1.605.0 账本回同步同族第二处漂移）：背景只在 onLoad 读一次
+  // （store.loadChatBg）——收起悬浮双实例栈里沉底实例内存冻结在进通话时刻，通话中在另一实例
+  // 的聊天信息浮层换/重置了背景，挂断 backToChat（v1.604.0）落回沉底实例 onShow：账本对账
+  // 条数恒等零触发（消息没动），背景却停在旧图，store 里已是新值，重启才跳对。微信背景是
+  // 即时设置——回页所见与 store 真值恒等。
+  const c = openPage();
+  store.saveChatBg("/test/aigf_bg/bgB.jpg"); // 通话中另一实例浮层里换的背景（store 已是新值）
+  assert.notEqual(c.data.chatBgSrc, "/test/aigf_bg/bgB.jpg", "沉底实例内存冻结旧背景");
+  c.onShow(); // 挂断 backToChat：背景对账不等即装回
+  assert.equal(c.data.chatBgSrc, "/test/aigf_bg/bgB.jpg", "store 新背景装回沉底实例");
+  store.saveChatBg(""); // 浮层「恢复默认背景」同款
+  c.onShow();
+  assert.equal(c.data.chatBgSrc, "", "重置回默认同步");
+  c.onUnload();
+
   // 流式守卫：流式中她的回复还没落库，内存是唯一最新——重读会抹掉流式气泡，onShow 跳过同步
   const a2 = openPage();
   sendText(a2, "流式中的话");

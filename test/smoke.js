@@ -6350,6 +6350,11 @@ asyncTests.push(async function testV1303() {
     "sync.position",
     chatSrc.indexOf("// 双实例账本回同步（v1.605.0") < chatSrc.indexOf("this._newBase = this.resolveNewBase();")
   ); // 回同步在未读快照之前（无参 resolveNewBase 全文件唯此一处）——快照吃的是装回后的账，补看判尾不误判
+  ok(
+    "sync.bg",
+    chatSrc.indexOf("const bgSrc = store.loadChatBg();") >= 0 &&
+      chatSrc.indexOf("if (this.data.chatBgSrc !== bgSrc) this.setData({ chatBgSrc: bgSrc });") >= 0
+  ); // 双实例背景回同步（v1.618.0，账本回同步同族第二处漂移）：背景只在 onLoad 读一次，onShow 对账不等即装回——通话中另一实例浮层换/重置背景，挂断落回沉底实例不重启也跳对
 
   // ---- me.*：我的资料（头像昵称）----
   delete storage.aigf_me;
