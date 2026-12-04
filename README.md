@@ -80,6 +80,13 @@ node ci/capture-devtools-cdp.js ci/output/uitest/devtools-phone-dpr3.png --paren
 
 脚本读取 `.simulator` 的实际 DOM 边界，只裁剪手机画布，不会把开发者工具外围缩略图当成页面截图。直接抓 WebView 会得到黑帧，这是当前开发者工具的合成层限制。
 
+要验证出泡/淡出这类时序态（模拟器画布不吃合成 wheel/drag 事件），用驱动器连「小程序逻辑层」直调页面方法，再抓宿主合成层截图。开发者工具壳需带调试端口启动（`cli auto --auto-port` 只给 WS 不给 HTTP）：
+
+```powershell
+powershell -Command "Start-Process 'D:/Tencent/微信web开发者工具/微信开发者工具.exe' -ArgumentList '--remote-debugging-port=9333'"
+node ci/drive-devtools.js ci/output/uitest/shot.png --eval "..." --delay 700
+```
+
 ## 预览与上传
 
 上传脚本需要 `miniprogram-ci`（支持全局安装）和微信公众平台下载的代码上传私钥。私钥放在 `ci/profiles/private.<appid>.key`，其中 `<appid>` 取自 `miniprogram/project.config.json`。
