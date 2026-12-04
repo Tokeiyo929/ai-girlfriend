@@ -11,7 +11,7 @@
 //（落过去账本留痕），两者语义分开。未打分的旧条目按默认 3 参与比较。
 const budget = require("./budget");
 const storage = require("../platform/storage");
-const http = require("../platform/http");
+const ai = require("./ai");
 const historySearch = require("./historySearch");
 const MEMORY_KEY = "aigf_memory";
 const PAST_KEY = "aigf_memory_past";
@@ -178,59 +178,34 @@ function parseOps(content) {
 // v1.396.0 纠偏重试（instructor Fixing retries 同构）：输出不是合法 JSON 时，把坏输出
 // 连同纠偏指令追加进对话再请求一次（最多一次）——记忆是核心资产，坏 JSON=整轮提炼
 // 静默丢失；纠偏轮只针对格式错误，网络失败不重试（瞬时故障重试成功率低还拖时）。
+async function completeJson(settings, prompt, correction, parse) {
+  const messages = [{ role: "user", content: prompt }];
+  const text = await ai.complete(settings, { messages, temperature: 0.2 });
+  if (text === null) return null;
+  const parsed = parse(text);
+  if (parsed) return parsed;
+  messages.push({ role: "assistant", content: text }, { role: "user", content: correction });
+  return parse(await ai.complete(settings, { messages, temperature: 0.2 }));
+}
+
 function consolidate(settings, memoryList, exchange) {
-  return new Promise((resolve) => {
-    const lines = memoryList.map((m) => "- " + m.text).join("\n") || "（空）";
-    const prompt =
-      "你在维护聊天数字人对对方这个人的长期记忆库。\n" +
-      "当前记忆列表：\n" + lines + "\n\n" +
-      "最新对话：\n" + exchange + "\n\n" +
-      "对照列表输出变更，只输出 JSON：{\"add\":[{\"text\":\"新事实\",\"w\":3}],\"del\":[\"已经过时的旧事实原文\"]}\n" +
-      "规则：记稳定的事，也记具体的日常细节（v1.178.0 记忆贪婪化：口味常吃的菜、项目名与在做的功能、朋友同事的外号、装备习惯、正在忙的事、他说过的原话梗，都算可记的日常稳定细节）；" +
-      "add 每条带 w=重要级 1-5（身体状况、过敏、家人朋友、生日忌日、重要约定=5；工作学业、所在城市、明确喜好=3-4；日常细节=1-2），" +
-      "具体细节比抽象概括值钱（「他常吃食堂二楼的麻辣香锅」比「他爱吃辣」好记），但编不出来的一律不记；" +
-      "他提到所在城市/搬家/去哪时必须记下位置事实（如「他在北京工作」「他月底去上海出差」），地点专名一字不差、带时间词，" +
-      "旧住址与新住址冲突时把旧条目放进 del；" +
-      "不记寒暄、玩笑和你自己说的话；一条一句、简洁，用「他」开头的第三人称，如「他在杭州做程序员」「他对花生过敏」；" +
-      "add 最多 3 条，没有值得记的就输出空数组；新信息与旧条目冲突/过时时，把旧条目原文放进 del。";
-    const FIX =
-      "你上一条回复不是合法 JSON，无法解析。重新对照上面的规则，只输出 JSON：" +
-      "{\"add\":[{\"text\":\"新事实\",\"w\":3}],\"del\":[\"旧事实原文\"]}，不要任何解释或多余文字。";
-    let retried = false;
-    const ask = (msgs) => {
-      http.request({
-        url: settings.apiBase,
-        method: "POST",
-        timeout: 60000,
-        header: {
-          "content-type": "application/json",
-          "X-Pin": settings.bridgePin || ""
-        },
-        data: {
-          model: settings.model,
-          messages: msgs,
-          stream: false,
-          temperature: 0.2
-        },
-        success(res) {
-          let out = null;
-          try {
-            out = parseOps(res.data.choices[0].message.content);
-          } catch (e) {
-            out = null;
-          }
-          if (out || retried) return resolve(out);
-          retried = true;
-          const bad = String((res.data.choices[0].message && res.data.choices[0].message.content) || "");
-          ask(msgs.concat([{ role: "assistant", content: bad }, { role: "user", content: FIX }]));
-        },
-        fail() {
-          resolve(null);
-        }
-      });
-    };
-    ask([{ role: "user", content: prompt }]);
-  });
+  const lines = memoryList.map((m) => "- " + m.text).join("\n") || "（空）";
+  const prompt =
+    "你在维护聊天数字人对对方这个人的长期记忆库。\n" +
+    "当前记忆列表：\n" + lines + "\n\n" +
+    "最新对话：\n" + exchange + "\n\n" +
+    "对照列表输出变更，只输出 JSON：{\"add\":[{\"text\":\"新事实\",\"w\":3}],\"del\":[\"已经过时的旧事实原文\"]}\n" +
+    "规则：记稳定的事，也记具体的日常细节（v1.178.0 记忆贪婪化：口味常吃的菜、项目名与在做的功能、朋友同事的外号、装备习惯、正在忙的事、他说过的原话梗，都算可记的日常稳定细节）；" +
+    "add 每条带 w=重要级 1-5（身体状况、过敏、家人朋友、生日忌日、重要约定=5；工作学业、所在城市、明确喜好=3-4；日常细节=1-2），" +
+    "具体细节比抽象概括值钱（「他常吃食堂二楼的麻辣香锅」比「他爱吃辣」好记），但编不出来的一律不记；" +
+    "他提到所在城市/搬家/去哪时必须记下位置事实（如「他在北京工作」「他月底去上海出差」），地点专名一字不差、带时间词，" +
+    "旧住址与新住址冲突时把旧条目放进 del；" +
+    "不记寒暄、玩笑和你自己说的话；一条一句、简洁，用「他」开头的第三人称，如「他在杭州做程序员」「他对花生过敏」；" +
+    "add 最多 3 条，没有值得记的就输出空数组；新信息与旧条目冲突/过时时，把旧条目原文放进 del。";
+  const FIX =
+    "你上一条回复不是合法 JSON，无法解析。重新对照上面的规则，只输出 JSON：" +
+    "{\"add\":[{\"text\":\"新事实\",\"w\":3}],\"del\":[\"旧事实原文\"]}，不要任何解释或多余文字。";
+  return completeJson(settings, prompt, FIX, parseOps);
 }
 
 // ---- 记忆整理（v1.19.0 她做梦，Letta dreaming 精神）：账本会积累碎片/重复
@@ -270,52 +245,17 @@ function parseTidy(content) {
 // v1.397.0 纠偏重试（v1.396.0 consolidate 同款）：坏 JSON 追加纠偏指令再请求一次（最多一次），
 // 整轮做梦整理白跑=60 条账白送 LLM；网络 fail 保持原语义不重试。
 function tidy(settings, memoryList) {
-  return new Promise((resolve) => {
-    const lines = (memoryList || []).map((m) => "- " + m.text).join("\n") || "（空）";
-    const prompt =
-      "你在整理聊天数字人对对方这个人的长期记忆库，这份列表聊得越久越乱。\n" +
-      "当前记忆列表：\n" + lines + "\n\n" +
-      "整理规则：合并重复/互相包含的条目（保留信息更全的那条说法）；删掉寒暄琐事和已经过时的；" +
-      "没有冲突的事实一字不改（地点专名、称呼、数字都不能变）；不发明列表里没有的新事实；" +
-      "一条一句、用「他」开头的第三人称。只输出 JSON 字符串数组，如 [\"他在杭州做程序员\",\"他对花生过敏\"]。";
-    const FIX =
-      "你上一条回复不是合法 JSON，无法解析。重新对照上面的规则，只输出 JSON 字符串数组，" +
-      "如 [\"他在杭州做程序员\",\"他对花生过敏\"]，不要任何解释或多余文字。";
-    let retried = false;
-    const ask = (msgs) => {
-      http.request({
-        url: settings.apiBase,
-        method: "POST",
-        timeout: 60000,
-        header: {
-          "content-type": "application/json",
-          "X-Pin": settings.bridgePin || ""
-        },
-        data: {
-          model: settings.model,
-          messages: msgs,
-          stream: false,
-          temperature: 0.2
-        },
-        success(res) {
-          let out = null;
-          try {
-            out = parseTidy(res.data.choices[0].message.content);
-          } catch (e) {
-            out = null;
-          }
-          if (out || retried) return resolve(out);
-          retried = true;
-          const bad = String((res.data.choices[0].message && res.data.choices[0].message.content) || "");
-          ask(msgs.concat([{ role: "assistant", content: bad }, { role: "user", content: FIX }]));
-        },
-        fail() {
-          resolve(null);
-        }
-      });
-    };
-    ask([{ role: "user", content: prompt }]);
-  });
+  const lines = (memoryList || []).map((m) => "- " + m.text).join("\n") || "（空）";
+  const prompt =
+    "你在整理聊天数字人对对方这个人的长期记忆库，这份列表聊得越久越乱。\n" +
+    "当前记忆列表：\n" + lines + "\n\n" +
+    "整理规则：合并重复/互相包含的条目（保留信息更全的那条说法）；删掉寒暄琐事和已经过时的；" +
+    "没有冲突的事实一字不改（地点专名、称呼、数字都不能变）；不发明列表里没有的新事实；" +
+    "一条一句、用「他」开头的第三人称。只输出 JSON 字符串数组，如 [\"他在杭州做程序员\",\"他对花生过敏\"]。";
+  const FIX =
+    "你上一条回复不是合法 JSON，无法解析。重新对照上面的规则，只输出 JSON 字符串数组，" +
+    "如 [\"他在杭州做程序员\",\"他对花生过敏\"]，不要任何解释或多余文字。";
+  return completeJson(settings, prompt, FIX, parseTidy);
 }
 
 // 应用整理结果：全量替换现行账本。两条保险丝——空结果=整理疑似失败不动；
@@ -397,39 +337,12 @@ function saveProfile(profile) {
 
 // 每 8 次提炼刷新一次画像；失败返回 null（静默跳过）
 function refreshProfile(settings, profile, memoryList) {
-  return new Promise((resolve) => {
-    const lines = memoryList.slice(-40).map((m) => "- " + m.text).join("\n") || "（暂无）";
-    const prompt =
-      "你根据长期记忆更新对对方这个人的理解画像：120 字内、第三人称「他」，" +
-      "写性格脾气、相处方式、在意的事、雷点、最近的状况。只输出画像正文，不要任何解释。\n" +
-      "当前画像：" + (profile || "（空）") + "\n长期记忆：\n" + lines;
-    http.request({
-      url: settings.apiBase,
-      method: "POST",
-      timeout: 60000,
-      header: {
-        "content-type": "application/json",
-        "X-Pin": settings.bridgePin || ""
-      },
-      data: {
-        model: settings.model,
-        messages: [{ role: "user", content: prompt }],
-        stream: false,
-        temperature: 0.4
-      },
-      success(res) {
-        try {
-          const text = (res.data.choices[0].message.content || "").trim();
-          resolve(text || null);
-        } catch (e) {
-          resolve(null);
-        }
-      },
-      fail() {
-        resolve(null);
-      }
-    });
-  });
+  const lines = memoryList.slice(-40).map((m) => "- " + m.text).join("\n") || "（暂无）";
+  const prompt =
+    "你根据长期记忆更新对对方这个人的理解画像：120 字内、第三人称「他」，" +
+    "写性格脾气、相处方式、在意的事、雷点、最近的状况。只输出画像正文，不要任何解释。\n" +
+    "当前画像：" + (profile || "（空）") + "\n长期记忆：\n" + lines;
+  return ai.complete(settings, { messages: [{ role: "user", content: prompt }], temperature: 0.4 });
 }
 
 // 注入系统提示词的记忆块：画像 + 带记录时间的记忆 + 过去账本（v1.18.0 她记得变：

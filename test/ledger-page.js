@@ -147,7 +147,7 @@ async function settingsSaveWindow() {
   reset();
   config.saveSettings({ ...config.loadSettings(), think: true, effort: "high", contextLimit: 20, temperature: 0.5 });
   const page = openPage(settingsPage);
-  assert.equal(page.data.form.think, true, "onShow 冻结快照装的是开页时账本");
+  assert.equal(page.data.thinkOn, true, "onShow 冻结快照装的是开页时账本");
   // 收起悬浮双实例栈：另一实例此刻把 think 翻 false、effort 改 low、contextLimit 改 40——本页 form 快照里看不见
   config.saveSettings({ ...config.loadSettings(), think: false, effort: "low", contextLimit: 40 });
   // 本页只动 effort（页内编辑 setData 口原样），没动 think/contextLimit/temperature
@@ -166,6 +166,16 @@ async function settingsSaveWindow() {
   const after2 = config.loadSettings();
   assert.equal(after2.effort, before.effort, "零编辑整包语义原样：effort 落当下值");
   assert.equal(after2.think, before.think, "零编辑整包语义原样：think 落当下值");
+
+  config.saveSettings({ personaRemark: "小橘", model: "旧模型", apiBase: "旧地址", personaPrompt: "旧人设" });
+  const remarked = config.loadSettings();
+  assert.equal(remarked.personaName, "小橘");
+  assert.equal(remarked.model, config.DEFAULTS.model);
+  assert.equal(remarked.personaPrompt, config.DEFAULTS.personaPrompt);
+  assert.notEqual(remarked.apiBase, "旧地址");
+  assert.equal(remarked.contextLimit, 40);
+  config.saveSettings({ personaRemark: "" });
+  assert.equal(config.loadSettings().personaName, config.DEFAULTS.personaName);
 }
 
 (async () => {

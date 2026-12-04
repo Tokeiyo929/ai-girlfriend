@@ -2,7 +2,7 @@
 
 const config = require("./config"); // v1.422.0 聊天上云：聊天可用判定统一走 config.chatReady
 const storage = require("../platform/storage");
-const http = require("../platform/http");
+const ai = require("./ai");
 
 // 她的照片记忆（v1.24.0，mem0 两段式 + GA/ai-town recency 精神）：他给她发照片，
 // vision 描述完成后提炼成一条第三人称短记忆（mem0 的 parse_vision_messages 同构——
@@ -51,33 +51,7 @@ function llmPrompt(desc) {
 }
 
 function llmAsk(settings, prompt) {
-  return new Promise((resolve) => {
-    http.request({
-      url: settings.apiBase,
-      method: "POST",
-      timeout: 60000,
-      header: {
-        "content-type": "application/json",
-        "X-Pin": settings.bridgePin || ""
-      },
-      data: {
-        model: settings.model,
-        messages: [{ role: "user", content: prompt }],
-        stream: false,
-        temperature: 0.3
-      },
-      success(res) {
-        try {
-          resolve((res.data.choices[0].message.content || "").trim() || null);
-        } catch (e) {
-          resolve(null);
-        }
-      },
-      fail() {
-        resolve(null);
-      }
-    });
-  });
+  return ai.complete(settings, { messages: [{ role: "user", content: prompt }], temperature: 0.3 });
 }
 
 // 提炼出的记忆文本校验：剥引号，4~18 字，不带数字/链接（prompt 卫生）；不合格 null

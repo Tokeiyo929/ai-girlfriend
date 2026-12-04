@@ -46,27 +46,9 @@ function loadBridgeBase() {
   return DEFAULT_BRIDGE;
 }
 
-function saveBridgeBase(v) {
-  try {
-    storage.set(BRIDGE_KEY, String(v || "").trim() || DEFAULT_BRIDGE);
-  } catch (e) {
-    // storage 异常静默
-  }
-}
-
-// X-Pin 鉴权存取（v1.425.0 零配置化）：没配/配空一律落内置默认（同上，与 Worker AIGF_PIN
-// 同值）——设置页存空也不会把聊天掐死；本地 server 免鉴权，多发的头它不看。
 function loadBridgePin() {
   const v = storage.get(PIN_KEY);
   return typeof v === "string" && v ? v : DEFAULT_BRIDGE_PIN;
-}
-
-function saveBridgePin(v) {
-  try {
-    storage.set(PIN_KEY, String(v || "").trim());
-  } catch (e) {
-    // storage 异常静默
-  }
 }
 
 // 增量同步水位（v1.180.0）：服务端 ?since= 过滤 ts >= since，两端同语义。
@@ -510,9 +492,7 @@ module.exports = {
   DEFAULT_BRIDGE,
   DEFAULT_BRIDGE_PIN,
   loadBridgeBase,
-  saveBridgeBase,
   loadBridgePin,
-  saveBridgePin,
   loadSyncTs,
   saveSyncTs,
   autoSync,

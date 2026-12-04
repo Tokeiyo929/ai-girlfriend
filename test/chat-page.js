@@ -2,7 +2,6 @@
 const assert = require("node:assert/strict");
 const config = require("../miniprogram/utils/config");
 const flow = require("../miniprogram/utils/chatFlow");
-const schedule = require("../miniprogram/utils/schedule");
 const ai = require("../miniprogram/utils/ai");
 const store = require("../miniprogram/utils/store");
 
@@ -71,10 +70,8 @@ Object.assign(flow, {
   maybeUnsay: () => null, maybeDice: () => null, maybeCallin: () => null, maybeContact: () => null, maybeHerloc: () => null, maybeSong: () => null, maybeHerFile: () => null, maybeHerLink: () => null,
   // v1.404 输入前迟滞睡在假 setTimeout 里永不醒（resolve 被 parked），开局轮永远开不出流——
   // chat.js 迟滞 0 直接开流（jitter 零长退化同款），这里 stub 0 拿回 v1.403 前的同步语义；
-  // 硬睡窗同理掐掉防夜间跑测全轮静默挂账（isAsleepAt 真 23:30–8:00 拦开局轮）
   typingLag: () => 0, typingJitter: () => ({ blink: false, quietMs: 0, onMs: 0, offMs: 0 })
 });
-schedule.isAsleepAt = () => false;
 ai.chatStream = (callbacks) => {
   // 与生产 ai.js 同构：abort 除置标志外还要带出 onError("已取消") 走 finish
   // （失败气泡+streaming 复位+reason=已取消 不自动重试），光置标志会卡死流式态
@@ -142,8 +139,16 @@ async function clearActiveChat(chat) {
   assert.deepEqual(store.loadGallery(), album);
   chat.onShow();
   assert.deepEqual(chat.data.renderList, []);
-  sendText(chat, "新聊天");
-  await settle();
+  const now = Date.now;
+  Date.now = () => new Date(2026, 11, 5, 1, 0).getTime();
+  const beforeNightSend = streams.length;
+  try {
+    sendText(chat, "新聊天");
+    await settle();
+  } finally {
+    Date.now = now;
+  }
+  assert.equal(streams.length, beforeNightSend + 1, "凌晨也应发起聊天请求");
   const next = streams.at(-1);
   assert.deepEqual(next.ingredients.messages.map((msg) => msg.content), ["新聊天"]);
   next.onFinish("新回复");
@@ -1065,21 +1070,14 @@ async function run() {
   assert.equal(mu.data.multiOpen, true, "守卫早退不收面板");
   mu.onUnload();
 
-  // v1.631.0 清空聊天记录挂账跟着清（pin/lastSeen 孤儿同款）：挂账是「他发了话她没回上」
-  // 的凭证，指向账本里的具体消息——clean 订阅清了 quote/pin/lastSeen/草稿/摘要，唯独漏了
-  // 挂账：clean 的 cancelPending 弃轮不落账，exitPending 原地存活；夜里重发一条
-  // sleepPend = load() || 新建，count 累积在旧 ts 上（ts 不更新），睡醒补看「你在我睡着的
-  // 时候（旧时刻）发来的消息」指向账里已被清掉的消息，她的话与账本自相矛盾。微信同构：
-  // 清空聊天记录后一切归零，不存在指向已删消息的欠回复语义。
+  // 清空聊天也要清掉对已删除消息的待回复标记。
   const cl = openPage();
   sendText(cl, "清空前挂账的话");
   await settle();
   streams.at(-1).onDelta("还", "还没回上"); // 轮没走完他就清账（清账弃轮同款场景）
   assert.ok(store.loadExitPending(), "离开挂账已挂（requestAi 开局即挂）");
-  store.saveSleepPending({ ts: Date.now() - 3600000, count: 1 }); // 模拟睡前挂账共存（夜里发的凭证）
   store.clearHistory(); // 两个清空入口（聊天信息/设置）同走 store.clearHistory→订阅链
   assert.equal(store.loadExitPending(), null, "清空后离开挂账跟着清");
-  assert.equal(store.loadSleepPending(), null, "清空后睡前挂账跟着清（count 累积链断在源头）");
   const clStreams = streams.length;
   cl.onShow(); // 弃轮回页：账空尾条 null，补看/补回门不再有旧挂账可消费
   assert.equal(streams.length, clStreams, "挂账已清，回页不开补看轮回应不存在的消息");

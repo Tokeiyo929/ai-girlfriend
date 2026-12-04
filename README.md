@@ -35,12 +35,15 @@ module.exports = {
 npm --prefix test test
 ```
 
-Windows 开发者工具实测需要已登录的 IDE、已开启的服务端口，以及能访问项目内网测试模型的环境。先设置测试密钥环境变量 `VLLM_API_KEY`，再运行以下命令。
+Windows 模拟器测试需要已登录的微信开发者工具和已开启的服务端口。脚本使用临时项目副本和本地 bridge 验证发送、流式回复、鉴权失败、重试和资料备注。
 
 ```sh
 npm ci --prefix test
-node test/with-test-secret.js "node test/automator.run.js"
+node test/automator.run.js
+node test/automator.run.js --live
 ```
+
+`--live` 会额外用合成消息验证默认公网 bridge 和真实模型。若开发者工具仍指向已停止的本地 bridge，请在调试控制台执行 `wx.removeStorageSync('aigf_bridge_base')` 后重新编译。
 
 开发者工具的 `App.captureScreenshot` 只返回 CSS 像素，细节检查使用 Electron 宿主的 CDP compositor surface。开发者工具开启自动化端口后运行：
 
@@ -83,11 +86,11 @@ node ci/capture-devtools-cdp.js ci/output/uitest/devtools-phone-dpr3.png --paren
 
 ```sh
 node ci/upload-miniprogram.js --preview
-node ci/upload-miniprogram.js --version 1.429.14 --desc "本次改动说明" --robot 3
+node ci/upload-miniprogram.js --version 1.648.0 --desc "本次改动说明" --robot 3
 ```
 
 第一条命令生成 `ci/output/preview-qr.png`，供体验成员或管理员扫码。第二条命令上传开发版本，执行时填写本次的实际版本号和说明。本项目使用机器人 3，与山河手帖等项目共用 AppID。上传会更新后台开发版本，切换体验版会影响其他项目的体验入口。
 
 ## 版本记录
 
-当前版本为 v1.647.0。完整的历史实现记录见 [`docs/changelog.md`](docs/changelog.md)。
+当前工作区版本为 v1.648.0。完整的历史实现记录见 [`docs/changelog.md`](docs/changelog.md)。

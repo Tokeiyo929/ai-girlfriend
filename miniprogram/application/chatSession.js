@@ -75,7 +75,7 @@ function retryHistory(messages, continuing) {
 function finalContent(options) {
   const o = options || {};
   if (o.continuing) return (o.base || "") + (o.finalText || "");
-  if (o.failed) return o.finalText || "呜……网络好像开小差了，点我重试";
+  if (o.failed) return o.finalText || (o.reason || "聊天回复失败") + "，点我重试";
   return o.finalText || "";
 }
 

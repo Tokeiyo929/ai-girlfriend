@@ -1,5 +1,5 @@
 const storage = require("../platform/storage");
-const http = require("../platform/http");
+const ai = require("./ai");
 // 情绪状态引擎（v1.2.0 地基）：状态结构 + 持久化 + 时间衰减回基线。
 // 取向（情感计算通行做法）：valence（心情好坏）× energy（活力）两轴 + closeness（亲密度，长线慢变量）；
 // 衰减用指数回基线（虚拟宠物类的成熟模式）：距上次更新的时间越久，越靠近她的性格基线。
@@ -506,7 +506,7 @@ const LLM_KINDS = {
   none: { dv: 0, de: 0, why: "" }
 };
 
-function appraiseWithLlm(settings, text, reply, moodState) {
+async function appraiseWithLlm(settings, text, reply, moodState) {
   const stateDesc = moodState
     ? "她此刻心情档位是「" + (TIERS[moodTier(moodState).index] || TIERS[2]).name + "」。\n"
     : "";
@@ -520,47 +520,29 @@ function appraiseWithLlm(settings, text, reply, moodState) {
     "类别只限：sweet(甜言) praise(真心夸) caring(真诚关心) sarcastic(阴阳怪气) " +
     "dismiss(否定感受) compare(拿人比较) cold(冷淡) none(没有冲击)\n" +
     "字面意思明显的消息输出 none。只输出 JSON：{\"kind\":\"类别\",\"intensity\":0到1的小数,\"why\":\"10字内原因，可空\"}";
-  return new Promise((resolve) => {
-    http.request({
-      url: settings.apiBase,
-      method: "POST",
-      timeout: 30000,
-      header: {
-        "content-type": "application/json",
-        "X-Pin": settings.bridgePin || ""
-      },
-      data: {
-        model: settings.model,
-        messages: [{ role: "user", content: prompt }],
-        stream: false,
-        temperature: 0,
-        max_tokens: 100
-      },
-      success(res) {
-        try {
-          const content = res.data.choices[0].message.content || "";
-          const a = content.indexOf("{");
-          const b = content.lastIndexOf("}");
-          if (a < 0 || b <= a) return resolve(null);
-          const j = JSON.parse(content.slice(a, b + 1));
-          const kind = LLM_KINDS[String(j.kind || "").trim()];
-          if (!kind || kind === LLM_KINDS.none) return resolve(null);
-          let intensity = Number(j.intensity);
-          if (!isFinite(intensity)) return resolve(null);
-          intensity = Math.min(1, Math.max(0, intensity));
-          const dv = kind.dv * intensity;
-          const de = kind.de * intensity;
-          if (Math.abs(dv) < 0.05 && Math.abs(de) < 0.05) return resolve(null); // 太弱不记账
-          resolve({ dv, de, dc: 0, why: String(j.why || kind.why || "话里有话").slice(0, 20), src: "llm" });
-        } catch (e) {
-          resolve(null);
-        }
-      },
-      fail() {
-        resolve(null);
-      }
-    });
-  });
+  const content = await ai.complete(settings, {
+    messages: [{ role: "user", content: prompt }],
+    temperature: 0,
+    max_tokens: 100
+  }, 30000);
+  if (!content) return null;
+  const a = content.indexOf("{");
+  const b = content.lastIndexOf("}");
+  if (a < 0 || b <= a) return null;
+  try {
+    const j = JSON.parse(content.slice(a, b + 1));
+    const kind = LLM_KINDS[String(j.kind || "").trim()];
+    if (!kind || kind === LLM_KINDS.none) return null;
+    const intensity = Number(j.intensity);
+    if (!Number.isFinite(intensity)) return null;
+    const weight = Math.min(1, Math.max(0, intensity));
+    const dv = kind.dv * weight;
+    const de = kind.de * weight;
+    if (Math.abs(dv) < 0.05 && Math.abs(de) < 0.05) return null;
+    return { dv, de, dc: 0, why: String(j.why || kind.why || "话里有话").slice(0, 20), src: "llm" };
+  } catch (e) {
+    return null;
+  }
 }
 
 // ---- 她自己的小事（v1.2.12 调研查漏：情绪得有与你无关的来源）----

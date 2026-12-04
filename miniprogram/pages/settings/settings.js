@@ -43,7 +43,6 @@ const STATUS_PRESETS = [
 Page({
   data: {
     form: null,
-    bridgeStatus: "",
     effortIndex: 1,
     effortLabel: "均衡",
     aiVoiceOn: false,
@@ -94,29 +93,22 @@ Page({
     // 或从没备份过转红提醒——数据只存在手机，这份提示是数据安全的最后一道网
     const meta = storage.get("aigf_backup_meta", null);
     const staleness = backup.staleDays(meta, Date.now());
-    const form = config.loadSettings();
-    // v1.422.0 聊天上云：包里不再带模型 key（DeepSeek key 住 bridge Worker secret），这里只
-    // 展示聊天桥的连通状态——本地 server 免鉴权，公网 Worker 走内置默认密码（v1.425.0 起开箱即聊）。
-    const bridgeStatus = !form.apiBase
-      ? "（未配置桥地址）"
-      : config.chatReady(form)
-        ? "已连通"
-        : "缺访问密码（X-Pin）";
+    const { apiBase, model, temperature, contextLimit, effort, think } = config.loadSettings();
+    const form = { apiBase, model, temperature, contextLimit, effort };
     const entries = memory.loadMemory();
     const hist = store.loadHistory(); // 聊天数据统计行（v1.436.0）与条数行共用一次读取
     const chatStats = stats.compute(hist, Date.now());
     const effortIdx = Math.max(0, EFFORTS.indexOf(form.effort || "high"));
     const trend = trending.status();
-    this.form0 = Object.assign({}, form, { bridgePin: hisData.loadBridgePin() }); // v1.644.0 窗前快照：对位基准
+    this.form0 = { ...form };
     this.setData({
-      form: Object.assign({}, form, { bridgePin: hisData.loadBridgePin() }), // v1.427.0 地址零配置：表单不再带 bridgeBase（真机恒内置公网）
-      bridgeStatus,
+      form,
       effortIndex: effortIdx,
       effortLabel: EFFORT_LABELS[EFFORTS[effortIdx]],
       authorNote: store.loadAuthorNote(), // 作者注释（v1.249.0，SillyTavern Author's Note 同构）
       loreText: store.loadLorebook(), // 世界书（v1.250.0，SillyTavern Lorebook 同构）
       digestText: store.loadDigestState().digest || "", // 对话脉络（v1.258.0，Summarize UI 同构）：回页即刷新
-      thinkOn: !!form.think, // 深度思考（v1.246.0）：走 settings 本体（ai 层按 think 切 reasoner）
+      thinkOn: !!think, // 深度思考（v1.246.0）：走 settings 本体（ai 层按 think 切 reasoner）
       aiVoiceOn: store.loadAiVoice(),
       earpieceOn: store.loadEarpiece(),
       msgSoundOn: store.loadMsgSound(), // 消息提示音（v1.534.0，默认开微信同款）
@@ -175,17 +167,11 @@ Page({
   },
 
   save() {
-    // v1.644.0 快照对位（账本回同步同族）：form 是 onShow 冻结快照，整包写回会把窗里另一
-    // 实例改的参数冲回陈旧值（v1.579 同实例 think 被陈旧 form 翻回先例的跨实例换域）——
-    // form0 做基准只交本页改动过的字段，没动过的字段落当下账本值（单实例窗口恒空两者恒等
-    // 零行为差）；bridgePin 是展示副本恒交（与旧整包写回同步语义一致）
-    const f = this.data.form;
-    const f0 = this.form0 || {};
-    const next = config.loadSettings();
-    Object.keys(f).forEach((k) => {
-      if (k === "bridgePin" || f[k] !== f0[k]) next[k] = f[k];
-    });
-    config.saveSettings(next);
+    const changes = {};
+    for (const key of ["temperature", "contextLimit", "effort"]) {
+      if (this.data.form[key] !== this.form0[key]) changes[key] = this.data.form[key];
+    }
+    config.saveSettings(changes);
     wx.showToast({ title: "已保存", icon: "success" });
     setTimeout(() => wx.navigateBack(), 500);
   },
@@ -252,16 +238,11 @@ Page({
     wx.showToast({ title: on ? "她会用语音回话" : "她只打字了", icon: "none" });
   },
 
-  // 深度思考（v1.246.0，SillyTavern reasoning 同构）：点击翻转写回 settings（think 字段），
-  // ai 层 chatStream 按 settings.think 切 deepseek-reasoner，聊天页 onShow 刷新快照即生效。
-  // form.think 同步（v1.579.0，同 onEffortChange form.effort 家族口径）：think 是唯一
-  // 「可开关又住 form」的字段——开关直写 settings 本体不同步表单快照的话，随后点「保存」
-  // （哪怕什么都不改）save() 整包写回陈旧 form，开关被静默翻回；快照同翻账本两处一致
   onThinkMode() {
     const cur = !!(config.loadSettings().think);
     const next = !cur;
-    config.saveSettings(Object.assign({}, config.loadSettings(), { think: next }));
-    this.setData({ thinkOn: next, "form.think": next });
+    config.saveSettings({ think: next });
+    this.setData({ thinkOn: next });
     wx.showToast({ title: next ? "她会先想清楚再回" : "她直接回复了", icon: "none" });
   },
 

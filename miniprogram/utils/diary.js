@@ -1,6 +1,6 @@
 "use strict";
 const storage = require("../platform/storage");
-const http = require("../platform/http");
+const ai = require("./ai");
 
 const config = require("./config"); // v1.422.0 聊天上云：聊天可用判定统一走 config.chatReady
 
@@ -76,33 +76,7 @@ function llmPrompt(exchange) {
 }
 
 function llmAsk(settings, prompt) {
-  return new Promise((resolve) => {
-    http.request({
-      url: settings.apiBase,
-      method: "POST",
-      timeout: 60000,
-      header: {
-        "content-type": "application/json",
-        "X-Pin": settings.bridgePin || ""
-      },
-      data: {
-        model: settings.model,
-        messages: [{ role: "user", content: prompt }],
-        stream: false,
-        temperature: 0.8
-      },
-      success(res) {
-        try {
-          resolve((res.data.choices[0].message.content || "").trim() || null);
-        } catch (e) {
-          resolve(null);
-        }
-      },
-      fail() {
-        resolve(null);
-      }
-    });
-  });
+  return ai.complete(settings, { messages: [{ role: "user", content: prompt }], temperature: 0.8 });
 }
 
 // 校验：剥引号，4~60 字，不带数字（prompt 卫生）；不合格返回 null

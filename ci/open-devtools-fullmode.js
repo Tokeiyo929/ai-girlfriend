@@ -51,18 +51,22 @@ function waitForFullModeParent(timeoutMs) {
   });
 }
 
-run(["quit"]);
-if (process.argv.includes("--automation")) {
-  // The auto service owns the DevTools CDP endpoint. Keep its lite host in
-  // the background, then open a separate fullMode host for visual review.
-  run(["auto", "--project", project, "--auto-port", "9420", "--trust-project"]);
+if (require.main === module) {
+  run(["quit"]);
+  if (process.argv.includes("--automation")) {
+    // The auto service owns the DevTools CDP endpoint. Keep its lite host in
+    // the background, then open a separate fullMode host for visual review.
+    run(["auto", "--project", project, "--auto-port", "9420", "--trust-project"]);
+  }
+  run(["open", "--project", project, "--windowMode", "fullMode"]);
+  if (process.argv.includes("--wait-cdp")) {
+    waitForFullModeParent(30000).catch((error) => {
+      console.error(error.message);
+      process.exitCode = 1;
+    });
+  } else {
+    console.log("FULLMODE_OPENED");
+  }
 }
-run(["open", "--project", project, "--windowMode", "fullMode"]);
-if (process.argv.includes("--wait-cdp")) {
-  waitForFullModeParent(30000).catch((error) => {
-    console.error(error.message);
-    process.exitCode = 1;
-  });
-} else {
-  console.log("FULLMODE_OPENED");
-}
+
+module.exports = { run };

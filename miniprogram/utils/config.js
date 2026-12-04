@@ -1,11 +1,4 @@
-// 应用配置：默认值 + 本地持久化。
-// 聊天接口走 bridge（v1.422.0 聊天上云）：DeepSeek key 不再进小程序包——DEEPSEEK_KEY 住
-// Worker secret（`wrangler secret put DEEPSEEK_KEY`，本地 server 走 env），请求原样转发、
-// 响应（含 SSE）原样回传。v1.423.0 拼装上云双口：主聊天走 /chatv2（客户端只发原料
-// core/softs/messages，服务端拼 system 再转发上游）；apiBase 仍指 /chat，翻译/照片描述/
-// 记忆提炼/精评/日程刷新等小口（客户端拼好固定提示词）继续用。bridge 地址/访问密码在
-// 设置页「他的档案」里配（与档案同步同一把 X-Pin），无 secret.js 也不影响聊天。
-
+// 运行配置由代码和 bridge 提供，本地只存用户偏好。
 const hisData = require("./hisData"); // 零依赖，直接复用 bridge 地址/PIN 的存取口径
 const storage = require("../platform/storage");
 
@@ -47,33 +40,40 @@ const BASE_DEFAULTS = {
 
 const DEFAULTS = Object.assign({}, BASE_DEFAULTS, secret);
 
-function loadSettings() {
-  const saved = storage.get(SETTINGS_KEY, {}) || {};
-  const s = Object.assign({}, DEFAULTS, saved);
-  // 聊天上云（v1.422.0 / v1.423.0）：apiBase 指 bridge /chat 纯转发端点（小口用），chatV2
-  // 指同桥 /chatv2 拼装端点（主聊天用）——bridge 地址在设置页「他的档案」配，默认公网
-  // aigf.tuqingyu.xyz；鉴权同档案同步一把 X-Pin。本地 server（127.0.0.1:8787）免鉴权照用。
-  // storage 旧值一律不顶——防换桥后旧地址/旧密钥残留。
-  s.model = DEFAULTS.model;
-  s.siliconKey = DEFAULTS.siliconKey; // 语义检索 key 同样只认内置配置（不填=语义召回关闭）
-  // 身份层只认内置配置（v1.431.8）：personaPrompt/personaName 是代码 owned 的架构配置，
-  // 设置页无编辑入口。saveSettings 整包落盘曾把旧版提示词（「你是小雅，用户的女朋友」
-  // 时代）钉进 storage，loadSettings 旧值顶新默认——v1.430.0 数字人架构翻转被旧存档
-  // 整体覆盖，真机 AI 仍被喂旧身份（真机反馈：问是谁答「你的女朋友」）。同 model 口径
-  // 旧值一律不顶；换版本即换身份层，不等存档自然刷新。
-  s.personaPrompt = DEFAULTS.personaPrompt;
-  s.personaName = DEFAULTS.personaName;
-  const bridgeBase = hisData.loadBridgeBase().replace(/\/+$/, "");
-  s.apiBase = bridgeBase + "/chat";
-  s.chatV2 = bridgeBase + "/chatv2";
-  s.bridgePin = hisData.loadBridgePin();
-  return s;
+const PREFERENCE_KEYS = ["personaRemark", "temperature", "contextLimit", "effort", "think", "sysBudget"];
+
+function preferencesFrom(source) {
+  const prefs = {};
+  for (const key of PREFERENCE_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(source, key)) prefs[key] = source[key];
+  }
+  return prefs;
 }
 
-// 聊天可用判定（v1.422.0）：apiBase/chatV2 永远在（bridge 默认公网），真正的门是鉴权——公网
-// Worker 校验 X-Pin。v1.425.0 起 PIN 有内置默认（hisData.DEFAULT_BRIDGE_PIN，与 Worker
-// secret 同值），门常态是开的；仅在用户换了密码且没同步 Worker secret 时拦下（401 同步处提示）。
-// 本地 server 免鉴权。保留这道门作为撤掉默认值时的安全网。
+function loadPreferences() {
+  const saved = storage.get(SETTINGS_KEY, {}) || {};
+  const prefs = preferencesFrom(saved);
+  // 旧资料页把备注写在 personaName。用同版本提示词识别当时保存的备注。
+  if (prefs.personaRemark === undefined && saved.personaPrompt === DEFAULTS.personaPrompt &&
+      typeof saved.personaName === "string" && saved.personaName !== DEFAULTS.personaName) {
+    prefs.personaRemark = saved.personaName;
+  }
+  return prefs;
+}
+
+function loadSettings() {
+  const prefs = loadPreferences();
+  const base = hisData.loadBridgeBase().replace(/\/+$/, "");
+  return {
+    ...DEFAULTS,
+    ...prefs,
+    personaName: (typeof prefs.personaRemark === "string" && prefs.personaRemark.trim()) || DEFAULTS.personaName,
+    apiBase: base + "/chat",
+    chatV2: base + "/chatv2",
+    bridgePin: hisData.loadBridgePin()
+  };
+}
+
 function chatReady(s) {
   if (!s || !s.apiBase) return false;
   const b = s.apiBase;
@@ -81,15 +81,8 @@ function chatReady(s) {
   return !!s.bridgePin;
 }
 
-function saveSettings(settings) {
-  const merged = Object.assign({}, DEFAULTS, settings);
-  storage.set(SETTINGS_KEY, merged);
-  return merged;
+function saveSettings(changes) {
+  storage.set(SETTINGS_KEY, { ...loadPreferences(), ...preferencesFrom(changes) });
 }
 
-function resetSettings() {
-  storage.remove(SETTINGS_KEY);
-  return Object.assign({}, DEFAULTS);
-}
-
-module.exports = { DEFAULTS, loadSettings, saveSettings, resetSettings, chatReady };
+module.exports = { DEFAULTS, loadSettings, saveSettings, chatReady };

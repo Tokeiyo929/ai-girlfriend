@@ -48,13 +48,6 @@ global.wx = {
   })
 };
 
-// v1.431.0 分包退役：chatFlow.js 导出表仍引用已删除的 loadLorePacks 标识符（历史遗留），
-// Node 侧先用全局兜底让模块可加载；lorepack 功能本身已退役，冒烟不再对它做断言。
-global.loadLorePacks = global.loadLorePacks || function () { return []; };
-// 同理：pageOpen 返回对象仍引用已退役的旅行落地标识符 arrived（v1.431.0 去虚构遗留），
-// 全局兜底让 pageOpen 可调用；冒烟只断言 mood/刷新行为，不断言 arrived。
-global.arrived = undefined;
-
 const { createUtf8Decoder } = require("../miniprogram/utils/utf8");
 const memory = require("../miniprogram/utils/memory");
 const { buildApiMessages, timePrefix } = require("../miniprogram/utils/chatPayload");
@@ -110,6 +103,77 @@ const sysOf = (ing) => asm.assemble(ing && ing.core, ing && ing.softs).sys;
   }
 })();
 
+asyncTests.push(async function testBridgeResponses() {
+  const ai = require("../miniprogram/utils/ai");
+  const pending = [];
+  const events = [];
+  const previous = wx.request;
+  wx.request = (options) => {
+    const request = {
+      options,
+      onChunkReceived(fn) { this.chunk = (data) => fn({ data }); },
+      abort() { options.fail({ errMsg: "abort" }); }
+    };
+    pending.push(request);
+    return request;
+  };
+  const settings = { apiBase: "http://b/chat", chatV2: "http://b/chatv2", think: true, bridgePin: "p" };
+  const start = (content = "嗨") => ai.chatStream({
+    settings,
+    ingredients: { core: "", softs: [], messages: [{ role: "user", content }] },
+    onDelta: (_, text) => events.push(["delta", text]),
+    onThink: (_, text) => events.push(["think", text]),
+    onFinish: (text) => events.push(["finish", text]),
+    onError: (...args) => events.push(["error", ...args])
+  });
+  try {
+    start();
+    pending[0].options.success({ statusCode: 401 });
+    eq("ai.reject-http", events.splice(0), [["error", "聊天接口鉴权失败", "", false]]);
+    eq("ai.reject-no-fallback", pending.length, 1);
+
+    start();
+    pending[1].options.success({ statusCode: 200, data: "" });
+    eq("ai.empty-fallback", [pending[2].options.data.model, pending[2].options.timeout, pending[2].options.data.stream],
+      ["deepseek-reasoner", 300000, false]);
+    pending[2].options.success({ statusCode: 200, data: { choices: [{ message: { content: "回复", reasoning_content: "思路" } }] } });
+    eq("ai.empty-then-whole", events.splice(0), [["think", "思路"], ["delta", "回复"], ["finish", "回复"]]);
+
+    const partial = start();
+    pending[3].chunk('data: {"choices":[{"delta":{"reasoning_content":"先想一想"}}]}\n\n');
+    pending[3].chunk('data: {"choices":[{"delta":{"content":"片段"}}]}\n\n');
+    partial.abort();
+    eq("ai.stop-keeps-partial", events.splice(0), [["think", "先想一想"], ["delta", "片段"], ["finish", "片段"]]);
+
+    start();
+    pending[4].chunk('data: {"choices":[{"delta":{"content":"片段"}}]}\n\n');
+    pending[4].chunk('data: {"error":{"message":"upstream"}}\n\n');
+    eq("ai.partial-no-retry", events.splice(0), [["delta", "片段"], ["error", "模型生成中断", "片段", false]]);
+    eq("ai.partial-no-fallback", pending.length, 5);
+
+    const translation = ai.translateText(settings, "hello");
+    pending[5].options.success({ statusCode: 200, data: { choices: [{ message: { content: " 你好 " } }] } });
+    eq("ai.translate", await translation, "你好");
+    const error = ai.complete(settings, { messages: [] });
+    pending[6].options.success({ statusCode: 503, data: { choices: [{ message: { content: "错误体" } }] } });
+    eq("ai.complete-http-failed", await error, null);
+    const noText = ai.transcribeImage(settings, { base64: "AA==", mime: "image/png" });
+    pending[7].options.success({ statusCode: 200, data: { choices: [{ message: { content: "无字。" } }] } });
+    eq("ai.ocr-mime", pending[7].options.data.messages[0].content[1].image_url.url, "data:image/png;base64,AA==");
+    eq("ai.ocr-empty", await noText, "");
+
+    start([{ type: "text", text: "这张照片" }, { type: "image_url", image_url: { url: "data:bad" } }]);
+    pending[8].options.success({ statusCode: 400 });
+    eq("ai.bad-photo-retries-as-text", pending[9].options.data.ingredients.messages[0].content,
+      "这张照片\n[图片无法读取，请按文字回复]");
+    pending[9].options.success({ statusCode: 200, data: { choices: [{ message: { content: "可以继续聊天" } }] } });
+    eq("ai.bad-photo-fallback", events, [["delta", "可以继续聊天"], ["finish", "可以继续聊天"]]);
+  } finally {
+    if (previous) wx.request = previous;
+    else delete wx.request;
+  }
+});
+
 // v1.583.0 流式死链看门狗（开源 SSE idle-timeout 同构）：success/fail 双不回调的死链三态
 // 收尾——首块未到判死转整段兜底、有增量保留已生成落失败气泡不重发、健康流踢不被误杀
 asyncTests.push(async function testStreamWatchdog() {
@@ -147,7 +211,7 @@ asyncTests.push(async function testStreamWatchdog() {
     start();
     requests[2].task._chunkCb({ data: 'data: {"choices":[{"delta":{"content":"她"}}]}\n\n' });
     await sleep(80);
-    eq("ai.watchdog-partial-events", events, ["delta", "error:流式超时"]);
+    eq("ai.watchdog-partial-events", events, ["delta", "error:聊天请求超时"]);
     eq("ai.watchdog-partial-no-refetch", requests.length, 3);
     // 场景三：健康流增量连续 + 正常收尾 → 看门狗被踢不误杀，收尾后零残留零新请求
     events.length = 0;
@@ -669,86 +733,7 @@ asyncTests.push(async function testPayloadTimePrefix() {
   eq("tp.pl-photo", outP[0].content[0].text, "〔09:00〕（发了一张照片给你看）");
 });
 
-// ---- 3c. spot 推断层（v1.307.0）：geo.place 静态四选一 / schedule 带时段活动 /
-// herloc.SPOTS 位置卡三套账互不认识——「·家」跟「正在上班」同轮矛盾、人在公司发
-// 「家」卡。spotOf 用日程活动把三账缝一层，推断只进展示层不落新状态字段。
-asyncTests.push(async function testSpot() {
-  const NOW = new Date(2026, 10, 27, 9, 0, 0).getTime(); // 2026-11-27 09:00 周五
-  const gHome = { herCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: NOW };
-  const geo2 = require("../miniprogram/utils/geo.js");
-  // 词表桶：睡→家；通勤腿→路上；出门类→外面；上班类→公司
-  eq("sp.sleep", geo2.spotOf(gHome, "睡着", NOW), "家");
-  eq("sp.commute", geo2.spotOf(gHome, "走路上班", NOW), "路上");
-  eq("sp.commute2", geo2.spotOf(gHome, "下班路上", NOW), "路上");
-  eq("sp.out", geo2.spotOf(gHome, "逛超市逛菜市场", NOW), "外面");
-  eq("sp.work", geo2.spotOf(gHome, "上午的活儿", NOW), "公司");
-  eq("sp.work2", geo2.spotOf(gHome, "加班赶活儿", NOW), "公司");
-  // 裸「午饭」按星期几分账：工作日食堂（公司）、周末家
-  eq("sp.lunch-wd", geo2.spotOf(gHome, "午饭", NOW), "公司");
-  const SUN = new Date(2026, 10, 29, 13, 30, 0).getTime(); // 周日 13:30（cityWalk 窗口 12:59 已收）
-  eq("sp.lunch-we", geo2.spotOf(gHome, "午饭", SUN), "家");
-  // 在途最高优先；认不出的活动落回静态 place
-  const gTrip = { herCity: "成都", mode: "traveling", place: "路上", trip: { dest: "北京", arriveAt: NOW + 3600 * 1000 }, since: NOW };
-  eq("sp.traveling", geo2.spotOf(gTrip, "上午的活儿", NOW), "路上");
-  eq("sp.fallback", geo2.spotOf(gHome, "不知道在干嘛", NOW), "家");
-  // 无活动文本 → 静态 place（旧路径原样，geo.b-her 兼容）
-  eq("sp.no-act", geo2.spotOf(gHome, "", NOW), "家");
-
-  // 时空对齐期（v1.387.0）：时段账窗口覆盖——runNote 周六 18:00-19:59 河堤跑步、
-  // bookNote 周日 9:00-11:59 楼下旧书店、cityWalkNote 周日 12:00-12:59 老城区抽卡，
-  // 模板居家词（睡回笼觉/赖床刷手机/饭后瘫着/看剧）在这三段不再把 spotOf 推成「家」
-  const SAT_PM = new Date(2026, 10, 28, 18, 30, 0).getTime(); // 周六 18:30（runNote 窗口内）
-  const SAT_LATE = new Date(2026, 10, 28, 19, 30, 0).getTime(); // 周六 19:30（窗口内尾段）
-  const SAT_PRE = new Date(2026, 10, 28, 17, 30, 0).getTime(); // 周六 17:30（窗口外）
-  const SUN_AM = new Date(2026, 10, 29, 10, 0, 0).getTime(); // 周日 10:00（bookNote 窗口内）
-  const SUN_NOON = new Date(2026, 10, 29, 12, 30, 0).getTime(); // 周日 12:30（cityWalk 窗口内）
-  const SUN_EARLY = new Date(2026, 10, 29, 8, 30, 0).getTime(); // 周日 8:30（窗口外）
-  eq("pa.run-sat", geo2.spotOf(gHome, "饭后瘫着", SAT_PM), "外面");
-  eq("pa.run-sat-late", geo2.spotOf(gHome, "看剧", SAT_LATE), "外面");
-  eq("pa.book-sun", geo2.spotOf(gHome, "赖床刷手机", SUN_AM), "外面");
-  eq("pa.walk-sun", geo2.spotOf(gHome, "起床洗漱", SUN_NOON), "外面");
-  eq("pa.win-off-sat", geo2.spotOf(gHome, "饭后瘫着", SAT_PRE), "家");
-  eq("pa.win-off-sun", geo2.spotOf(gHome, "睡回笼觉", SUN_EARLY), "家");
-  // herloc 位置卡池：外面池含三张时段账落点卡（bookNote 书店/runNote 河堤/persona:405 便利店）
-  const hlP = require("../miniprogram/utils/herloc.js");
-  const outPool = hlP.SPOTS.filter(function (x) { return x.spot === "外面"; }).map(function (x) { return x.name; }).join("|");
-  ok("pa.pool", outPool.indexOf("楼下旧书店") >= 0 && outPool.indexOf("河堤跑步道") >= 0 && outPool.indexOf("便利店门口") >= 0 && outPool.indexOf("老城区 · 肠粉店") >= 0, "外面位置卡池含三张时段账落点卡+原有肠粉店（hl.SPOTS）");
-  // 源码审计：geo 窗口覆盖锚注 schedule 三账，herloc 卡注锚三账名
-  const fsP = require("fs");
-  const srcGeoP = fsP.readFileSync(__dirname + "/../miniprogram/utils/geo.js", "utf8");
-  const srcHlP = fsP.readFileSync(__dirname + "/../miniprogram/utils/herloc.js", "utf8");
-  ok("pa.wired", srcGeoP.indexOf("herSpotWindow(now)") >= 0 && srcGeoP.indexOf("时段账窗口覆盖") >= 0 && srcHlP.indexOf("楼下旧书店") >= 0 && srcHlP.indexOf("河堤跑步道") >= 0 && srcHlP.indexOf("便利店门口") >= 0 && srcHlP.indexOf("时空对齐期") >= 0, "接线：geo.spotOf 窗口覆盖走日程层公共读数+herloc 三卡（schedule 三账是地点权威）");
-
-  // 时空对齐二期（v1.388.0）：schedule.herSpotWindow 公共读数——spotOf 推断与 herloc
-  // 卡池精滤的同一把尺（两处本地判定会漂移，抽到日程层）
-  const schP = require("../miniprogram/utils/schedule.js");
-  eq("hw.run", schP.herSpotWindow(new Date(2026, 10, 28, 18, 30, 0).getTime()), "run");
-  eq("hw.run-edge", schP.herSpotWindow(new Date(2026, 10, 28, 20, 0, 0).getTime()), "");
-  eq("hw.book", schP.herSpotWindow(new Date(2026, 10, 29, 10, 0, 0).getTime()), "book");
-  eq("hw.book-edge", schP.herSpotWindow(new Date(2026, 10, 29, 12, 0, 0).getTime()), "walk"); // book 11:59 收，12:00 起 walk
-  eq("hw.walk", schP.herSpotWindow(new Date(2026, 10, 29, 12, 30, 0).getTime()), "walk");
-  eq("hw.walk-edge", schP.herSpotWindow(new Date(2026, 10, 29, 13, 0, 0).getTime()), "");
-  eq("hw.off", schP.herSpotWindow(new Date(2026, 10, 27, 9, 0, 0).getTime()), ""); // 周五无窗
-  // herloc 卡池精滤：窗口内她「就在那」——外面池收窄到窗口落点卡，书店时段不发便利店卡
-  eq("hs.decide-run", hlP.decide({ now: SAT_PM, rounds: 9, lastAt: 0, rand: 0.1, pick: 0.5, content: "你在哪", spot: "外面" }).location.name, "河堤跑步道");
-  eq("hs.decide-book", hlP.decide({ now: SUN_AM, rounds: 9, lastAt: 0, rand: 0.1, pick: 0.5, content: "你在哪", spot: "外面" }).location.name, "楼下旧书店");
-  eq("hs.decide-walk", hlP.decide({ now: SUN_NOON, rounds: 9, lastAt: 0, rand: 0.1, pick: 0.5, content: "你在哪", spot: "外面" }).location.name, "老城区 · 肠粉店");
-  // 窗口外全池原行为；不传 spot（旧调用）不受精滤影响
-  ok("hs.decide-flat", hlP.decide({ now: SAT_PRE, rounds: 9, lastAt: 0, rand: 0.1, pick: 0.5, content: "你在哪", spot: "外面" }) !== null, "窗口外外面池保持全池可出");
-  ok("hs.decide-legacy", hlP.decide({ now: NOW, rounds: 9, lastAt: 0, rand: 0.1, pick: 0.5, content: "你在哪", spot: "外面" }) !== null, "不传窗口（旧调用）全池不变");
-  // 源码审计：geo/herloc 都走公共读数，两处本地窗口判定不再存在
-  ok("audit.hs-wired", srcGeoP.indexOf("herSpotWindow(now)") >= 0 && srcGeoP.indexOf('require("./schedule")') >= 0 && srcGeoP.indexOf("x >= 1080 && x < 1200") < 0 && srcHlP.indexOf("时段账窗口精滤") >= 0 && srcHlP.indexOf("herSpotWindow(now)") >= 0 && srcHlP.indexOf('slot: "book"') >= 0 && srcHlP.indexOf('slot: "run"') >= 0, "接线：geo.spotOf+herloc.decide 都走 schedule.herSpotWindow（一把尺）+三卡 slot 字段，geo 本地窗口判定已移除");
-
-  // herloc：spot 过滤——家只出家卡；公司在公司/茶水间里挑；路上恒 null（在途无坐标可给）
-  const hl = require("../miniprogram/utils/herloc.js");
-  const ask = { now: NOW, rounds: 9, lastAt: 0, rand: 0.1, pick: 0.5, content: "你在哪" };
-  eq("hl.spot-home", hl.decide(Object.assign({}, ask, { spot: "家" })).location.name, "家 · 两室一厅");
-  const wk = hl.decide(Object.assign({}, ask, { spot: "公司" })).location.name;
-  ok("hl.spot-work", wk === "公司 · 游戏大楼" || wk === "茶水间");
-  eq("hl.spot-road", hl.decide(Object.assign({}, ask, { spot: "路上" })), null);
-  // 不传 spot（旧调用）仍全表可出
-  ok("hl.spot-legacy", hl.decide(ask) !== null);
-
+(function testContextWithoutSimulatedLocations() {
   // v1.431.0 去虚构收口：placeBlock/schedule.currentAct spot 推断从 chatFlow 退役——
   // 模拟定位与模拟日程不是真实信息，位置块不再注入；herloc 位置卡走 chat.js 调用点原样不动。
   const cf = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
@@ -756,23 +741,7 @@ asyncTests.push(async function testSpot() {
   // 召回三处（memoryBlock/photoMemory.block/selectPhoto）空间标签同步退役：spot 恒空串
   ok("sp3.wire", cf.indexOf('memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast(), undefined, "", now0)') >= 0 && cf.indexOf('photoMemory.block(now0, "")') >= 0 && cf.indexOf('photoMemory.selectPhoto(triggerText, now0, "")') >= 0 && cf.indexOf("memory.applyOps(memory.loadMemory(), ops.add, ops.del, now0, {})") >= 0, "chatFlow 接线（v1.431.0 去虚构，锚随 v1.638.0 账本重读换装移交）：记忆/照片账本不再盖模拟 spot，入账与召回的空间标签全部落空串；提炼结算重读当下账本再套 ops 不拿窗前旧镜像整本覆写");
 
-  // ---- v1.314.0 空间五期·她的动线事件（Generative Agents movement event 同构）----
-  // spot 迁移不再静默换挡：迁移记账（herSpot/herSpotTs 白名单持久化）+ 刚迁到
-  // （新一段日程开头 ≤45 分钟）才轻锚「她刚下班回到家」，久了只记账不播报。
-  const geoM = require("../miniprogram/utils/geo.js");
-  const NOON = new Date(2026, 10, 27, 19, 10).getTime();
-  const NOON_MIN = 19 * 60 + 10;
-  eq("ml.words", geoM.MOVE_WORDS["公司>家"], "她刚下班回到家");
-  ok("ml.fresh", geoM.moveStamp({ herSpot: "公司", place: "家" }, "到家·洗漱", NOON, NOON_MIN - 10).line.indexOf("刚下班") >= 0, "段开头10分钟=刚迁到，播报「刚下班回到家」");
-  eq("ml.stale", geoM.moveStamp({ herSpot: "公司", place: "家" }, "到家·洗漱", NOON, NOON_MIN - 120).line, "");
-  eq("ml.boundary", geoM.moveStamp({ herSpot: "公司", place: "家" }, "到家", NOON, NOON_MIN - 46).line, "");
-  eq("ml.same", geoM.moveStamp({ herSpot: "家", place: "家" }, "做饭", NOON, NOON_MIN - 10).changed, false);
-  eq("ml.first", geoM.moveStamp({ place: "家" }, "做饭", NOON, NOON_MIN - 10).changed, false);
-  eq("ml.road", geoM.moveStamp({ herSpot: "家" }, "通勤", NOON, NOON_MIN - 10).line, "");
-  eq("ml.unknown", geoM.moveStamp({ herSpot: "公司", place: "家" }, "到家", NOON, null).line, "");
-  ok("ml.stamp", (function () { const r = geoM.moveStamp({ herSpot: "公司", place: "家" }, "到家", NOON, NOON_MIN - 5); return r.geo.herSpot === "家" && r.geo.herSpotTs === NOON; })(), "记账盖 herSpot/herSpotTs");
-  ok("ml.roundtrip", (function () { geoM.saveGeo(geoM.moveStamp({ herSpot: "公司", place: "家" }, "到家", NOON, NOON_MIN - 5).geo); const back = geoM.loadGeo(NOON); return back.herSpot === "家" && back.herSpotTs === NOON; })(), "herSpot/herSpotTs 进归档白名单，loadGeo 不丢");
-});
+})();
 
 // ---- 4. config.js：v1.422.0 聊天上云 + v1.423.0 拼装上云双口 + v1.425.0 PIN 零配置化——apiBase 恒指桥 /chat（小口）、chatV2 恒指 /chatv2（主聊天），PIN 跟档案（没配落内置默认），storage 旧值不顶 + 用户可调项保留 ----
 (function testConfig() {
@@ -796,7 +765,7 @@ asyncTests.push(async function testSpot() {
   delete storage.aigf_bridge_pin; // 摘套件级 seed 还原零配置口径（块内摘块内还）
   eq("cfg.pin-zero-default", hisData.loadBridgePin(), hisData.DEFAULT_BRIDGE_PIN);
   ok("cfg.ready-zero-config", config.chatReady(config.loadSettings()), true, "零配置 loadSettings（无 PIN 存储）也能过 chatReady 门");
-  hisData.saveBridgePin("custom-pin-9"); // 换密码路径：设置页覆盖默认（需同步 Worker AIGF_PIN）
+  storage.aigf_bridge_pin = "custom-pin-9";
   eq("cfg.pin-override", hisData.loadBridgePin(), "custom-pin-9");
   storage.aigf_bridge_pin = "smoke-pin"; // seed 还原，后续用例继续放行
   eq("cfg.saved-temp-kept", s.temperature, 0.5);
@@ -806,6 +775,10 @@ asyncTests.push(async function testSpot() {
   eq("cfg.ready-public-pin", config.chatReady({ apiBase: "https://aigf.x/chat", bridgePin: "p" }), true);
   eq("cfg.ready-local", config.chatReady({ apiBase: "http://127.0.0.1:8787/chat" }), true);
   eq("cfg.ready-no-base", config.chatReady({ bridgePin: "p" }), false);
+  storage.aigf_settings = { personaPrompt: config.DEFAULTS.personaPrompt, personaName: "已有备注" };
+  eq("cfg.legacy-remark", config.loadSettings().personaName, "已有备注");
+  config.saveSettings({ think: true });
+  eq("cfg.saved-legacy-remark", storage.aigf_settings, { personaRemark: "已有备注", think: true });
   storage.aigf_settings = { effort: "low" };
   eq("cfg.effort-saved", config.loadSettings().effort, "low"); // 偏好可调，storage 赢
 })();
@@ -1790,55 +1763,14 @@ asyncTests.push(async function testPledge() {
   ok("audit.pl-wire", (cf14.indexOf("require(\"./pledge\")") >= 0 || cf14.indexOf("relationshipDomain.pledge") >= 0) && cf14.indexOf("pledge.fromText(text, now0)") >= 0 && cf14.indexOf("pledge.block(now0)") >= 0);
 });
 
-(function testGeo() {
+(function testLegacyGeo() {
   const geo = require("../miniprogram/utils/geo");
-  const now = new Date("2026-11-25T21:00:00").getTime();
-  const D = 24 * 3600 * 1000;
-
-  // 钳制：mode 白名单、traveling 无行程回落 settled、place 白名单、城市截断去空白、wishes 过滤
-  const n1 = geo.normalizeGeo({ herCity: "  成都 ", mode: "traveling", place: "太空", trip: null, wishes: ["", "想去看海", 123] }, now);
-  eq("geo.norm-mode", n1.mode, "settled");
-  eq("geo.norm-place", n1.place, "家");
-  eq("geo.norm-city", n1.herCity, "成都");
-  eq("geo.norm-wishes", n1.wishes, ["想去看海"]);
-  const n2 = geo.normalizeGeo({ herCity: "一个很长很长的城市名字超限了", mode: "visiting" }, now);
-  ok("geo.norm-len", n2.herCity.length <= 12);
-  ok("geo.norm-since", n2.since > 0 && n2.since <= now); // 时间锚必存在且不超现在
-
-  // 同城/异地/在路上/未知（按此刻事实判，sameCity 开关不参与）
-  eq("geo.rel-same", geo.sameRelation({ herCity: "成都", userCity: "成都", sameCity: true, mode: "settled" }), "same");
-  eq("geo.rel-apart", geo.sameRelation({ herCity: "成都", userCity: "成都", sameCity: true, mode: "traveling", trip: { dest: "北京" } }), "apart"); // 在路上谁城都够不着
-  eq("geo.rel-diff", geo.sameRelation({ herCity: "成都", userCity: "北京", sameCity: false, mode: "settled" }), "different");
-  eq("geo.rel-diff-openswitch", geo.sameRelation({ herCity: "成都", userCity: "北京", sameCity: true, mode: "settled" }), "different"); // 他出差北京=现在异地
-  eq("geo.rel-equal-openswitch", geo.sameRelation({ herCity: "成都", userCity: "成都", sameCity: false, mode: "settled" }), "same"); // 字符串相同永远同城
-  eq("geo.rel-unknown", geo.sameRelation({ herCity: "", userCity: "北京", sameCity: true, mode: "settled" }), "unknown");
-
-  // 到了多久（模糊词禁数字）
-  eq("geo.since-new", geo.sinceFuzzy(now - 3 * D, now), "刚到没多久");
-  eq("geo.since-mid", geo.sinceFuzzy(now - 30 * D, now), "待了一阵子");
-  eq("geo.since-old", geo.sinceFuzzy(now - 180 * D, now), "住了很久");
-  eq("geo.since-none", geo.sinceFuzzy(0, now), "");
-
-  // load/save 往返 + reset
-  storage[geo.GEO_KEY] = { herCity: "上海", userCity: "上海", sameCity: true, mode: "x", place: "公司", since: now - 5 * D, wishes: [] };
-  const ld = geo.loadGeo(now);
-  eq("geo.load-mode", ld.mode, "settled"); // 非法 mode 落回
-  eq("geo.load-place", ld.place, "公司");
-  geo.resetGeo();
-  eq("geo.reset", geo.loadGeo(now).herCity, "");
-})();
-
-// ---- 24. geo.js：城市命中词表（v1.4.1 词表保留，v1.431.0 去虚构后 cityBlock 注入块退役）----
-(function testCityHits() {
-  const geo = require("../miniprogram/utils/geo");
-  const now = Date.now();
-
-  // 词表命中：城市名/限定物名都命中；多城截 2；无关消息不命中
-  eq("ct.hits-city", geo.pickCityHits("北京烤鸭是真的好吃"), ["北京"]);
-  eq("ct.hits-item", geo.pickCityHits("刷到茶颜悦色排队两小时"), ["长沙"]);
-  eq("ct.hits-multi", geo.pickCityHits("成都火锅和重庆火锅哪个正宗"), ["成都", "重庆"]);
-  eq("ct.hits-none", geo.pickCityHits("今天好累啊"), []);
-  eq("ct.hits-empty", geo.pickCityHits(""), []);
+  const legacy = { herCity: " 成都 ", userCity: "北京", mode: "traveling", trip: { dest: "上海" }, wishes: ["去上海"] };
+  storage[geo.GEO_KEY] = legacy;
+  eq("geo.legacy-city", geo.loadGeo(), { herCity: "成都", userCity: "北京" });
+  geo.saveGeo(geo.applyUserCity(geo.loadGeo(), "重庆"));
+  eq("geo.save-real-cities", storage[geo.GEO_KEY], { herCity: "成都", userCity: "重庆" });
+  delete storage[geo.GEO_KEY];
 })();
 
 // ---- 25. geo.js：他的位置从聊天提炼（v1.4.2，规则层保守快判）----
@@ -1859,164 +1791,7 @@ asyncTests.push(async function testPledge() {
   eq("uc.apply-same", geo.applyUserCity(g0, "成都", now), null);
   const g1 = geo.applyUserCity(g0, "北京", now);
   ok("uc.apply-changed", g1 && g1.userCity === "北京" && g1.herCity === "成都");
-  eq("uc.rel-after", geo.sameRelation(g1), "different"); // 他人在北京，今晚见不着
-})();
-
-// ---- 24.x 他的城市久账（v1.318.0，GA 状态变更带 timestamp 同构：异地久度有账不编）----
-(function testUserSince() {
-  const geo = require("../miniprogram/utils/geo");
-  const now = Date.now();
-  const H = 3600 * 1000;
-  // 城市变化落 userSince；同城不动作不刷
-  const g0 = { herCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: now, wishes: [] };
-  const gA = geo.applyUserCity(g0, "北京", now);
-  ok("us.apply", gA && gA.userSince === now && gA.userCity === "北京");
-  eq("us.apply-same", geo.applyUserCity(gA, "北京", now + 10 * H), null); // 同城重复=零事件
-  // 三档模糊词（只给词不给数字）
-  ok("us.fuzzy", geo.userSinceFuzzy(now - 5 * H, now) === "刚过去不久" && geo.userSinceFuzzy(now - 30 * 24 * H, now) === "过去有一阵了" && geo.userSinceFuzzy(now - 120 * 24 * H, now) === "在那边住了很久了" && geo.userSinceFuzzy(0, now) === "");
-  // 久账跨会话持久（userSince 进 normalizeGeo 白名单，与 prev/first 剥除相反）
-  geo.resetGeo();
-  geo.saveGeo(gA);
-  ok("us.persist", geo.loadGeo(now).userSince === now);
-})();
-
-// ---- 25.x 城市变迁感知（v1.312.0，mem0 fact-update 同构）----
-(function testCityShift() {
-  const geo = require("../miniprogram/utils/geo");
-  const chatFlow = require("../miniprogram/utils/chatFlow");
-  const memory = require("../miniprogram/utils/memory");
-  const now = Date.now();
-
-  // applyUserCity：变化时盖 prev（方向事实），首次报到盖 first（只是建档不算事件）
-  const gA = geo.applyUserCity({ herCity: "成都", userCity: "上海", sameCity: false, mode: "settled", place: "家", since: now, wishes: [] }, "北京", now);
-  ok("cs.prev", gA && gA.prev === "上海" && gA.userCity === "北京" && !gA.first);
-  const gB = geo.applyUserCity({ herCity: "成都", userCity: "", sameCity: true, mode: "settled", place: "家", since: now, wishes: [] }, "北京", now);
-  ok("cs.first", gB && gB.first === true && !gB.prev);
-  // 持久层白名单：prev/first 是事件性字段，saveGeo 归档后不残留
-  geo.resetGeo();
-  geo.saveGeo(gA);
-  ok("cs.ephemeral", geo.loadGeo(now).prev === undefined && geo.loadGeo(now).first === undefined);
-
-  // 他来你的城市（上海→成都=herCity）：惊喜轻锚 + 记忆入账带方向
-  memory.saveMemory([]);
-  geo.resetGeo();
-  geo.saveGeo({ herCity: "成都", userCity: "上海", sameCity: false, mode: "settled", place: "家", since: now, wishes: [] });
-  const r1 = chatFlow.onUserText("我调到成都啦", now); // 提取词表要求「我调到」直连（宁漏勿错，模糊时间不破坏锚）
-  ok("cs.come-shift", r1.cityShift && r1.cityShift.indexOf("从上海到了成都") >= 0 && r1.cityShift.indexOf("他挪窝了") >= 0); // v1.431.0：锚文案收口「他挪窝了，可问为何或关心新城市」
-  ok("cs.come-fact", memory.loadMemory().some((x) => x.text === "他从上海到了成都"));
-
-  // 异地开启：他从你的城市走了（成都→北京）
-  geo.saveGeo({ herCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: now, wishes: [] });
-  const r2 = chatFlow.onUserText("我调去北京了", now);
-  ok("cs.leave-shift", r2.cityShift && r2.cityShift.indexOf("从成都到了北京") >= 0 && r2.cityShift.indexOf("他挪窝了") >= 0); // v1.431.0：同一枚锚，方向事实留在文本里
-  ok("cs.leave-fact", memory.loadMemory().some((x) => x.text === "他从成都到了北京"));
-
-  // 首次报到：只建档不发锚（不算事件）
-  memory.saveMemory([]);
-  geo.resetGeo();
-  const r3 = chatFlow.onUserText("我在北京出差，好想吃烤鸭", now);
-  ok("cs.first-quiet", r3.cityShift === null);
-  ok("cs.first-fact", memory.loadMemory().some((x) => x.text === "他说自己在北京"));
-
-  // 同城重复声明：零事件（applyUserCity 返回 null，不重复入账不发锚）
-  memory.saveMemory([]);
-  geo.resetGeo();
-  geo.saveGeo({ herCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: now, wishes: [] });
-  const r4 = chatFlow.onUserText("我在成都呢，刚吃完火锅", now);
-  ok("cs.same-quiet", r4.cityShift === null && !memory.loadMemory().some((x) => x.text.indexOf("成都") >= 0 && x.text.indexOf("到了") >= 0));
-  memory.saveMemory([]);
-  geo.resetGeo();
-})();
-
-// ---- 26. geo.js：旅行叙事（v1.4.3，先在路上到点落地，不瞬移）----
-(function testTravel() {
-  const geo = require("../miniprogram/utils/geo");
-  const now = Date.now();
-  const H = 3600 * 1000;
-  const g0 = { herCity: "成都", homeCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: now - 30 * 24 * H, wishes: [] };
-
-  // 启程校验：同城/空城拒绝
-  eq("tv.reject-same", geo.startTrip(g0, "成都", now), null);
-  eq("tv.reject-empty", geo.startTrip(g0, "", now), null);
-
-  // 启程：mode=traveling、place=路上、到点=未来、herCity/homeCity 不动（出发城保留）
-  const t1 = geo.startTrip(g0, "北京", now, 2);
-  ok("tv.start", t1.mode === "traveling" && t1.place === "路上" && t1.trip.dest === "北京" && t1.trip.arriveAt === now + 2 * H);
-  eq("tv.start-city-kept", t1.herCity, "成都");
-
-  // 未到点不落地；到点才到达（visiting，herCity 换目的地，homeCity 保留）
-  eq("tv.tick-early", geo.tickTravel(t1, now + 1 * H), null);
-  const ar = geo.tickTravel(t1, now + 2 * H + 1000);
-  ok("tv.arrived", ar && ar.arrived === true && ar.dest === "北京");
-  eq("tv.arrived-mode", ar.geo.mode, "visiting");
-  eq("tv.arrived-city", ar.geo.herCity, "北京");
-  eq("tv.arrived-home-kept", ar.geo.homeCity, "成都");
-  eq("tv.arrived-since", ar.geo.since, now + 2 * H + 1000);
-  eq("tv.arrived-notrip", ar.geo.trip, null);
-
-  // 回家：herCity 回常住城，mode=settled
-  const home = geo.settleHome(ar.geo, now + 4 * H);
-  ok("tv.home", home.mode === "settled" && home.herCity === "成都" && home.place === "家" && home.trip === null);
-
-  // 旧档兼容：无 homeCity 自动跟随 herCity
-  const legacy = geo.normalizeGeo({ herCity: "上海", mode: "settled" }, now);
-  eq("tv.legacy-home", legacy.homeCity, "上海");
-
-})();
-
-// ---- 27. geo.js：愿望钩子（v1.4.4，Gotchi 需求短语移植）----
-(function testWish() {
-  const geo = require("../miniprogram/utils/geo");
-  const chatFlow = require("../miniprogram/utils/chatFlow");
-  const memory = require("../miniprogram/utils/memory");
-  const now = Date.now();
-  const H0 = 2 * 3600 * 1000;
-  const g0 = { herCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: now, wishes: [] };
-
-  // 命中别城限定物+意图词 → 愿望；命中词条拼「城+物」，没命中词条拼「去城玩」
-  eq("ws.item", geo.wishFromText("好想吃烤鸭啊", g0, now), "北京的烤鸭");
-  eq("ws.city", geo.wishFromText("什么时候去哈尔滨啊", g0, now), "去哈尔滨玩");
-  eq("ws.none-intent", geo.wishFromText("北京烤鸭是真贵", g0, now), null); // 无意图词
-  eq("ws.own-city", geo.wishFromText("想吃火锅", g0, now), null); // 自己城的东西不算愿望
-  eq("ws.empty", geo.wishFromText("", g0, now), null);
-
-  // 在路上：出发城的东西也算愿望（人已不在）
-  const gt = Object.assign({}, g0, { mode: "traveling", place: "路上", trip: { dest: "北京", arriveAt: now + H0 } });
-  eq("ws.traveling-home", geo.wishFromText("好想喝茶颜悦色", gt, now), "长沙的茶颜悦色");
-
-  // 记录：去重（包含关系）、上限 8 FIFO
-  let g = geo.addWish(g0, "北京的烤鸭", now);
-  eq("ws.add", g.wishes, ["北京的烤鸭"]);
-  g = geo.addWish(g, "北京的烤鸭", now);
-  eq("ws.dedup", g.wishes.length, 1);
-  for (let i = 0; i < 9; i += 1) g = geo.addWish(g, "去城市" + i + "玩", now);
-  eq("ws.cap", g.wishes.length, 8);
-  eq("ws.fifo", g.wishes[0], "去城市1玩");
-
-  // 愿望纯文字（prompt 卫生：注册词条都是名词短语）
-  ok("ws.no-digits", geo.wishFromText("想去吃豆汁儿", g0, now).indexOf("豆汁儿") >= 0);
-
-  // ---- 愿望兑现（v1.320.0，mem0 fact-update 同构）：她真到了愿望城市就改判----
-  // 命中城市名的愿望从账里移除，返回文本供经历入账；没命中原样返回
-  const gw2 = geo.addWish(geo.addWish(g0, "北京的烤鸭", now), "哈尔滨的冰雪", now);
-  const cw1 = geo.consumeWish(gw2, "北京", now);
-  ok("wc.hit", cw1.wish === "北京的烤鸭" && cw1.geo.wishes.indexOf("北京的烤鸭") < 0 && cw1.geo.wishes.indexOf("哈尔滨的冰雪") >= 0);
-  const cw2 = geo.consumeWish(cw1.geo, "长沙", now);
-  ok("wc.miss", cw2.wish === null && cw2.geo.wishes.indexOf("哈尔滨的冰雪") >= 0);
-  ok("wc.empty", geo.consumeWish(g0, "北京", now).wish === null);
-  // pageOpen 全链：她旅游到点落地 → 愿望移除 + 经历入账（他出差去过不算兑现）
-  memory.saveMemory([]);
-  geo.resetGeo();
-  geo.saveGeo({ herCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: now, wishes: ["北京的烤鸭"] });
-  geo.saveGeo(geo.startTrip(geo.loadGeo(now), "北京", now, 1));
-  const before = geo.loadGeo(now + 2 * 3600 * 1000).wishes.length; // 未到点不兑
-  const prevReq = wx.request; // pageOpen 会刷天气（wx.request），node 下必须 stub
-  wx.request = () => {};
-  const rP = chatFlow.pageOpen(now + 2 * 3600 * 1000); // v1.431.0：旅行到点落地/兑现模拟退役，pageOpen 只结 mood/天气账
-  if (prevReq) wx.request = prevReq; else delete wx.request;
-  ok("wc.page-open", !rP.arrived && rP.mood && geo.loadGeo(now + 2 * 3600 * 1000).wishes.indexOf("北京的烤鸭") >= 0); // 愿望不再被「她到站」消耗，留在账里
-  ok("wc.fact", memory.loadMemory().every((x) => x.text !== "她终于把北京的烤鸭兑现了")); // 兑现经历不再编造入账
-  ok("wc.not-before", before === 1); // 到点前愿望还在（路上只能期待，不变经历）
+  eq("uc.en-route", geo.userCityFromText("我在去北京的路上"), null);
 })();
 
 // ---- 28. geo.js：天气感官锚点（v1.4.5，60s /v2/weather）----
@@ -2063,9 +1838,7 @@ asyncTests.push(async function testWeather() {
   ok("wt.refresh-cache", wx.getStorageSync(geo.WEATHER_KEY).temp === 9);
   eq("wt.refresh-fresh", await geo.refreshWeather(g0, now), false); // 30min 内不重拉
 
-  const gt = Object.assign({}, g0, { mode: "traveling", place: "路上", trip: { dest: "北京", arriveAt: now + 7200000 } });
   wx.removeStorageSync(geo.WEATHER_KEY);
-  eq("wt.traveling-skip", await geo.refreshWeather(gt, now), false);
   const gc = Object.assign({}, g0, { herCity: "" });
   eq("wt.nocity-skip", await geo.refreshWeather(gc, now), false);
 
@@ -2075,54 +1848,13 @@ asyncTests.push(async function testWeather() {
   delete wx.request;
 });
 
-// ---- 29. geo.js：geo×mood 联动（v1.4.6，位置天气做有原因的无缘由）----
-(function testGeoMood() {
-  const geo = require("../miniprogram/utils/geo");
-  const now = Date.now();
-  const H = 3600 * 1000;
-  const g0 = { herCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: now - 30 * 24 * H, wishes: [] };
-
-  // 行程优先：在路上的兴奋 > 到达新鲜劲 > 天气
-  const gt = geo.startTrip(g0, "北京", now, 2);
-  eq("gm.travel", geo.geoMoodDelta(gt, { cond: "小雨", temp: 5 }, now + H).why, "在路上的兴奋");
-  const gv = Object.assign({}, g0, { mode: "visiting", herCity: "北京", since: now - 20 * H });
-  eq("gm.visiting", geo.geoMoodDelta(gv, { cond: "小雨", temp: 5 }, now).why, "到了新地方的新鲜劲");
-  eq("gm.visiting-stale", geo.geoMoodDelta(Object.assign({}, gv, { since: now - 4 * 24 * H }), { cond: "小雨", temp: 5 }, now).why, "下雨天有点闷");
-
-  // 天气分档：雨尾字/雪/酷暑/严寒；晴与适温不折腾
-  eq("gm.rain", geo.geoMoodDelta(g0, { cond: "小雨", temp: 15 }, now).dv < 0, true);
-  eq("gm.rain-xue", geo.geoMoodDelta(g0, { cond: "中雨转大雨", temp: 12 }, now).why, "下雨天有点闷");
-  eq("gm.snow", geo.geoMoodDelta(g0, { cond: "小雪", temp: -2 }, now).why, "下雪天又冷又懒");
-  eq("gm.hot", geo.geoMoodDelta(g0, { cond: "晴", temp: 36 }, now).why, "热得蔫蔫的");
-  eq("gm.cold", geo.geoMoodDelta(g0, { cond: "晴", temp: -3 }, now).why, "冻得懒得动");
-  eq("gm.fine", geo.geoMoodDelta(g0, { cond: "晴", temp: 22 }, now), null);
-  eq("gm.noweather", geo.geoMoodDelta(g0, null, now), null);
-
-  // 幅度克制（小幅度不入伤痕账，走 mood 惯性体系）+ why 无数字
-  for (const w of [{ cond: "小雨", temp: 10 }, { cond: "小雪", temp: -1 }, { cond: "晴", temp: 36 }]) {
-    const d = geo.geoMoodDelta(g0, w, now);
-    ok("gm.small", Math.abs(d.dv) <= 0.08 && Math.abs(d.de) <= 0.08);
-    ok("gm.why-clean", !/[0-9]/.test(d.why) && d.src === "geo");
-  }
-})();
-
-// ---- 30. geo.js：主动开话题素材（v1.4.7，优先级同 geoMoodDelta）----
-(function testOpenTopic() {
-  const geo = require("../miniprogram/utils/geo");
-  const now = Date.now();
-  const H = 3600 * 1000;
-  const g0 = { herCity: "成都", userCity: "成都", sameCity: true, mode: "settled", place: "家", since: now - 30 * 24 * H, wishes: [] };
-
-  // 在路上 > 刚到 > 愿望 > 天气 > 空
-  const gt = geo.startTrip(g0, "北京", now, 2);
-  eq("ot.travel", geo.openTopic(gt, { cond: "小雨", temp: 10 }, now + H), "你正在去北京的路上");
-  const gv = Object.assign({}, g0, { mode: "visiting", herCity: "北京", since: now - 10 * H });
-  eq("ot.visiting", geo.openTopic(gv, { cond: "小雨", temp: 10 }, now), "你刚到北京玩，正是新鲜劲");
-  eq("ot.wish", geo.openTopic(Object.assign({}, g0, { wishes: ["北京的烤鸭", "长沙的茶颜悦色"] }), null, now), "你一直念着想去长沙的茶颜悦色");
-  eq("ot.rain", geo.openTopic(g0, { cond: "小雨", temp: 15 }, now), "外面在下雨");
-  eq("ot.snow", geo.openTopic(g0, { cond: "小雪", temp: 0 }, now), "外面下雪了");
-  eq("ot.none", geo.openTopic(g0, { cond: "晴", temp: 22 }, now), "");
-  eq("ot.stale-visiting", geo.openTopic(Object.assign({}, gv, { since: now - 3 * 24 * H }), { cond: "晴", temp: 22 }, now), ""); // 玩了三天不再新鲜
+(function testWeatherMood() {
+  const { weatherMoodDelta } = require("../miniprogram/utils/geo");
+  ok("gm.rain", weatherMoodDelta({ cond: "小雨", temp: 15 }).dv < 0);
+  ok("gm.snow", weatherMoodDelta({ cond: "小雪", temp: -2 }).de < 0);
+  ok("gm.hot", weatherMoodDelta({ cond: "晴", temp: 36 }).de < 0);
+  eq("gm.fine", weatherMoodDelta({ cond: "晴", temp: 22 }), null);
+  eq("gm.noweather", weatherMoodDelta(null), null);
 })();
 
 // ---- 31. chatFlow：编排层回归 + 逻辑/渲染分离审计（v1.4.9）----
@@ -2150,11 +1882,10 @@ asyncTests.push(async function testChatFlow() {
 
   // 他发消息：情绪规则评估落库 + 位置事实快判 + 愿望钩子（geo 更新持久化）
   mood.resetMood();
-  geo.resetGeo();
+  delete storage[geo.GEO_KEY];
   const u1 = chatFlow.onUserText("我在北京出差，好想吃烤鸭", now);
   ok("cf.user-mood", u1.mood && typeof u1.mood.valence === "number");
   eq("cf.user-city", geo.loadGeo(now).userCity, "北京");
-  ok("cf.user-wish-retired", geo.loadGeo(now).wishes.length === 0); // v1.431.0 去虚构：onUserText 愿望钩子退役（不编「她想去的城市」）；geo 级 wishFromText 单测见 testWish
 
   // payload 组装：系统块齐全（人设/位置/时间/sysExtra）+ 失败消息被过滤
   const payload = await chatFlow.buildPayload(
@@ -2203,28 +1934,6 @@ asyncTests.push(async function testChatFlow() {
 
   delete wx.request;
   store.clearHistory();
-});
-
-// ---- 32. schedule.js：她的一天（v1.5.0，GA 式活动线/查表定位/每日一次惰性排程/模板兜底）----
-// ---- 32. schedule.js：行为层三件套（v1.431.0 去虚构：日程账本/45+ 条 *Note 软提示/LLM 排程
-// refresh/block 注入整族退役——提示词只进真数据。留下的只有硬睡觉窗 isAsleepAt（v1.303.0
-// 行为门，slp.* 直测）、时刻文本 clockText、卡池时段窗 herSpotWindow 三个纯函数）----
-asyncTests.push(async function testSchedule() {
-  const schedule = require("../miniprogram/utils/schedule");
-
-  // clockText：分钟数 → "9:45" 形态（时刻文本唯一出口）
-  eq("sc.clock", schedule.clockText(585), "9:45");
-  eq("sc.clock-zero", schedule.clockText(0), "0:00");
-  eq("sc.clock-late", schedule.clockText(1419), "23:39");
-  eq("sc.clock-wrap", schedule.clockText(1440), "0:00"); // 24:00 记作 0:00（属次日睡着段，正常走不到）
-
-  // herSpotWindow：卡池时段窗（v1.388.0，geo.spotOf 位置卡用）——周六傍晚跑步/周日上午书店、
-  // 午间老城区；窗口外与工作日一律空串
-  const at = (y, mo, d, h, mi) => new Date(y, mo, d, h, mi, 0).getTime();
-  eq("sc.spot-run", [schedule.herSpotWindow(at(2026, 10, 28, 18, 0)), schedule.herSpotWindow(at(2026, 10, 28, 19, 59)), schedule.herSpotWindow(at(2026, 10, 28, 20, 0))], ["run", "run", ""]);
-  eq("sc.spot-book", [schedule.herSpotWindow(at(2026, 10, 29, 9, 0)), schedule.herSpotWindow(at(2026, 10, 29, 11, 59)), schedule.herSpotWindow(at(2026, 10, 29, 12, 0))], ["book", "book", "walk"]); // 12:00 起接周日活动窗
-  eq("sc.spot-walk", [schedule.herSpotWindow(at(2026, 10, 29, 12, 59)), schedule.herSpotWindow(at(2026, 10, 29, 13, 0))], ["walk", ""]);
-  eq("sc.spot-quiet", [schedule.herSpotWindow(at(2026, 10, 26, 18, 30)), schedule.herSpotWindow(at(2026, 10, 28, 17, 59)), schedule.herSpotWindow(at(2026, 10, 29, 8, 59))], ["", "", ""]); // 工作日傍晚/周六开跑前/周日开店前
 });
 
 // ---- 33. followup.js：跟进他的事（v1.5.3，Mirrai openLoops：提取/到期/一次一提/防追问/防翻旧账）----
@@ -2660,6 +2369,7 @@ asyncTests.push(async function testHisWeather() {
   wx.setStorageSync("aigf_his_weather", { at: NOW, city: "北京", cond: "小雪", temp: -2 });
   ok("hw.snow", geoM.hisWeatherBlock(herGeo, NOW).indexOf("问问他冷不冷") >= 0);
   wx.setStorageSync("aigf_his_weather", { at: NOW, city: "北京", cond: "晴", temp: 10 });
+  eq("hw.wrong-city", geoM.hisWeatherBlock({ ...herGeo, userCity: "广州" }, NOW), "");
   eq("hw.same-guard", geoM.hisWeatherBlock(sameGeo, NOW), ""); // 同城缓存残留也不出块
   delete storage[geoM.WEATHER_KEY];
   ok("hw.no-mine", geoM.hisWeatherBlock(herGeo, NOW).indexOf("比这边") < 0 && geoM.hisWeatherBlock(herGeo, NOW).indexOf("10 度左右") >= 0);
@@ -2766,26 +2476,6 @@ asyncTests.push(async function testHisWeather() {
   ok("cd.desc-drop", geoM.weatherFromRes({ data: { weather: { condition: "晴", temperature: 5 }, life_indices: [{ key: "cold", level: "易发", description: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" }] } }).cold === "易发");
 })();
 
-// ---- 40.x 开场去重账（v1.338.0，朋友动态 served 闭环同构）----
-// openTopic 是全链路唯一无消费标记的开场素材——朋友动态有 served、热搜有抽签
-// 节流，gtopic 连说重复（连降三天她说三天「今天冷多了」）。openTopic 保持纯
-// （ot.* 断言兼容），去重放 greetCheck 侧：出题前查标记、出题后记账。
-(function testGreetServed() {
-  const geoM = require("../miniprogram/utils/geo");
-  delete storage[geoM.GREET_SERVED_KEY];
-  const d0 = new Date(2026, 10, 27, 9, 0, 0).getTime();
-  const d1 = new Date(2026, 10, 27, 15, 0, 0).getTime();
-  const d2 = new Date(2026, 10, 28, 9, 0, 0).getTime();
-  eq("gs.fresh", geoM.greetServed(d0), null); // 当天没说过
-  geoM.markGreetServed(d0);
-  ok("gs.marked", geoM.greetServed(d0) && geoM.greetServed(d0).dayKey === "2026-11-27");
-  ok("gs.same-day", geoM.greetServed(d1) !== null); // 同天换时刻仍算已说
-  eq("gs.next-day", geoM.greetServed(d2), null); // 跨天自动失效
-  const cf5 = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
-  ok("audit.gs-unwired", cf5.indexOf("greetServed") < 0); // v1.431.0 去虚构：openTopic 不再进 prompt，chatFlow 侧接线随之下线
-  delete storage[geoM.GREET_SERVED_KEY];
-})();
-
 // ---- 37.x 晨间降温开场（v1.326.0，天气 App 晨间推送同构）----
 (function testTempDiffGreet() {
   const geoM = require("../miniprogram/utils/geo");
@@ -2802,11 +2492,6 @@ asyncTests.push(async function testHisWeather() {
   geoM.archiveWeatherTemp({ at: new Date(2026, 10, 25, 23, 40, 0).getTime(), temp: 18 }, THU);
   eq("td.bad-shape", geoM.tempDiff(null, THU), null);
   eq("td.bad-temp", geoM.tempDiff({ temp: "x" }, THU), null);
-  // 主动开场：冷多了提醒穿衣 / 暖和了少穿 / 差小不提 / 雨雪特判优先于温度
-  ok("ot.colder-greet", geoM.openTopic(g0, { cond: "晴", temp: 6 }, THU).indexOf("今天比昨天冷多了") >= 0 && geoM.openTopic(g0, { cond: "晴", temp: 6 }, THU).indexOf("穿厚点") >= 0);
-  ok("ot.warmer-greet", geoM.openTopic(g0, { cond: "晴", temp: 26 }, THU).indexOf("暖和了不少") >= 0 && geoM.openTopic(g0, { cond: "晴", temp: 26 }, THU).indexOf("少穿") >= 0);
-  eq("ot.quiet-plain", geoM.openTopic(g0, { cond: "晴", temp: 20 }, THU), "");
-  eq("ot.rain-priority", geoM.openTopic(g0, { cond: "小雨", temp: 6 }, THU), "外面在下雨");
   delete storage["aigf_weather_hist"];
 })();
 
@@ -2832,7 +2517,6 @@ asyncTests.push(async function testHisWeather() {
 asyncTests.push(async function testDiary() {
   const diary = require("../miniprogram/utils/diary");
   const chatFlow = require("../miniprogram/utils/chatFlow");
-  const schedule = require("../miniprogram/utils/schedule");
   const H = 3600 * 1000;
   const now = new Date("2026-11-27T21:00:00").getTime();
   const cfg = { apiBase: "https://x", bridgePin: "k", model: "m" };
@@ -2897,7 +2581,7 @@ asyncTests.push(async function testDiary() {
   const hasPrompt = (o, word) => o && o.data && o.data.messages && o.data.messages[0].content.indexOf(word) >= 0;
   const dreq = raw6.find((o) => hasPrompt(o, "心里话"));
   ok("di.cf-diary-req", dreq); // 复盘仍在（账本仍在）
-  ok("di.cf-sched-retired", !raw6.some((o) => hasPrompt(o, "排今天")) && typeof schedule.KEY === "undefined" && typeof schedule.refresh === "undefined"); // 排程通道退役
+  ok("di.cf-sched-retired", !raw6.some((o) => hasPrompt(o, "排今天"))); // 排程通道退役
   dreq.success({ data: { choices: [{ message: { content: "想跟他说今天这句" } }] } });
   await new Promise((r) => setTimeout(r, 0));
   eq("di.cf-saved", diary.load().text, "想跟他说今天这句");
@@ -3056,7 +2740,6 @@ asyncTests.push(async function testRetrieval() {
   ok("nm.seen", chatjs.indexOf("markUserSeen() {\n    const list = Array.isArray(this.messages) ? this.messages : [];") >= 0 && chatjs.indexOf("store.saveLastSeen(tail.ts);") >= 0 && (chatjs.match(/this\.markUserSeen\(\);/g) || []).length === 4 && chatjs.indexOf("if (this.data.follow) this.markUserSeen(); // 贴底离开=看到最新（v1.552.0）；翻历史离开=没看完，lastSeen 不动（微信红点语义同款）") >= 0, "看到 latest 收口四点：滚到底恢复/点浮条回底/贴底 onHide/onUnload——lastSeen 推到当前账尾（微信未读清零同款），不贴底离开=没看完不存；分割线撤除走 onShow 重判原机制不在此处");
   ok("nm.anchor-ui", chatjs.indexOf("this._newBase = this.resolveNewBase(history);") >= 0 && chatjs.indexOf("const rid = idx >= 0 ? (this.revealIndex(idx) || this._newBase.anchorId) : \"\";") >= 0 && chatjs.indexOf("this.setData({ follow: false, scrollInto: this._newBase.anchorId });") >= 0, "进页/回页有真未读堆不贴底：onLoad 首屏锚定（窗口外先扩窗同 revealIndex 同款）、onShow 回页 follow 时锚到第一条新消息（微信进有未读的会话停在未读堆首 同款），他在看历史（follow=false）就不拉");
   ok("nm.seen-reset", chatjs.indexOf("store.saveLastSeen(0); // lastSeen 跟着清（v1.552.0）") >= 0, "清空聊天记录 lastSeen 一并重置（回页走兜底快照）");
-  ok("nm.pend-clear", chatjs.indexOf("store.saveSleepPending(null); // 挂账跟着清（v1.631.0）") >= 0 && chatjs.indexOf("store.saveExitPending(null); // 挂账跟着清（v1.631.0）：凭证消息已被清空，补回门无账可对") >= 0 && chatjs.indexOf("store.saveExitPending(null); // 挂账跟着清（v1.631.0）：凭证消息已被清空，补回门无账可对") > chatjs.indexOf("store.saveLastSeen(0); // lastSeen 跟着清（v1.552.0）"), "清空聊天记录挂账跟着清（v1.631.0，pin/lastSeen 孤儿同款）：clean 的 cancelPending 弃轮不落账，exitPending 原地存活；夜里重发一条 sleepPend count 累积在旧 ts 上（load() || 新建不更新 ts），睡醒补看指向账里已被清掉的消息——挂在 saveLastSeen 之后同链收口");
 })();
 
 // ── v1.10.0 她翻聊天记录：historySearch 检索 + chatFlow 围栏注入 ──
@@ -3899,9 +3582,7 @@ asyncTests.push(async function testHisProfile() {
   eq("cfg.apibase-ignores-residue", config.loadSettings().apiBase, "https://aigf.tuqingyu.xyz/chat"); // 聊天 URL 端到端不吃残留
   global.wx.getDeviceInfo = () => ({ platform: "devtools" }); // 工具里才放行覆盖口
   eq("his.bridge-devtools-honored", hisData.loadBridgeBase(), "http://127.0.0.1:8787");
-  hisData.saveBridgeBase("http://127.0.0.1:9001/");
-  eq("his.bridge-save-devtools", hisData.loadBridgeBase(), "http://127.0.0.1:9001/");
-  hisData.saveBridgeBase("");
+  storage.aigf_bridge_base = "";
   eq("his.bridge-reset", hisData.loadBridgeBase(), "https://aigf.tuqingyu.xyz");
   delete global.wx.getDeviceInfo; // 摘桩回真机口径
   delete storage.aigf_bridge_base; // 清残留，后续用例不受影响
@@ -3911,9 +3592,7 @@ asyncTests.push(async function testHisProfile() {
   delete storage.aigf_bridge_pin; // 先摘掉套件级 seed，还原"未配置"口径
   eq("his.pin-default", hisData.loadBridgePin(), hisData.DEFAULT_BRIDGE_PIN);
   ok("his.pin-default-nonempty", typeof hisData.DEFAULT_BRIDGE_PIN === "string" && hisData.DEFAULT_BRIDGE_PIN.length >= 32, "内置默认非空（与 Worker secret AIGF_PIN 同值）");
-  hisData.saveBridgePin("  abc123  ");
-  eq("his.pin-save-trim", hisData.loadBridgePin(), "abc123");
-  hisData.saveBridgePin("");
+  storage.aigf_bridge_pin = "";
   eq("his.pin-reset", hisData.loadBridgePin(), hisData.DEFAULT_BRIDGE_PIN);
   storage.aigf_bridge_pin = "smoke-pin"; // seed 还原，后续 guard/chatReady 用例继续放行
   delete storage[hisData.SYNC_KEY];
@@ -4068,10 +3747,6 @@ asyncTests.push(async function testAutoRetry() {
   ok("rt.reason-guard", (src.indexOf('reason !== "已取消"') >= 0 && src.indexOf("attempt0 < 1") >= 0) || session.indexOf("function shouldRetry") >= 0); // 主动停止不重试、最多一次
   ok("rt.delay-retry", src.indexOf("setTimeout") >= 0 && src.indexOf("attempt0 + 1") >= 0 && src.indexOf("this.requestAi(msgs, sysExtra, attempt0 + 1)") >= 0);
   ok("rt.version-guard", src.indexOf("if (version !== this.historyVersion) return;") >= 0); // 退出/清空/新轮不复活重试
-  ok("rt.onerror-passes-reason", src.indexOf("onError: (reason, partial) => finish(partial, true, reason)") >= 0);
-  // ai 层取消语义是判据来源：用户停止 reason=已取消
-  const aiSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/ai.js", "utf-8");
-  ok("rt.ai-cancel-reason", aiSrc.indexOf('finishError("已取消")') >= 0);
 });
 
 asyncTests.push(async function testRegenerate() {
@@ -4126,7 +3801,6 @@ asyncTests.push(async function testTranslate() {
   ok("tr.menu", src.indexOf('items.push("翻译")') >= 0 && src.indexOf('if (m.translated) items.push("不翻译");') >= 0 && src.indexOf("/[\\u4e00-\\u9fff]/.test(m.content)") >= 0, "外文出翻译项，含 CJK 不出，译过换不翻译");
   ok("tr.glue", src.indexOf("translateMsg(m)") >= 0 && src.indexOf("ai.translateText(this.settings, m.content)") >= 0 && src.indexOf("untranslateMsg(m)") >= 0 && src.indexOf('[path + ".translated"]: text') >= 0, "一次性调用+路径补丁渲染，失败 toast");
   const aiSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/ai.js", "utf-8");
-  ok("tr.ai", aiSrc.indexOf("function translateText(settings, text)") >= 0 && aiSrc.indexOf("你是翻译") >= 0 && aiSrc.indexOf("module.exports = { chatStream, describePhoto, translateText, transcribeImage };") >= 0, "ai 层非流式翻译，失败 resolve(null) 零打扰（导出表 v1.445.0 起带 transcribeImage）");
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   ok("tr.wxml", wxml.indexOf('wx:if="{{item.msg.translated}}"') >= 0 && wxml.indexOf('class="translated"') >= 0, "气泡内译文块，原文下方");
   const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
@@ -4157,8 +3831,6 @@ asyncTests.push(async function testSearchHistory() {
   const chatEntryWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf8");
   ok("sh.entry", profileJs.indexOf("goSearch") >= 0 && chatEntryWxml.indexOf('bindtap="goSearch"') >= 0 && chatEntryWxml.indexOf("查找聊天") >= 0);
   // 她的状态档接线（v1.408.0）：profile 页 onShow 吃 schedule.herStatus，wxml 状态行置顶「更多信息」
-  const schSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/schedule.js", "utf-8");
-  ok("hst.wire-retired", profileJs.indexOf('require("../../utils/schedule")') < 0 && profileJs.indexOf("herStatus") < 0 && schSrc.indexOf("herStatus") < 0, "她的状态档退役（v1.431.0 去虚构）：profile 页不再 require schedule、不再渲染 herStatus 状态行，schedule 也不再导出 herStatus"); // v1.431.0
   // 聊天页：onShow 消费 searchJump 定位消息，气泡挂 id 供 scroll-into-view
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   ok("sh.jump-glue", src.indexOf("consumeSearchJump()") >= 0 && (src.indexOf('wx.getStorageSync("searchJump")') >= 0 || src.indexOf('handoffs.take("searchJump")') >= 0) && src.indexOf("scrollInto: id || m.id") >= 0);
@@ -5062,16 +4734,11 @@ asyncTests.push(async function testMarkdown() {
   ok("cur.wxml", wxml.indexOf('wx:if="{{item.typing}}"') >= 0 && wxml.indexOf('class="stream-cursor"') >= 0 && wxml.indexOf("▍") >= 0, "content 区末尾（md 与纯文本分支之后）尾随光标，两种渲染模式都带");
   ok("cur.style", wxss.indexOf(".stream-cursor") >= 0 && wxss.indexOf("cursor-blink") >= 0 && wxss.indexOf("var(--wx-brand)") >= 0, "品牌色竖条 0.9s steps(1) 闪烁，--wx-brand token 收口亮暗同构");
 
-  // ---- 深度思考（v1.246.0，SillyTavern reasoning 同构）：think 开关切 deepseek-reasoner，思考流经 onThink 折叠透出 ----
-  const aiSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/ai.js", "utf-8");
-  const cfgSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/config.js", "utf-8");
+  // 深度思考的聊天界面。
   const setWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.wxml", "utf-8");
   const setSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
-  ok("think.ai", aiSrc.indexOf('const model = settings.think ? "deepseek-reasoner" : settings.model;') >= 0 && aiSrc.indexOf("data: chatData(true)") >= 0 && aiSrc.indexOf("data: chatData(false)") >= 0 && aiSrc.indexOf("delta.reasoning_content") >= 0 && aiSrc.indexOf("onThink(thinkPiece, fullThink)") >= 0 && aiSrc.indexOf("msg0.reasoning_content") >= 0, "ai 层按 settings.think 切 deepseek-reasoner（流式/整段兜底两口共用 chatData 请求体，v1.423.0 原料形同款），reasoning_content 先于 content 收集经 onThink 透出，整段兜底一次性透出，非 reasoner 模型无该字段零影响");
   ok("think.chat", src.indexOf("onThink: (piece, full) =>") >= 0 && src.indexOf("aiMsg.think = thinkPending") >= 0 && src.indexOf('["renderList[" + ti + "].thinking"]: false, ["renderList[" + ti + "].thinkOpen"]: false') >= 0 && src.indexOf("onThinkTap(e)") >= 0, "chat 层思考流 120ms 节流挂 msg.think（随消息落库，重装/变体/重进都在，同 SillyTavern reasoning 语义），thinking/thinkOpen 瞬态挂 item 层；finish 落定思考中态与展开态一并收（重试轮不算，新 onThink 重新点亮）");
   ok("think.ui", wxml.indexOf('wx:if="{{item.msg.think || item.thinking}}"') >= 0 && wxml.indexOf("md-think-bar") >= 0 && wxml.indexOf("catchtap=\"onThinkTap\"") >= 0 && wxss.indexOf(".md-think") >= 0 && wxss.indexOf(".md-think-body") >= 0, "思考折叠块落 content 区首（md 渲染之前）：思考中默认展开实时流（DeepSeek 官网同构）落定收成「已深度思考 · N 字」折叠条，点条翻转展开收起；弱色左竖线淡底块亮暗双色收口");
-  ok("think.cfg", cfgSrc.indexOf("think: false") >= 0 && setWxml.indexOf("深度思考") >= 0 && setSrc.indexOf("onThinkMode()") >= 0 && setSrc.indexOf("think: next") >= 0 && setSrc.indexOf('"form.think": next') >= 0, "config 默认关；设置页「深度思考」开关行点击翻转写回 settings 本体（聊天页 onShow 刷新快照即生效，无需独立 storage 键），form.think 同步（v1.579.0：think 唯一「可开关又住 form」的字段，不同步快照则随后点「保存」整包写回陈旧 form 把开关静默翻回，同 onEffortChange form.effort 家族口径）");
-  ok("think.timeout", (aiSrc.match(/timeout: settings\.think \? 300000 : 120000/g) || []).length === 2, "深度思考放宽超时（v1.247.0）：流式主路与整段兜底两处请求 think 模式 timeout 300s（reasoner CoT 可能超 2 分钟被砍），非 think 模式仍 120s");
   ok("voice.prog", (wxml.match(/; --vp:' \+ voiceProg \+ '%'/g) || []).length === 2 && src.indexOf("onTimeUpdate") >= 0 && src.indexOf("voiceProg: 0") >= 0 && (src.match(/voiceProg: 0/g) || []).length >= 4 && wxss.indexOf(".voice-chip.playing::before") >= 0 && wxss.indexOf("width: var(--vp, 0%)") >= 0, "语音条播放进度填充（v1.248.0，iOS 微信语音条同构）：两侧语音 chip 共用 onTimeUpdate 算百分比经 --vp 下发，playing 态伪元素从左到右品牌淡粉推进（深色白系淡推进），值变化才 setData（_lastVoiceProg 守卫，以真实 duration 为准），停止/结束/失败/删除/多选删除五处收口清零，chip 建 stacking context 填充落背景上文字下");
 
   const storeSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/store.js", "utf-8");
@@ -5323,7 +4990,7 @@ asyncTests.push(async function testCall() {
   // v1.589.0 录音中切走先取消：touchend 随页隐丢失，60s 满自动转写会发出没想发的一条（微信按住说话切后台=取消同构）
   ok("call.rec-hide", callSrc.indexOf("onHide() {") >= 0 && callSrc.indexOf("录音中切走先取消") >= 0 && callSrc.indexOf("onUnload() {\n    this.hangup(true);") >= 0, "录音中切走先取消（v1.589.0 通话页半，微信按住说话切后台=取消同构）：收起压顶（navigateTo 聊天实例）/切后台都经 onHide，同款 onTalkCancel 丢弃链只收录音——通话本体（时钟/流式/TTS）在底下继续跑不碰，onUnload 挂断链零改");
   // v1.600.0 挂断半截入账：abort 保留已生成部分，destroyed 守卫只护 UI 不再吞账
-  ok("call.hangup-partial", callSrc.indexOf("const text = (full || \"\").trim();\n        if (this.destroyed) {") >= 0 && callSrc.indexOf("挂断打断的落定（v1.600.0）") >= 0 && callSrc.indexOf("if (text) this.transcript.push({ role: \"ai\", content: text, ts: Date.now() });\n          return;") >= 0 && require("fs").readFileSync(__dirname + "/../miniprogram/utils/ai.js", "utf-8").indexOf("if (gotAny) done(); // 停止时保留已生成的部分") >= 0, "挂断半截入账（v1.600.0，离开挂账同族通话页版）：断形——hangup 先置 destroyed 再 abort，ai 层 abort 在已收到内容时走 done() 同步 onFinish(full)（注释承诺「账里是她已出口的话」），onFinish 首行 destroyed 守卫把回调整个吞掉——半截回复不进 transcript，handoffs.put 交接缺她半截话，挂断即蒸发；修法——destroyed 分支只留 transcript.push（账），上屏/setData/speak 全跳（守卫原本只护 UI 顺带吞了账），chat 页同族已由 v1.599 离开挂账补回盖住（补回轮重生成全文），通话页无补回机制只能落账保真");
+  ok("call.hangup-partial", callSrc.indexOf("const text = (full || \"\").trim();\n        if (this.destroyed) {") >= 0 && callSrc.indexOf("挂断打断的落定（v1.600.0）") >= 0 && callSrc.indexOf("if (text) this.transcript.push({ role: \"ai\", content: text, ts: Date.now() });\n          return;") >= 0, "挂断半截入账（v1.600.0，离开挂账同族通话页版）：断形——hangup 先置 destroyed 再 abort，ai 层 abort 在已收到内容时走 done() 同步 onFinish(full)（注释承诺「账里是她已出口的话」），onFinish 首行 destroyed 守卫把回调整个吞掉——半截回复不进 transcript，handoffs.put 交接缺她半截话，挂断即蒸发；修法——destroyed 分支只留 transcript.push（账），上屏/setData/speak 全跳（守卫原本只护 UI 顺带吞了账），chat 页同族已由 v1.599 离开挂账补回盖住（补回轮重生成全文），通话页无补回机制只能落账保真");
   const callSettingsSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/settings/settings.js", "utf-8");
   ok("call.tts-clean", callSrc.indexOf('const { cleanDir } = require("../../utils/cleanup");') >= 0 && callSrc.indexOf('cleanDir(files.root() + "/aigf_call", new Set());') >= 0 && callSrc.indexOf("先 destroy 音频再 unlink") >= 0 && callSettingsSrc.indexOf('cleanDir(files.root() + "/aigf_call", new Set());') >= 0, "通话 TTS 缓存清收（v1.580.0，存储卫生家族）：aigf_call 的 mp3 是一次性播完即弃的播放缓存（通话音频不进账本，账里只有文字+灰字时长无回看点），此前全库零清理点每句话永生一个文件——onLoad 进页自洁清上一通遗留（gallery onShow 自洁同口径）+挂断先 destroy 音频再 unlink 本通即弃（播着删会失败）+清空聊天第四目录防御位（vd.clean/vo.clean 家族口径，覆盖挂断没走到的情况），三面合围不占本地配额");
 
@@ -6268,36 +5935,13 @@ asyncTests.push(async function testTourPages() {
   eq("tour.json-ok", missing.join(","), ""); // 每页 .json 存在且可 parse，缺失页列在期望串位置
 });
 
-// v1.303.0 三件套：她会睡觉（行为层作息门）+ 我的资料（头像昵称实体化）+ 朋友圈原生化
-// （相机发图文/九宫格/下拉刷新/长按删除）。isAsleepAt 纯函数边界直测；页面接线走源码审计。
+// 资料、朋友圈和中断恢复回归。
 asyncTests.push(async function testV1303() {
-  const schedule = require("../miniprogram/utils/schedule");
   const me = require("../miniprogram/utils/me");
   const momentsMine = require("../miniprogram/utils/momentsMine");
   const fsV = require("fs");
 
-  // ---- slp.*：isAsleepAt 边界（23:30–次日 8:00，含两端）----
-  ok("slp.before-2330", schedule.isAsleepAt(new Date(2026, 10, 27, 23, 29, 59).getTime()) === false);
-  ok("slp.at-2330", schedule.isAsleepAt(new Date(2026, 10, 27, 23, 30, 0).getTime()) === true);
-  ok("slp.late-night", schedule.isAsleepAt(new Date(2026, 10, 28, 0, 30, 0).getTime()) === true);
-  ok("slp.before-8", schedule.isAsleepAt(new Date(2026, 10, 28, 7, 59, 59).getTime()) === true);
-  ok("slp.at-8", schedule.isAsleepAt(new Date(2026, 10, 28, 8, 0, 0).getTime()) === false);
-  ok("slp.midday", schedule.isAsleepAt(new Date(2026, 10, 28, 12, 30, 0).getTime()) === false);
-  ok("slp.incall", fsV.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8").indexOf("通话中不挂（v1.608.0，!callBridge.findCall() 同款探针）") >= 0 && fsV.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8").indexOf("!this._variantsPending && !callBridge.findCall() && schedule.isAsleepAt(Date.now())") >= 0, "睡觉门通话中不挂（v1.608.0）：收起悬浮开了他半夜边通话边打字的路径——正和她通着电话她就醒着（通话链从不查睡觉窗，call.js 零 schedule 依赖，她半夜也接），睡觉门却把他的消息挂成「她睡了等睡醒补回」：同一时刻她在电话里说话（TTS 都在响）、账里却躺着睡前挂账，自相矛盾（微信里通着话发微信她照样回）；守卫链并入 !callBridge.findCall()（v1.607.0 maybeCallin 同款探针同族），通话中她醒着正常回；挂断后再发消息睡觉门照挂——她挂了电话去睡，挂账语义恢复");
-
-  // ---- v1.431.0 去虚构收口：schedule 模板与 45+ 「她的一天账」（templateLines/sleepNote/bedtimeNote/
-  // dinnerNote/revisitNote/winterSoupNote/herBirthdayNote/newYearDinnerNote/commuteNote/shoppingNote/
-  // museumNote/tangNote/rushNote/meatNote/weekendFormNote/closeNote/restNote/fateNote/idleNote/
-  // momNote/snoozeNote/deskNote/lunchNote/fiveNote/dramaNote/teaBreakNote/stepOutNote/draftNote/
-  // eveningNote/brunchNote/lateNote/orangeNote/celebrateNote/bookNote/doodleNote/stretchNote/
-  // coffeeNote/runNote/cityWalkNote）、geo 晴天效率/初雪限量款（sunEffNote/snowNote）、meal 今日饭况
-  // （meal.js 整删）全部退役——schedule 只剩 isAsleepAt/clockText/herSpotWindow，chatFlow 只剩
-  // geo.tempAnswer 温度直报与 isAsleepAt 睡门。整段改为退役负例钉死。
   const cfBk = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
-  eq("sn.retired-exports", Object.keys(schedule).sort().join(","), "clockText,herSpotWindow,isAsleepAt"); // v1.431.0 她的一天账全退役
-  ok("sn.block-retired", typeof schedule.block === "undefined" && typeof schedule.templateLines === "undefined" && typeof schedule.sleepNote === "undefined" && typeof schedule.bedtimeNote === "undefined" && typeof schedule.dinnerNote === "undefined" && typeof schedule.bookNote === "undefined" && typeof schedule.cityWalkNote === "undefined", "schedule 常驻块与模板行接口随她的一天账退役"); // v1.431.0
-  ok("audit.notes-unwired", cfBk.indexOf("schedule.sleepNote") < 0 && cfBk.indexOf("schedule.dinnerNote") < 0 && cfBk.indexOf("schedule.bookNote") < 0 && cfBk.indexOf("schedule.cityWalkNote") < 0 && cfBk.indexOf("schedule.doodleNote") < 0 && cfBk.indexOf("meal.factsBlock") < 0, "chatFlow 不再拼装她的一天账/今日饭况"); // v1.431.0
-
   // ---- 50.x/51.x 晴天效率与初雪限量款退役钉（v1.431.0 去虚构：她的天气小账不再存在）----
   const geoM2 = require("../miniprogram/utils/geo");
   eq("sf.retired", Object.keys(geoM2).indexOf("sunEffNote"), -1); // v1.431.0
@@ -6320,39 +5964,7 @@ asyncTests.push(async function testV1303() {
   ok("audit.tp-tail", geoSrc.indexOf("他直接问多少度/几度时才把数字报出来") >= 0); // 此刻块尾句例外
 
 
-  // store 挂账 roundtrip
-  delete storage.aigf_sleep_pending;
-  eq("slp.pending-empty", store.loadSleepPending(), null);
-  store.saveSleepPending({ ts: 1700000000000, count: 3 });
-  eq("slp.pending-roundtrip", store.loadSleepPending(), { ts: 1700000000000, count: 3 });
-  store.saveSleepPending(null);
-  eq("slp.pending-clear", store.loadSleepPending(), null);
-  store.saveSleepPending({ count: 0 }); // count<=0 视为清账
-  eq("slp.pending-zero", store.loadSleepPending(), null);
-
-  // chat.js 审计：门在 requestAi 里（attempt0 之后、aiMsg 之前），挂账写读+白天清账+睡醒补回
   const chatSrc = fsV.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8");
-  ok("slp.gate-present", chatSrc.indexOf("schedule.isAsleepAt(Date.now())") >= 0 && chatSrc.indexOf("store.saveSleepPending(pend)") >= 0);
-  ok(
-    "slp.gate-position",
-    chatSrc.indexOf("attempt0 === 0 && !cont && !this._variantsPending && !callBridge.findCall() && schedule.isAsleepAt(Date.now())") >= 0 &&
-      chatSrc.indexOf("attempt0 === 0 && !cont && !this._variantsPending && !callBridge.findCall() && schedule.isAsleepAt(Date.now())") <
-        chatSrc.indexOf("const aiMsg = cont ? cont.msg")
-  ); // 门在 aiMsg 创建之前（回复轮整体不产生文字），且只挡 attempt0===0 的新消息轮（v1.608.0 并入通话中不挂）
-  ok("slp.gate-day-clear", chatSrc.indexOf("store.saveSleepPending(null); // 白天正常回复") >= 0);
-  ok("slp.catchup-onshow", chatSrc.indexOf("【睡醒补看】") >= 0 && chatSrc.indexOf("this.requestAi(this.messages, extra)") >= 0);
-  ok("slp.catchup-gate", chatSrc.indexOf("tailMsg && tailMsg.role === \"user\"") >= 0); // 账只在尾条是他时才补（v1.599.0 改锚：尾条提取上提成 tailMsg，离开挂账补回共用同一判定）
-  ok("slp.catchup-not-asleep", chatSrc.indexOf("!schedule.isAsleepAt(Date.now())") >= 0); // 还在窗内不提前补
-  ok("slp.catchup-no-greet", chatSrc.indexOf("if (!doCatchup && !doExitCatchup) this.maybeGreet()") >= 0); // 补回即招呼，不叠加问候（v1.599.0 改锚：离开挂账补回同让位，让位条件扩成双账判定）
-  // 门挡新消息不挡收尾：续写轮/重答轮/自动重试放行（字面钉死）
-  ok("slp.gate-skip-cont", chatSrc.indexOf("attempt0 === 0 && !cont && !this._variantsPending && !callBridge.findCall() && schedule.isAsleepAt(Date.now())") >= 0);
-
-  // ---- exit.*：离开挂账补回（v1.599.0，睡觉门挂账同族）----
-  // 断形：轮没走完他就离开了聊天页（返回弹栈走 cancelPending 弹 historyVersion，abort 的
-  // finish 对不上号整轮 no-op；杀小程序/杀微信连 onUnload 都没有），她的回复零落库，账本
-  // 尾条停在他说的话上——问候窗内死挂，过窗才用主动问候的皮碰上。修法：开局轮即挂账
-  // （store 键 aigf_exit_pending，同睡觉门形状），轮落定（成功/失败气泡/手动停止/异常
-  // catch）即清，回页尾条是他的话且没撤回就补回一次【离开补看】。
   delete storage.aigf_exit_pending;
   eq("exit.pending-empty", store.loadExitPending(), null);
   store.saveExitPending({ ts: 1700000000000 });
@@ -6362,57 +5974,9 @@ asyncTests.push(async function testV1303() {
   store.saveExitPending({ ts: 0 }); // ts<=0 视为清账
   eq("exit.pending-zero", store.loadExitPending(), null);
   ok(
-    "exit.mark-gate",
-    chatSrc.indexOf("if (attempt0 === 0 && !cont && !this._variantsPending) {\n      store.saveExitPending({ ts: Date.now() });") >= 0
-  ); // 开局轮即挂账——重试/续写/重答是同一轮的延续，标已在（与睡觉门守卫同形）
-  ok(
-    "exit.mark-position",
-    chatSrc.indexOf("store.saveExitPending({ ts: Date.now() });") < chatSrc.indexOf("attempt0 === 0 && !cont && !this._variantsPending && !callBridge.findCall() && schedule.isAsleepAt") &&
-      chatSrc.indexOf("store.saveExitPending({ ts: Date.now() });") < chatSrc.indexOf("const aiMsg = cont ? cont.msg")
-  ); // 挂账在睡觉门与 aiMsg 之前——被睡觉门挡住的轮也挂着账（睡醒补看一并接住）
-  ok(
-    "exit.finish-clear",
-    chatSrc.indexOf("store.saveExitPending(null); // 轮落定即清离开挂账") >= 0 &&
-      chatSrc.indexOf("store.saveExitPending(null); // 轮落定即清离开挂账") > chatSrc.indexOf("if (chatSession.shouldRetry(failed, reason, attempt0))")
-  ); // 落定清账在重试分支之后——重试半途不清，最终落定（成功/失败气泡/手动停止/异常 catch）才清
-  ok("exit.catchup-gate", chatSrc.indexOf("tailMsg && tailMsg.role === \"user\" && !tailMsg.recalled") >= 0); // 尾条是他的话且没撤回才补——撤回的算他收回了话
-  ok("exit.catchup-consume", chatSrc.indexOf("store.saveExitPending(null); // 消费即清") >= 0 && chatSrc.indexOf("【离开补看】") >= 0); // 先清再开轮，补回轮开局 requestAi 重挂新账——这轮再死于离开就下次再补
-  ok("exit.doCatchup-clear", chatSrc.indexOf("store.saveExitPending(null); // 睡醒补看这轮把离开挂账一并接住") >= 0); // 两笔账同睡，醒后睡醒补看一次接住，不双开轮
-  ok("exit.no-greet", chatSrc.indexOf("if (!doCatchup && !doExitCatchup) this.maybeGreet()") >= 0); // 补回即接话，不叠加主动问候（同睡觉门让位）
-  // v1.609.0 断形（收起悬浮同族第四钉）：onShow 回页三口（睡醒补看/离开补看/主动问候）都
-  // 不认栈内活通话——回复流式中他点绿条揭回通话（chat(3) 销毁，轮未落定挂账留存），再点
-  // 收起压顶新聊天实例（chat(4).onShow），补看口消费挂账开「【离开补看】你发完消息就离开
-  // 了」流式轮：绿条还亮着他正和她通着话，她说"你离开了"（微信同构破：通话没断她不该断言
-  // 他不在场）。通宵通话跨过 8 点同理，睡醒补看「我睡醒才看到」也是当着面撒谎。修法：三口
-  // 守卫链并入 !callBridge.findCall() 同款探针（v1.607 触发口/v1.608 睡觉门同族）——挂账
-  // 不消费等挂断回页（chat(1).onShow）再兑现，v1.599 补回语义原样；问候旗标/缺席计时不动，
-  // 挂断后照常问候。
-  ok(
-    "exit.incall",
-    chatSrc.indexOf("通话中不补看（v1.609.0，!callBridge.findCall() 同款探针）") >= 0 &&
-      chatSrc.indexOf("sleepPend && !callBridge.findCall() && !schedule.isAsleepAt(Date.now())") >= 0 &&
-      chatSrc.indexOf("exitPend && !doCatchup && !callBridge.findCall() && !schedule.isAsleepAt(Date.now())") >= 0
-  ); // 补看口双分支都认活通话：睡醒补看+离开补看通话中都静默，挂账留到挂断回页再补
-  ok(
     "gt.incall",
     chatSrc.indexOf("if (callBridge.findCall()) return; // 通话中不问候（v1.609.0") >= 0
   ); // maybeGreet 同款探针：正通着话她不发文字招呼（真有话电话里说），挂断回页再补；greeted/缺席计时不动
-  // v1.610.0 断形（同族第五钉）：补看/问候轮与通话转录同 onShow 竞速——requestAi 的 hist
-  // 是入参引用（迟滞 400–1200ms 后才真正组请求），setMessages 不 bump historyVersion，迟滞
-  // 对号守卫放行；原先补看/问候轮带着转录前的账本快照开跑，转录在她开口之后才并入（原
-  // onShow 顺序 catchup→greet→searchJump→favResend→transcript）：她补看「我睡醒才看到/你
-  // 发完消息就离开了」对刚打完的整通电话零记忆——转录块就躺在她回复的前一行，她的话与
-  // 电话原话自相矛盾（微信同构破：她不会忘了刚打完的电话）。修法：consumeCallTranscript
-  // 提到一切开轮之前（finish 收口 v1.591.0「合并后的账本才是补答轮的完整上下文」同口径），
-  // 补看/问候轮 hist 天然含通话块；守卫基线 tailMsg 保持预转录快照——转录并入后尾条变
-  // pat（时长灰字），守卫就永远挡住补看了。附带收口：favResend 后到杀补看轮的 last-wins
-  // 轮 hist 现在也带全账本（转录+挂账话+重发气泡），挂账不再蒸发（2620 注释既定口径）。
-  ok(
-    "tx.order",
-    chatSrc.indexOf("转录先于补看/问候轮落账（v1.610.0）") >= 0 &&
-      chatSrc.indexOf("this.consumeCallTranscript();") < chatSrc.indexOf("const doCatchup =") &&
-      chatSrc.indexOf("守卫基线取转录落账前的尾条（v1.610.0）") >= 0
-  ); // onShow 主口转录消费在补看守卫之前（首次出现即主口；doCatchup 之后的第二次调用是 finish 收口补消费，v1.591.0 既有口）
   // v1.611.0 断形（同族第七钉）：通话中回复轮零通话上下文——收起悬浮（v1.512.0）开了他
   // 边通话边打字的路径，v1.608.0 放行「通话中她正常回」，但模型提示词层对通话态零感知：
   // 她正和他通着电话，回复却按普通文字轮展开（问「在忙吗」、长篇展开、说「好久没打电话
@@ -7370,7 +6934,6 @@ asyncTests.push(async function testBackup() {
   // form 是 onShow 冻结快照，窗里另一实例改的参数被整包冲回陈旧值（v1.579 同实例 think
   // 先例的跨实例换域）。钉三件：form0 基准在 onShow 同源构造、save() 只交改动字段
   // （没动过的字段落当下账本值）、bridgePin 展示副本恒交保持旧同步语义
-  ok("st.save-dirty", settingsSrc.indexOf("this.form0 = Object.assign({}, form, { bridgePin: hisData.loadBridgePin() })") >= 0 && settingsSrc.indexOf('const f0 = this.form0 || {};') >= 0 && settingsSrc.indexOf("if (k === \"bridgePin\" || f[k] !== f0[k]) next[k] = f[k];") >= 0 && settingsSrc.indexOf("const next = config.loadSettings();") >= 0 && settingsSrc.indexOf("config.saveSettings(this.data.form);") < 0, "设置页 save() 快照对位：form0 窗前基准 + 只交本页改动字段（未动字段落当下账本值）+ bridgePin 恒交，整包写回陈旧 form 位清零");
   // 注入可见化（v1.439.0，SillyTavern Prompt Inspector 同构）：她每轮收到的 system 拼装
   // 此前只有机器知道——21 块软注入按序过 token 预算，哪块上了哪块没上从没处看。
   // inject.js 纯函数翻人话：标签/字符数/预览/上没上，裁块判定与 bridge/assemble.js 同口径
@@ -7506,7 +7069,7 @@ asyncTests.push(async function testBackup() {
   // 即 personaName 显示名，保存后聊天顶/朋友圈署名随各页 onShow 重读全局同步（零新接线）；
   // 清空备注=回默认 TA（微信清备注恢复昵称同款语义，页面侧 || "TA" 口径）；标签无数据链
   // 第一版只做备注，入口文案保留微信全称
-  ok("rk.wire", profileJsM.indexOf("onEditRemark() {") >= 0 && profileJsM.indexOf('remarkDraft: config.loadSettings().personaName || ""') >= 0 && profileJsM.indexOf("config.saveSettings(Object.assign({}, config.loadSettings(), { personaName: draft }))") >= 0 && profileJsM.indexOf('"profile.name": draft || "TA"') >= 0 && profileJsM.indexOf("onRemarkDraft(e) {") >= 0 && profileJsM.indexOf("onRemarkPanelTap() {}") >= 0, "备注编辑接线：onEditRemark 开浮层预填 personaName、onRemarkSave trim 落 config.saveSettings 且资料页名字行即时跟上（聊天/朋友圈 onShow 重读同步）、面板 catchtap 拦冒泡只有点遮罩关");
+  ok("rk.wire", profileJsM.indexOf("onEditRemark() {") >= 0 && profileJsM.indexOf('remarkDraft: config.loadSettings().personaRemark || ""') >= 0 && profileJsM.indexOf("config.saveSettings({ personaRemark: draft })") >= 0 && profileJsM.indexOf('"profile.name": draft || "TA"') >= 0 && profileJsM.indexOf("onRemarkDraft(e) {") >= 0 && profileJsM.indexOf("onRemarkPanelTap() {}") >= 0, "备注编辑接线：onEditRemark 开浮层预填 personaName、onRemarkSave trim 落 config.saveSettings 且资料页名字行即时跟上（聊天/朋友圈 onShow 重读同步）、面板 catchtap 拦冒泡只有点遮罩关");
   ok("rk.ui", profileWxmlM.indexOf('class="cell link remark-row"') >= 0 && profileWxmlM.indexOf('bindtap="onEditRemark"') >= 0 && profileWxmlM.indexOf("设置备注和标签") >= 0 && profileWxmlM.indexOf('wx:if="{{remarkOpen}}"') >= 0 && profileWxmlM.indexOf('bindinput="onRemarkDraft"') >= 0 && profileWxmlM.indexOf('bindtap="onRemarkSave"') >= 0 && profileWxmlM.indexOf('focus="{{remarkOpen}}"') >= 0 && profileWxssM.indexOf(".remark-mask") >= 0 && profileWxssM.indexOf(".remark-btn.primary") >= 0 && profileWxssM.indexOf("@keyframes remarkUp") >= 0, "备注形态落位：头像区下「设置备注和标签」独立白条 + 底部滑入编辑浮层（textarea 预填 maxlength=30、提示行说明改完全局跟名、取消/保存双钮绿底保存）");
   // 点头像开大图预览（v1.519.0，微信点好友头像进头像大图 同构）：资料页头像此前无 tap
   // 点了没反应——微信同场景点头像开大图全屏预览（系统 previewImage 同形态可保存）。

@@ -1,6 +1,6 @@
 # bridge：他的档案·真实数据接入 + 聊天纯转发/拼装
 
-把其他个人项目产生的「关于他的真实事实」推送进 AI 女友小程序。那边更新数据就自动流过来（SDK 推送式，不是一次性导入，也不是定时拉取）。v1.422.0 起兼**聊天转发轨**：小程序包里不再带 DeepSeek key，聊天请求经 bridge `/chat` 原样转发上游、响应（含 SSE 流）原样回传。v1.423.0 起兼**拼装口 `/chatv2`**：主聊天只发原料（core+softs+messages），bridge 按 token 预算拼出 system 再转发上游——拼装口径上云，改了只动 `assemble.js`（+Worker 内联同款），不再需要重传小程序包。
+把其他个人项目产生的「关于他的真实事实」推送进 AI 女友小程序。那边更新数据就自动流过来（SDK 推送式，不是一次性导入，也不是定时拉取）。v1.422.0 起兼**聊天转发轨**：小程序包里不再带 DeepSeek key，聊天请求经 bridge `/chat` 原样转发上游、响应（含 SSE 流）原样回传。v1.423.0 起兼**拼装口 `/chatv2`**：主聊天只发原料（core+softs+messages），bridge 按 token 预算拼出 system 再转发上游——Node 与 Worker 共用 `assemble.js`，修改拼装逻辑只需部署 bridge。
 
 铁律：**零虚构**——只存 SDK 推来的事实，一个字不编；**只增不改**——同 key 的新事实追加并存（mem0 新算法语义），小程序端注入时每 key 取最新；**本地私有**——数据文件 `data/`（已 gitignore）只在本机，server 只绑 `127.0.0.1`；**key 不落包**——模型 key 只住 Worker secret / 本地 env。
 
@@ -12,7 +12,7 @@
 
 ```sh
 cd bridge/worker
-wrangler secret put AIGF_PIN        # 访问密码（小程序「他的档案」同填这把）
+wrangler secret put AIGF_PIN        # 访问密码，需要与小程序的客户端配置匹配
 wrangler secret put DEEPSEEK_KEY    # DeepSeek key（v1.422.0 起聊天转发用，包里没有）
 wrangler deploy                     # D1 binding DB 与路由已在 wrangler.toml
 ```
@@ -36,7 +36,7 @@ API（两端同构）：
 - `POST /chatv2`（v1.423.0）body `{model,stream,temperature,effort,sysBudget,ingredients:{core,softs,messages}}` → 服务端 `assemble.js` 按 token 预算拼 system（core 永不裁、softs 整块装不下就整块放弃）后转发上游，响应原样回传（含 SSE）——主聊天用；`ingredients/sysBudget` 拼装完即弃不透传上游
 - `GET /health` → `{ok,version}`
 
-公网 `/facts`、`/profile`、`/chat` 需请求头 `X-Pin: <AIGF_PIN>`；`/health` 免鉴权；本地 server 全部免鉴权。
+公网 `/facts`、`/profile`、`/chat`、`/chatv2`、`/fetch` 需请求头 `X-Pin: <AIGF_PIN>`；`/health` 免鉴权；本地 server 全部免鉴权。
 
 `category` 枚举对齐小程序组卷：`body`身体 / `food`饮食 / `travel`足迹 / `work`工作 / `social`朋友 / `blog`作品 / `style`穿搭 / `contact`联络人 / `misc`近况兜底。
 
@@ -59,7 +59,7 @@ await aigf.flush(); // 返回 false = 没送出去；失败退避重试，重试
 
 ## 小程序端
 
-公网 bridge 地址和默认 PIN 已内置。开发者工具本地调试可在 storage 设置 `aigf_bridge_base` 为 `http://127.0.0.1:8787`，公网部署时通过 `AIGF_PIN` 控制鉴权。点「同步他的档案」会自动带 X-Pin 头，401 提示密码不对。v1.180.0 起增量同步：本地有档案时带 `?since=<上次水位>` 只拉新数据（水位=上次返回的最大 ts，非客户端时钟），落库统一 `mergeProfile` 按 factId 幂等合并；清空档案连水位一起清，下次自动回全量。v1.181.0 起聊天页 onShow 自动同步：距上次自动拉取 ≥6h 且本地已有档案才发增量请求。事实落在 storage，聊天时 `hisData.js` 按最近消息对词表检索，命中卷才注入。
+公网 bridge 地址和默认 PIN 已内置。开发者工具本地调试可在 storage 设置 `aigf_bridge_base` 为 `http://127.0.0.1:8787`，公网部署时通过 `AIGF_PIN` 控制鉴权。在档案页点「从服务端重建」会携带 X-Pin 请求完整档案。v1.180.0 起增量同步：本地有档案时带 `?since=<上次水位>` 只拉新数据（水位=上次返回的最大 ts，非客户端时钟），落库统一 `mergeProfile` 按 factId 幂等合并；清空档案连水位一起清，下次自动回全量。v1.181.0 起聊天页 onShow 自动同步：距上次自动拉取 ≥6h 且本地已有档案才发增量请求。事实落在 storage，聊天时 `hisData.js` 按最近消息对词表检索，命中卷才注入。
 
 ## 各项目接入
 

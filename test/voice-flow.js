@@ -3,7 +3,6 @@
 const assert = require("node:assert/strict");
 const config = require("../miniprogram/utils/config");
 const flow = require("../miniprogram/utils/chatFlow");
-const schedule = require("../miniprogram/utils/schedule");
 const ai = require("../miniprogram/utils/ai");
 const tts = require("../miniprogram/utils/tts");
 const store = require("../miniprogram/utils/store");
@@ -86,7 +85,6 @@ Object.assign(flow, {
   maybeUnsay: () => null, maybeHerpat: () => null, maybeDice: () => null, maybeCallin: () => null, maybeContact: () => null, maybeHerloc: () => null, maybeSong: () => null, maybeHerFile: () => null, maybeHerLink: () => null,
   typingLag: () => 0, typingJitter: () => ({ blink: false, quietMs: 0, onMs: 0, offMs: 0 })
 });
-schedule.isAsleepAt = () => false;
 ai.chatStream = (callbacks) => {
   // abort 语义对齐真 ai.js（v1.600.0）：已收到内容（gotAny）→ done() 走 onFinish 保留
   // 已生成部分；一个字没到才 finishError("已取消")。旧的恒 onError 假语义盖不住挂断半截链

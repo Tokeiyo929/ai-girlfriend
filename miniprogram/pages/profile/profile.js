@@ -99,7 +99,7 @@ Page({
   // 标签没有数据链，第一版只做备注，入口文案保留微信全称；清空备注=回默认 TA
   //（微信清备注恢复昵称同款语义，页面侧 || "TA" 口径）
   onEditRemark() {
-    this.setData({ remarkOpen: true, remarkDraft: config.loadSettings().personaName || "" });
+    this.setData({ remarkOpen: true, remarkDraft: config.loadSettings().personaRemark || "" });
   },
 
   onRemarkDraft(e) {
@@ -108,7 +108,7 @@ Page({
 
   onRemarkSave() {
     const draft = String(this.data.remarkDraft || "").trim();
-    config.saveSettings(Object.assign({}, config.loadSettings(), { personaName: draft }));
+    config.saveSettings({ personaRemark: draft });
     this.setData({
       remarkOpen: false,
       "profile.name": draft || "TA",

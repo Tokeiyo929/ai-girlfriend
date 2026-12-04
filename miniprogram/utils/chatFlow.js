@@ -43,7 +43,7 @@ const herlink = require("./herlink");
 const sticker = require("./sticker");
 const { buildApiMessages } = require("./chatPayload");
 const { nowBlock, shouldGreet } = require("./timeGroup");
-const http = require("../platform/http");
+const ai = require("./ai");
 
 // 回到聊天页（从设置页等）：也算她过了一段自己的时间
 function reenter(now) {
@@ -56,9 +56,9 @@ function reenter(now) {
 function pageOpen(now) {
   const now0 = now || Date.now();
   let m = mood.refreshMood(now0);
-  const location = geo.loadGeo(now0);
+  const location = geo.loadGeo();
   const weather = geo.loadWeather(now0);
-  const gd = geo.geoMoodDelta(location, weather, now0);
+  const gd = geo.weatherMoodDelta(weather);
   if (gd) {
     m = mood.applyDelta(m, gd, now0, gd);
     mood.saveMood(m);
@@ -126,9 +126,9 @@ function onUserText(text, now) {
   let delta = mood.appraiseRound(text, m, now0);
   if (delta) m = mood.applyDelta(m, delta, now0, delta);
   mood.saveMood(m);
-  const g = geo.loadGeo(now0);
-  const city = geo.userCityFromText(text, now0);
-  const next = geo.applyUserCity(g, city, now0);
+  const g = geo.loadGeo();
+  const city = geo.userCityFromText(text);
+  const next = geo.applyUserCity(g, city);
   if (next) geo.saveGeo(next);
   // 城市变迁感知（v1.312.0，mem0 fact-update 同构）：他换城不再静默换档——
   // 档案照换，同时入一条她的记忆账（旧城事实留在时间线里当过去，新事实当现状，
@@ -256,10 +256,8 @@ function maybeHerloc(opts) {
   const o = opts || {};
   const now0 = o.now || Date.now();
   const m = mood.loadMood(now0);
-  // spot（v1.431.0 去虚构）：模拟定位退役不再推断，空串走 herloc 全池向后兼容
   return herloc.decide({
     tier: mood.moodTier(m).key,
-    spot: "",
     rand: o.rand,
     pick: o.pick,
     lastAt: o.lastAt,
@@ -372,7 +370,7 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
   // v1.431.0 去虚构：spot 推断/动线事件退役（模拟日程×模拟定位推「她此刻在哪」，
   // 与「AI=档案主人本人、信息只来自数据库」矛盾）——记忆空间标签/照片回指的 spot
   // 一律空串；她的世界 loreBlock 已于 v1.430.0 退役，persona.js 只剩 isTrivial 门控。
-  const location = geo.loadGeo(now0);
+  const location = geo.loadGeo();
   const weather = geo.loadWeather(now0);
   // 她翻聊天记录（v1.10.0，Hermes session_search 精神）：用最近 3 条用户消息作
   // query 静默检索全量历史（不只上下文窗口），命中原始消息以围栏注入防编造；
@@ -516,35 +514,8 @@ async function consolidateRound(settings, messages, llmAppraiseCount, consolidat
 // 滚动摘要轮（v1.257.0，SillyTavern Summarize 同构）：回复落定后后台跑——上下文窗口裁掉的
 // 旧段攒够 DIGEST_BATCH 条就让模型增量重摘（旧摘要+新消息一起送入，ST Raw 模式），成功落
 // 账本 aigf_chat_digest；失败静默（下次攒批再摘，最坏晚一轮）。非阻塞：页面不等它。
-function digestAsk(settings, messages) {
-  return new Promise((resolve) => {
-    http.request({
-      url: settings.apiBase,
-      method: "POST",
-      timeout: 60000,
-      header: {
-        "content-type": "application/json",
-        "X-Pin": settings.bridgePin || ""
-      },
-      data: {
-        model: settings.model,
-        messages: messages,
-        stream: false,
-        temperature: 0.2,
-        max_tokens: 400
-      },
-      success(res) {
-        try {
-          resolve(String(res.data.choices[0].message.content).trim());
-        } catch (e) {
-          resolve("");
-        }
-      },
-      fail() {
-        resolve("");
-      }
-    });
-  });
+async function digestAsk(settings, messages) {
+  return (await ai.complete(settings, { messages, temperature: 0.2, max_tokens: 400 })) || "";
 }
 
 async function digestRound(settings, history) {

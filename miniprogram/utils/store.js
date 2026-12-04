@@ -129,38 +129,7 @@ function saveHerlinkAt(ts) {
   }
 }
 
-// 夜间挂账（v1.303.0）：她在睡觉窗（schedule.isAsleepAt）收到消息不回，挂个账，
-// 睡醒后下次打开补回一次。只记 {ts, count}——消息正文已在 aigf_history 里，账只是触发器。
-const SLEEP_PENDING_KEY = "aigf_sleep_pending";
-
-function loadSleepPending() {
-  try {
-    const v = storage.get(SLEEP_PENDING_KEY);
-    if (v && typeof v === "object" && typeof v.count === "number" && v.count > 0) {
-      return { ts: typeof v.ts === "number" ? v.ts : 0, count: v.count };
-    }
-  } catch (e) {
-    // storage 异常静默
-  }
-  return null;
-}
-
-function saveSleepPending(p) {
-  try {
-    if (p && typeof p.count === "number" && p.count > 0) {
-      storage.set(SLEEP_PENDING_KEY, { ts: p.ts || 0, count: p.count });
-    } else {
-      storage.remove(SLEEP_PENDING_KEY);
-    }
-  } catch (e) {
-    // storage 异常静默
-  }
-}
-
-// 离开挂账（v1.599.0）：回复轮没走完他就离开了聊天页（返回弹栈/杀小程序/杀微信），
-// 她的回复一个字没落库，账本尾条停在他说的话上——同睡觉门挂账（v1.303.0）的形状，
-// 睡醒补看的离开版：回页尾条还是他、没撤回、没睡着，就补回一次。只记 {ts}——正文
-// 已在 aigf_history 里，账只是触发器。
+// 记录未完成的回复，返回聊天页后可以继续。
 const EXIT_PENDING_KEY = "aigf_exit_pending";
 
 function loadExitPending() {
@@ -779,7 +748,7 @@ module.exports = {
   loadHerFileAt, saveHerFileAt,
   loadHerlinkAt, saveHerlinkAt,
   loadCallinAt, saveCallinAt,
-  loadSleepPending, saveSleepPending, loadExitPending, saveExitPending,
+  loadExitPending, saveExitPending,
   loadContactAt, saveContactAt,
   loadHerlocAt, saveHerlocAt,
   loadSongAt, saveSongAt,
