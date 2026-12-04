@@ -6399,6 +6399,12 @@ asyncTests.push(async function testV1303() {
     chatSrc.indexOf("const bgSrc = store.loadChatBg();") >= 0 &&
       chatSrc.indexOf("if (this.data.chatBgSrc !== bgSrc) this.setData({ chatBgSrc: bgSrc });") >= 0
   ); // 双实例背景回同步（v1.618.0，账本回同步同族第二处漂移）：背景只在 onLoad 读一次，onShow 对账不等即装回——通话中另一实例浮层换/重置背景，挂断落回沉底实例不重启也跳对
+  ok(
+    "sync.draft",
+    chatSrc.indexOf("const draft = store.loadDraft() || \"\";") >= 0 &&
+      chatSrc.indexOf("if (draft !== this._inputText) {") >= 0 &&
+      chatSrc.indexOf("if (draft) this.syncInputTall(draft); // 替换现框内容同刷全屏钮（editBack 回填同款）") >= 0
+  ); // 草稿非空对位门（v1.626.0，账本回同步同族第四处漂移）：onShow 草稿回填守卫「输入框空才回填」在双实例栈里失效——压顶实例改过草稿（onHide/onUnload flushDraft 离开前落账），挂断 backToChat 落回沉底实例，本框挂旧字、账已是新字，守卫不回填他通话前改的字回页看不见，重启才跳对；镜像与账不等⟺离开期间别的实例改过草稿，以账为准替换（含账空清栏），单实例恒等零触发零伤
 
   // ---- me.*：我的资料（头像昵称）----
   delete storage.aigf_me;

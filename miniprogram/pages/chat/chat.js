@@ -582,12 +582,26 @@ Page({
     this.consumeSearchJump();
     this.consumeFavResend();
     this.startCallBar(); // 通话中悬浮条（v1.512.0）：通话页收起压顶时绿条亮起（秒轮询跟通话实例）
-    // 输入草稿（v1.229.0）：输入框空才回填（不覆盖正在打的字），有草稿恢复微信同款
+    // 输入草稿（v1.229.0）：输入框空才回填（不覆盖正在打的字），有草稿恢复微信同款。
+    // 非空对位（v1.626.0，同步家族第四钉）：守卫原以「本框有字=正在打」为不回填理由——
+    // 收起悬浮双实例栈（v1.512.0）里压顶实例打的草稿挂断回沉底实例 onShow：本框挂着的
+    // 是离开前的旧字，草稿账已是压顶实例的新字（onHide/onUnload flushDraft 离开前落盘）
+    // ——旧守卫不回填，他通话前改的字回页看不见，重启才跳对（v1.624 内容态同家族第四种
+    // 漂移）。微信同一会话草稿就一份，切回来显示最后在打的字，以账为准同构。修法零新
+    // 机制一处：切走必有 flushDraft（账=离开时镜像精确值），非空且镜像与账不等⟺离开
+    // 期间别的实例改过草稿——以账为准替换（含账空清栏），单实例恒等零触发零伤
     if (!this.data.inputText) {
       const draft = store.loadDraft();
       if (draft) {
         this.setData({ inputText: draft, hasInput: !!draft });
         this._inputText = draft; // 回填同步镜像（v1.235.1）
+      }
+    } else {
+      const draft = store.loadDraft() || "";
+      if (draft !== this._inputText) {
+        this.setData({ inputText: draft, hasInput: !!draft });
+        this._inputText = draft; // 回填同步镜像（v1.235.1）
+        if (draft) this.syncInputTall(draft); // 替换现框内容同刷全屏钮（editBack 回填同款）
       }
     }
   },

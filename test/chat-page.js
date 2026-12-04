@@ -931,6 +931,33 @@ async function run() {
   assert.equal(JSON.stringify(d.messages), dShow, "内容态恒等零触发");
   d.onUnload(); // 双实例用例收场照 baseline 纪律：onLoad 挂的真实 30s 提醒 interval 不清则进程不退
 
+  // v1.626.0 草稿非空对位（输入草稿，账本回同步同族第四处漂移）：onShow 草稿回填守卫
+  // 「输入框空才回填」在双实例栈里失效——沉底实例输入框挂着离开前的旧字（守卫不回填），
+  // 草稿账已是压顶实例的新字（onHide/onUnload flushDraft 离开前落盘），他通话前改的字
+  // 回页看不见，重启才跳对。镜像与账不等⟺离开期间别的实例改过草稿，以账为准；单实例
+  // 切走必有 flushDraft 账=镜像恒等零触发。
+  const dr = openPage(); // 沉底实例
+  dr.onInput({ detail: { value: "通话前打的字" } });
+  dr.flushDraft(); // 切走（onHide 同款冲刷）：账=旧字，镜像=旧字
+  const drTop = openPage(); // 通话收起压顶实例
+  assert.equal(drTop.data.inputText, "通话前打的字", "空框回填原语义（有草稿恢复微信同款）");
+  drTop.onInput({ detail: { value: "通话中改的字" } });
+  drTop.flushDraft(); // 压顶实例切走：账=新字，镜像=新字
+  drTop.onUnload();
+  assert.equal(dr.data.inputText, "通话前打的字", "沉底实例回页前挂着旧字（旧守卫跳过前提）");
+  dr.onShow(); // 挂断 backToChat：框非空 + 镜像（旧字）≠账（新字）→ 以账为准替换
+  assert.equal(dr.data.inputText, "通话中改的字", "草稿非空对位不等以账为准");
+  assert.equal(dr._inputText, "通话中改的字", "回填同步镜像");
+  assert.equal(dr.data.hasInput, true, "hasInput 随新字");
+  dr.onShow(); // 对位恒等（镜像=账）：零触发
+  assert.equal(dr.data.inputText, "通话中改的字", "对位恒等零触发");
+  dr.onInput({ detail: { value: "" } });
+  dr.flushDraft(); // 压顶实例清空草稿（onHide 同款冲刷）：账空，沉底实例镜像仍有字
+  dr.onShow(); // 账空且与镜像不等 → 清栏
+  assert.equal(dr.data.inputText, "", "账空清栏（微信草稿清了切回来框也空）");
+  assert.equal(dr.data.hasInput, false);
+  dr.onUnload();
+
   // 流式守卫：流式中她的回复还没落库，内存是唯一最新——重读会抹掉流式气泡，onShow 跳过同步
   const a2 = openPage();
   sendText(a2, "流式中的话");
