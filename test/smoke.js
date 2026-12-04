@@ -6205,6 +6205,22 @@ asyncTests.push(async function testV1303() {
     "gt.incall",
     chatSrc.indexOf("if (callBridge.findCall()) return; // 通话中不问候（v1.609.0") >= 0
   ); // maybeGreet 同款探针：正通着话她不发文字招呼（真有话电话里说），挂断回页再补；greeted/缺席计时不动
+  // v1.610.0 断形（同族第五钉）：补看/问候轮与通话转录同 onShow 竞速——requestAi 的 hist
+  // 是入参引用（迟滞 400–1200ms 后才真正组请求），setMessages 不 bump historyVersion，迟滞
+  // 对号守卫放行；原先补看/问候轮带着转录前的账本快照开跑，转录在她开口之后才并入（原
+  // onShow 顺序 catchup→greet→searchJump→favResend→transcript）：她补看「我睡醒才看到/你
+  // 发完消息就离开了」对刚打完的整通电话零记忆——转录块就躺在她回复的前一行，她的话与
+  // 电话原话自相矛盾（微信同构破：她不会忘了刚打完的电话）。修法：consumeCallTranscript
+  // 提到一切开轮之前（finish 收口 v1.591.0「合并后的账本才是补答轮的完整上下文」同口径），
+  // 补看/问候轮 hist 天然含通话块；守卫基线 tailMsg 保持预转录快照——转录并入后尾条变
+  // pat（时长灰字），守卫就永远挡住补看了。附带收口：favResend 后到杀补看轮的 last-wins
+  // 轮 hist 现在也带全账本（转录+挂账话+重发气泡），挂账不再蒸发（2620 注释既定口径）。
+  ok(
+    "tx.order",
+    chatSrc.indexOf("转录先于补看/问候轮落账（v1.610.0）") >= 0 &&
+      chatSrc.indexOf("this.consumeCallTranscript();") < chatSrc.indexOf("const doCatchup =") &&
+      chatSrc.indexOf("守卫基线取转录落账前的尾条（v1.610.0）") >= 0
+  ); // onShow 主口转录消费在补看守卫之前（首次出现即主口；doCatchup 之后的第二次调用是 finish 收口补消费，v1.591.0 既有口）
 
 
   // ---- sync.*：双实例账本回同步（v1.605.0，收起悬浮同栈双聊天实例断形）----

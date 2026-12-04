@@ -513,7 +513,17 @@ Page({
     // 「睡醒才看到」是当着面撒谎——等挂断回页（chat(1).onShow）再兑现。
     const sleepPend = store.loadSleepPending();
     const exitPend = store.loadExitPending();
+    // 补看/问候守卫基线取转录落账前的尾条（v1.610.0）：挂账是「他说话没回上」的凭证，
+    // 通话块+时长灰字并入后尾条变成 pat，守卫就永远挡住补看了——tailMsg 必须先于
+    // consumeCallTranscript 快照
     const tailMsg = Array.isArray(this.messages) && this.messages.length ? this.messages[this.messages.length - 1] : null;
+    // 转录先于补看/问候轮落账（v1.610.0）：requestAi 的 hist 是入参引用，迟滞（400–1200ms）
+    // 后才真正组请求，而 setMessages 不 bump historyVersion——迟滞对号守卫放行。原先补看/
+    // 问候轮带着转录前的账本快照开跑，通话转录在她开口之后才并入：她补看「我睡醒才看到/
+    // 你发完消息就离开了」对刚打完的整通电话零记忆（转录块就躺在她回复的前一行，她的话与
+    // 电话原话自相矛盾）。同 finish 收口口径（v1.591.0：合并后的账本才是补答轮的完整上下文）：
+    // 转录并入先于一切开轮；守卫基线仍用上面的预转录快照。
+    this.consumeCallTranscript();
     const doCatchup = !!(sleepPend && !callBridge.findCall() && !schedule.isAsleepAt(Date.now()) &&
       tailMsg && tailMsg.role === "user");
     // 离开挂账补回（v1.599.0，睡觉门补回同族）：轮没走完他就离开了聊天页，她的回复零落
@@ -540,7 +550,6 @@ Page({
     if (!doCatchup && !doExitCatchup) this.maybeGreet(); // 补回这轮就是她的招呼，不再叠加主动问候
     this.consumeSearchJump();
     this.consumeFavResend();
-    this.consumeCallTranscript();
     this.startCallBar(); // 通话中悬浮条（v1.512.0）：通话页收起压顶时绿条亮起（秒轮询跟通话实例）
     // 输入草稿（v1.229.0）：输入框空才回填（不覆盖正在打的字），有草稿恢复微信同款
     if (!this.data.inputText) {
