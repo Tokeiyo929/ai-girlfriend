@@ -7294,6 +7294,11 @@ asyncTests.push(async function testBackup() {
   })(), "连聊天数口径：今天没聊从昨天起算不断档、断档归位、空账本 0、无 ts 脏行剔除");
   ok("st.ui", settingsWxml.indexOf('bindtap="onStatsOpen"') >= 0 && settingsWxml.indexOf("聊天数据") >= 0 && settingsWxml.indexOf("statsOpen") >= 0 && settingsSrc.indexOf('require("../../utils/stats")') >= 0 && settingsSrc.indexOf("stats.compute(store.loadHistory(), Date.now())") >= 0 && settingsWxml.indexOf("按手机里留存的最近 500 条统计") >= 0, "运行状态区点行开半屏面板（我的状态面板同款开合家族），打开即重算+口径底注写明");
   ok("st.style", settingsWxml.indexOf("stats-grid") >= 0 && stWxss.indexOf(".stats-grid") >= 0 && stWxss.indexOf(".stats-num") >= 0 && stWxss.indexOf(".stats-item") >= 0, "3 列数字网格样式落位（面板壳复用 status-panel，暗色补全同块）");
+  // v1.644.0 账本回同步同族（窗前快照整包覆写收编）：save() 不再整包写回陈旧 form——
+  // form 是 onShow 冻结快照，窗里另一实例改的参数被整包冲回陈旧值（v1.579 同实例 think
+  // 先例的跨实例换域）。钉三件：form0 基准在 onShow 同源构造、save() 只交改动字段
+  // （没动过的字段落当下账本值）、bridgePin 展示副本恒交保持旧同步语义
+  ok("st.save-dirty", settingsSrc.indexOf("this.form0 = Object.assign({}, form, { bridgePin: hisData.loadBridgePin() })") >= 0 && settingsSrc.indexOf('const f0 = this.form0 || {};') >= 0 && settingsSrc.indexOf("if (k === \"bridgePin\" || f[k] !== f0[k]) next[k] = f[k];") >= 0 && settingsSrc.indexOf("const next = config.loadSettings();") >= 0 && settingsSrc.indexOf("config.saveSettings(this.data.form);") < 0, "设置页 save() 快照对位：form0 窗前基准 + 只交本页改动字段（未动字段落当下账本值）+ bridgePin 恒交，整包写回陈旧 form 位清零");
   // 注入可见化（v1.439.0，SillyTavern Prompt Inspector 同构）：她每轮收到的 system 拼装
   // 此前只有机器知道——21 块软注入按序过 token 预算，哪块上了哪块没上从没处看。
   // inject.js 纯函数翻人话：标签/字符数/预览/上没上，裁块判定与 bridge/assemble.js 同口径

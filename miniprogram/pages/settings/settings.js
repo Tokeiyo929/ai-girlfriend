@@ -107,6 +107,7 @@ Page({
     const chatStats = stats.compute(hist, Date.now());
     const effortIdx = Math.max(0, EFFORTS.indexOf(form.effort || "high"));
     const trend = trending.status();
+    this.form0 = Object.assign({}, form, { bridgePin: hisData.loadBridgePin() }); // v1.644.0 窗前快照：对位基准
     this.setData({
       form: Object.assign({}, form, { bridgePin: hisData.loadBridgePin() }), // v1.427.0 地址零配置：表单不再带 bridgeBase（真机恒内置公网）
       bridgeStatus,
@@ -174,7 +175,17 @@ Page({
   },
 
   save() {
-    config.saveSettings(this.data.form);
+    // v1.644.0 快照对位（账本回同步同族）：form 是 onShow 冻结快照，整包写回会把窗里另一
+    // 实例改的参数冲回陈旧值（v1.579 同实例 think 被陈旧 form 翻回先例的跨实例换域）——
+    // form0 做基准只交本页改动过的字段，没动过的字段落当下账本值（单实例窗口恒空两者恒等
+    // 零行为差）；bridgePin 是展示副本恒交（与旧整包写回同步语义一致）
+    const f = this.data.form;
+    const f0 = this.form0 || {};
+    const next = config.loadSettings();
+    Object.keys(f).forEach((k) => {
+      if (k === "bridgePin" || f[k] !== f0[k]) next[k] = f[k];
+    });
+    config.saveSettings(next);
     wx.showToast({ title: "已保存", icon: "success" });
     setTimeout(() => wx.navigateBack(), 500);
   },
