@@ -2176,7 +2176,12 @@ Page({
     const c = this.data.callin || {};
     this.stopCallinRing();
     this.setData({ callin: { open: false, opener: "", note: "", mode: "voice" } });
-    const hist = this.messages.concat(messageComposer.missedCall({ id: "m" + this.msgSeq++, ts: Date.now(), video: c.mode === "video" }));
+    // 未接听对位落账（v1.634.0，账本回同步同族第九钉）：30s 振铃超时是定时器到点——收起
+    // 页照常后台落「未接听」（v1.532.0 起有意保留的窗口），窗口里另一实例（双实例栈）可改
+    // 账，裸存 this.messages 旧镜像整本覆写=另一实例条目蒸发。锚=这条灰字（还没落库，
+    // hit<0 即接当前账本末尾），对位结果同步进镜像（另一实例条目即见即入）
+    const missed = messageComposer.missedCall({ id: "m" + this.msgSeq++, ts: Date.now(), video: c.mode === "video" });
+    const hist = this.alignLedgerSave(this.messages.concat(missed), this.messages.length, false);
     store.saveHistory(hist);
     this.setMessages(hist);
     this.scrollBottom(true);
@@ -2197,7 +2202,10 @@ Page({
     this.stopCallinRing(); // 挂断即收振铃（v1.532.0）
     const c = this.data.callin || {};
     this.setData({ callin: { open: false, opener: "", note: "", mode: "voice" } });
-    const hist = this.messages.concat(messageComposer.missedCall({ id: "m" + this.msgSeq++, ts: Date.now(), video: c.mode === "video" }));
+    // 拒接对位落账（v1.634.0 同 callinMiss 口径）：callBridge 拒接链可达（双实例栈），同接
+    // 对位门——单实例账本恒等镜像零触发零伤
+    const missed = messageComposer.missedCall({ id: "m" + this.msgSeq++, ts: Date.now(), video: c.mode === "video" });
+    const hist = this.alignLedgerSave(this.messages.concat(missed), this.messages.length, false);
     store.saveHistory(hist);
     this.setMessages(hist);
     this.scrollBottom(true);
@@ -2474,7 +2482,15 @@ Page({
       const d = chatFlow.maybeDice({ rand: Math.random(), vrand: Math.random(), kind: tailMsg.type, his: tailMsg.value, rounds: hist.length });
       if (d) {
         hist = hist.concat({ id: "m" + this.msgSeq++, role: "ai", type: d.kind, value: d.value, content: d.text, ts: Date.now() });
-        store.saveHistory(hist);
+        // 先入账对位落账（v1.634.0，账本回同步同族第九钉·写账侧第二员）：本口在迟滞/流式
+        // 窗口内（ghost 打字三拍 await 之后才到）且窗口里页面可被收起（收起悬浮双实例栈
+        // v1.512.0）——另一实例改账后裸存 hist（await 前冻结的旧镜像）整本覆写=窗口里另一
+        // 实例的条目静默蒸发（v1.633.0 修的是 finish 口，先入账口是同族下一层）。骰子/名片/
+        // 位置/歌/文件/链接/表情包七口同接 alignLedgerSave：锚=刚 concat 的这张卡（还没
+        // 落库，hit<0 即接当前账本末尾，另一实例条目原样保留），清空/被删整口重新入账不蒸
+        // 发；单实例账本恒等镜像零触发零伤。卡片随后随 hist 进 setMessages（流式开笔），
+        // 对位结果自然上屏
+        store.saveHistory(this.alignLedgerSave(hist, hist.length - 1, false));
         diceSys = d.note;
       }
     }
@@ -2494,7 +2510,7 @@ Page({
         content: ct.text,
         ts: Date.now()
       });
-      store.saveHistory(hist); // 名片先入账：她真的发了，后面说什么都不影响这张卡存在
+      store.saveHistory(this.alignLedgerSave(hist, hist.length - 1, false)); // 名片先入账对位落账（v1.634.0 同骰子口）：她真的发了，后面说什么都不影响这张卡存在
       store.saveContactAt(Date.now());
       contactSys = ct.note;
     }
@@ -2517,7 +2533,7 @@ Page({
         content: hl.text,
         ts: Date.now()
       });
-      store.saveHistory(hist); // 位置先入账：她真的发了，后面说什么都不影响这张卡存在
+      store.saveHistory(this.alignLedgerSave(hist, hist.length - 1, false)); // 位置先入账对位落账（v1.634.0 同骰子口）：她真的发了，后面说什么都不影响这张卡存在
       store.saveHerlocAt(Date.now());
       locSys = hl.note;
     }
@@ -2538,7 +2554,7 @@ Page({
         content: sg.text,
         ts: Date.now()
       });
-      store.saveHistory(hist); // 歌先入账：她真的发了，后面说什么都不影响这张卡存在
+      store.saveHistory(this.alignLedgerSave(hist, hist.length - 1, false)); // 歌先入账对位落账（v1.634.0 同骰子口）：她真的发了，后面说什么都不影响这张卡存在
       store.saveSongAt(Date.now());
       songSys = sg.note;
     }
@@ -2559,7 +2575,7 @@ Page({
         content: f.text,
         ts: Date.now()
       });
-      store.saveHistory(hist); // 文件卡先入账：她真的发了，后面说什么都不影响这张卡存在
+      store.saveHistory(this.alignLedgerSave(hist, hist.length - 1, false)); // 文件卡先入账对位落账（v1.634.0 同骰子口）：她真的发了，后面说什么都不影响这张卡存在
       store.saveHerFileAt(f.at);
       fileSys = f.note;
     }
@@ -2580,7 +2596,7 @@ Page({
         content: lk.text,
         ts: Date.now()
       });
-      store.saveHistory(hist); // 链接卡先入账：她真的转了，后面说什么都不影响这张卡存在
+      store.saveHistory(this.alignLedgerSave(hist, hist.length - 1, false)); // 链接卡先入账对位落账（v1.634.0 同骰子口）：她真的转了，后面说什么都不影响这张卡存在
       store.saveHerlinkAt(lk.at);
       linkSys = lk.note;
     }
@@ -2610,7 +2626,7 @@ Page({
         content: st.text,
         ts: Date.now()
       });
-      store.saveHistory(hist); // 表情包先入账：她真的甩了，后面说什么都不影响这张图存在
+      store.saveHistory(this.alignLedgerSave(hist, hist.length - 1, false)); // 表情包先入账对位落账（v1.634.0 同骰子口）：她真的甩了，后面说什么都不影响这张图存在
       store.saveStickerAt(Date.now());
       stickerSys = st.note;
     }
@@ -2945,7 +2961,17 @@ Page({
     const desc = await ai.describePhoto(this.settings, photo);
     if (desc && !this.unloaded && this._renderIndex[m.id] !== undefined) {
       this.updateBubble(m, desc);
-      store.saveHistory(this.messages);
+      // 照片描述对位落账（v1.634.0 同先入账族）：识图两个 await（读文件+识图网络）窗口里
+      // 另一实例（双实例栈）可改账——裸存 this.messages 旧镜像整本覆写=窗口里另一实例的条
+      // 目蒸发。被改写的恰是 content 本身（role/content/ts 三元对位不上），照片本体 imgPath
+      // 是稳定身份：按 role+imgPath 在当前账本里原位补丁描述、其余条目原样保留；账里找不
+      // 到（清空/被删）就放弃本口落账（气泡描述仍在，回页重装按账本走）
+      const fresh = store.loadHistory() || [];
+      const hit = fresh.findIndex((x) => x && x.role === m.role && x.imgPath === m.imgPath);
+      if (hit >= 0) {
+        fresh[hit].content = desc;
+        store.saveHistory(fresh);
+      }
       chatFlow.onPhotoDescribed(this.settings, desc); // 照片提炼入她的记忆账（v1.24.0，静默）
     }
   },

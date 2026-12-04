@@ -5154,7 +5154,7 @@ asyncTests.push(async function testDiceWire() {
   const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
   const cp = require("fs").readFileSync(__dirname + "/chat-page.js", "utf-8");
   ok("dp.tail", src.indexOf('tailMsg.type === "dice"') >= 0 && src.indexOf('tailMsg.type === "rps"') >= 0 && src.indexOf("chatFlow.maybeDice({ rand: Math.random(), vrand: Math.random(), kind: tailMsg.type, his: tailMsg.value, rounds: hist.length })") >= 0 && src.indexOf("她上一把已经在账") >= 0, "tail 守卫：账本尾条是他的骰子/猜拳才接，自动重试不重甩");
-  ok("dp.wire", src.indexOf('role: "ai", type: d.kind, value: d.value') >= 0 && src.indexOf("content: d.text") >= 0 && src.indexOf("store.saveHistory(hist);") >= 0 && (cf.indexOf('require("./dice")') >= 0 || cf.indexOf("messageDomain.dice") >= 0) && cf.indexOf("dice.decide") >= 0 && cf.indexOf("maybeDice,") >= 0, "接线：她甩的 role:\"ai\" 带 type 进 LLM 历史+落账立即 saveHistory；chatFlow.maybeDice 包装器+exports");
+  ok("dp.wire", src.indexOf('role: "ai", type: d.kind, value: d.value') >= 0 && src.indexOf("content: d.text") >= 0 && src.indexOf("store.saveHistory(this.alignLedgerSave(hist, hist.length - 1, false));") >= 0 && (cf.indexOf('require("./dice")') >= 0 || cf.indexOf("messageDomain.dice") >= 0) && cf.indexOf("dice.decide") >= 0 && cf.indexOf("maybeDice,") >= 0, "接线：她甩的 role:\"ai\" 带 type 进 LLM 历史+落账立即 saveHistory；chatFlow.maybeDice 包装器+exports");
   ok("dp.excl", src.split("&& !diceSys").length - 1 === 8 && src.indexOf("diceSys + contactSys") >= 0, "游戏轮优先，其他主动互动跳过（v1.527.0 表情包跟甩局入列；v1.528.0 拍一拍退役出列），游戏结果进入请求上下文");
   ok("dp.entry", src.indexOf('onDiceTap() { this.sendGame("dice")') >= 0 && src.indexOf('onRpsTap() { this.sendGame("rps")') >= 0 && src.indexOf("game.rollValue(kind, Math.random())") >= 0 && src.indexOf("smileOpen: false") >= 0, "入口：点即甩出（随机值当场定死）+面板收起，content 文字层给模型看");
   ok("dp.wxml", wxml.indexOf("emoji-extras") >= 0 && wxml.indexOf('bindtap="onDiceTap"') >= 0 && wxml.indexOf('bindtap="onRpsTap"') >= 0 && (wxml.match(/dice-grid pips-/g) || []).length === 2 && (wxml.match(/!item\.msg\.type/g) || []).length === 2 && wxml.indexOf("wx:elif=\"{{item.msg.content === ''}}\" class=\"dots\"") >= 0, "两侧气泡骰面/拳面+文字层避让 type；pending dots 改 elif 不误显");
@@ -5346,7 +5346,7 @@ asyncTests.push(async function testContactShare() {
   ]), '["阿棠","小鹿",null,null,null,"老周"]');
   ok("ct.words", ["阿棠", "老周", "方姐", "圆圆", "小鹿"].every((n) => contact.CONTACTS.some((c) => c.name === n && c.line)), "词表锚：五张名片全来自人物志 friends 卷（阿棠/老周/方姐/圆圆/小鹿），导语是她自己的一句话");
   ok("ct.note", (() => { const r = contact.decide({ rounds: 4, rand: 0.05, pick: 0, content: "x", lastAt: 0 }); return r.text === "[名片] 阿棠" && r.note.indexOf("发名片是顺手一引荐") >= 0 && r.note.indexOf("别郑重其事") >= 0; })(), "note 轻锚：发名片是引荐不是介绍信——一句话带过关系，别郑重其事（微信里没人发名片配三段说明文）");
-  ok("ct.wire", src.indexOf('chatFlow.maybeContact({ rand: Math.random(), pick: Math.random(), lastAt: store.loadContactAt(), rounds: hist.length, content: tailMsg.content })') >= 0 && src.indexOf('role: "ai",\n        contact: { name: ct.contact.name') >= 0 && src.indexOf("store.saveHistory(hist); // 名片先入账") >= 0 && src.indexOf("store.saveContactAt(Date.now());") >= 0 && (cf.indexOf('require("./contact")') >= 0 || cf.indexOf("messageDomain.contact") >= 0) && cf.indexOf("maybeContact,") >= 0, "接线：名片卡 role:\"ai\" 带 contact 进 LLM 历史（她真实分享过要被记住，同红包先例）+落账立即 saveHistory+48h 冷却账；chatFlow.maybeContact 包装器+exports");
+  ok("ct.wire", src.indexOf('chatFlow.maybeContact({ rand: Math.random(), pick: Math.random(), lastAt: store.loadContactAt(), rounds: hist.length, content: tailMsg.content })') >= 0 && src.indexOf('role: "ai",\n        contact: { name: ct.contact.name') >= 0 && src.indexOf("store.saveHistory(this.alignLedgerSave(hist, hist.length - 1, false)); // 名片先入账") >= 0 && src.indexOf("store.saveContactAt(Date.now());") >= 0 && (cf.indexOf('require("./contact")') >= 0 || cf.indexOf("messageDomain.contact") >= 0) && cf.indexOf("maybeContact,") >= 0, "接线：名片卡 role:\"ai\" 带 contact 进 LLM 历史（她真实分享过要被记住，同红包先例）+落账立即 saveHistory+48h 冷却账；chatFlow.maybeContact 包装器+exports");
   ok("ct.guard", src.split("&& !contactSys").length - 1 === 7 && src.indexOf("diceSys + contactSys") >= 0, "名片轮优先，其他主动互动跳过（v1.527.0 表情包跟甩局入列；v1.528.0 拍一拍退役出列），名片进入请求上下文");
   ok("ct.store", store.indexOf('const CONTACT_KEY = "aigf_chat_contact";') >= 0 && store.indexOf("loadContactAt, saveContactAt,") >= 0, "48h 冷却账独立键 aigf_chat_contact，跨开关页仍有效");
   ok("ct.wxml", wxml.indexOf('class="ct-card" bindtap="onContactTap" data-idx="{{index}}"') >= 0 && wxml.indexOf("{{item.msg.contact.name[0]}}") >= 0 && wxml.indexOf('class="ct-badge">名片') >= 0 && wxml.indexOf('wx:if="{{item.ctOpen && item.msg.contact}}" class="ct-line"') >= 0 && wxml.indexOf("!item.msg.type && !item.msg.contact") >= 0, "名片卡：灰白卡+首字头像块+名字/身份行+「名片」徽标，点卡展开她的导语（ct-line 人物志原文级）；content 文字层避让防 [名片] 占位双份出");
@@ -5374,7 +5374,7 @@ asyncTests.push(async function testHerloc() {
   ok("hl.words", ["家", "公司", "茶水间", "肠粉店", "江边", "地铁"].every((k) => hl.SPOTS.some((s) => s.name.indexOf(k) >= 0 && s.address)), "词表锚：六个地点全从她的人物志来（燕子合租的家/公司工位/茶水间/老城区肠粉店/江边/地铁），地址行是人物志细节锚");
   ok("hl.trig", ["在哪", "等你", "来接", "导航"].every((t) => hl.TRIGGERS.some((x) => x.indexOf(t) >= 0)) && hl.decide({ rounds: 4, rand: 0, content: "晚饭吃什么", lastAt: 0 }) === null, "接招式语境门：TRIGGERS（在哪/等你/来接/导航等）不命中恒 null——没人问发定位很怪");
   ok("hl.note", (() => { const r = hl.decide({ rounds: 4, rand: 0.2, pick: 0, content: "你在哪", lastAt: 0 }); return r.text === "[位置] 家 · 两室一厅" && r.note.indexOf("真实待的地方") >= 0 && r.note.indexOf("别郑重其事") >= 0; })(), "note 轻锚：照坐标说话别念导游词，别郑重其事问「你要来吗」——她发定位就是让你知道她在哪");
-  ok("hl.wire", src.indexOf('chatFlow.maybeHerloc({ rand: Math.random(), pick: Math.random(), lastAt: store.loadHerlocAt(), rounds: hist.length, content: tailMsg.content })') >= 0 && src.indexOf('role: "ai",\n        location: { name: hl.location.name') >= 0 && src.indexOf("store.saveHistory(hist); // 位置先入账") >= 0 && src.indexOf("store.saveHerlocAt(Date.now());") >= 0 && (cf.indexOf('require("./herloc")') >= 0 || cf.indexOf("messageDomain.herloc") >= 0) && cf.indexOf("maybeHerloc,") >= 0, "接线：位置卡 role:\"ai\" 带 location 进 LLM 历史（她真实在的地方要被记住，同红包先例）+落账立即 saveHistory+24h 冷却账；chatFlow.maybeHerloc 包装器+exports");
+  ok("hl.wire", src.indexOf('chatFlow.maybeHerloc({ rand: Math.random(), pick: Math.random(), lastAt: store.loadHerlocAt(), rounds: hist.length, content: tailMsg.content })') >= 0 && src.indexOf('role: "ai",\n        location: { name: hl.location.name') >= 0 && src.indexOf("store.saveHistory(this.alignLedgerSave(hist, hist.length - 1, false)); // 位置先入账") >= 0 && src.indexOf("store.saveHerlocAt(Date.now());") >= 0 && (cf.indexOf('require("./herloc")') >= 0 || cf.indexOf("messageDomain.herloc") >= 0) && cf.indexOf("maybeHerloc,") >= 0, "接线：位置卡 role:\"ai\" 带 location 进 LLM 历史（她真实在的地方要被记住，同红包先例）+落账立即 saveHistory+24h 冷却账；chatFlow.maybeHerloc 包装器+exports");
   ok("hl.guard", src.split("&& !locSys").length - 1 === 7 && src.indexOf("contactSys + locSys") >= 0, "位置轮优先，其他主动互动跳过（v1.527.0 表情包跟甩局入列；v1.528.0 拍一拍退役出列），位置进入请求上下文");
   ok("hl.wxml", wxml.indexOf('wx:if="{{item.msg.location && !item.msg.recalled}}" class="loc-card"') >= 0, "位置卡零改镜像：loc-card 两侧共用（用户侧 v1.224 卡按 msg.location 渲染不看 role），她侧落 location 消息即上屏");
   ok("hl.store", store.indexOf('const HERLOC_KEY = "aigf_chat_herloc";') >= 0 && store.indexOf("loadHerlocAt, saveHerlocAt,") >= 0, "24h 冷却账独立键 aigf_chat_herloc，跨开关页仍有效");
@@ -5427,7 +5427,7 @@ asyncTests.push(async function testSong() {
   ]));
   ok("sg.poolkey", vpool.length === 2 && vpool[0].artist === "王赫野 / 刘惜君" && vpool.some(function (s) { return s.title === "南方的秋天"; }), "歌池多版本同 key 只进最新（currentFacts 每 key 取 ts 最新与档案注入同口径）：music:5 新旧两版只有新版歌手进池，旧版收藏不混入她翻的歌单");
   const chatjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
-  ok("sg.wire", chatjs.indexOf("chatFlow.maybeSong({") >= 0 && chatjs.indexOf("store.loadSongAt()") >= 0 && chatjs.indexOf("store.saveSongAt(") >= 0 && /role: "ai"[\s\S]{0,200}song: \{ title: sg\.song\.title/.test(chatjs) && /sg\) [\s\S]{0,300}store\.saveHistory\(hist\)/.test(chatjs), "chat.requestAi 接线：maybeSong 调用（冷却账 loadSongAt/落账 saveSongAt 独立键 aigf_chat_song）、歌卡 role:\"ai\" 带 song 进 LLM 历史（她真实分享过要被记住，同红包先例）且落账立即 saveHistory（流式失败歌也在账）");
+  ok("sg.wire", chatjs.indexOf("chatFlow.maybeSong({") >= 0 && chatjs.indexOf("store.loadSongAt()") >= 0 && chatjs.indexOf("store.saveSongAt(") >= 0 && /role: "ai"[\s\S]{0,200}song: \{ title: sg\.song\.title/.test(chatjs) && /sg\) [\s\S]{0,300}store\.saveHistory\(this\.alignLedgerSave\(hist, hist\.length - 1, false\)\)/.test(chatjs), "chat.requestAi 接线：maybeSong 调用（冷却账 loadSongAt/落账 saveSongAt 独立键 aigf_chat_song）、歌卡 role:\"ai\" 带 song 进 LLM 历史（她真实分享过要被记住，同红包先例）且落账立即 saveHistory（流式失败歌也在账）");
   ok("sg.guard", chatjs.split("&& !songSys").length - 1 === 7 && chatjs.indexOf("+ songSys") >= 0, "歌曲轮优先，其他主动互动跳过（v1.527.0 表情包跟甩局入列；v1.528.0 拍一拍退役出列），歌曲进入请求上下文");
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
@@ -5463,7 +5463,7 @@ asyncTests.push(async function testHerFile() {
   const cf = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
   ok("hf.note", cf.indexOf("function maybeHerFile") >= 0 && cf.indexOf("maybeHerFile,") >= 0 && cf.indexOf("moodTier(m).key") >= 0 && (cf.indexOf('require("./herfile")') >= 0 || cf.indexOf("messageDomain.herfile") >= 0), "chatFlow.maybeHerFile 包装器 + exports 导出（tier 取 moodTier 同家族，herfile 模块挂载）");
   const chatjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
-  ok("hf.wire", chatjs.indexOf("chatFlow.maybeHerFile({") >= 0 && chatjs.indexOf("store.loadHerFileAt()") >= 0 && chatjs.indexOf("store.saveHerFileAt(") >= 0 && /role: "ai"[\s\S]{0,120}file: f\.file/.test(chatjs) && /f\) [\s\S]{0,300}store\.saveHistory\(hist\)/.test(chatjs) && chatjs.indexOf("let fileSys = \"\"") >= 0, "chat.requestAi 接线：maybeHerFile 调用（冷却账 loadHerFileAt/落账 saveHerFileAt 独立键）、文件卡 role:\"ai\" 带 file 进 LLM 历史（她真实发过的文件要被记住）且落账立即 saveHistory（流式失败卡也在账）、fileSys 声明前置");
+  ok("hf.wire", chatjs.indexOf("chatFlow.maybeHerFile({") >= 0 && chatjs.indexOf("store.loadHerFileAt()") >= 0 && chatjs.indexOf("store.saveHerFileAt(") >= 0 && /role: "ai"[\s\S]{0,120}file: f\.file/.test(chatjs) && /f\) [\s\S]{0,300}store\.saveHistory\(this\.alignLedgerSave\(hist, hist\.length - 1, false\)\)/.test(chatjs) && chatjs.indexOf("let fileSys = \"\"") >= 0, "chat.requestAi 接线：maybeHerFile 调用（冷却账 loadHerFileAt/落账 saveHerFileAt 独立键）、文件卡 role:\"ai\" 带 file 进 LLM 历史（她真实发过的文件要被记住）且落账立即 saveHistory（流式失败卡也在账）、fileSys 声明前置");
   ok("hf.guard", chatjs.indexOf("&& !songSys) {\n    const f = chatFlow.maybeHerFile({") >= 0 && chatjs.indexOf("songSys || fileSys || linkSys || stickerSys; // 家族戏码任一在演") >= 0 && chatjs.indexOf("+ songSys + fileSys + linkSys") >= 0, "文件卡避开本轮已有的优先互动，提示词进入请求");
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
@@ -5523,7 +5523,7 @@ asyncTests.push(async function testHerLink() {
   ok("lk.wire", cf.indexOf("function maybeHerLink") >= 0 && cf.indexOf("maybeHerLink,") >= 0 && (cf.indexOf('require("./herlink")') >= 0 || cf.indexOf("messageDomain.herlink") >= 0) && cf.indexOf("moodTier(m).key") >= 0, "chatFlow.maybeHerLink 包装器 + exports 导出（tier 取 moodTier 同家族，herlink 模块挂载）");
 
   const chatjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
-  ok("lk.page", chatjs.indexOf("chatFlow.maybeHerLink({") >= 0 && chatjs.indexOf("store.loadHerlinkAt()") >= 0 && chatjs.indexOf("store.saveHerlinkAt(") >= 0 && /role: "ai"[\s\S]{0,120}link: lk\.link/.test(chatjs) && /lk\) [\s\S]{0,300}store\.saveHistory\(hist\)/.test(chatjs) && chatjs.indexOf('let linkSys = ""') >= 0 && chatjs.indexOf("openLinkCard: null,") >= 0, "chat.requestAi 接线：maybeHerLink 调用（冷却账独立键 loadHerlinkAt/saveHerlinkAt）、链接卡 role:\"ai\" 带 link 进 LLM 历史且落账立即 saveHistory（流式失败卡也在账）、linkSys 声明前置、openLinkCard 浮层态");
+  ok("lk.page", chatjs.indexOf("chatFlow.maybeHerLink({") >= 0 && chatjs.indexOf("store.loadHerlinkAt()") >= 0 && chatjs.indexOf("store.saveHerlinkAt(") >= 0 && /role: "ai"[\s\S]{0,120}link: lk\.link/.test(chatjs) && /lk\) [\s\S]{0,300}store\.saveHistory\(this\.alignLedgerSave\(hist/.test(chatjs) && chatjs.indexOf('let linkSys = ""') >= 0 && chatjs.indexOf("openLinkCard: null,") >= 0, "chat.requestAi 接线：maybeHerLink 调用（冷却账独立键 loadHerlinkAt/saveHerlinkAt）、链接卡 role:\"ai\" 带 link 进 LLM 历史且落账立即 saveHistory（流式失败卡也在账）、linkSys 声明前置、openLinkCard 浮层态");
 
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
@@ -6439,6 +6439,22 @@ asyncTests.push(async function testV1303() {
       chatSrc.indexOf("store.saveHistory(this.alignLedgerSave(clean, clean.length - 1, true));") >= 0 &&
       chatSrc.indexOf("store.saveHistory(this.alignLedgerSave(this.messages, anchorIdx, false));") >= 0
   ); // 对位落账·收尾三口接线（v1.633.0）：重试重存=失败气泡/「继续」条从未落库（saveHistory 滤 failed、__cont 落库前滤除），锚在账里就原样存（800ms 窗口另一实例追加全保留）且 requestAi 仍传 msgs 保持对象身份（续写轮 cont.msg 原地合并依赖同一对象，换账本深拷贝会丢合并）；续写合并=clean 尾气泡原位替换（replaceTail，另一实例追加的条目留在替换位之后）；正常落定=锚扫本轮他的消息（灰字 role:"pat"、卡片 role:"ai" 都不截走扫描），落定内容接账本末尾，账被清空则整轮重新入账——迟滞+流式几分钟窗口的双实例双写不再丢数据
+  ok(
+    "sync.preentry",
+    (chatSrc.match(/store\.saveHistory\(this\.alignLedgerSave\(hist, hist\.length - 1, false\)\);/g) || []).length >= 7 &&
+      chatSrc.indexOf("先入账对位落账（v1.634.0") >= 0
+  ); // 先入账七口对位落账（v1.634.0，账本回同步同族第九钉·写账侧第二员）：骰子/名片/位置/歌/文件/链接/表情包七个先入账口的 saveHistory 都在迟滞/流式窗口内（ghost 打字三拍 await 之后、表情包 persistChatPhoto await 之后），窗口里页面可被收起（收起悬浮双实例栈）另一实例改账——裸存 hist（await 前冻结的旧镜像）整本覆写=另一实例条目静默蒸发（v1.633.0 修的是 finish 口，先入账口是同族下一层）。七口同接 alignLedgerSave：锚=刚 concat 的这张卡（还没落库，hit<0 接当前账本末尾，另一实例条目原样保留），清空/被删整口重入账不蒸发；卡片随 hist 进 setMessages 对位结果自然上屏；单实例恒零触发零伤
+  ok(
+    "sync.callin-align",
+    (chatSrc.match(/this\.alignLedgerSave\(this\.messages\.concat\(missed\), this\.messages\.length, false\)/g) || []).length >= 2 &&
+      chatSrc.indexOf("未接听对位落账（v1.634.0") >= 0
+  ); // 未接听双口对位落账（v1.634.0 同族）：callinMiss 是 30s 振铃超时定时器到点——收起页照常后台落「未接听」（v1.532.0 起有意保留的窗口）、callinDecline 经 callBridge 拒接链可达，窗口里另一实例改账裸存 this.messages 旧镜像整本覆写=另一实例条目蒸发。双口同接 alignLedgerSave（锚=还没落库的这条灰字，hit<0 接当前账本末尾），对位结果同步 setMessages（另一实例条目即见即入）
+  ok(
+    "sync.photo-align",
+    chatSrc.indexOf("照片描述对位落账（v1.634.0") >= 0 &&
+      chatSrc.indexOf("x.role === m.role && x.imgPath === m.imgPath") >= 0 &&
+      chatSrc.indexOf("fresh[hit].content = desc;") >= 0
+  ); // 照片描述口对位落账（v1.634.0 同族）：describeLatestPhoto 识图两个 await（读文件+识图网络）后落账，窗口里另一实例改账裸存 this.messages 整本覆写=另一实例条目蒸发。被改写的是 content 本身（role/content/ts 三元对位不上），照片本体 imgPath 是稳定身份——按 role+imgPath 在当前账本原位补丁描述，其余条目原样保留；账里找不到（清空/被删）放弃本口落账（气泡描述仍在，回页重装按账本走）
 
   // ---- me.*：我的资料（头像昵称）----
   delete storage.aigf_me;

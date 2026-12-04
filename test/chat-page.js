@@ -1136,6 +1136,42 @@ async function run() {
   assert.equal(al2.alignLedgerSave(al2Same, -1, false), al2Same, "无锚（不可达路径兜底）退回裸存原样");
   al2.onUnload();
 
+  // v1.634.0 先入账族对位落账（账本回同步同族第九钉·写账侧第二员）：v1.633 修的是 finish
+  // 口，回复轮里更早的覆写位同病——未接听双口是 30s 振铃超时定时器（收起页照常后台落灰
+  // 字）、照片描述口识图两个 await 后落账；窗口里另一实例改账，裸存旧镜像整本覆写=另一实
+  // 例条目蒸发。微信同构：两边同时聊，谁的消息都不凭空消失。
+  store.saveHistory([{ id: "p0", role: "user", content: "旧底账", ts: 1 }, { id: "p1", role: "ai", content: "旧底回", ts: 2 }]);
+  // 真实链路一：未接听口对位——振铃 30s 超时到点（后台落灰字），窗口里另一实例已先落账
+  const cm = openPage();
+  store.saveHistory(store.loadHistory().concat({ id: "cx1", role: "user", content: "振铃窗口另一实例插话", ts: Date.now() }));
+  cm.callinMiss();
+  await settle();
+  const cmLedger = store.loadHistory();
+  assert.ok(cmLedger.some((m) => m.content === "振铃窗口另一实例插话"), "未接听口对位：另一实例插话不被旧镜像整本覆写蒸发");
+  assert.equal(cmLedger[cmLedger.length - 1].content.indexOf("未接听"), 0, "未接听灰字接到账本末尾");
+  assert.ok(cm.messages.some((m) => m.content === "振铃窗口另一实例插话"), "对位结果同步进镜像（另一实例条目即见即入）");
+  cm.onUnload();
+  // 真实链路二：照片描述口对位——识图 await 窗口里另一实例先落账，描述按 imgPath 稳定
+  // 身份原位补丁，其余条目原样保留不重排
+  store.saveHistory([
+    { id: "dp0", role: "user", content: "", imgPath: "/test/aigf_chat/dp.jpg", ts: 1 },
+    { id: "dp1", role: "ai", content: "真好看", ts: 2 }
+  ]);
+  const dp = openPage();
+  store.saveHistory(store.loadHistory().concat({ id: "dx1", role: "user", content: "识图窗口另一实例插话", ts: 3 }));
+  await dp.describeLatestPhoto();
+  await settle();
+  const dpLedger = store.loadHistory();
+  assert.equal(dpLedger.length, 3, "描述口对位：另一实例插话不被旧镜像整本覆写蒸发");
+  assert.equal(dpLedger.find((m) => m.imgPath).content, "窗台上的猫", "描述按 imgPath 原位补丁进账");
+  assert.equal(dpLedger[2].content, "识图窗口另一实例插话", "窗口里另一实例条目原样保留（补丁不重排）");
+  // 账里找不到（识图窗口里被清空/被删）：放弃本口落账，不把描述硬写回不存在的条目
+  store.saveHistory([{ id: "dp2", role: "ai", content: "别的", ts: 9 }]);
+  await dp.describeLatestPhoto();
+  await settle();
+  assert.deepEqual(store.loadHistory().map((m) => m.content), ["别的"], "照片已不在账：放弃本口落账");
+  dp.onUnload();
+
   // 流式守卫：流式中她的回复还没落库，内存是唯一最新——重读会抹掉流式气泡，onShow 跳过同步
   const a2 = openPage();
   sendText(a2, "流式中的话");
