@@ -5333,8 +5333,23 @@ asyncTests.push(async function testSong() {
   const trig = song.decide({ rounds: 6, rand: 0.119, pick: 0.5, content: "最近单曲循环什么" });
   ok("sg.trig", !noTrig && !!trig, "语境翻倍实证：同一 rand 0.119——没聊歌时超出 flat 6% 上限不中，TRIGGERS 命中 ×2=12% 就中——聊到了才发更顺理成章");
   ok("sg.words", song.TRIGGERS.length === 8 && ["歌", "音乐", "听什么", "安利", "单曲循环", "旋律", "伴奏", "原唱"].every(w => song.TRIGGERS.indexOf(w) >= 0) && require("fs").readFileSync(__dirname + "/../miniprogram/utils/song.js", "utf-8").indexOf("base * 2") >= 0, "TRIGGERS 八词表全在（歌/音乐/听什么/安利/单曲循环/旋律/伴奏/原唱），语境命中 base×2 翻倍");
+  // v1.612.0 真实歌池：Neon music_tracks→bridge facts（「他收藏的歌」固定文案）→hisData→解析成池
+  const factsPool = song.poolFromFacts([
+    { key: "music:1", fact: "他收藏的歌「Merry Christmas Mr. Lawrence」——坂本龙一（专辑《1996》），B 站有", ts: 3 },
+    { key: "music:2", fact: "他收藏的歌「大风吹」——王赫野 / 刘惜君", ts: 2 },
+    { key: "music:3", fact: "他收藏的歌「无歌手歌」", ts: 1 },
+    { key: "misc:9", fact: "别的类目不进歌池", ts: 9 },
+    { key: "music:4", fact: "残缺文案整条丢弃", ts: 8 },
+    { key: "music:5", fact: "他收藏的歌「大风吹」——重复同题去重", ts: 7 }
+  ]);
+  ok("sg.facts", factsPool.length === 3 && factsPool[0].title === "Merry Christmas Mr. Lawrence" && factsPool[0].artist === "坂本龙一" && factsPool[1].artist === "王赫野 / 刘惜君" && factsPool[2].title === "无歌手歌" && factsPool[2].artist === "", "poolFromFacts 解析：只认 music: 键、push-neon 固定文案拆回 title/artist（——后到（或，或结尾，专辑《》不粘进歌手）、无歌手落空串、解析不出「」的残缺文案丢弃、同题去重，入参顺序保留=loadFacts 的 ts 降序即最近收藏优先");
+  const rpool = song.decide({ rounds: 6, rand: 0.07, pick: 0, content: "安利", lastAt: 0, pool: factsPool });
+  ok("sg.pool", !!rpool && rpool.song.title === "Merry Christmas Mr. Lawrence" && rpool.text === "[歌曲] Merry Christmas Mr. Lawrence" && rpool.note.indexOf("他收藏过的歌") >= 0 && rpool.note.indexOf("翻他的歌单循环上了") >= 0 && rpool.note.indexOf("分享歌就是分享状态") >= 0 && rpool.note.indexOf("别当乐评人写听后感") >= 0 && rpool.note.indexOf("别郑重其事") >= 0, "decide 真实池：pick 0 取池首真实收藏歌，note 锚「他收藏过的歌/翻他歌单循环上了」——数据本身是「他收藏的歌」，锚成她自己的新发现会同页自相矛盾；行为锚（分享状态/别乐评人/别郑重其事）两池同款");
+  const rfb = song.decide({ rounds: 6, rand: 0.07, pick: 0.5, content: "安利", lastAt: 0, pool: [] });
+  ok("sg.fallback", !!rfb && rfb.song.title === "雨声歌单" && rfb.note.indexOf("数呼吸数不下去") >= 0, "空池/零数据回落人物志池：pool: [] 走 SONGS（pick 0.5→雨声歌单），why 状态外露锚保留——没同步过 facts 的世界歌分享功能不死");
   const cf = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
   ok("sg.note", cf.indexOf("function maybeSong") >= 0 && cf.indexOf("maybeSong,") >= 0 && cf.indexOf("moodTier(m).key") >= 0, "chatFlow.maybeSong 包装器 + exports 导出（tier 取 moodTier 同家族）");
+  ok("sg.poolsrc", cf.indexOf("pool: song.poolFromFacts(hisData.loadFacts())") >= 0, "chatFlow.maybeSong 注入真实歌池（v1.612.0）：每次决策现场 loadFacts 解析（storage 读便宜、池随同步自动更新，决策纯函数不碰 storage 同家族口径），没同步过 facts 时池空回落人物志池");
   const chatjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   ok("sg.wire", chatjs.indexOf("chatFlow.maybeSong({") >= 0 && chatjs.indexOf("store.loadSongAt()") >= 0 && chatjs.indexOf("store.saveSongAt(") >= 0 && /role: "ai"[\s\S]{0,200}song: \{ title: sg\.song\.title/.test(chatjs) && /sg\) [\s\S]{0,300}store\.saveHistory\(hist\)/.test(chatjs), "chat.requestAi 接线：maybeSong 调用（冷却账 loadSongAt/落账 saveSongAt 独立键 aigf_chat_song）、歌卡 role:\"ai\" 带 song 进 LLM 历史（她真实分享过要被记住，同红包先例）且落账立即 saveHistory（流式失败歌也在账）");
   ok("sg.guard", chatjs.split("&& !songSys").length - 1 === 7 && chatjs.indexOf("+ songSys") >= 0, "歌曲轮优先，其他主动互动跳过（v1.527.0 表情包跟甩局入列；v1.528.0 拍一拍退役出列），歌曲进入请求上下文");

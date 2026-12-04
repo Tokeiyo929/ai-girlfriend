@@ -272,6 +272,8 @@ function maybeHerloc(opts) {
 // 她分享歌曲（v1.270.0，微信音乐分享卡同构）：她偶尔把正在单曲循环的那首发过来。
 // 双轨触发（他聊到歌语境命中概率翻倍，没聊则低频自发分享手头循环的歌——听歌是自发的
 // 状态外露）与门控（档位/轮数/36h 冷却）在 song.decide，编排层只管落歌卡和轻锚。
+// v1.612.0 歌池接真实数据：他的 music_tracks 收藏歌单（Neon→bridge facts→hisData）经
+// poolFromFacts 解析成池传入——她分享的是翻他歌单循环上的歌；没同步过 facts 回落人物志池。
 function maybeSong(opts) {
   const o = opts || {};
   const m = mood.loadMood(o.now || Date.now());
@@ -282,7 +284,8 @@ function maybeSong(opts) {
     lastAt: o.lastAt,
     now: o.now,
     rounds: o.rounds,
-    content: o.content
+    content: o.content,
+    pool: song.poolFromFacts(hisData.loadFacts())
   });
 }
 
