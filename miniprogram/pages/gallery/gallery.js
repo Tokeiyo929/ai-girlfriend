@@ -88,7 +88,7 @@ Page({
         if (!r.confirm) return;
         const gone = new Set(this.data.selSet);
         this.data.selSet.forEach((p) => fsm.unlink({ filePath: p, fail: () => {} }));
-        const list = this.data.photos.filter((p) => !gone.has(p));
+        const list = store.loadGallery().filter((p) => !gone.has(p)); // 确认窗里另一实例落的账原样保留（v1.642.0 落账重读）
         store.saveGallery(list);
         this.setData({ photos: list, selMode: false, selSet: [], selMap: {} });
         wx.showToast({ title: `已删除 ${n} 张`, icon: "none" });
@@ -120,7 +120,7 @@ Page({
   // 原图直存（不压缩）；本地配额 200MB，>10MB 的单张拦下防配额提前爆掉
   async importFiles(tempPaths) {
     await ensureDir();
-    const list = store.loadGallery();
+    const saved = [];
     let ok = 0;
     let tooBig = 0;
     for (let i = 0; i < tempPaths.length; i += 1) {
@@ -130,13 +130,13 @@ Page({
         continue;
       }
       const dest = DIR + "/g" + Date.now() + "_" + i + ".jpg";
-      const saved = await copyOriginal(tempPaths[i], dest);
-      if (saved) {
-        list.unshift(saved); // 新的在前
+      const path = await copyOriginal(tempPaths[i], dest);
+      if (path) {
+        saved.push(path); // 新的在前
         ok += 1;
       }
     }
-    store.saveGallery(list);
+    if (saved.length) store.saveGallery(saved.concat(store.loadGallery())); // 落账重读当下账本：拷贝窗里另一实例落的账原样保留（v1.642.0）；空收成不落账
     return { ok, tooBig };
   },
 

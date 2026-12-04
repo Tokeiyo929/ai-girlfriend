@@ -3034,6 +3034,11 @@ asyncTests.push(async function testRetrieval() {
   ok("gl.sel-ui", read("miniprogram/pages/gallery/gallery.wxml").indexOf('class="mgmt" bindtap="onManage"') >= 0 && read("miniprogram/pages/gallery/gallery.wxml").indexOf('class="sel-circle {{selMap[item] ? \'on\' : \'\'}}"') >= 0 && read("miniprogram/pages/gallery/gallery.wxml").indexOf('class="sel-del {{selSet.length ? \'on\' : \'\'}}" bindtap="onDeleteSel"') >= 0 && read("miniprogram/pages/gallery/gallery.wxss").indexOf("var(--wx-brand)") >= 0 && read("miniprogram/pages/gallery/gallery.wxss").indexOf("env(safe-area-inset-bottom)") >= 0, "多选态 UI：右上选择/取消钮、图上勾选圈（selMap 驱动点亮）+已选底条红字删除（--wx-brand/多选底条 token 同聊天 v1.226.0 家族），多选态收「＋传照片」格防误触");
   // v1.549.0 提示随态切换：多选态点图=勾选、长按已守卫，旧提示在多选态是误导——selMode 三元换文案
   ok("gl.tip", read("miniprogram/pages/gallery/gallery.wxml").indexOf('{{selMode ? "点图勾选 · 底条批量删除" : "只存在手机本地，不上传任何服务器 · 点开预览 · 长按删除"}}') >= 0, "顶栏提示随态切换：多选态「点图勾选 · 底条批量删除」，看图态原提示原样——提示不再描述不存在的行为");
+  // v1.642.0 相册账本两口落账重读（账本回同步同族、跨域第三员：聊天账本→记忆→评论区/收藏→相册账本）：
+  // ① 批量删确认弹窗是分钟级窗，窗前 this.data.photos 是 onShow 冻结快照，窗里另一实例落的账整本冲掉；
+  // ② 导入逐张 stat+copy 文件 IO 窗（9 张可达秒级）且 showLoading 不挡交互，窗前 list 整本覆写冲掉窗里删除/导入
+  ok("gl.del-fresh", galjs.indexOf("const list = store.loadGallery().filter((p) => !gone.has(p));") >= 0 && galjs.indexOf("确认窗里另一实例落的账原样保留") >= 0, "批量删落账重读当下账本（v1.642.0，账本回同步同族第十七处漂移）：showModal 确认窗窗前 photos 是冻结快照，盲滤整本覆写冲掉窗里另一实例落的账——改按 gone 路径身份滤当下账本（path 入账时生成不改，身份稳定），窗里已被删的选中项=无害跳过不硬删（v1.635 同款放弃），单实例窗口恒空零行为差，页面动作语义不变（只换落账姿势）");
+  ok("gl.import-fresh", galjs.indexOf("const saved = [];") >= 0 && galjs.indexOf("if (saved.length) store.saveGallery(saved.concat(store.loadGallery()));") >= 0 && galjs.indexOf("拷贝窗里另一实例落的账原样保留") >= 0, "导入落账重读当下账本（v1.642.0 同族）：importFiles 逐张 stat+copy IO 窗且 showLoading 无 mask 不挡交互，窗里长按删除/另一实例导入落的账被窗前 list 整本冲掉——收成改 saved 收集循环内不落账，落账时 saved.concat(loadGallery()) 新条接当下账本头（新的在前口径原样）；空收成（全太大/全失败）不落账，消掉空覆写位；onAdd 回显本就 setData({ photos: store.loadGallery() }) 重读换装原样");
 })();
 
 // ── v1.550.0 以下是新消息：微信回会话未读分割线 同构 ──
