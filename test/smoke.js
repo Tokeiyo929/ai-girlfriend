@@ -5291,12 +5291,19 @@ asyncTests.push(async function testVoiceTranscript() {
   const wxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf-8");
 
   ok("vt.state", src.indexOf("showTranscript: \"\",") >= 0 && src.indexOf("showTranscript 指消息 id") >= 0, "showTranscript 页面态落位（只存内存不落库，同翻译灰字先例重进即消）");
-  ok("vt.menu", src.indexOf("onVoiceRate(e) {") >= 0 && src.indexOf('e.currentTarget.dataset.id') >= 0 && src.indexOf('m.content !== "[语音]"') >= 0, "onVoiceRate 收事件参按 data-id 定位消息，转文字门=有 content 且非 [语音] 占位（转写降级不出项）");
+  ok("vt.menu", src.indexOf("onVoiceRate(e) {") >= 0 && src.indexOf('e.currentTarget.dataset.id') >= 0 && src.indexOf('m.content !== "[语音]"') >= 0, "onVoiceRate 收事件参按 data-id 定位消息，转文字门=有 content 且非 [语音] 占位（转写降级出重试项 v1.653.0，见 vt.retry）");
   ok("vt.idx", src.indexOf('if (pick === "转文字") {') >= 0 && src.indexOf("const pick = items[res.tapIndex];") >= 0, "转文字分发按 pick 字符串（v1.555.0 起菜单含收藏/删除尾两项，无下标位移——按名取项不按位）");
   ok("vt.hide", src.indexOf("onHideTranscript() {") >= 0 && src.indexOf('this.setData({ showTranscript: "" });') >= 0, "点灰字块收起：showTranscript 清空（展开另一条时换位，同播放态单例）");
   ok("vt.wxml-user", wxml.indexOf('item.msg.content && !item.msg.voicePath && !item.msg.videoPath') >= 0 && wxml.indexOf("item.msg.content !== '[语音]' && showTranscript === item.msg.id") >= 0 && wxml.indexOf('catchtap="onHideTranscript"') >= 0 && wxml.indexOf('class="vt-fold"') >= 0, "他侧 wxml：语音正文不再直出（!voicePath 排除收进长按菜单），vt-block 灰字块挂语音条同分支（占位 [语音] 不渲染，点收起收回）");
   ok("vt.wxml-ai", wxml.includes("item.msg.content !== '' && !item.msg.voicePath && !item.msg.type") && (wxml.match(/catchtap="onHideTranscript"/g) || []).length === 2, "她侧 wxml：md 正文块同款 !voicePath 排除（她的语音原文收进长按菜单），两侧 vt-block 成对（微信长按任意语音条都能转文字）");
   ok("vt.wxss", wxss.indexOf(".vt-block") >= 0 && wxss.indexOf(".vt-fold") >= 0 && wxss.indexOf("border-top: 1rpx solid var(--wx-line);") >= 0 && wxss.indexOf(".vt-fold {\n  font-size: 22rpx;\n  color: var(--wx-link);\n}") >= 0, "vt-block 灰字块 wxss 落位：视觉同 v1.199 翻译灰字（细线分隔+弱灰 24rpx），vt-fold 链接蓝收起尾缀（re-edit 可点小字同款 token，暗色自适）");
+
+  // v1.653.0 占位重试转写（微信转文字失败可重试 同构）：asr 只在发送时跑一次（v1.206.0），
+  // 失败降级 [语音] 占位后转写永久丢失——复制/搜索/引用/置顶预览全链只剩占位字面。菜单同项名
+  // 出「转文字」重试（仅他侧占位、未撤回、非流式），pick 分支占位走 retryTranscribe 落账补丁
+  // （saveEdit 补丁姿势 v1.635），有转写文案照旧展灰字块
+  ok("vt.retry", src.indexOf('else if (m && m.role === "user" && m.content === "[语音]" && !m.recalled && !this.data.streaming) items.push("转文字");') >= 0 && src.indexOf('if (m.content === "[语音]") this.retryTranscribe(m);') >= 0 && src.indexOf("retryTranscribe(m) {") >= 0, "占位出「转文字」重试项（他侧 [语音]+未撤回+非流式守卫，同编辑守卫口径），pick 分支占位 redirect retryTranscribe、有文案照旧展灰字块");
+  ok("vt.retry-fix", src.indexOf("asr.transcribe(m.voicePath, key).then((raw) => {") >= 0 && src.indexOf("if (hit < 0) {") >= 0 && src.indexOf("store.saveHistory(fresh);") >= 0 && src.indexOf("patch.showTranscript = m.id;") >= 0, "retryTranscribe 落账补丁：asr 同管线重试→改前三元（role+[语音]+ts）定位账本 hit<0 不硬写回旧镜像→原位补 content（复制/搜索/引用/置顶预览全链复活）→成功即展灰字块（不触发她回复，微信转文字零回复同构）");
 });
 // v1.431.0 去虚构收口：她的一生全部是虚构叙事，lorepack1/2 分包词条与 persona 检索池
 // （FAQ 手册/LORE 卷库/PROFILE 卡面/vecstore 语义召回/lorepack 分包）整体退役——整段改为退役负例钉死。

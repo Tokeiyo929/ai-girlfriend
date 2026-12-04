@@ -1986,7 +1986,13 @@ Page({
       ? this.messages.find((x) => x.id === e.currentTarget.dataset.id)
       : null;
     const items = [];
-    if (m && m.content && m.content !== "[语音]") items.push("转文字"); // 占位/无内容不出转文字项
+    // 转文字（v1.410.0 微信长按语音条→转文字 同构）：转写有文案出项展开灰字块；[语音] 占位
+    // （转写失败/无 key 降级）v1.653.0 同项名出「转文字」重试——微信转文字失败可重试同构，
+    // 转写不再是发送时一次性机会（asr 重试补丁 content，复制/搜索/引用/置顶预览全链复活）。
+    // 重试是落账补丁动作，流式中不出（同编辑守卫口径）；她侧语音 content 是 TTS 原文无占位
+    // 语义（占位只在他侧录音转写降级），撤回灰字没有转写价值
+    if (m && m.content && m.content !== "[语音]") items.push("转文字");
+    else if (m && m.role === "user" && m.content === "[语音]" && !m.recalled && !this.data.streaming) items.push("转文字");
     const fast = store.loadVoiceFast();
     const ear = store.loadEarpiece();
     items.push(fast ? "恢复正常速度" : "2倍速播放");
@@ -2005,7 +2011,8 @@ Page({
       success: (res) => {
         const pick = items[res.tapIndex];
         if (pick === "转文字") {
-          this.setData({ showTranscript: m.id }); // 微信同款：语音条下方出灰字块，点收起或展开另一条时换位
+          if (m.content === "[语音]") this.retryTranscribe(m); // v1.653.0 占位重试转写（微信转文字失败可重试 同构）
+          else this.setData({ showTranscript: m.id }); // 微信同款：语音条下方出灰字块，点收起或展开另一条时换位
         } else if (pick === "收藏") {
           this.favoriteMsg(m);
         } else if (pick === "提醒") {
@@ -2026,6 +2033,49 @@ Page({
         }
       },
       fail() {}
+    });
+  },
+
+  // [语音] 占位重试转写（v1.653.0，微信转文字失败可重试 同构）：asr 只在发送时跑一次
+  // （v1.206.0），失败降级 [语音] 占位后转写永久丢失——复制/搜索/引用/置顶预览全链只剩占位
+  // 字面。重试走 asr 同管线（voicePath 账内本地文件 uploadFile 直传同 sendVoice），成功按
+  // saveEdit 补丁姿势（v1.635.0）原位替换 content——改前三元（role+[语音]+ts，毫秒 ts 实际
+  // 唯一）在当下账本定位，hit<0=转写窗里被删/清空 toast 放弃不硬写回旧镜像；不触发她回复
+  // （微信转文字零回复同构，模型上下文下次请求自然吃到真文字），转写空 toast 失败可见
+  // （v1.424.0 同款文案）。无 key 提示同语音输入浮层口径（v1.465.0）
+  retryTranscribe(m) {
+    const key = this.settings ? this.settings.siliconKey : "";
+    if (!key) {
+      wx.showToast({ title: "语音 key 未配置，转不了文字", icon: "none" });
+      return;
+    }
+    wx.showLoading({ title: "正在听…", mask: false });
+    asr.transcribe(m.voicePath, key).then((raw) => {
+      wx.hideLoading();
+      if (this.unloaded) return;
+      const t = (raw || "").trim();
+      if (!t) {
+        wx.showToast({ title: "转写没成功，她听不到内容", icon: "none" });
+        return;
+      }
+      const origin = { role: m.role, content: m.content, ts: m.ts };
+      const fresh = store.loadHistory() || [];
+      const hit = fresh.findIndex((x) => x && x.role === origin.role && x.content === origin.content && x.ts === origin.ts);
+      if (hit < 0) {
+        wx.showToast({ title: "这条语音已不在聊天里", icon: "none" });
+        return;
+      }
+      m.content = t;
+      fresh[hit].content = t;
+      store.saveHistory(fresh);
+      // 账本侧只补 content（fresh 条目与内存对象分离，同 saveEdit v1.635 口径）；renderList
+      // 定位不到（转写窗里 onShow 重排 id 漂移的罕见口）账已落、灰字块等重排后自然可出
+      const rid = this._renderIndex[m.id];
+      const patch = rid != null
+        ? { ["renderList[" + rid + "].msg.content"]: t, ["renderList[" + rid + "].md"]: this.mdOf(m) }
+        : {};
+      patch.showTranscript = m.id; // 微信转文字成功即显文字（vt 灰字块 v1.410 家族渲染两侧已通）
+      this.setData(patch);
     });
   },
 

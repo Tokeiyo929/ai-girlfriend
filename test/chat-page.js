@@ -40,6 +40,8 @@ global.wx = {
   removeStorageSync: (key) => storage.delete(key),
   showModal: ({ success }) => success({ confirm: true }),
   showToast() {},
+  showLoading() {}, // 转写中提示（v1.653 占位重试 retryTranscribe 走此链）
+  hideLoading() {},
   vibrateShort() {}, // 触感反馈（v1.231.0）：mock 空实现
   setInnerAudioOption() {}, // 听筒/倍速全局设置 mock（playVoiceOf 落地即设，无 mock TypeError）
   // 消息提示音（v1.534.0）：InnerAudioContext 单例 mock（stop/play/destroy 空实现），
@@ -664,6 +666,52 @@ async function run() {
   reminder.save([]);
   vr.onUnload();
   store.saveHistory(vrBase); // 还原前序账，不把用例桩消息留给后序用例
+
+  // v1.653.0 [语音] 占位重试转写（微信转文字失败可重试 同构）：v1.206 起转写只在发送时跑一次，
+  // 失败降级 [语音] 占位后转写永久丢失——复制/搜索/引用/置顶预览全链只剩占位字面。长按语音条
+  // 菜单同项名出「转文字」重试，asr 同管线重跑，成功按 saveEdit 补丁姿势原位替换 content
+  // （全链复活）+ 灰字块即展；不触发她回复（微信转文字零回复同构），空转写账本不动
+  const rtBase = store.loadHistory(); // 只追加不整本换装：后序用例（撤回链）还要用前序账，收场还原
+  store.saveHistory(rtBase.concat([
+    { id: "rt1", role: "user", content: "[语音]", voicePath: "/test/voice/rt.mp3", voiceSec: 2, ts: Date.now() - 5000 }
+  ]));
+  const asrMod = require("../miniprogram/utils/asr");
+  const streamCountBeforeRt = streams.length;
+  const realLoadSettings = config.loadSettings;
+  config.loadSettings = () => ({ apiBase: "http://127.0.0.1:8787/chat", bridgePin: "test", personaName: "小雅", siliconKey: "rt-key" }); // 占位重试门要 key（语音输入浮层同口径）
+  const realTranscribe = asrMod.transcribe;
+  let rtInput = null;
+  asrMod.transcribe = async (path, key) => { rtInput = { path, key }; return "重试转写出来的话"; };
+  const rt = openPage();
+  const rtMsg = rt.messages.find((m) => m.voicePath === "/test/voice/rt.mp3"); // onLoad 重排 id，按 voicePath 定位
+  const rtRows = () => rt.data.renderList;
+  actionSheetPick = "转文字";
+  rt.onVoiceRate({ currentTarget: { dataset: { id: rtMsg.id } } });
+  await settle();
+  assert.deepEqual(rtInput, { path: "/test/voice/rt.mp3", key: "rt-key" }, "asr 同管线重跑（voicePath+key 直传）");
+  assert.ok(store.loadHistory().some((m) => m.content === "重试转写出来的话" && m.voicePath === "/test/voice/rt.mp3"), "账本原位补 content（复制/搜索/引用/置顶预览全链复活）");
+  assert.equal(rtRows().find((r) => r.msg && r.msg.voicePath === "/test/voice/rt.mp3").msg.content, "重试转写出来的话", "渲染层同步补丁");
+  assert.equal(rt.data.showTranscript, rtMsg.id, "转写成功即展灰字块");
+  assert.equal(streams.length, streamCountBeforeRt, "重试不触发她回复（微信转文字零回复同构）");
+  // 空转写：换新占位测（rt1 已被第一轮补丁成转写文，占位语义已消）——toast 失败可见，
+  // 账本不动、灰字块不展
+  asrMod.transcribe = async () => "";
+  actionSheetPick = "转文字";
+  store.saveHistory(store.loadHistory().concat([
+    { id: "rt2", role: "user", content: "[语音]", voicePath: "/test/voice/rt2.mp3", voiceSec: 2, ts: Date.now() - 4000 }
+  ]));
+  const rt2 = openPage();
+  const rtMsg2 = rt2.messages.find((m) => m.voicePath === "/test/voice/rt2.mp3");
+  rt2.onVoiceRate({ currentTarget: { dataset: { id: rtMsg2.id } } });
+  await settle();
+  assert.equal(store.loadHistory().filter((m) => m.content === "重试转写出来的话").length, 1, "空转写不补账（第一轮那条原样保留）");
+  assert.notEqual(rt2.data.showTranscript, rtMsg2.id, "空转写不展灰字块");
+  asrMod.transcribe = realTranscribe;
+  config.loadSettings = realLoadSettings;
+  actionSheetPick = null;
+  rt.onUnload();
+  rt2.onUnload();
+  store.saveHistory(rtBase); // 还原前序账，不把用例桩消息留给后序用例
 
   // v1.187.0 长按自己的消息 → 撤回（微信原生 2 分钟撤回同构）：灰字留账本，不挖洞
   sendText(page, "打错字了");
