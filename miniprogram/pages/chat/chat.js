@@ -750,9 +750,10 @@ Page({
             if (this.unloaded) return;
             const userMsg = messageComposer.userMedia({ id: "m" + this.msgSeq++, path: dest, content: fav.content || "[表情]", sticker: true, ts: Date.now() });
             const messages = this.messages.concat(userMsg);
-            store.saveHistory(messages);
+            const aligned = this.alignLedgerSave(messages, messages.length - 1, false);
+            store.saveHistory(aligned); // 收藏表情再发对位落账（v1.637.0 同发送口）：拷贝窗里另一实例落的账不被旧镜像整本覆写冲掉
             this.mood = chatFlow.photoShare().mood; // 发表情包=分享（sendSticker 同款结算）
-            this.requestAi(messages);
+            this.requestAi(aligned);
           },
           fail: () => wx.showToast({ title: "表情没存下来", icon: "none" })
         })
@@ -764,13 +765,14 @@ Page({
       if (this.unloaded) return;
       const userMsg = messageComposer.userMedia({ id: "m" + this.msgSeq++, path: imgPath, imageMime, content: fav.content || "", ts: Date.now() });
       const messages = this.messages.concat(userMsg);
-      store.saveHistory(messages);
+      const aligned = this.alignLedgerSave(messages, messages.length - 1, false);
+      store.saveHistory(aligned); // 收藏图片再发对位落账（v1.637.0 同发送口）：拷贝窗里另一实例落的账不被旧镜像整本覆写冲掉，结算仍用本地镜像零漂移
       const turn = chatLifecycle.applyUserTurn({ mood: this.mood, previousMessages: this.messages, messages, absenceSettledAt: this._absenceSettledAt, text: userMsg.content, mode: imgPath ? "photo" : "text" });
       this.mood = turn.mood;
       this._absenceSettledAt = turn.absenceSettledAt;
       if (turn.cityShift) this._cityShift = turn.cityShift;
       this.runChatFx(userMsg.content); // 关键词彩蛋（v1.531.0）：再发文字同款触发（微信转发同款）
-      this.requestAi(messages);
+      this.requestAi(aligned);
     };
     if (!fav.imgPath) { send(""); return; }
     const ext = imageMime && imageMime.indexOf("image/") === 0 ? imageMime.slice(6).replace("jpeg", "jpg") : "jpg";
@@ -797,9 +799,10 @@ Page({
     if (this.unloaded) return;
     const userMsg = messageComposer.userMedia({ id: "m" + this.msgSeq++, kind: "video", path, content: "[视频]", ts: Date.now() });
     const messages = this.messages.concat(userMsg);
-    store.saveHistory(messages);
+    const aligned = this.alignLedgerSave(messages, messages.length - 1, false);
+    store.saveHistory(aligned); // 收藏视频再发对位落账（v1.637.0 同发送口）：镜像龄窗里另一实例落的账不被旧镜像整本覆写冲掉
     this.mood = chatFlow.photoShare().mood; // 给她看视频=分享（sendPhoto 相册分流同款）
-    this.requestAi(messages);
+    this.requestAi(aligned); // 对位后的数组同进本轮上下文（另一实例条目即见即入，v1.633 发送口口径）
   },
 
   // 收藏文件再发（v1.454.0，微信收藏文件→转发到聊天同构）：userFile 落账走常规链，
@@ -809,8 +812,9 @@ Page({
     const userMsg = messageComposer.userFile({ id: "m" + this.msgSeq++, name: file.name, kind: file.kind, sizeKB: file.sizeKB, path, ts: Date.now() });
     if (!userMsg) return;
     const messages = this.messages.concat(userMsg);
-    store.saveHistory(messages);
-    this.requestAi(messages, myfile.note(file.name, file.sizeKB));
+    const aligned = this.alignLedgerSave(messages, messages.length - 1, false);
+    store.saveHistory(aligned); // 收藏文件再发对位落账（v1.637.0 同发送口）：镜像龄窗里另一实例落的账不被旧镜像整本覆写冲掉
+    this.requestAi(aligned, myfile.note(file.name, file.sizeKB)); // 对位后的数组同进本轮上下文（v1.633 发送口口径）
   },
 
   // 语音通话交接（v1.262.0）：通话页挂断把整段放 callTranscript（单条 storage 交接，
@@ -828,6 +832,7 @@ Page({
     // 只挡没有交接键/键形不对；零原话时尾落「通话时长」灰字一条（pat 家族不进 LLM）
     if (!call || !Array.isArray(call.messages)) return;
     let hist = this.messages.slice();
+    const anchorIdx = hist.length; // 对位锚=第一条新内容（v1.637.0 挂断交接）：desired 是多条新内容（转录原话块+时长灰字），锚必须取首条——锚取灰字时 hit<0 路径只回 fresh.concat([灰字])，原话块整段从账本掉出去（v1.601.0 落库语义反被本口对位破坏）；空原话时首条新内容就是灰字
     call.messages.forEach((m) => {
       if (m && (m.role === "user" || m.role === "ai") && m.content) {
         hist.push({ id: "m" + this.msgSeq++, role: m.role, content: m.content, ts: m.ts || Date.now() });
@@ -836,6 +841,7 @@ Page({
     if (call.duration) {
       hist.push({ id: "m" + this.msgSeq++, role: "pat", content: (call.video ? "视频通话时长 " : "通话时长 ") + call.duration, ts: Date.now() });
     }
+    hist = this.alignLedgerSave(hist, anchorIdx, false); // 挂断交接对位落账（v1.637.0 同发送口）：通话分钟级窗里另一实例（收起悬浮栈通话中聊天页可用 v1.512.0）落的账不被通话前旧镜像整本覆写冲掉，原话块+灰字接当前账本末尾，清空时整段重新入账
     store.saveHistory(hist); // 账本唯一写入门（v1.601.0）：挂断落账同 callinMiss/callinDecline 口径——整段只进页面内存的话，回页后不再发一言就杀小程序，整通电话原话+通话时长灰字重启即蒸发；交接留在箱里下次启动消费的也在这落库
     const base = this._newBase;
     if (base && !base.anchorId && hist.length) {
@@ -1058,8 +1064,9 @@ Page({
         });
         if (!location) return;
         const messages = this.messages.concat(location);
-        store.saveHistory(messages);
-        this.requestAi(messages);
+        const aligned = this.alignLedgerSave(messages, messages.length - 1, false);
+        store.saveHistory(aligned); // 位置对位落账（v1.637.0 同发送口）：地图选择窗里另一实例落的账不被旧镜像整本覆写冲掉
+        this.requestAi(aligned); // 对位后的数组同进本轮上下文（v1.633 发送口口径）
       },
       fail() {}
     });
@@ -1132,8 +1139,9 @@ Page({
               const userMsg = messageComposer.userFile({ id: "m" + this.msgSeq++, name, kind, sizeKB, path: dest, ts: Date.now() });
               if (!userMsg) return;
               const messages = this.messages.concat(userMsg);
-              store.saveHistory(messages);
-              this.requestAi(messages, myfile.note(name, sizeKB));
+              const aligned = this.alignLedgerSave(messages, messages.length - 1, false);
+              store.saveHistory(aligned); // 文件对位落账（v1.637.0 同发送口）：选文件+拷贝窗里另一实例落的账不被旧镜像整本覆写冲掉
+              this.requestAi(aligned, myfile.note(name, sizeKB)); // 对位后的数组同进本轮上下文（v1.633 发送口口径）
             },
             fail: () => wx.showToast({ title: "没发出去", icon: "none" })
           });
@@ -1162,8 +1170,9 @@ Page({
     const userMsg = messageComposer.userContact({ id: "m" + this.msgSeq++, name: c.name, role: c.role, ts: Date.now() });
     if (!userMsg) return;
     const messages = this.messages.concat(userMsg);
-    store.saveHistory(messages);
-    this.requestAi(messages, "【他给你推荐了" + c.name + "的名片】（" + c.role + "）——他主动把这个人引荐给你，自然接话就好：名片上只有名字和身份，想知道更多你自己问。");
+    const aligned = this.alignLedgerSave(messages, messages.length - 1, false);
+    store.saveHistory(aligned); // 名片对位落账（v1.637.0 同发送口）：名片浮层分钟级窗里另一实例落的账不被旧镜像整本覆写冲掉
+    this.requestAi(aligned, "【他给你推荐了" + c.name + "的名片】（" + c.role + "）——他主动把这个人引荐给你，自然接话就好：名片上只有名字和身份，想知道更多你自己问。");
   },
 
   closeContactPick() {
@@ -1189,8 +1198,9 @@ Page({
     const userMsg = messageComposer.userSong({ id: "m" + this.msgSeq++, title: s.title, artist: s.artist, ts: Date.now() });
     if (!userMsg) return;
     const messages = this.messages.concat(userMsg);
-    store.saveHistory(messages);
-    this.requestAi(messages, "【他给你分享了一首歌】" + s.title + "（" + s.artist + "）——他主动把这首歌分享给你，自然接话就好：音乐分享卡上只有歌名和歌手，想知道他为什么推你自己问。");
+    const aligned = this.alignLedgerSave(messages, messages.length - 1, false);
+    store.saveHistory(aligned); // 歌对位落账（v1.637.0 同发送口）：歌单浮层窗里另一实例落的账不被旧镜像整本覆写冲掉
+    this.requestAi(aligned, "【他给你分享了一首歌】" + s.title + "（" + s.artist + "）——他主动把这首歌分享给你，自然接话就好：音乐分享卡上只有歌名和歌手，想知道他为什么推你自己问。");
   },
 
   closeMusicPick() {
@@ -1423,9 +1433,10 @@ Page({
         for (const p of pending) {
           messages = messages.concat(messageComposer.userMedia({ id: "m" + this.msgSeq++, kind: p.kind, path: p.path, imageMime: p.mime, content: p.kind === "video" ? "[视频]" : "", ts: Date.now() }));
         }
-        store.saveHistory(messages);
+        const aligned = this.alignLedgerSave(messages, messages.length - 1, false);
+        store.saveHistory(aligned); // 相册批发对位落账（v1.637.0 同发送口）：识图/落盘两 await 窗里另一实例落的账不被旧镜像整本覆写冲掉
         this.mood = chatFlow.photoShare().mood; // 给她看照片/视频=分享，正向互动
-        this.requestAi(messages);
+        this.requestAi(aligned); // 对位后的数组同进本轮上下文（v1.633 发送口口径）
       }
     });
   },
@@ -1796,7 +1807,8 @@ Page({
     const transcript = (text || "").trim();
     const userMsg = messageComposer.voice({ id: "m" + this.msgSeq++, content: transcript || "[语音]", path: dest, durationMs, ts: Date.now() });
     const messages = this.messages.concat(userMsg);
-    store.saveHistory(messages);
+    const aligned = this.alignLedgerSave(messages, messages.length - 1, false);
+    store.saveHistory(aligned); // 语音对位落账（v1.637.0 同发送口）：转写/上传窗里另一实例落的账不被旧镜像整本覆写冲掉，结算仍用本地镜像零漂移
     // 结算只吃转写真文字（v1.574.0，占位不冒充可结算文本家族）：转写空时落账内容是
     // 「[语音]」占位，旧版占位字面整字喂进话题引擎——情绪规则/位置/惦记/承诺/纠错/生日
     // 六路对占位字面全部空转。结算层拿空串：字面无话即无话可评，心跳节奏照旧；
@@ -1809,7 +1821,7 @@ Page({
     // 可抢发（loading 不挡手），窗口真实存在。挂一个旗标，她这轮落定（finish 收口，失败/
     // 取消/继续轮同口）后统一补答；旗标消耗一次即清，重试轮/后续消息的下一轮收口照样补
     if (this.data.streaming) { this._pendingVoiceReply = true; return; }
-    this.requestAi(messages);
+    this.requestAi(aligned); // 对位后的数组同进本轮上下文（v1.633 发送口口径）
   },
 
   // 点语音 chip 回放（微信点语音条同款）：再点停止；文件被清时 onError 提示同视频灰块语义
@@ -2108,9 +2120,10 @@ Page({
       // 模型看图走的是照片描述管线，表情包不是给她看的照片：内容固定 [表情] 占位（账本照常保留，撤回/搜索/导出与文字消息同构）
       const userMsg = messageComposer.userMedia({ id: "m" + this.msgSeq++, path: dest || path, content: "[表情]", sticker: true, ts: Date.now() });
       const messages = this.messages.concat(userMsg);
-      store.saveHistory(messages);
+      const aligned = this.alignLedgerSave(messages, messages.length - 1, false);
+      store.saveHistory(aligned); // 表情发送对位落账（v1.637.0 同发送口）：拷贝窗里另一实例落的账不被旧镜像整本覆写冲掉
       this.mood = chatFlow.photoShare().mood; // 发表情包=分享，正向互动
-      this.requestAi(messages);
+      this.requestAi(aligned); // 对位后的数组同进本轮上下文（v1.633 发送口口径）
     });
   },
 
@@ -2261,8 +2274,9 @@ Page({
     });
     this.setData({ smileOpen: false });
     const messages = this.messages.concat(userMsg);
-    store.saveHistory(messages);
-    this.requestAi(messages);
+    const aligned = this.alignLedgerSave(messages, messages.length - 1, false);
+    store.saveHistory(aligned); // 骰子/猜拳对位落账（v1.637.0 同发送口）：镜像龄窗里另一实例落的账不被旧镜像整本覆写冲掉
+    this.requestAi(aligned); // 对位后的数组同进本轮上下文（v1.633 发送口口径）
   },
 
   // 长按表情→大图预览（v1.522.0，微信长按表情→大图预览 同构）：黑罩浮层先看原图，删除从预览里走

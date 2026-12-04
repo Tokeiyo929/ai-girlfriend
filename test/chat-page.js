@@ -1348,6 +1348,101 @@ async function run() {
   assert.deepEqual(store.loadHistory().map((m) => m.content), ["别的"], "消息已不在账：变体切换放弃本口落账");
   vw.onUnload();
 
+  // v1.637.0 他侧发送口族对位落账（账本回同步同族第十二钉·写账侧第五员）：v1.633/634/635
+  // 收编收尾四口/先入账十口/用户窗口五口之后，他侧发送十三口（收藏再发四口/选择回调三口/
+  // 浮层四口/表情口/挂断通话交接口）仍裸存整本——persistChatPhoto 拷贝 await/选择回调/
+  // 分钟级浮层/通话窗里另一实例改账，旧镜像覆写蒸发。三口实拍：表情再发（拷贝窗）/歌卡
+  // （浮层窗）/挂断交接（转写窗，直调绕过 onShow 读侧门单测对位语义）。
+  const sk = openPage();
+  const skBefore = store.loadHistory().length;
+  sendText(sk, "收藏前的话");
+  await settle();
+  streams.at(-1).onFinish("好的");
+  await settle();
+  await settle();
+  sk.toggleSticker();
+  sk.addSticker(); // 默认文件 mock 拷贴纸进独立目录（v1.191 同款链）
+  await settle();
+  await settle();
+  const skStickers = store.loadStickers();
+  assert.equal(skStickers.length, 1);
+  store.saveHistory(store.loadHistory().concat({ id: "skx1", role: "user", content: "表情窗口另一实例插话", ts: 9 })); // 拷贝窗里另一实例落账，页面镜像不含
+  sk.sendSticker({ currentTarget: { dataset: { path: skStickers[0] } } });
+  await settle(); // persistChatPhoto 拷贝 await 后才组消息落账
+  await settle();
+  const skLedger = store.loadHistory();
+  assert.ok(skLedger.find((m) => m.content === "表情窗口另一实例插话"), "表情拷贝窗口里另一实例条目不被旧镜像覆写蒸发");
+  const skMsg = skLedger.filter((m) => m.role === "user" && m.sticker).at(-1);
+  assert.equal(skMsg.content, "[表情]", "表情卡照常入账");
+  assert.equal(skLedger.at(-1).content, "[表情]", "表情卡接账本末尾（锚=新表情卡）");
+  streams.at(-1).onFinish("哈哈");
+  await settle();
+  await settle();
+  assert.equal(sk.data.streaming, false);
+  sk.onUnload();
+  store.saveHistory(store.loadHistory().slice(0, skBefore)); // 账本裁回原长
+  await settle();
+
+  // 歌卡浮层口（⊕→音乐歌单浮层，v1.459.0）：浮层里另一实例改账，落账对位不蒸发
+  const ps = openPage();
+  const psBefore = store.loadHistory().length;
+  sendText(ps, "点歌前的话");
+  await settle();
+  streams.at(-1).onFinish("嗯");
+  await settle();
+  await settle();
+  ps.onPlusMusic();
+  assert.equal(ps.data.musicPickOpen, true);
+  store.saveHistory(store.loadHistory().concat({ id: "psx1", role: "user", content: "点歌窗口另一实例插话", ts: 9 }));
+  ps.pickSong({ currentTarget: { dataset: { index: 0 } } });
+  assert.equal(ps.data.musicPickOpen, false, "点歌即收浮层");
+  await settle();
+  const psLedger = store.loadHistory();
+  assert.ok(psLedger.find((m) => m.content === "点歌窗口另一实例插话"), "浮层窗里另一实例条目不被旧镜像覆写蒸发");
+  const psCard = psLedger.find((m) => m.song);
+  assert.ok(psCard && psCard.content.indexOf("[歌曲]") === 0, "歌卡照常入账");
+  assert.equal(psLedger.at(-1).song.title, psCard.song.title, "歌卡接账本末尾");
+  streams.at(-1).onFinish("好听");
+  await settle();
+  await settle();
+  ps.onUnload();
+  store.saveHistory(store.loadHistory().slice(0, psBefore)); // 账本裁回原长
+  await settle();
+
+  // 挂断通话交接口（通话窗最长，v1.512.0 收起悬浮栈通话中聊天页可用）：转写多条+灰字是
+  // 多条新内容，锚必须取首条新内容——锚取灰字时 hit<0 路径只回灰字，原话块整段从账本掉出
+  //（v1.601.0 落库语义反被对位破坏）。直调绕过 onShow 读侧门（门先刷新镜像则对位恒零触发），
+  // 单测旧镜像+对位语义：转写块全进账、另一实例条目保留、消费即清。
+  const ct = openPage();
+  const ctBefore = store.loadHistory().length;
+  sendText(ct, "挂断前的话");
+  await settle();
+  streams.at(-1).onFinish("嗯");
+  await settle();
+  await settle();
+  store.saveHistory(store.loadHistory().concat({ id: "ctx1", role: "user", content: "通话窗另一实例插话", ts: 9 }));
+  wx.setStorageSync("callTranscript", {
+    messages: [
+      { role: "user", content: "通话里说的一", ts: 10 },
+      { role: "ai", content: "通话里回的二", ts: 11 }
+    ],
+    duration: "00:08",
+    video: false
+  });
+  ct.consumeCallTranscript();
+  await settle();
+  const ctLedger = store.loadHistory();
+  assert.ok(ctLedger.find((m) => m.content === "通话窗另一实例插话"), "转写窗里另一实例条目不被旧镜像覆写蒸发");
+  assert.ok(ctLedger.find((m) => m.content === "通话里说的一"), "转写原话一进账（锚=首条新内容）");
+  assert.ok(ctLedger.find((m) => m.content === "通话里回的二"), "转写原话二进账");
+  assert.ok(ctLedger.at(-1).content.indexOf("通话时长 00:08") >= 0, "通话时长灰字收尾");
+  ct.onShow(); // 消费即清（键已 take），二次不重复落账
+  await settle();
+  assert.equal(store.loadHistory().length, ctLedger.length, "交接键消费即清不重复落账");
+  ct.onUnload();
+  store.saveHistory(store.loadHistory().slice(0, ctBefore)); // 账本裁回原长
+  await settle();
+
   // 流式守卫：流式中她的回复还没落库，内存是唯一最新——重读会抹掉流式气泡，onShow 跳过同步
   const a2 = openPage();
   sendText(a2, "流式中的话");
