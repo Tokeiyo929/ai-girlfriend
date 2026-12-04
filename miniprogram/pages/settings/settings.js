@@ -67,14 +67,25 @@ Page({
     stats: { historyCount: 0, memoryCount: 0, factsCount: 0, galleryCount: 0 }
   },
 
+  // 铃声试听即用即建即毁（v1.538.0）的统一收口：onHide/onUnload 都走这里，幂等
+  stopTonePrev() {
+    if (this._tonePrev) {
+      try { this._tonePrev.stop(); this._tonePrev.destroy(); this._tonePrev = null; } catch (e) { /* 已毁 */ }
+    }
+  },
+
+  onHide() {
+    // 试听中切走先停播（v1.629.0，无主之声家族第七员，favorites/search 先例同款）：换提示音
+    // 试听时 navigateTo 资料页/锁屏/切别的 app，页面隐没不走 onUnload——铃声从别的页面背后
+    // 继续响到播完。微信设置里试听切走即停，离开当前页声音不延续
+    this.stopTonePrev();
+  },
+
   onUnload() {
     if (this._statusCloseTimer) clearTimeout(this._statusCloseTimer);
     if (this._statsCloseTimer) clearTimeout(this._statsCloseTimer);
     if (this._injectCloseTimer) clearTimeout(this._injectCloseTimer);
-    if (this._tonePrev) {
-      // 铃声试听即用即建即毁（v1.538.0）：页面销毁兜底同收，不留尾音
-      try { this._tonePrev.stop(); this._tonePrev.destroy(); this._tonePrev = null; } catch (e) { /* 已毁 */ }
-    }
+    this.stopTonePrev(); // 页面销毁兜底同收，不留尾音
   },
 
   onShow() {

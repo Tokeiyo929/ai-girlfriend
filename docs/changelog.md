@@ -4,6 +4,9 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.629.0
+- 设置页提示音试听切走铃声在背后继续 v1.629.0——换提示音试听（v1.538.0 即用即建即毁，_tonePrev 播 .wav，onUnload 兜底收口）点开试听在响，此时 navigateTo 资料页/相册/锁屏/切别的 app：settingsPage 根本没有 onHide——页面隐没不走 onUnload，铃声从别的页面背后继续响到播完（无主之声家族第七员） 断形：v1.628 修搜索页试听（第六员）时只搜了 search 页，settings 页同病漏网；全项目 createInnerAudioContext 七处对齐过——chat 三处（v1.596/v1.627 已收）、favorites 两处（有收口先例）、search（v1.628 已收）、call 两处（通话本体切走继续=微信通话同构+挂断 onUnload 兜底）、settings 是唯一漏网。微信同构：微信设置里换提示音试听切走即停，离开当前页声音不延续。修法（零新机制，收口提函数+onHide 一行）：onUnload 里的 _tonePrev 收口提成 stopTonePrev()（幂等），onHide 挂 this.stopTonePrev()、onUnload 同改调用——双挂收口，无试听恒零触发。边界：试听无 UI 播放态（纯声音无高亮要清）、_tonePrev 播完 onEnded/onError 自毁照走（try 兜底已毁幂等）、onHide 与 onUnload 先后双调第二次 _tonePrev 已 null 恒安全。smoke 2479→2480（+1 钉 vs.tonehide 注释锚+stopTonePrev 合钉+onHide/onUnload 双挂形状），chat-page 行为用例（试听中切走 onHide 停播+播放器置空/onUnload 二次收口幂等），README/changelog 同步 v1.629.0
+
 ### v1.628.0
 - 搜索页试听切走铃声在背后继续 v1.628.0——搜索页结果条语音试听（v1.596.0 换装 InnerAudioContext 带播放态高亮）点开一条在响，此时把应用切后台/锁屏/跳转别的页面：searchPage 的 onHide（v1.627.0 修 maybeCallin 时确认过它只收声不守铃）没有 stopVoice 收口——InnerAudioContext 不随页面隐没而停，铃声从背后继续无主播；点结果条本身会触发 navigateTo 跳转，跳转的 onUnload 有收口，但单纯切后台/锁屏不走 onUnload，声音一直响到播完，回页试听条还挂着高亮（无主之声家族第六员） 断形：onHide 有收声链的先例是 favorites 试听（onHide stopVoice 同款）和聊天页语音（v1.596.0 onHide 收声）；searchPage 是 v1.596.0 从聊天页搬过来 InnerAudioContext 时只搬了播放链，没搬 onHide 收口——聊天页原版有，搜索页漏了。微信同构：微信搜一搜语音试听切走即停，离开当前页声音不延续。修法（零新机制，onHide 尾一行）：onHide 挂 stopVoice——stopVoice 自带 audio 空守卫（无试听恒零触发），stop+destroy+置空 audio+清 playingVoice 播放态，回页试听条不带残留高亮。边界：点结果条跳转 onUnload 收口照走（stopVoice 幂等）、切 tab 已有收口（v1.108 tab 守卫）、播完 onEnded 自动复位照走、跳转后页面销毁 audio 已 null stopVoice 恒安全。smoke 2478→2479（+1 钉 ci.searchhide 注释锚+onHide 收口合钉），chat-page 行为用例（试听中切后台 onHide 停播+清播放态/onUnload 二次收口幂等），README/changelog 同步 v1.628.0
 

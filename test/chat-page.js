@@ -156,6 +156,15 @@ async function clearActiveChat(chat) {
   assert.equal(streams.length, started);
   assert.deepEqual(store.loadHistory(), []);
   assert.ok(![...savedFiles].some((p) => p.indexOf("/aigf_chat/") >= 0), "聊天照片目录清空");
+
+  // v1.629.0 设置页提示音试听切走先停播（无主之声家族第七员，favorites/search 先例同款）：
+  // 换提示音试听时 navigateTo 资料页/锁屏，页面隐没不走 onUnload——铃声从别的页面背后响到播完
+  settings._tonePrev = { stop() { settings._toneStopped = (settings._toneStopped || 0) + 1; }, destroy() {} };
+  settings.onHide();
+  assert.equal(settings._toneStopped, 1, "试听中切走 onHide 停播");
+  assert.equal(settings._tonePrev, null, "播放器置空，回页再试听重开");
+  settings.onUnload(); // 二次收口幂等
+  assert.equal(settings._toneStopped, 1, "onUnload 幂等不重停");
 }
 
 async function run() {
