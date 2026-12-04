@@ -56,6 +56,7 @@ Page({
     commentKey: "", // 当前显示评论输入框的动态 id
     draft: "",
     replyIdx: null, // 楼中楼回复目标（v1.480.0）：她的动态下长按她的回复行→回复，落 feed.addReply
+    replySnap: null, // 回复目标快照（v1.639.0 账本回同步同族）：{text, at, reply}，输入框分钟级窗里另一实例动过评论区时 send 端原位/重定位/放弃
     cmtPh: "评论", // 评论框占位（v1.480.0，微信回复时显「回复 xxx」同构）
     cmtFocus: false, // 底部评论栏自动聚焦（v1.500.0，微信点评论即弹键盘 同构）
     kbH: 0, // 键盘高度（v1.500.0）：评论栏 padding-bottom 顶起贴键盘
@@ -64,6 +65,7 @@ Page({
     detailDraft: "",
     detailPh: "评论", // 详情页评论框占位（长按她的回复行→「回复 她」同 v1.480.0 口径）
     detailReplyIdx: null, // 详情页楼中楼回复目标（账层下标，null=普通评论）
+    detailReplySnap: null, // 详情页回复目标快照（v1.639.0 同 replySnap 口径）
     detailFocus: false,
     detailKbH: 0,
     // 评论框表情面板（v1.516.0，微信评论框笑脸同构）：cmtEmojiOpen=面板态，emojiFor
@@ -533,7 +535,7 @@ Page({
   // 「…」浮层：再点收起；展开浮层时收起评论框（含楼中楼回复目标复位）
   onMenu(e) {
     const id = e.currentTarget.dataset.id;
-    this.setData({ menuKey: this.data.menuKey === id ? "" : id, commentKey: "", draft: "", replyIdx: null, cmtPh: "评论" });
+    this.setData({ menuKey: this.data.menuKey === id ? "" : id, commentKey: "", draft: "", replyIdx: null, replySnap: null, cmtPh: "评论" });
   },
 
   // 点赞/取消（feed.like 内已处理 likeNote 撤回），收起浮层刷新视图
@@ -547,7 +549,7 @@ Page({
   // 占位「评论」+回复目标复位，输入框自动聚焦，页面滚到该条动态（微信同款评论态可见）
   onComment(e) {
     const id = e.currentTarget.dataset.id;
-    this.setData({ commentKey: id, menuKey: "", draft: "", replyIdx: null, cmtPh: "评论", cmtFocus: true });
+    this.setData({ commentKey: id, menuKey: "", draft: "", replyIdx: null, replySnap: null, cmtPh: "评论", cmtFocus: true });
     wx.nextTick(() => {
       wx.pageScrollTo({ selector: "#p" + id, offset: -120, duration: 200, fail() {} });
     });
@@ -569,10 +571,12 @@ Page({
     }
     const t = (this.data.draft || "").trim();
     if (id && t) {
-      if (this.data.replyIdx != null) feed.addReply(id, this.data.replyIdx, t);
+      // v1.639.0 带快照对位：输入框分钟级窗里另一实例动过评论区时，replyIdx 原位不符按
+      // replySnap 重定位（回对楼），目标已删放弃不发（回复不落错楼）
+      if (this.data.replyIdx != null) feed.addReply(id, this.data.replyIdx, t, null, this.data.replySnap);
       else feed.comment(id, t);
     }
-    this.setData({ commentKey: "", draft: "", replyIdx: null, cmtPh: "评论", cmtFocus: false, kbH: 0, cmtEmojiOpen: false, emojiFor: "" });
+    this.setData({ commentKey: "", draft: "", replyIdx: null, replySnap: null, cmtPh: "评论", cmtFocus: false, kbH: 0, cmtEmojiOpen: false, emojiFor: "" });
     this.refresh();
   },
 
@@ -633,12 +637,19 @@ Page({
     // 最新行拿不到菜单/旧行菜单错行，cmtsAll 全量才是 cidx 的正确坐标系
     const c = post && post.cmtsAll ? post.cmtsAll[idx] : null;
     if (!c) return;
+    // v1.639.0 账本回同步同族：长按时从账层抓评论快照（确认弹窗/回复框是分钟级用户窗，
+    // 窗里另一实例动过评论区则窗前下标错位——账层 text 与渲染行不符=渲染已陈旧，菜单不开）
+    const fl = feed.load();
+    const fp = fl.find((x) => x.id === id);
+    const lc = fp && Array.isArray(fp.comments) ? fp.comments[idx] : null;
+    if (!lc || lc.text !== c.text) return;
+    const snap = { text: lc.text, at: lc.at, reply: lc.reply || 0 };
     if (e.currentTarget.dataset.her) {
       wx.showActionSheet({
         itemList: ["回复", "复制"],
         success: (res) => {
           if (res.tapIndex === 0) {
-            this.setData({ commentKey: id, replyIdx: idx, cmtPh: "回复 " + this.data.name, draft: "", menuKey: "", cmtFocus: true });
+            this.setData({ commentKey: id, replyIdx: idx, replySnap: snap, cmtPh: "回复 " + this.data.name, draft: "", menuKey: "", cmtFocus: true });
           } else if (res.tapIndex === 1 && c.text) {
             wx.setClipboardData({ data: c.text });
           }
@@ -655,7 +666,7 @@ Page({
           confirmText: "删除",
           confirmColor: "#fa5151",
           success: (r) => {
-            if (!r.confirm || !feed.removeComment(id, idx)) return;
+            if (!r.confirm || !feed.removeComment(id, idx, snap)) return;
             this.refresh();
           }
         });
@@ -672,6 +683,13 @@ Page({
     const post = this.data.items.find((x) => x.kind === "mine" && x.key === id);
     const c = post && post.herComments ? post.herComments[idx] : null;
     if (!c) return;
+    // v1.639.0 账本回同步同族：长按时从账层抓快照（确认弹窗分钟级窗，窗里另一实例动过
+    // 楼中楼则窗前下标错位），账层 text 与渲染行不符=渲染已陈旧，菜单不开
+    const ml = momentsMine.load();
+    const mp = ml.find((x) => x.id === id);
+    const lc = mp && mp.hr && Array.isArray(mp.hr.comments) ? mp.hr.comments[idx] : null;
+    if (!lc || lc.text !== c.text) return;
+    const snap = { text: lc.text, ts: lc.ts, reply: lc.reply || 0 };
     if (e.currentTarget.dataset.hers) {
       // v1.494.0 楼主特权：我的动态长按她的评论/回回加「删除」（微信楼主可删自己动态下的
       // 别人评论 同构），回复/复制旧链零改
@@ -688,7 +706,7 @@ Page({
               confirmText: "删除",
               confirmColor: "#fa5151",
               success: (r) => {
-                if (!r.confirm || !momentsMine.delHerComment(id, idx)) return;
+                if (!r.confirm || !momentsMine.delHerComment(id, idx, snap)) return;
                 this.refresh();
               }
             });
@@ -706,7 +724,7 @@ Page({
           confirmText: "删除",
           confirmColor: "#fa5151",
           success: (r) => {
-            if (!r.confirm || !momentsMine.delReply(id, idx)) return;
+            if (!r.confirm || !momentsMine.delReply(id, idx, snap)) return;
             this.refresh();
           }
         });
@@ -1018,15 +1036,15 @@ Page({
     const d = this.buildDetail(id);
     if (!d) return;
     this.setData({
-      detailKey: id, detail: d, detailDraft: "", detailPh: "评论", detailReplyIdx: null,
-      detailFocus: false, detailKbH: 0, menuKey: "", commentKey: "", draft: "", replyIdx: null, cmtFocus: false
+      detailKey: id, detail: d, detailDraft: "", detailPh: "评论", detailReplyIdx: null, detailReplySnap: null,
+      detailFocus: false, detailKbH: 0, menuKey: "", commentKey: "", draft: "", replyIdx: null, replySnap: null, cmtFocus: false
     });
   },
 
   // 关详情：全量复位（微信左上返回同款，列表停留原位）
   closeDetail() {
     this.setData({
-      detailKey: "", detail: null, detailDraft: "", detailPh: "评论", detailReplyIdx: null,
+      detailKey: "", detail: null, detailDraft: "", detailPh: "评论", detailReplyIdx: null, detailReplySnap: null,
       detailFocus: false, detailKbH: 0
     });
   },
@@ -1045,12 +1063,19 @@ Page({
     const idx = e.currentTarget.dataset.cidx;
     const c = this.data.detail && this.data.detail.comments ? this.data.detail.comments[idx] : null;
     if (!c) return;
+    // v1.639.0 账本回同步同族：长按时从账层抓快照（同列表 onCmtPress 口径），账层 text
+    // 与渲染行不符=渲染已陈旧，菜单不开
+    const fl = feed.load();
+    const fp = fl.find((x) => x.id === this.data.detailKey);
+    const lc = fp && Array.isArray(fp.comments) ? fp.comments[idx] : null;
+    if (!lc || lc.text !== c.text) return;
+    const snap = { text: lc.text, at: lc.at, reply: lc.reply || 0 };
     if (e.currentTarget.dataset.her) {
       wx.showActionSheet({
         itemList: ["回复", "复制"],
         success: (res) => {
           if (res.tapIndex === 0) {
-            this.setData({ detailReplyIdx: idx, detailPh: "回复 " + this.data.name, detailDraft: "", detailFocus: true });
+            this.setData({ detailReplyIdx: idx, detailReplySnap: snap, detailPh: "回复 " + this.data.name, detailDraft: "", detailFocus: true });
           } else if (res.tapIndex === 1 && c.text) {
             wx.setClipboardData({ data: c.text });
           }
@@ -1067,7 +1092,7 @@ Page({
           confirmText: "删除",
           confirmColor: "#fa5151",
           success: (r) => {
-            if (!r.confirm || !feed.removeComment(this.data.detailKey, idx)) return;
+            if (!r.confirm || !feed.removeComment(this.data.detailKey, idx, snap)) return;
             this.refresh();
           }
         });
@@ -1124,10 +1149,12 @@ Page({
   onDetailSend() {
     const t = (this.data.detailDraft || "").trim();
     if (this.data.detailKey && t) {
-      if (this.data.detailReplyIdx != null) feed.addReply(this.data.detailKey, this.data.detailReplyIdx, t);
+      // v1.639.0 带快照对位（同列表发送口）：输入框窗里另一实例动过评论区，replyIdx 原位
+      // 不符按 detailReplySnap 重定位（回对楼），目标已删放弃不发
+      if (this.data.detailReplyIdx != null) feed.addReply(this.data.detailKey, this.data.detailReplyIdx, t, null, this.data.detailReplySnap);
       else feed.comment(this.data.detailKey, t);
     }
-    this.setData({ detailDraft: "", detailPh: "评论", detailReplyIdx: null, detailFocus: false, detailKbH: 0, cmtEmojiOpen: false, emojiFor: "" });
+    this.setData({ detailDraft: "", detailPh: "评论", detailReplyIdx: null, detailReplySnap: null, detailFocus: false, detailKbH: 0, cmtEmojiOpen: false, emojiFor: "" });
     this.refresh();
   },
 

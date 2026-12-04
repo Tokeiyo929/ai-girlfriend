@@ -29,6 +29,27 @@ function favKindOf(x) {
   return "";
 }
 
+// v1.639.0 账本回同步同族（窗前下标盲用收编）共用：按身份快照在当前收藏账里定位条目
+// ——原位全同直接用，否则向外就近重定位（窗里另一实例增删把下标挤位）；savedAt 是
+// 创建时间戳（改条/编辑都不动它），旧条缺 savedAt 走 role+content+ts 三元兜底（v1.632
+// 搜索跳转同款，ts 同毫秒可撞按序兜）。找不到=-1（窗里已被删/整表清了）
+function locateFav(favs, idx, snap) {
+  if (!snap) return -1;
+  const same = (f) => !!f && snap.savedAt != null && f.savedAt === snap.savedAt &&
+    f.role === snap.role && f.content === snap.content;
+  if (idx >= 0 && idx < favs.length && same(favs[idx])) return idx;
+  for (let d = 1; d < favs.length; d++) {
+    if (idx - d >= 0 && same(favs[idx - d])) return idx - d;
+    if (idx + d < favs.length && same(favs[idx + d])) return idx + d;
+  }
+  const sameLegacy = (f) => !!f && snap.savedAt == null && f.savedAt == null &&
+    f.role === snap.role && f.content === snap.content && (snap.ts == null || f.ts === snap.ts);
+  for (let j = 0; j < favs.length; j++) {
+    if (sameLegacy(favs[j])) return j;
+  }
+  return -1;
+}
+
 // 收藏可搜文字（v1.571.0，v1.568/570 占位不冒充可搜文字同家族）：五卡 content 是「[标签] 信息」
 // 复合结构，标签前缀不进 hay——结构化字段（file.name/link.title+from/contact.name+role+line/
 // location.name+address/song.title+artist）本就单独在 hay，标签字面命中是噪音（搜「文件」不该
@@ -63,6 +84,7 @@ Page({
     noteOpen: false,
     noteText: "",
     noteIdx: -1, // -1=新建，>=0=改清单里这条（orig 真实下标）
+    noteSnap: null, // 笔记面板打开时的身份快照（v1.639.0 账本回同步同族）：{savedAt, ts, role, content}，保存端重定位用
     noteFocus: false
   },
 
@@ -317,14 +339,17 @@ Page({
   // 仓库——微信收藏页右上角 + 直接开笔记编辑器，写完存成清单一条，点条可再编辑。
   // 项目收窄：笔记只收文字（图片/位置等微信笔记附件不造），编辑用 lk-panel 家族居中窄卡
   onNoteNew() {
-    this.setData({ noteOpen: true, noteText: "", noteIdx: -1, noteFocus: true });
+    this.setData({ noteOpen: true, noteText: "", noteIdx: -1, noteFocus: true, noteSnap: null });
   },
 
   openNoteEdit(orig) {
     const favs = store.loadFavorites();
     const f = favs[orig];
     if (!f || !f.note) return;
-    this.setData({ noteOpen: true, noteText: f.content || "", noteIdx: orig, noteFocus: true });
+    // v1.639.0 账本回同步同族：面板打开时抓身份快照，保存端重定位用（面板是分钟级用户窗，
+    // 窗里另一实例增删收藏后窗前下标错位——盲用会改错条或越界）
+    this.setData({ noteOpen: true, noteText: f.content || "", noteIdx: orig, noteFocus: true,
+      noteSnap: { savedAt: f.savedAt || null, ts: f.ts || null, role: f.role, content: f.content || "" } });
   },
 
   onNoteInput(e) {
@@ -338,7 +363,18 @@ Page({
       return;
     }
     const favs = store.loadFavorites();
-    if (this.data.noteIdx >= 0) favs[this.data.noteIdx].content = t; // 改条保住原收藏时刻
+    if (this.data.noteIdx >= 0) {
+      // v1.639.0 账本回同步同族：保存时重定位（原位不符按 noteSnap 就近找/三元兜底），
+      // 找不到=窗里这条已被删，放弃本口不硬写错条（改稿口 v1.635 放弃落账同款）
+      const hit = locateFav(favs, this.data.noteIdx, this.data.noteSnap);
+      if (hit < 0) {
+        wx.showToast({ title: "这条收藏已不在，未保存", icon: "none" });
+        this.setData({ noteOpen: false, noteText: "", noteIdx: -1, noteFocus: false, noteSnap: null });
+        this.refresh();
+        return;
+      }
+      favs[hit].content = t; // 改条保住原收藏时刻
+    }
     else favs.push({ role: "user", content: t, note: true, savedAt: Date.now() });
     store.saveFavorites(favs);
     this.setData({ noteOpen: false, noteText: "", noteIdx: -1, noteFocus: false });
@@ -347,7 +383,7 @@ Page({
   },
 
   closeNote() {
-    this.setData({ noteOpen: false, noteText: "", noteIdx: -1, noteFocus: false });
+    this.setData({ noteOpen: false, noteText: "", noteIdx: -1, noteFocus: false, noteSnap: null });
   },
 
   // 长按菜单（v1.194.0，微信长按菜单形态）：再发一次（转发回聊天）/ 删除。
@@ -361,11 +397,15 @@ Page({
     const merged = !!target.merged;
     const deadFile = !!(target.file && !target.file.path);
     const onlyDelete = merged || deadFile || !!target.link || !!target.contact || !!target.location || !!target.song;
+    // v1.639.0 账本回同步同族：长按时抓身份快照（确认弹窗是分钟级用户窗，窗里另一实例
+    // 增删收藏后窗前下标错位——盲 splice 删错条）
+    const f0 = store.loadFavorites()[target.orig];
+    const snap = f0 ? { savedAt: f0.savedAt || null, ts: f0.ts || null, role: f0.role, content: f0.content || "" } : null;
     wx.showActionSheet({
       itemList: onlyDelete ? ["删除"] : ["再发一次", "删除"],
       success: (res) => {
         if (!onlyDelete && res.tapIndex === 0) this.resend(target);
-        if (res.tapIndex === (onlyDelete ? 0 : 1)) this.removeItem(target.orig);
+        if (res.tapIndex === (onlyDelete ? 0 : 1)) this.removeItem(target.orig, snap);
       }
     });
   },
@@ -392,15 +432,26 @@ Page({
     handoffs.backToChat();
   },
 
-  // 删除：确认弹窗后只从收藏清单移除，不动聊天账本
-  removeItem(index) {
+  // 删除：确认弹窗后只从收藏清单移除，不动聊天账本。snap=长按时身份快照（v1.639.0 账本
+  // 回同步同族）：确认弹窗分钟级窗里另一实例增删过收藏则窗前下标错位——按快照重定位后
+  // 剔除，找不到（窗里已被删/整表清了）放弃本口不硬删错条，refresh 回显当下账；snap 缺省
+  //（undefined，无快照调用方/测试直调）走旧盲下标
+  removeItem(index, snap) {
     wx.showModal({
       title: "删除收藏",
       content: "把这条从收藏里删掉？",
       success: (res) => {
         if (!res.confirm) return;
         const favs = store.loadFavorites();
-        favs.splice(index, 1);
+        let i = index;
+        if (snap !== undefined) {
+          i = locateFav(favs, index, snap);
+          if (i < 0) {
+            this.refresh();
+            return;
+          }
+        }
+        favs.splice(i, 1);
         store.saveFavorites(favs);
         this.refresh();
         wx.showToast({ title: "已删除", icon: "none" });

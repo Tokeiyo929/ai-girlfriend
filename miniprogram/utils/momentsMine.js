@@ -241,13 +241,32 @@ function edit(id, text) {
   return 1;
 }
 
+// v1.639.0 账本回同步同族（窗前下标盲用收编）共用：长按快照 {text, ts, reply} 与当前行
+// 全同才算同条（reply 缺省当 0）
+function sameCmt(c, snap) {
+  return !!c && !!snap && c.text === snap.text && (c.reply || 0) === (snap.reply || 0) &&
+    (snap.ts == null || c.ts === snap.ts);
+}
+
 // 删除自己的楼中楼回复（v1.479.0，微信长按自己的评论→删除 同构）：只删 reply:1 的
-// 我的回复行——她的评论（无 reply）/她的回回（reply:2）不是我的楼，删不得。返回 1 成功 / 0 没删。
-function delReply(id, idx) {
+// 我的回复行——她的评论（无 reply）/她的回回（reply:2）不是我的楼，删不得。snap=长按时
+// 账层快照（v1.639.0 账本回同步同族）：确认弹窗是分钟级用户窗，窗里另一实例动过楼中楼
+// 时窗前 idx 错位——原位不符按快照就近重定位，找不到（弹窗里已被删/整楼清了）放弃本口
+// 不硬删错行。snap 缺省走旧盲下标（老调用兼容）。返回 1 成功 / 0 没删。
+function delReply(id, idx, snap) {
   const list = load();
   const p = list.find((x) => x.id === id);
   if (!p || !p.hr || !Array.isArray(p.hr.comments)) return 0;
-  const i = Number(idx);
+  let i = Number(idx);
+  if (snap && !sameCmt(p.hr.comments[i], snap)) {
+    let hit = -1;
+    for (let d = 0; d < p.hr.comments.length && hit < 0; d++) {
+      if (i - d >= 0 && sameCmt(p.hr.comments[i - d], snap)) hit = i - d;
+      else if (i + d < p.hr.comments.length && sameCmt(p.hr.comments[i + d], snap)) hit = i + d;
+    }
+    if (hit < 0) return 0;
+    i = hit;
+  }
   const c = p.hr.comments[i];
   if (!c || c.reply !== 1) return 0;
   p.hr.comments.splice(i, 1);
@@ -256,12 +275,22 @@ function delReply(id, idx) {
 }
 
 // 楼主删除她的评论/回回（v1.494.0，微信自己动态长按别人评论→删除 楼主特权 同构）：只删她的行
-// （无 reply / reply:2）——我的回复（reply:1）走 delReply，别在这误删。返回 1 成功 / 0 没删。
-function delHerComment(id, idx) {
+// （无 reply / reply:2）——我的回复（reply:1）走 delReply，别在这误删。snap 对位同 delReply
+//（v1.639.0）。返回 1 成功 / 0 没删。
+function delHerComment(id, idx, snap) {
   const list = load();
   const p = list.find((x) => x.id === id);
   if (!p || !p.hr || !Array.isArray(p.hr.comments)) return 0;
-  const i = Number(idx);
+  let i = Number(idx);
+  if (snap && !sameCmt(p.hr.comments[i], snap)) {
+    let hit = -1;
+    for (let d = 0; d < p.hr.comments.length && hit < 0; d++) {
+      if (i - d >= 0 && sameCmt(p.hr.comments[i - d], snap)) hit = i - d;
+      else if (i + d < p.hr.comments.length && sameCmt(p.hr.comments[i + d], snap)) hit = i + d;
+    }
+    if (hit < 0) return 0;
+    i = hit;
+  }
   const c = p.hr.comments[i];
   if (!c || c.reply === 1) return 0;
   p.hr.comments.splice(i, 1);

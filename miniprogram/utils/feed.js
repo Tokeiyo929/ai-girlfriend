@@ -186,14 +186,38 @@ function comment(id, text, now) {
   return 1;
 }
 
+// v1.639.0 账本回同步同族（窗前下标盲用收编）共用：长按快照 {text, at, reply} 与当前行
+// 全同才算同条（reply 缺省当 0）
+function sameCmt(c, snap) {
+  return !!c && !!snap && c.text === snap.text && (c.reply || 0) === (snap.reply || 0) &&
+    (snap.at == null || c.at === snap.at);
+}
+
+// v1.639.0 账本回同步同族（窗前下标盲用收编）共用：原位不符按快照就近重定位（原下标
+// 向外扩找 text+at+reply 全同的行），找不到=-1
+function relocCmt(arr, i, snap) {
+  for (let d = 0; d < arr.length; d++) {
+    if (i - d >= 0 && sameCmt(arr[i - d], snap)) return i - d;
+    if (i + d < arr.length && i + d !== i && sameCmt(arr[i + d], snap)) return i + d;
+  }
+  return -1;
+}
+
 // 删除自己的评论（v1.479.0，微信长按自己的评论→删除 同构；v1.480.0 放行我自己的楼中楼
 // 回复）：她的楼中楼回复（reply:1）删不得；我的评论（无 reply）连名下紧跟的楼中楼一并删
-//（楼没了回复没处挂）；我的回复（reply:2）单删。返回 1 成功 / 0 没删。
-function removeComment(id, idx) {
+//（楼没了回复没处挂）；我的回复（reply:2）单删。snap=长按时账层快照（v1.639.0 账本回
+// 同步同族）：确认弹窗是分钟级用户窗，窗里另一实例动过评论区时窗前 idx 错位——原位不符
+// 按快照就近重定位，找不到（弹窗里已被删）放弃本口不硬删错行；snap 缺省走旧盲下标
+//（老调用兼容）。返回 1 成功 / 0 没删。
+function removeComment(id, idx, snap) {
   const list = load();
   const p = list.find((x) => x.id === id);
   if (!p || !Array.isArray(p.comments)) return 0;
-  const i = Number(idx);
+  let i = Number(idx);
+  if (snap && !sameCmt(p.comments[i], snap)) {
+    i = relocCmt(p.comments, i, snap);
+    if (i < 0) return 0;
+  }
   const c = p.comments[i];
   if (!c || c.reply === 1) return 0;
   if (c.reply === 2) {
@@ -211,14 +235,21 @@ function removeComment(id, idx) {
 // 我回复她的楼中楼回复（v1.480.0，微信长按她的评论→回复 同构）：只回她的行（reply:1），
 // 落 {text, at, reply: 2} 插到该楼紧跟条目连排的尾部（楼中楼贴着楼，同 herReply 落位纪律）。
 // 她对我这条回复不再决策（herReply 跳过一切 reply 条目——楼到我这一层为止，她下次聊天
-// 想接话走聊天，v1.431.0 去虚构口径）。返回 1 成功 / 0 没发出去。
-function addReply(id, idx, text, now) {
+// 想接话走聊天，v1.431.0 去虚构口径）。snap=点「回复」时账层快照（v1.639.0 同族）：回复
+// 框是分钟级输入窗，窗里另一实例插过评论时窗前 idx 错位——盲用会把回复贴到错的楼下去
+//（reply:1 guard 恰好还放行），原位不符按快照就近重定位，找不到放弃不发。snap 缺省走旧
+// 盲下标（老调用兼容）。返回 1 成功 / 0 没发出去。
+function addReply(id, idx, text, now, snap) {
   const t = String(text || "").trim().slice(0, 100);
   if (!t) return 0;
   const list = load();
   const p = list.find((x) => x.id === id);
   if (!p || !Array.isArray(p.comments)) return 0;
-  const i = Number(idx);
+  let i = Number(idx);
+  if (snap && !sameCmt(p.comments[i], snap)) {
+    i = relocCmt(p.comments, i, snap);
+    if (i < 0) return 0; // 输入框窗里目标楼已被删：放弃，回复不落错楼
+  }
   const c = p.comments[i];
   if (!c || c.reply !== 1) return 0; // 只回她的楼中楼回复，自己的楼不回自己
   let end = i + 1;
