@@ -991,6 +991,35 @@ async function run() {
   await settle();
   assert.equal(streams.length, before);
   assert.equal(timers.size, 0);
+  // v1.627.0 来电振铃隐没页不起铃+回页复活（无主之声家族第五员+切走收声闭环）：弹条
+  // 落定瞬间页面可能已隐没（流式窗口切设置/接听/息屏，双实例栈里 runChatFx 在沉底实例
+  // 落定），循环铃声+规律短振从别的页面无主冒出——startCallinRing 隐没守卫只跳铃震
+  // 不跳超时（浮条/30s 耐心照走，错过仍落「未接听」灰字）；另一头振铃中切走（v1.596
+  // 只收声不收等待）或隐没中弹条，回页横幅挂着但铃声死了——她还在等他不知道，onShow
+  // 复活块重起铃震+重挂超时（微信来电切走再回来电话还振铃着）；浮条已收（接听/拒接/
+  // 超时三收口）回页零触发。纯生命周期用例：直接操纵 _hidden 与浮条 data，零流式。
+  const hushPage = openPage();
+  const hushBefore = store.loadHistory().length;
+  hushPage._hidden = true; // 模拟弹条落定瞬间页面已隐没（切设置/接听/息屏/双实例沉底）
+  hushPage.setData({ callin: { open: true, opener: "喂？", note: "她主动打来了语音电话", mode: "voice" } });
+  hushPage.startCallinRing();
+  assert.ok(!hushPage._ringAudio, "隐没页弹铃不起铃声（无主之声家族守卫）");
+  assert.ok(hushPage._ringMissTimer, "隐没页 30s 耐心超时照挂（错过仍落未接听，等待真实在跑）");
+  hushPage.stopCallinRing(); // 段间收口防计时器泄漏
+  hushPage._hidden = false; // 回页：浮条还在=她还在等，横幅挂着但铃声死了
+  hushPage.setData({ callin: { open: true, opener: "喂？", note: "她主动打来了语音电话", mode: "voice" } });
+  hushPage.onShow();
+  assert.ok(hushPage._ringAudio, "回页浮条还在振铃复活（原链重起铃震+重挂超时）");
+  hushPage.stopCallinRing();
+  hushPage.setData({ callin: { open: false, opener: "", note: "", mode: "voice" } }); // 接听/拒接/超时已收浮条
+  hushPage._ringAudio = null;
+  hushPage.onShow();
+  assert.ok(!hushPage._ringAudio, "浮条已收回页零触发（不空转不起铃）");
+  assert.equal(store.loadHistory().length, hushBefore, "纯生命周期用例账本零污染");
+  hushPage.onUnload();
+  store.saveHistory(store.loadHistory().slice(0, hushBefore)); // 收场裁账同族口径
+  await settle();
+
   console.log("chat-page: pass");
 }
 

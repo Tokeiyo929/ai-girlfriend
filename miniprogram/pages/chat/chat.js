@@ -582,6 +582,13 @@ Page({
     this.consumeSearchJump();
     this.consumeFavResend();
     this.startCallBar(); // 通话中悬浮条（v1.512.0）：通话页收起压顶时绿条亮起（秒轮询跟通话实例）
+    // 来电振铃回页复活（v1.627.0，切走收声家族闭环）：浮条还在=她还在等——振铃中切走
+    // （v1.596.0 只收声不收等待，注释原话「回页静默挂着仍可接/拒」）或弹条落定就已隐没
+    // （startCallinRing 隐没页不起铃），回页横幅挂着但铃声死了：她还在等，他不知道，直到
+    // 30s 耐心耗尽默默变「未接听」。微信来电切走再回来电话还振铃着。修法零新机制：
+    // startCallinRing 自带 stopCallinRing 前置（旧超时先收再重挂，幂等），接听/拒接/
+    // 超时/销毁都收浮条（open=false），这里恒不空转
+    if (this.data.callin && this.data.callin.open) this.startCallinRing();
     // 输入草稿（v1.229.0）：输入框空才回填（不覆盖正在打的字），有草稿恢复微信同款。
     // 非空对位（v1.626.0，同步家族第四钉）：守卫原以「本框有字=正在打」为不回填理由——
     // 收起悬浮双实例栈（v1.512.0）里压顶实例打的草稿挂断回沉底实例 onShow：本框挂着的
@@ -2074,13 +2081,21 @@ Page({
   startCallinRing() {
     if (this.unloaded) return;
     this.stopCallinRing();
-    this._ringAudio = wx.createInnerAudioContext({ useWebAudioImplement: true });
-    // 来电铃声档（v1.538.0，微信 设置→新消息通知→来电铃声 同构）：设置页选的档即时生效，
-    // 非法/未设归默认叮咚（store.loadRingTone 兜底）
-    this._ringAudio.src = "/assets/wechat-chat/" + store.loadRingTone() + ".wav";
-    this._ringAudio.loop = true;
-    this._ringAudio.play();
-    this._ringVibTimer = setInterval(() => wx.vibrateShort({ type: "medium" }), 1200);
+    // 隐没页不起铃（v1.627.0，无主之声家族第五员——v1.593 收播放/v1.595 收朗读落地/
+    // v1.597 收提示音与振动之后）：弹条落定瞬间页面可能已隐没——流式窗口里切进设置/
+    // 接听/息屏，或双实例栈里他正压顶另一聊天实例打字（runChatFx 在沉底实例落定，
+    // v1.512.0 世界常态）——循环铃声+规律短振从别的页面无主冒出（撞搜索页试听同
+    // v1.596 串音最响）。浮条与 30s 耐心超时照走：错过仍落「未接听」灰字，等待真实
+    // 在跑；回页 onShow 复活块再起铃震（横幅还在=她还在等，回来即恢复听觉信号）
+    if (!this._hidden) {
+      this._ringAudio = wx.createInnerAudioContext({ useWebAudioImplement: true });
+      // 来电铃声档（v1.538.0，微信 设置→新消息通知→来电铃声 同构）：设置页选的档即时生效，
+      // 非法/未设归默认叮咚（store.loadRingTone 兜底）
+      this._ringAudio.src = "/assets/wechat-chat/" + store.loadRingTone() + ".wav";
+      this._ringAudio.loop = true;
+      this._ringAudio.play();
+      this._ringVibTimer = setInterval(() => wx.vibrateShort({ type: "medium" }), 1200);
+    }
     this._ringMissTimer = setTimeout(() => this.callinMiss(), 30000);
   },
   stopCallinRing() {
