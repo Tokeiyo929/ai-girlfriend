@@ -5965,7 +5965,7 @@ asyncTests.push(async function testQuoteReply() {
   // v1.577.0 她侧引用守卫：视频条+表情条不出引用（裸占位无从摘录，同他侧 uq.menu 口径镜像）
   ok("qr.menu", src.indexOf('if (!m.videoPath && !m.sticker) items.push("引用");') >= 0 && src.indexOf("setQuote(m)") >= 0 && src.indexOf("onQuoteCancel") >= 0, "引用菜单两侧口径齐（v1.577.0）：她侧非流式出引用但视频/表情条收窄——「[视频]」「[表情]」占位写进摘录+quoteExtra 送模型，占位不冒充可引用文本（v1.574 结算收窄家族）；两侧表情 content 恒「[表情]」无配文（v1.527.0），v1.576「表情 caption 摘原文」系错误前提；她侧视频创建链路已退役，防御位同 v1.575 朗读守卫；他侧 uq.menu 同口径镜像");
   ok("qr.truncate", src.indexOf("m.content.length > 40") >= 0 && src.indexOf('m.content.slice(0, 40) + "…"') >= 0);
-  ok("qr.send-consume", (src.indexOf("userMsg.quote = this._quotePending;") >= 0 && src.indexOf("他引用了你说的「") >= 0 && src.indexOf("this.requestAi(messages, quoteExtra)") >= 0) || (src.indexOf("chatSession.createUserMessage") >= 0 && session.indexOf("message.quote = o.quote") >= 0 && session.indexOf("他引用了你说的「") >= 0 && src.indexOf("this.requestAi(messages, draft.quoteExtra)") >= 0));
+  ok("qr.send-consume", (src.indexOf("userMsg.quote = this._quotePending;") >= 0 && src.indexOf("他引用了你说的「") >= 0 && src.indexOf("this.requestAi(messages, quoteExtra)") >= 0) || (src.indexOf("chatSession.createUserMessage") >= 0 && session.indexOf("message.quote = o.quote") >= 0 && session.indexOf("他引用了你说的「") >= 0 && src.indexOf("this.requestAi(aligned, draft.quoteExtra)") >= 0)); // v1.633.0 发送口对位落账，requestAi 与上屏同用对位后的数组（引用随锚照交）
   ok("qr.clear-guard", src.indexOf('this.setData({ inputText: "", quote: "" });') >= 0 && src.indexOf('this._quotePending = "";') >= 0);
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   ok("qr.wxml", wxml.indexOf('class="quote-bar"') >= 0 && wxml.indexOf('class="quote-chip"') >= 0 && wxml.indexOf('bindtap="onQuoteCancel"') >= 0);
@@ -6424,6 +6424,21 @@ asyncTests.push(async function testV1303() {
       chatSrc.indexOf("const selCount = merged.filter((m) => m.selected).length;") >= 0 &&
       chatSrc.indexOf("if (this.data.multiOpen && this.data.selCount !== selCount) this.setData({ selCount: selCount });") >= 0
   ); // 多选勾选保留（v1.630.0，账本回同步同族第五处漂移）：多选态只挂内存不落库——多选开着期间账本变更（她落账/通话灰字/另一实例改账），切走回来 onShow 条数门重装读账本，fresh 新对象天然丢 selected：勾选圈全空但 selCount 旧数挂着，multiDelete 的 filter(!m.selected) 不过滤任何条——0 条被删 saveHistory 原账照存，toast 虚报「已删除 N 条」（条数守卫/对位门只保消息形态不保多选态）。修法零新机制按位回填：账本条目无稳定唯一 id（ts 同毫秒可撞，按 ts 回填会过勾），与本门对位浅比较同口径（失败气泡只挂尾部/变更只有尾部追加与原地落账），cur[i].selected 原位落 merged[i]，selCount 数合并后真勾条数（multiOpen 开着且变了才 setData，账本里已不在的按真实存活回填计数随真值走）；微信多选切走回来勾选保留 同构
+  ok(
+    "sync.fin-align",
+    chatSrc.indexOf("const aligned = this.alignLedgerSave(messages, messages.length - 1, false);") >= 0 &&
+      chatSrc.indexOf("if (!a || !b || a.role !== b.role || a.ts !== b.ts) return false;") >= 0 &&
+      chatSrc.indexOf("return !!(a.content && b.content && b.content.indexOf(a.content) === 0);") >= 0 &&
+      chatSrc.indexOf("if (hit < 0) return fresh.concat([anchor], tail);") >= 0 &&
+      chatSrc.indexOf("if (replaceTail) return fresh.slice(0, hit).concat([anchor], fresh.slice(hit + 1));") >= 0
+  ); // 对位落账·helper 与发送口（v1.633.0，账本回同步同族第八钉）：回复轮链路的 saveHistory 覆写位落账前先读当前账本对位——窗口（迟滞 400–1200ms 起步/流式数分钟/重试 800ms）里另一实例（收起悬浮双实例栈）可追加或清空，裸存本地整本覆写=另一实例条目静默蒸发（双写丢数据，v1.605.0 边界条款明示挂起）。对位口径沿 v1.630/v1.632：无稳定 id（loadHistory 每次重编 id），role/content/ts 三元定身份；续写合并轮 content 放行「相等或账本原文是合并全文前缀」；锚在账里=本轮新内容接账本末尾（轮内已先入账的自发戏码去重、被覆写掉的同法补回），锚没了=清空/被删整轮重入账不蒸发。发送口同用此门（对位后的数组进 UI 与本轮上下文，情绪结算仍用本地口径零漂移）
+  ok(
+    "sync.fin-merge",
+    chatSrc.indexOf("store.saveHistory(this.alignLedgerSave(msgs, msgs.length - 1, false));") >= 0 &&
+      chatSrc.indexOf("this.requestAi(msgs, sysExtra, attempt0 + 1);") >= 0 &&
+      chatSrc.indexOf("store.saveHistory(this.alignLedgerSave(clean, clean.length - 1, true));") >= 0 &&
+      chatSrc.indexOf("store.saveHistory(this.alignLedgerSave(this.messages, anchorIdx, false));") >= 0
+  ); // 对位落账·收尾三口接线（v1.633.0）：重试重存=失败气泡/「继续」条从未落库（saveHistory 滤 failed、__cont 落库前滤除），锚在账里就原样存（800ms 窗口另一实例追加全保留）且 requestAi 仍传 msgs 保持对象身份（续写轮 cont.msg 原地合并依赖同一对象，换账本深拷贝会丢合并）；续写合并=clean 尾气泡原位替换（replaceTail，另一实例追加的条目留在替换位之后）；正常落定=锚扫本轮他的消息（灰字 role:"pat"、卡片 role:"ai" 都不截走扫描），落定内容接账本末尾，账被清空则整轮重新入账——迟滞+流式几分钟窗口的双实例双写不再丢数据
 
   // ---- me.*：我的资料（头像昵称）----
   delete storage.aigf_me;
@@ -6454,7 +6469,7 @@ asyncTests.push(async function testV1303() {
   ok("me.ime-confirm-hold", chatWxml.indexOf("confirm-hold=\"{{true}}\"") >= 0 && chatWxml.indexOf("confirm-type=\"send\"") >= 0);
   // 用户气泡即时上屏（v1.431.3，微信同构）：send 内 setMessages(messages) 必须先于 requestAi——
   // 气泡渲染原来在 requestAi 深处，睡觉门静默 return 时消息「发出即蒸发」，迟滞期也有按了没反应的洞
-  ok("me.bubble-instant-send", chatJsInput.indexOf("this.setMessages(messages);\n    this.scrollBottom(true);\n    this.runChatFx(text); // 关键词彩蛋（v1.531.0）：发出即触发，不等她回（微信同款）\n    this.requestAi(messages, draft.quoteExtra);") >= 0);
+  ok("me.bubble-instant-send", chatJsInput.indexOf("this.setMessages(aligned);\n    this.scrollBottom(true);\n    this.runChatFx(text); // 关键词彩蛋（v1.531.0）：发出即触发，不等她回（微信同款）\n    this.requestAi(aligned, draft.quoteExtra);") >= 0); // v1.633.0 起发送口对位落账，上屏/请求同用对位后的数组（即时上屏语义不变）
   // 受控同值同步（v1.431.6）：非受控下 data.inputText 滞留空串，打字期间任何 setData（首键
   // hasInput/表情面板）复渲染时 value 属性按旧值重设，原生 textarea 已输入内容被冲掉。
   // onInput 必须同值回写 inputText（与原生显示逐字一致，diff 零变化

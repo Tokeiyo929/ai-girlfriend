@@ -2339,7 +2339,12 @@ Page({
     store.clearDraft(); // 发出即清草稿（v1.229.0，微信同款）
     this._quotePending = "";
     this._quotePendingId = "";
-    store.saveHistory(messages);
+    // 发送口对位落账（v1.633.0）：落账前先对位——双实例窗口（收起悬浮栈 v1.512.0）里另
+    // 一实例在他打字期间落的账（消息/回复/清空）不被这份基于 onShow 旧镜像的整本覆写冲掉，
+    // 他的新消息接到当前账本末尾；UI 与本轮上下文同用对位后的数组（另一实例的条目即见即入
+    // 上下文）。情绪/缺席结算仍用本地 messages（页面视角口径零漂移）。
+    const aligned = this.alignLedgerSave(messages, messages.length - 1, false);
+    store.saveHistory(aligned);
     // 缺席结算 + 情绪/位置/愿望结算（直接发消息也可能隔了大半天）
     const turn = chatLifecycle.applyUserTurn({ mood: this.mood, previousMessages: this.messages, messages, absenceSettledAt: this._absenceSettledAt, text });
     this.mood = turn.mood;
@@ -2349,10 +2354,45 @@ Page({
     // 渲染原本在 requestAi 深处（迟滞/流式开跑才 setMessages），睡觉门（23:30–8:00 挂账
     // 等睡醒补回）在它之前静默 return 就成了「发出即蒸发」，白天迟滞期也有 400–1200ms
     // 按了没反应的洞。回复节奏（迟滞/流式/睡觉门只管不回话）全部不动。
-    this.setMessages(messages);
+    this.setMessages(aligned);
     this.scrollBottom(true);
     this.runChatFx(text); // 关键词彩蛋（v1.531.0）：发出即触发，不等她回（微信同款）
-    this.requestAi(messages, draft.quoteExtra);
+    this.requestAi(aligned, draft.quoteExtra);
+  },
+
+  // 收尾对位落账（v1.633.0，账本回同步同族第八钉）：回复轮链路上的 saveHistory 覆写位
+  // （发送口/重试重存/续写合并/正常落定）落账前先读当前账本对位——窗口（迟滞 400–1200ms
+  // 起步、流式数分钟、重试 800ms）里另一实例（收起悬浮双实例栈 v1.512.0）可追加消息或清
+  // 空账本，裸存本地 desired 会整本覆写：另一实例的条目静默蒸发（双写丢数据，v1.605.0
+  // 边界条款明示挂起的真实窗口，本钉收口）。对位口径沿 v1.630/v1.632：账本条目无稳定唯
+  // 一 id（loadHistory 每次重编 id、msgSeq 双实例可撞、ts 同毫秒可撞），role/content/ts
+  // 三元定身份；续写轮内容原地变更（原文前缀+续写全文），content 放行「相等或账本原文是
+  // 合并全文前缀」。锚在账里：本轮新内容接到账本末尾（另一实例的条目全保留，时间序合并；
+  // 轮内已先入账的自发戏码去重不重复追加，中途被覆写掉的同法补回）；续写轮原位替换（气
+  // 泡还是那条气泡，微信长按没换）；锚不在账里（清空/被删）：整轮重新入账，轮次不静默蒸
+  // 发。返回落账数组；无锚（不可达路径兜底）退回裸存原样。
+  alignMsgSame(a, b) {
+    if (!a || !b || a.role !== b.role || a.ts !== b.ts) return false;
+    if (a.content === b.content) return true;
+    return !!(a.content && b.content && b.content.indexOf(a.content) === 0);
+  },
+  alignLedgerSave(desired, anchorIdx, replaceTail) {
+    if (anchorIdx < 0 || !desired || !desired[anchorIdx]) return desired;
+    const fresh = store.loadHistory() || [];
+    const anchor = desired[anchorIdx];
+    let hit = -1;
+    for (let i = fresh.length - 1; i >= 0; i -= 1) {
+      if (this.alignMsgSame(fresh[i], anchor)) { hit = i; break; }
+    }
+    const tail = desired.slice(anchorIdx + 1).filter((m) => {
+      for (let j = hit + 1; j < fresh.length; j += 1) {
+        if (this.alignMsgSame(fresh[j], m)) return false; // 轮内已先入账（骰子/卡先入账口径），不重复追加
+      }
+      return true;
+    });
+    if (hit < 0) return fresh.concat([anchor], tail); // 锚已不在账里（清空/被删）：整轮重新入账
+    if (replaceTail) return fresh.slice(0, hit).concat([anchor], fresh.slice(hit + 1)); // 续写原位替换，另一实例的后续条目保留
+    return fresh.concat(tail);
   },
 
   async requestAi(history, sysExtra, attempt) {
@@ -2706,7 +2746,11 @@ Page({
         const msgs = chatSession.retryHistory(this.messages, !!cont);
         setTimeout(() => {
           if (version !== this.historyVersion) return;
-          store.saveHistory(msgs);
+          // 重试重存对位（v1.633.0）：失败气泡/「继续」临时条从未落库（saveHistory 滤 failed、
+          // __cont 落库前滤除），这次重存剥离的是内存态——账本里没有要删的东西，对位后锚在账
+          // 里就原样存（800ms 窗口里另一实例的追加全保留），锚没了才重入账。requestAi 仍传
+          // msgs 保持对象身份（续写轮 cont.msg 原地合并依赖同一对象，换 fresh 深拷贝会丢合并）。
+          store.saveHistory(this.alignLedgerSave(msgs, msgs.length - 1, false));
           this.requestAi(msgs, sysExtra, attempt0 + 1);
         }, 800);
         return;
@@ -2758,9 +2802,18 @@ Page({
         const clean = chatSession.stripContinue(this.messages);
         this.messages = clean;
         this.setMessages(clean, { streaming: false, ghostTyping: false });
-        store.saveHistory(clean);
+        // 续写合并对位（v1.633.0）：合并气泡原位替换（role/content/ts 前缀对位，账本原文是
+        // 合并全文的前缀），窗口里另一实例追加的条目保留在替换位之后；锚被清掉则重入账
+        store.saveHistory(this.alignLedgerSave(clean, clean.length - 1, true));
       } else {
-        store.saveHistory(this.messages);
+        // 正常落定对位（v1.633.0）：锚=本轮他的消息（轮内自发戏码灰字 role:"pat"/卡片
+        // role:"ai" 都不会截走扫描），落定内容（回复/失败文案/变体气泡）接到账本末尾——
+        // 迟滞+流式几分钟窗口里另一实例追加的条目全保留；账被清空则整轮重新入账
+        let anchorIdx = -1;
+        for (let i = this.messages.length - 2; i >= 0; i -= 1) {
+          if (this.messages[i] && this.messages[i].role === "user") { anchorIdx = i; break; }
+        }
+        store.saveHistory(this.alignLedgerSave(this.messages, anchorIdx, false));
         this.setMessages(this.messages, { streaming: false, ghostTyping: false }); // 落定重装（v1.405.0）：_typingId 已收，长回复此刻切成 2–3 条连发气泡
       }
       this.scrollBottom(true);

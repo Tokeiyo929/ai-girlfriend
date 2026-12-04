@@ -1081,6 +1081,61 @@ async function run() {
   assert.equal(sj3.data.scrollInto, sj3.messages[sj3Idx].id, "无快照旧键退回盲跳（越界不动）");
   sj3.onUnload();
 
+  // v1.633.0 收尾对位落账（账本回同步同族第八钉）：回复轮 saveHistory 覆写位（发送口/重试
+  // 重存/续写合并/正常落定）落账前先读当前账本对位——双实例窗口（收起悬浮栈）里另一实例追
+  // 加/清空，裸存整本覆写=另一实例条目静默蒸发（v1.605.0 边界条款明示挂起的真实窗口）。
+  // 微信同构：两边同时聊，谁的消息都不凭空消失。
+  store.saveHistory([{ id: "h0", role: "user", content: "旧底账", ts: 1 }, { id: "h1", role: "ai", content: "旧底回", ts: 2 }]);
+  // 真实链路一：发送口对位——页面装的是 onShow 旧镜像，另一实例在他打字窗口插话，
+  // 他的新消息接到当前账本末尾不覆写（旧镜像整本被对位救回），插话即见即入上下文
+  const al = openPage();
+  store.saveHistory(store.loadHistory().concat({ id: "fx1", role: "user", content: "打字窗口另一实例插话", ts: Date.now() }));
+  sendText(al, "对位发送话");
+  await settle();
+  const alLedger = store.loadHistory();
+  assert.ok(alLedger.some((m) => m.content === "打字窗口另一实例插话"), "发送口对位：另一实例插话不被旧镜像整本覆写蒸发");
+  assert.ok(alLedger.some((m) => m.content === "对位发送话"), "他的新消息照常入账");
+  assert.ok(al.messages.some((m) => m.content === "打字窗口另一实例插话"), "对位后的数组同进 UI（即见另一实例条目）");
+  assert.deepEqual(streams.at(-1).ingredients.messages.map((m) => m.content).slice(-2), ["打字窗口另一实例插话", "对位发送话"], "对位后的数组同进本轮上下文");
+  // 真实链路二：落定口对位——流式窗口里另一实例再插话，回复接到账本末尾，两条插话全保留
+  store.saveHistory(store.loadHistory().concat({ id: "fx2", role: "user", content: "流式窗口另一实例插话", ts: Date.now() + 1 }));
+  streams.at(-1).onFinish("对位落定回");
+  await settle();
+  const alLedger2 = store.loadHistory();
+  assert.ok(alLedger2.some((m) => m.content === "流式窗口另一实例插话"), "落定口对位：流式窗口另一实例条目保留");
+  assert.ok(alLedger2.some((m) => m.content === "对位发送话") && alLedger2.some((m) => m.content === "对位落定回"), "回复接到账本末尾（时间序合并）");
+  assert.equal(alLedger2[alLedger2.length - 1].content, "对位落定回", "落定回复仍在账本末尾");
+  al.onUnload();
+
+  // 对位 helper 三态直接单元验（清空重入账/续写原位替换保尾巴/轮内先入账去重/无锚兜底）
+  const al2 = openPage();
+  store.saveHistory([]);
+  const al2Cleared = al2.alignLedgerSave(
+    [{ id: "a1", role: "user", content: "锚话", ts: 100 }, { id: "a2", role: "ai", content: "锚回", ts: 200 }],
+    0, false
+  );
+  assert.deepEqual(al2Cleared.map((m) => m.content), ["锚话", "锚回"], "锚被清空：整轮重新入账不蒸发");
+  store.saveHistory([
+    { id: "b1", role: "user", content: "问", ts: 100 },
+    { id: "b2", role: "ai", content: "原文", ts: 200 },
+    { id: "b3", role: "ai", content: "她后来的话", ts: 300 }
+  ]);
+  const al2Merged = al2.alignLedgerSave([{ id: "x", role: "ai", content: "原文+续写", ts: 200 }], 0, true);
+  assert.deepEqual(al2Merged.map((m) => m.content), ["问", "原文+续写", "她后来的话"], "续写原位替换（气泡还是那条），另一实例后续条目保留");
+  store.saveHistory([
+    { id: "c1", role: "user", content: "甩骰子", ts: 100 },
+    { id: "c2", role: "ai", content: "她甩回来的骰子", ts: 200 }
+  ]);
+  const al2Dup = al2.alignLedgerSave([
+    { id: "c1", role: "user", content: "甩骰子", ts: 100 },
+    { id: "zz", role: "ai", content: "她甩回来的骰子", ts: 200 }, // 内存副本 id 重编（账本条目无稳定 id），role/content/ts 三元对位仍认回
+    { id: "c3", role: "ai", content: "落定回复", ts: 300 }
+  ], 0, false);
+  assert.deepEqual(al2Dup.map((m) => m.content), ["甩骰子", "她甩回来的骰子", "落定回复"], "轮内已先入账的自发戏码去重不双卡");
+  const al2Same = [{ id: "k", role: "user", content: "兜底", ts: 1 }];
+  assert.equal(al2.alignLedgerSave(al2Same, -1, false), al2Same, "无锚（不可达路径兜底）退回裸存原样");
+  al2.onUnload();
+
   // 流式守卫：流式中她的回复还没落库，内存是唯一最新——重读会抹掉流式气泡，onShow 跳过同步
   const a2 = openPage();
   sendText(a2, "流式中的话");
