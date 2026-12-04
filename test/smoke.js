@@ -4091,7 +4091,7 @@ asyncTests.push(async function testSearchHistory() {
   ok("sh.snippet", snip.indexOf("桂林") >= 0 && snip.indexOf("第7天") >= 0);
   // 页面 wx 胶水层：搜索页读账本出结果、点结果 storage 交接跳回
   const page = require("fs").readFileSync(__dirname + "/../miniprogram/pages/search/search.js", "utf-8");
-  ok("sh.page-glue", page.indexOf("hs.searchHistory(history, q, { limit: 50 })") >= 0 && (page.indexOf('wx.setStorageSync("searchJump"') >= 0 || page.indexOf("searchSession.putJump(index)") >= 0) && page.indexOf("handoffs.backToChat(); // 栈深自适应（v1.603.0）") >= 0 && page.indexOf("const snip = hs.makeSnippet(h.text, q)") >= 0 && page.indexOf("parts: hs.highlight(snip, q)") >= 0);
+  ok("sh.page-glue", page.indexOf("hs.searchHistory(history, q, { limit: 50 })") >= 0 && (page.indexOf('wx.setStorageSync("searchJump"') >= 0 || page.indexOf("searchSession.putJump(index, store.loadHistory()[index])") >= 0) && page.indexOf("handoffs.backToChat(); // 栈深自适应（v1.603.0）") >= 0 && page.indexOf("const snip = hs.makeSnippet(h.text, q)") >= 0 && page.indexOf("parts: hs.highlight(snip, q)") >= 0);
   const appJson = JSON.parse(require("fs").readFileSync(__dirname + "/../miniprogram/app.json", "utf-8"));
   ok("sh.register", appJson.pages.indexOf("pages/search/search") >= 0);
   const profileJs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/profile/profile.js", "utf-8");
@@ -4104,13 +4104,20 @@ asyncTests.push(async function testSearchHistory() {
   // 聊天页：onShow 消费 searchJump 定位消息，气泡挂 id 供 scroll-into-view
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   ok("sh.jump-glue", src.indexOf("consumeSearchJump()") >= 0 && (src.indexOf('wx.getStorageSync("searchJump")') >= 0 || src.indexOf('handoffs.take("searchJump")') >= 0) && src.indexOf("scrollInto: id || m.id") >= 0);
+  // v1.632.0 搜索跳转快照对位（账本回同步同族）：searchJump 键挂箱延迟引爆（v1.603.0 栈深
+  // 自适应注释自认）+storage 持久化横跨冷启，窗口里账本可任意变动——裸下标盲跳跳错条
+  // （闪烁还强化「就是这条」的错误认知）或账本变短落空（键已被 take，点搜索结果没反应）。
+  // 微信搜一搜点结果必跳到那条消息。
+  const sess = require("fs").readFileSync(__dirname + "/../miniprogram/application/searchSession.js", "utf-8");
+  ok("sh.jump-snap", page.indexOf("// 身份快照（v1.632.0）：键挂箱延迟引爆窗口里账本可变动，消费端按快照对位不盲跳") >= 0 && page.indexOf("searchSession.putJump(index, store.loadHistory()[index]);") >= 0 && sess.indexOf("function putJump(index, m) {") >= 0 && sess.indexOf('handoffs.put("searchJump", { index, role: m && m.role, content: m && m.content, ts: m && m.ts });') >= 0, "put 端身份快照（v1.632.0）：jumpBack 把账本对象 role/content/ts 三元一并交箱——账本条目无稳定 id（ts 同毫秒可撞但撞时 role+content 仍稳），消费端才有认回同条的本钱");
+  ok("sh.jump-align", src.indexOf("let idx = jump.index;") >= 0 && src.indexOf("if (jump.role == null) {") >= 0 && src.indexOf("x.role === jump.role && x.content === jump.content && x.ts === jump.ts") >= 0 && src.indexOf("if (idx < 0) return;") > src.indexOf("findIndex((x) => x.role === jump.role"), "消费端对位三态（v1.632.0）：原位快照恒等照跳（尾追加不影响旧下标零触发）/原位不符按快照重定位（中段删除错位救回）/账里无此条静默放弃（清空/删除后引爆不跳错条不落空），take 仍前置（unloaded 场景键消耗即终，v1.592 家族口径）；升级残留无快照旧键退回盲跳（有对象才跳）");
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   ok("sh.wxml-id", wxml.indexOf('id="{{item.msg.id}}"') >= 0, "消息气泡挂元素 id，scroll-into-view 可定位");
   // 查找聊天记录「图片」分类（v1.197.0，微信搜索页「全部/图片」tab 同构）：
   // tab 切换免关键词出照片墙（倒序最新在前，表情包不算图片），点图与文字结果走同一跳转通道
   ok("si.tab", page.indexOf('tab: "all"') >= 0 && page.indexOf("onTabTap") >= 0 && page.indexOf('if (tab === "img") this.collectPhotos()') >= 0, "tab 态+图片 tab 立即收集");
   ok("si.collect", page.indexOf(".filter((p) => p.imgPath && !p.sticker)") >= 0 && page.indexOf(".reverse()") >= 0 && page.indexOf('who: m.role === "user" ? "我" : (config.loadSettings().personaName || "TA")') >= 0, "照片墙收账本带图消息（表情包不算图片），倒序最新在前；署名取 personaName（v1.431.0 去虚构）");
-  ok("si.jump", page.split("jumpBack(").length - 1 >= 3 && (page.indexOf('wx.setStorageSync("searchJump", { index })') >= 0 || page.indexOf("searchSession.putJump(index)") >= 0), "onResultTap/onPhotoTap 共用 jumpBack，一个 storage 交接通道");
+  ok("si.jump", page.split("jumpBack(").length - 1 >= 3 && (page.indexOf('wx.setStorageSync("searchJump", { index })') >= 0 || page.indexOf("searchSession.putJump(index, store.loadHistory()[index])") >= 0), "onResultTap/onPhotoTap 共用 jumpBack，一个 storage 交接通道（v1.632.0 起带身份快照）");
   const searchWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/search/search.wxml", "utf-8");
   ok("si.wxml", searchWxml.indexOf('data-tab="all"') >= 0 && searchWxml.indexOf('data-tab="img"') >= 0 && searchWxml.indexOf("wx:if=\"{{tab === 'all'}}\"") >= 0 && searchWxml.indexOf("photo-grid") >= 0 && searchWxml.indexOf('bindtap="onPhotoTap"') >= 0, "tab 行+互斥两栏+照片墙网格");
   ok("si.focus", searchWxml.indexOf('focus="{{true}}"') >= 0, "v1.219.0 起进入自动聚焦（微信查找聊天记录同款即弹键盘）");
@@ -4592,7 +4599,7 @@ asyncTests.push(async function testPagedRender() {
   ok("pg.window", src.indexOf("const PAGE_SIZE = 60;") >= 0 && src.indexOf("this._visibleFrom = Math.max(0, history.length - PAGE_SIZE);") >= 0 && src.indexOf("buildChatView(messages.slice(from), null, null, { typingId") >= 0, "首屏只装配尾部一页（PAGE_SIZE 60），窗口外账本仍在");
   ok("pg.more", src.indexOf('renderList.unshift({ kind: "more", key: "more" });') >= 0 && src.indexOf("indexById[id] += 1") >= 0 && src.indexOf("if (this._visibleFrom > messages.length) this._visibleFrom = 0;") >= 0, "窗口头 more 条占位 + indexById 整体 +1 + 清空/重载防越界");
   ok("pg.load", src.indexOf("loadEarlier() {") >= 0 && src.indexOf("if (this._loadingEarlier || this._visibleFrom <= 0) return;") >= 0 && src.indexOf("this._visibleFrom = Math.max(0, this._visibleFrom - PAGE_SIZE);") >= 0 && src.indexOf("scrollInto: anchor ? anchor.id :") >= 0, "滚到顶向前扩一页并锚定原第一条不跳位，装载锁防重入，到头不再装");
-  ok("pg.reveal", src.indexOf("revealIndex(idx) {") >= 0 && src.indexOf("if (idx < this._visibleFrom)") >= 0 && src.indexOf("this.revealIndex(jump.index)") >= 0 && src.indexOf("this.revealIndex(idx) || id") >= 0, "搜索/引用跳转窗口外先扩窗再锚定");
+  ok("pg.reveal", src.indexOf("revealIndex(idx) {") >= 0 && src.indexOf("if (idx < this._visibleFrom)") >= 0 && src.indexOf("this.revealIndex(idx)") >= 0 && src.indexOf("this.revealIndex(idx) || id") >= 0, "搜索/引用跳转窗口外先扩窗再锚定（v1.632.0 起对位后下标 idx 统一走扩窗）");
   ok("pg.wxml", wxml.indexOf('bindscrolltoupper="loadEarlier"') >= 0 && wxml.indexOf("item.kind === 'more'") >= 0 && wxml.indexOf("上滑加载更早的消息") >= 0 && wxss.indexOf(".load-earlier") >= 0, "scroll-view 挂上滑装载 + more 条灰字渲染与样式");
 });
 

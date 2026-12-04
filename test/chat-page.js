@@ -1038,6 +1038,49 @@ async function run() {
   assert.equal(streams.length, clStreams, "挂账已清，回页不开补看轮回应不存在的消息");
   cl.onUnload();
 
+  // v1.632.0 搜索跳转快照对位（账本回同步同族）：searchJump 键挂箱延迟引爆（v1.603.0 栈深
+  // 自适应注释自认，storage 持久化横跨冷启）窗口里账本可任意变动——裸下标盲跳跳错条或
+  // 账本变短落空（键已被 take，点搜索结果没反应）。微信搜一搜点结果必跳到那条消息。
+  const sj = openPage();
+  sendText(sj, "垫底话");
+  await settle();
+  streams.at(-1).onFinish("垫底回");
+  await settle();
+  sendText(sj, "对位甲");
+  await settle();
+  streams.at(-1).onFinish("对位乙");
+  await settle();
+  const sjSnapIdx = sj.messages.findIndex((m) => m.content === "对位甲");
+  const sjSnap = { index: sjSnapIdx, role: "user", content: "对位甲", ts: sj.messages[sjSnapIdx].ts };
+  sj.onUnload(); // harness interval 纪律：实例用完即收，不收整套测试挂死
+  const sj2 = openPage();
+  store.saveHistory(store.loadHistory().filter((m) => m.content.indexOf("垫底") !== 0)); // 另一实例删了垫底两条
+  sj2.onShow(); // 条数门重装载真账：甲前移两位，快照下标已错位
+  assert.equal(sj2.messages.findIndex((m) => m.content === "对位甲"), sjSnapIdx - 2, "账本真错位（甲前移）");
+  storage.set("searchJump", sjSnap);
+  sj2.consumeSearchJump();
+  const sj2Idx = sj2.messages.findIndex((m) => m.content === "对位甲");
+  assert.equal(sj2.data.scrollInto, sj2.messages[sj2Idx].id, "错位按快照重定位仍跳到那条");
+  store.clearHistory(); // 清空聊天记录后延迟引爆
+  sj2.onShow();
+  storage.set("searchJump", sjSnap);
+  sj2.consumeSearchJump();
+  assert.equal(sj2.data.scrollInto, "", "目标已清空：静默放弃不跳错条");
+  sj2.onUnload();
+  const sj3 = openPage();
+  sendText(sj3, "原位话");
+  await settle();
+  streams.at(-1).onFinish("原位回");
+  await settle();
+  const sj3Idx = sj3.messages.findIndex((m) => m.content === "原位话");
+  storage.set("searchJump", { index: sj3Idx, role: "user", content: "原位话", ts: sj3.messages[sj3Idx].ts });
+  sj3.consumeSearchJump();
+  assert.equal(sj3.data.scrollInto, sj3.messages[sj3Idx].id, "原位快照恒等照跳（尾追加不影响旧下标）");
+  storage.set("searchJump", { index: 9999 }); // 升级残留无快照旧键
+  sj3.consumeSearchJump();
+  assert.equal(sj3.data.scrollInto, sj3.messages[sj3Idx].id, "无快照旧键退回盲跳（越界不动）");
+  sj3.onUnload();
+
   // 流式守卫：流式中她的回复还没落库，内存是唯一最新——重读会抹掉流式气泡，onShow 跳过同步
   const a2 = openPage();
   sendText(a2, "流式中的话");

@@ -23,8 +23,12 @@ function clearHistory() {
   storage.remove(HISTORY_KEY);
 }
 
-function putJump(index) {
-  handoffs.put("searchJump", { index });
+// 跳转目标带身份快照（v1.632.0，账本回同步同族）：键挂箱延迟引爆（栈深自适应 backToChat
+// 落不了页时）+storage 持久化横跨冷启，窗口里账本可任意变动——裸下标盲跳跳错条或账本
+// 变短落空。role/content/ts 三元足够认回同条（账本条目无稳定 id，ts 同毫秒可撞但撞时
+// role+content 仍稳），消费端原位不符按快照重定位
+function putJump(index, m) {
+  handoffs.put("searchJump", { index, role: m && m.role, content: m && m.content, ts: m && m.ts });
 }
 
 module.exports = { loadHistory, remember, clearHistory, putJump };

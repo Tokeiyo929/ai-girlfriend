@@ -165,7 +165,8 @@ Page({
 
   // 点结果/点图/点日子共用的跳转通道：把目标消息的历史下标交给聊天页（onShow 消费），原路返回
   jumpBack(index) {
-    searchSession.putJump(index);
+    // 身份快照（v1.632.0）：键挂箱延迟引爆窗口里账本可变动，消费端按快照对位不盲跳
+    searchSession.putJump(index, store.loadHistory()[index]);
     handoffs.backToChat(); // 栈深自适应（v1.603.0）：delta-2 硬编码在朋友圈→资料页深栈（深度 5）落在 moments，键挂回箱里延迟引爆
   },
 

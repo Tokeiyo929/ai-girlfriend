@@ -643,9 +643,23 @@ Page({
   consumeSearchJump() {
     const jump = handoffs.take("searchJump");
     if (!jump || jump.index == null) return;
-    const m = this.messages[jump.index];
+    // 对位（v1.632.0，账本回同步同族）：键挂箱延迟引爆（v1.603.0 栈深自适应注释自认，
+    // storage 持久化横跨冷启）窗口里账本可任意变动——裸下标盲跳跳错条（闪烁高亮还强化
+    // 「就是这条」的错误认知）或账本变短落空（键已被 take，点搜索结果没反应）。微信
+    // 搜一搜点结果必跳到那条消息。快照对位（put 端 searchSession.putJump 带三元）：
+    // 原位不符就在账本里按 role+content+ts 重定位，都兜不住=那条消息真的没了（清空/
+    // 删除），静默放弃；升级残留的无快照旧键退回旧盲跳（有对象才跳）
+    let idx = jump.index;
+    const at = this.messages[idx];
+    if (jump.role == null) {
+      if (!at) return;
+    } else if (!at || at.role !== jump.role || at.content !== jump.content || at.ts !== jump.ts) {
+      idx = this.messages.findIndex((x) => x.role === jump.role && x.content === jump.content && x.ts === jump.ts);
+      if (idx < 0) return;
+    }
+    const m = this.messages[idx];
     if (!m || this.unloaded) return;
-    const id = this.revealIndex(jump.index); // 分页渲染（v1.210.0）：目标在窗口外先扩窗
+    const id = this.revealIndex(idx); // 分页渲染（v1.210.0）：目标在窗口外先扩窗
     this.setData({ follow: false, scrollInto: id || m.id });
     this.flashMessage(id || m.id);
   },
