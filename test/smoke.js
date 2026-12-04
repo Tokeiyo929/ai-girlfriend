@@ -4211,6 +4211,13 @@ asyncTests.push(async function testVoiceFast() {
   ok("vl.pick", src.indexOf('if (pick === "收藏") {\n          this.favoriteMsg(m);') >= 0 && src.indexOf("if (m.role === \"user\") this.delUserMsg(m);") >= 0 && src.indexOf("else this.delReply(m);") >= 0 && src.indexOf('this.setData({ showTranscript: m.id })') >= 0, "pick 分发四向闭合：收藏→favoriteMsg（语音分支 v1.452.0 现成链）/删除按角色→delUserMsg|delReply（删除守卫 v1.554.0 已收暂停态）/撤回→recallMsg/转文字→showTranscript 灰字块");
   ok("rc.voice", src.indexOf("if ((this.data.playingVoice === m.id || this.data.pausedVoice === m.id) && this.audio) {\n      this.audio.stop();\n      this.setData({ playingVoice: \"\", pausedVoice: \"\", voiceProg: 0 });\n    }") >= 0, "撤回即收（v1.556.0，微信撤回正在播的语音条声音立停 同构）：recallMsg 补音频收链——播放中/暂停中的语音条被撤回时 audio.stop+playingVoice/pausedVoice/voiceProg 清零，删除守卫（v1.554.0）同款三行；v1.555.0 撤回才成语音条真实可达路径，此前无守卫声音照响");
   ok("vl.remind", src.indexOf('items.push("提醒");\n      items.push(m.role === "user" && Date.now() - m.ts < 2 * 60 * 1000 ? "撤回" : "删除");') >= 0 && src.indexOf('} else if (pick === "提醒") {\n          this.onRemind(m); // v1.650.0 语音条提醒（通用链零改直复，v1.415.0 通用菜单先例）') >= 0, "长按语音条菜单补「提醒」（v1.650.0，微信长按语音条→提醒 同构）：v1.415.0 提醒是全消息类型标配（通用菜单挂置顶后搜一搜前），语音条 chip catchlongpress 拦长按走专用菜单（v1.228.0）后漏网——两侧语音条都到不了提醒口；位次同微信 收藏→提醒→撤回|删除（转发单对话无语义同 v1.555 口径），onRemind 通用链零改直复（msgTs+previewOf 对语音条都有，转写降级占位「[语音]」也照落提醒预览），到点灰字行/跳回/清空保留全走 v1.415 现成链零新增");
+
+  // v1.654.0 语音条补「多选+置顶聊天」（微信长按语音条→多选/置顶 同构）：v1.226 多选/v1.414
+  // 置顶聊天是全消息类型标配，同 v1.650 提醒漏网家族——语音条 chip catchlongpress 拦长按走
+  // 专用菜单（v1.228.0）后逐项漏。位次挂删除后（微信语音条菜单删除→多选 同位次），置顶/取消
+  // 置顶同槽（v1.414 口径），pick 分支接 enterMulti/togglePin 通用链零改直复
+  ok("vl.multi-pin", src.indexOf('if (!this.data.streaming) items.push("多选");\n      items.push(store.loadPin() === m.ts ? "取消置顶" : "置顶聊天");') >= 0, "语音条菜单尾补「多选+置顶聊天」（删除后位次同微信语音菜单）：多选流式中不进选择态（同通用菜单守卫），置顶/取消置顶同槽按 ts 定位");
+  ok("vl.multi-pin-pick", src.indexOf('} else if (pick === "多选") {\n          this.enterMulti(); // v1.654.0 语音条多选（通用链零改直复，v1.226.0 通用菜单先例）') >= 0 && src.indexOf('this.togglePin(m); // v1.654.0 语音条置顶（通用链零改直复，v1.414.0 通用菜单先例）') >= 0, "pick 分支两向闭合：多选→enterMulti 进选择态（批量删链现成），置顶→togglePin（置顶条/跳原文/取消全走 v1.414 现成链零新增）");
 });
 
 asyncTests.push(async function testDraft() {
@@ -6704,7 +6711,7 @@ asyncTests.push(async function testHerPin() {
   const chjs = fsP.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8");
   const chxml = fsP.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf8");
   const chxss = fsP.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf8");
-  ok("pn.page", chjs.indexOf("togglePin(m)") >= 0 && chjs.indexOf("refreshPin()") >= 0 && chjs.indexOf("onPinJump()") >= 0 && chjs.indexOf("store.savePin(m.ts)") >= 0 && (chjs.match(/store\.loadPin\(\) === m\.ts/g) || []).length === 4 && chxml.indexOf('class="pin-bar"') >= 0 && chxml.indexOf('bindtap="onPinJump"') >= 0 && chxml.indexOf("置顶聊天") >= 0 && chxml.indexOf("{{pinPreview}}") >= 0 && chxss.indexOf(".pin-bar") >= 0 && chxss.indexOf(".pin-label") >= 0 && chxss.indexOf(".pin-txt") >= 0); // 手动置顶条保留
+  ok("pn.page", chjs.indexOf("togglePin(m)") >= 0 && chjs.indexOf("refreshPin()") >= 0 && chjs.indexOf("onPinJump()") >= 0 && chjs.indexOf("store.savePin(m.ts)") >= 0 && (chjs.match(/store\.loadPin\(\) === m\.ts/g) || []).length === 5 && chxml.indexOf('class="pin-bar"') >= 0 && chxml.indexOf('bindtap="onPinJump"') >= 0 && chxml.indexOf("置顶聊天") >= 0 && chxml.indexOf("{{pinPreview}}") >= 0 && chxss.indexOf(".pin-bar") >= 0 && chxss.indexOf(".pin-label") >= 0 && chxss.indexOf(".pin-txt") >= 0); // 手动置顶条保留；第 5 处是语音条置顶项（v1.654.0 漏网家族补位）
   ok("pn.preview-local", /function previewOf/.test(chjs), "置顶条短预览本地化：chat 页自带 previewOf（原 herpin.previewOf 口径同款）"); // v1.431.0
   // 表情置顶条占位错位收正（v1.569.0，微信置顶表情显「[表情]」同款字面）：此前表情落 imgPath
   // 分支错显「[图片]」——照片墙（collectPhotos !p.sticker）与长按菜单（v1.567.0 收窄）都早认

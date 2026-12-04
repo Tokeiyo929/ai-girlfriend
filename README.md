@@ -93,4 +93,4 @@ node ci/upload-miniprogram.js --version 1.648.0 --desc "本次改动说明" --ro
 
 ## 版本记录
 
-当前工作区版本为 v1.653.0。完整的历史实现记录见 [`docs/changelog.md`](docs/changelog.md)。
+当前工作区版本为 v1.654.0。完整的历史实现记录见 [`docs/changelog.md`](docs/changelog.md)。

@@ -713,6 +713,31 @@ async function run() {
   rt2.onUnload();
   store.saveHistory(rtBase); // 还原前序账，不把用例桩消息留给后序用例
 
+  // v1.654.0 语音条补「多选+置顶聊天」（微信长按语音条→多选/置顶 同构，v1.650 提醒漏网家族
+  // 同款）：v1.226 多选/v1.414 置顶聊天是全消息类型标配，专用菜单拦截后逐项漏。位次挂删除后
+  // （微信语音菜单删除→多选 同位次），pick 分支接 enterMulti/togglePin 通用链零改直复
+  const mpBase = store.loadHistory(); // 只追加不整本换装：后序用例（撤回链）还要用前序账，收场还原
+  store.saveHistory(mpBase.concat([
+    { id: "mp1", role: "ai", content: "语音条置顶用例", voicePath: "/test/aigf_voice/mp.mp3", voiceSec: 2, ts: Date.now() - 2000 }
+  ]));
+  const mp = openPage();
+  const mpMsg = mp.messages.find((m) => m.voicePath === "/test/aigf_voice/mp.mp3"); // onLoad 重排 id，按 voicePath 定位
+  sheetPickQueue = ["置顶聊天"];
+  mp.onVoiceRate({ currentTarget: { dataset: { id: mpMsg.id } } });
+  assert.equal(store.loadPin(), mpMsg.ts, "语音条置顶项落 savePin（通用链零改直复）");
+  assert.equal(mp.data.pinId, mpMsg.id, "置顶条挂上（pinId 对位）");
+  sheetPickQueue = ["取消置顶"];
+  mp.onVoiceRate({ currentTarget: { dataset: { id: mpMsg.id } } });
+  assert.equal(store.loadPin(), 0, "取消置顶清 savePin（同槽反向项）");
+  assert.equal(mp.data.pinId, "", "置顶条收起");
+  sheetPickQueue = ["多选"];
+  mp.onVoiceRate({ currentTarget: { dataset: { id: mpMsg.id } } });
+  assert.equal(mp.data.multiOpen, true, "语音条多选进选择态（批量删链现成）");
+  sheetPickQueue = [];
+  store.savePin(0);
+  mp.onUnload();
+  store.saveHistory(mpBase); // 还原前序账，不把用例桩消息留给后序用例
+
   // v1.187.0 长按自己的消息 → 撤回（微信原生 2 分钟撤回同构）：灰字留账本，不挖洞
   sendText(page, "打错字了");
   await settle();

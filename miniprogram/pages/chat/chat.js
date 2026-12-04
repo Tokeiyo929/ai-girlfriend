@@ -2005,6 +2005,12 @@ Page({
       // （msgTs+previewOf 对语音条都有，转写降级占位「[语音]」也照落提醒预览）
       items.push("提醒");
       items.push(m.role === "user" && Date.now() - m.ts < 2 * 60 * 1000 ? "撤回" : "删除"); // 我侧窗内撤回/其余删除，同通用菜单撤回删除同槽口径
+      // 多选+置顶聊天（v1.654.0，微信长按语音条→多选/置顶 同构）：v1.226 多选/v1.414 置顶聊天
+      // 是全消息类型标配，同 v1.650 提醒漏网家族——专用菜单拦截后逐项补。多选流式中不进选择态
+      // （同通用菜单守卫），置顶 togglePin 按 ts 定位对语音条照常；位次挂删除后（微信语音条
+      // 菜单删除→多选 同位次），置顶/取消置顶同槽（v1.414 通用菜单口径）
+      if (!this.data.streaming) items.push("多选");
+      items.push(store.loadPin() === m.ts ? "取消置顶" : "置顶聊天");
     }
     wx.showActionSheet({
       itemList: items,
@@ -2017,6 +2023,10 @@ Page({
           this.favoriteMsg(m);
         } else if (pick === "提醒") {
           this.onRemind(m); // v1.650.0 语音条提醒（通用链零改直复，v1.415.0 通用菜单先例）
+        } else if (pick === "多选") {
+          this.enterMulti(); // v1.654.0 语音条多选（通用链零改直复，v1.226.0 通用菜单先例）
+        } else if (pick === "置顶聊天" || pick === "取消置顶") {
+          this.togglePin(m); // v1.654.0 语音条置顶（通用链零改直复，v1.414.0 通用菜单先例）
         } else if (pick === "删除") {
           if (m.role === "user") this.delUserMsg(m); // 删除守卫已收暂停态（v1.554.0，暂停中的也停）
           else this.delReply(m);
