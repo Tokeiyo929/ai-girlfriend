@@ -4467,6 +4467,20 @@ asyncTests.push(async function testHerQuote() {
       && wxml.indexOf('class="quote-chip-thumb"', first) > 0; // v1.651.0 chip 内缩略图渲染位（wx:if 摘录或图）
   })(), "AI 气泡顶挂 quote-chip（类与 onQuoteJump 跳转全复用他侧链路；v1.651.0 图片引用缩略图同 chip），与 user 分支同款节点共两处");
   ok("hq.whole", tgSrc.indexOf('"quote"') >= 0, "REPLY_WHOLE_KEYS 含 quote——带引用的 AI 消息分条时整条保留（引用块不碎）");
+  // v1.652.0 图对称回应：他引用图说话（v1.651 摘图不摘字口 quote 恒空），她也引用那张图回——
+  // v1.407 对称回应只认文字摘录，图引用轮整条不演，微信「对方引用你的图回你带缩略图」缺失
+  const imgSym = { id: "m9", quoteId: "m8", content: "这猫也太好玩了", quote: "", quoteImg: "/test/aigf_photo/q0.jpg" };
+  ok("hq.img-sym", (function () { const r = cf.pickHerQuote(0.49, imgSym); return r && r.quoteId === "m8" && r.quoteImg === imgSym.quoteImg && r.quote === ""; })() && cf.pickHerQuote(0.5, imgSym) === null, "图对称回应：quoteImg 在场 rand<0.5 挂同图缩略图，quoteId 穿透他的引用轮落库指向被引原图（点跳回图的原文），边界 0.5 归不演");
+  ok("hq.img-note", (function () { const r = cf.pickHerQuote(0.4, { id: "m8", content: "看图说话", quote: "图里的字", quoteImg: "/test/aigf_photo/q1.jpg" }); return r && r.quoteImg === "/test/aigf_photo/q1.jpg" && r.quote === "图里的字"; })(), "图分支在文字对称前：quoteImg 在场即以图为本体，quote 作图注摘字随挂不截断（他侧已按 40 字摘好）");
+  ok("hq.img-nomiss", (function () { const long = long40 + long40; return cf.pickHerQuote(0.9, { id: "m7", content: long, quote: "", quoteImg: "/test/aigf_photo/q2.jpg" }) === null; })(), "图引用不落长文偶发：图分支没演（rand≥0.5）同条不双演——长文偶发守卫加 quoteImg 反拦");
+  ok("hq.img-wire", (function () {
+    const pass = src.indexOf("quoteImg: lastUser.quoteImg || \"\"") >= 0; // 编排层 lastUser 传参带图
+    const mount = src.indexOf("aiMsg.quoteImg = hq.quoteImg || \"\";"); // aiMsg 挂载在流式开笔前同位
+    const sysImg = src.indexOf("挂在他发的图片下面");
+    const sysOld = src.indexOf("挂在他说的「\" + hq.quote + \"」下面");
+    return pass >= 0 && mount >= 0 && sysImg >= 0 && sysOld >= 0 && sysImg < sysOld; // 文案分岔：图分支在前、文字对称照旧
+  })(), "编排层：lastUser 传 quoteImg、aiMsg 挂 quoteImg（chip 缩略图 v1.651 渲染已通），herQuoteSys 图文两态分岔");
+  ok("hq.img-whole", tgSrc.indexOf('"quoteImg"') >= 0, "REPLY_WHOLE_KEYS 含 quoteImg——她带图引用的长文分条整条保留（引用图块不碎）");
   ok("hq.export", typeof cf.pickHerQuote === "function", "chatFlow 导出 pickHerQuote");
 });
 

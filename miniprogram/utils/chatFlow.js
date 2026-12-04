@@ -578,13 +578,17 @@ function typingJitter(rand, lagMs) {
 // 她引用回复（v1.407.0，微信引用回复同构）：他引用她的话来回应——对话惯性，一半概率她
 // 也引用他的原句回（对称回应）；或他甩来一段 ≥60 字的长文，偶发引用对准重点回
 //（rand<0.12）。摘录口径与他侧长按引用同款 40 字截断（超出带省略号），quoteId 指向他
-// 的消息本体，点引用块跳原文（onQuoteJump 通用）。没有可引用的纯文本就返回 null，纯
-// 函数只做决定，页面态与落账由编排层驱动。
+// 的消息本体，点引用块跳原文（onQuoteJump 通用）。v1.652.0 图对称回应：他刚引用了图
+// 说话（v1.651 摘图不摘字——quote 恒空、配文在 content、图在 quoteImg），她也引用那张
+// 图回，气泡挂同图缩略图（微信对方引用你的图回你同款）；图分支在文字对称前，quoteImg
+// 在场即以图为本体。没有可引用的纯文本就返回 null，纯函数只做决定，页面态与落账由编
+// 排层驱动。
 function pickHerQuote(rand, lastUser) {
   if (!lastUser || !lastUser.id || !lastUser.content) return null;
   const cut = lastUser.content.length > 40 ? lastUser.content.slice(0, 40) + "…" : lastUser.content;
+  if (lastUser.quoteImg && rand < 0.5) return { quote: lastUser.quote || "", quoteImg: lastUser.quoteImg, quoteId: lastUser.quoteId || lastUser.id }; // 图对称回应（v1.652.0，微信对方引用图回话 同构）：挂同图缩略图；quoteId 穿透他的引用轮落库——图的原文才是跳转锚（他 quoteId 指向被引原图），缺失防御回退引用轮本体
   if (lastUser.quote && rand < 0.5) return { quote: cut, quoteId: lastUser.id }; // 对称回应：他刚引用了她的某句话
-  if (!lastUser.quote && lastUser.content.length >= 60 && rand < 0.12) return { quote: cut, quoteId: lastUser.id }; // 长文偶发引用
+  if (!lastUser.quote && !lastUser.quoteImg && lastUser.content.length >= 60 && rand < 0.12) return { quote: cut, quoteId: lastUser.id }; // 长文偶发引用：图引用不落长文偶发（图分支已判，同条不双演）
   return null;
 }
 

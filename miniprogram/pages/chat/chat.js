@@ -2747,11 +2747,13 @@ Page({
     }
     // 流式打字机光标（v1.241.0，ChatGPT-Web 同构）：_typingId 页面实例态，装配层据此给
     // 她引用回复（v1.407.0，微信引用回复他→她已有、她→他补齐同构）：他刚用引用块回应了
-    // 她（对话惯性一半概率她也引用他的原句回），或他甩来一段 ≥60 字的长文偶发引用。只演
-    // 纯文本轮——本轮已被家族戏码占用（骰子/红包/撤回/卡任一在演）就放弃，引用块
+    // 她（对话惯性一半概率她也引用他的原句回），或他甩来一段 ≥60 字的长文偶发引用。
+    // v1.652.0 图对称回应：他刚引用了图说话（v1.651 摘图不摘字口，quote 恒空图挂 quoteImg），
+    // 同样一半概率她也引用那张图回，气泡 chip 挂同图缩略图——微信对方引用你的图回你同款。
+    // 只演纯文本轮——本轮已被家族戏码占用（骰子/红包/撤回/卡任一在演）就放弃，引用块
     // 和卡同条挂是两种语言。摘录口径与他侧长按引用同款 40 字截断（pickHerQuote 内）；
     // 挂 aiMsg 在流式开笔之前，首帧气泡就先出引用块再打字（微信观感：引用块先于正文）；
-    // 轻锚 herQuoteSys 告诉她内容对准被引用的那句说，随 extra 注入本轮
+    // 轻锚 herQuoteSys 告诉她内容对准被引用的那句/那张图说，随 extra 注入本轮
     let herQuoteSys = "";
     const familyRound = unsayNote || diceSys || contactSys || locSys || songSys || fileSys || linkSys || stickerSys; // 家族戏码任一在演，这轮就不是纯文本轮
     if (!cont && attempt0 === 0 && !this._variantsPending && !familyRound) {
@@ -2760,11 +2762,14 @@ Page({
         if (hist[i].role === "user") { lastUser = hist[i]; break; }
       }
       const hq = lastUser && !lastUser.imgPath && !lastUser.voicePath && lastUser.content
-        ? chatFlow.pickHerQuote(Math.random(), { id: lastUser.id, content: lastUser.content, quote: lastUser.quote }) : null;
+        ? chatFlow.pickHerQuote(Math.random(), { id: lastUser.id, content: lastUser.content, quote: lastUser.quote, quoteImg: lastUser.quoteImg || "", quoteId: lastUser.quoteId || "" }) : null; // quoteId 穿透（v1.652.0）：图对称回应的跳转锚是被引原图，白名单带出他引用轮的落库指向
       if (hq) {
         aiMsg.quote = hq.quote; // 落账随 aiMsg（finish saveHistory），流式开笔首帧即见
         aiMsg.quoteId = hq.quoteId;
-        herQuoteSys = "〔你这条回复会以「引用」形式挂在他说的「" + hq.quote + "」下面，内容对准这句话说〕";
+        aiMsg.quoteImg = hq.quoteImg || ""; // 图对称回应挂载（v1.652.0）：她气泡 chip 挂同图缩略图（渲染 ai 分支 v1.651 已通），纯图时 quote 空串 chip 只显图不占灰字位
+        herQuoteSys = hq.quoteImg
+          ? "〔你这条回复会以「引用」形式挂在他发的图片下面（你会引用那张图回他），内容对准这张图说〕" // 图注在配文里，模型已有 quoteExtra 图片分支垫底（他引用了自己发的图片）
+          : "〔你这条回复会以「引用」形式挂在他说的「" + hq.quote + "」下面，内容对准这句话说〕";
       }
     }
     // renderList item 挂 typing（不进 msg 对象防落库垃圾，同 md 铁律）；finish 落定即清

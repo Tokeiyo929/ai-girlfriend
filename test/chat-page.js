@@ -767,6 +767,58 @@ async function run() {
   actionSheetPick = null;
   flow.buildPayload = iqPayload;
 
+  // v1.652.0 图对称回应（微信对方引用你的图回你带缩略图 同构）：v1.651 他引用图说话
+  //（摘图不摘字 quote 恒空）后，v1.407 对称回应只认文字摘录整条不演——pickHerQuote 图
+  // 分支补齐：她也引用那张图回，气泡 chip 挂同图缩略图（ai 分支渲染 v1.651 已通），
+  // herQuoteSys 图文案分岔告诉模型对准这张图说；不演分支编排层 null 即零挂载
+  const hqPayload = flow.buildPayload;
+  flow.buildPayload = async (s, h, r, extra) => { capturedExtra = extra || ""; return { core: "", softs: [], messages: structuredClone(h) }; };
+  const hqBase = store.loadHistory(); // 只追加不整本换装，收场还原
+  store.saveHistory(hqBase.concat([
+    { id: "hq0", role: "user", content: "", imgPath: "/test/aigf_photo/hq0.jpg", ts: Date.now() - 800 }
+  ]));
+  const hqReal = flow.pickHerQuote;
+  let hqLu = null;
+  flow.pickHerQuote = (rand, lu) => { hqLu = lu; return hqReal(0.49, lu); }; // 强制演（rand 定 0.49 走真实图分支判定含 quoteId 穿透），透传编排层传参
+  const hqA = openPage();
+  const hqQMsg = hqA.messages.find((m) => m.imgPath === "/test/aigf_photo/hq0.jpg"); // onLoad 重排 id，按原图定位
+  actionSheetPick = "引用";
+  hqA.onUserMsgLongPress({ currentTarget: { dataset: { id: hqQMsg.id } } }); // 他侧长按自己的图→引用（v1.651 同链）：挂起条摘图不摘字
+  assert.equal(hqA.data.quoteImg, "/test/aigf_photo/hq0.jpg", "挂起条摘图（引用轮前置）");
+  sendText(hqA, "好看吧");
+  await settle();
+  assert.ok(hqLu && hqLu.quoteImg === "/test/aigf_photo/hq0.jpg" && hqLu.quote === "", "编排层 lastUser 传 quoteImg（他引用图说话判定面到位）");
+  assert.ok(capturedExtra.indexOf("他引用了自己发的图片") >= 0, "quoteExtra 图片分支垫底（v1.651 同链）");
+  assert.ok(capturedExtra.indexOf("挂在他发的图片下面") >= 0, "herQuoteSys 图文案：内容对准这张图说");
+  assert.equal(hqA.messages.at(-1).quoteImg, "/test/aigf_photo/hq0.jpg", "流式首帧 aiMsg 已挂图（引用块先于正文，微信观感同 v1.407 口径）");
+  assert.equal(hqA.messages.at(-1).quoteId, hqQMsg.id, "quoteId 指向他的图引用消息（chip 点跳同链）<probe lu=" + JSON.stringify(hqLu) + " qid=" + hqQMsg.id + ">");
+  streams.at(-1).onFinish("真可爱");
+  await settle();
+  const hqLedger = store.loadHistory();
+  assert.equal(hqLedger.at(-1).quoteImg, "/test/aigf_photo/hq0.jpg", "图对称回应随 aiMsg 落账");
+  assert.equal(hqLedger.at(-1).quoteId, hqQMsg.id, "落账 quoteId 同步");
+  assert.equal(hqLedger.at(-1).quote, "", "纯图图注空（quote 只作图注摘字随挂，v1.651 摘图不摘字口径）");
+  hqA.onUnload();
+  store.saveHistory(hqBase.concat([
+    { id: "hq0", role: "user", content: "", imgPath: "/test/aigf_photo/hq0.jpg", ts: Date.now() - 800 }
+  ]));
+  flow.pickHerQuote = () => null; // 不演分支：编排层 null 即零挂载（同条不双演走 smoke 纯函数钉）
+  const hqB = openPage();
+  const hqQMsgB = hqB.messages.find((m) => m.imgPath === "/test/aigf_photo/hq0.jpg");
+  actionSheetPick = "引用";
+  hqB.onUserMsgLongPress({ currentTarget: { dataset: { id: hqQMsgB.id } } });
+  actionSheetPick = null; // 用完清残留：后续收藏用例走索引选点，引用标签不清会劫持 pick
+  sendText(hqB, "再看看");
+  await settle();
+  streams.at(-1).onFinish("嗯");
+  await settle();
+  const hqLedger2 = store.loadHistory();
+  assert.equal(hqLedger2.at(-1).quoteImg, undefined, "不演分支：aiMsg 无 quoteImg（引用块整条不挂）");
+  hqB.onUnload();
+  store.saveHistory(hqBase); // 还原前序账
+  flow.pickHerQuote = hqReal;
+  flow.buildPayload = hqPayload;
+
   // v1.188.0 查找聊天内容（微信搜索结果点按回跳同构）：搜索页→storage 交接→聊天页定位
   const sp = openPage(searchPage);
   sp.onInput({ detail: { value: "打错字" } });
