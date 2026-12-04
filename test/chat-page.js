@@ -1172,6 +1172,83 @@ async function run() {
   assert.deepEqual(store.loadHistory().map((m) => m.content), ["别的"], "照片已不在账：放弃本口落账");
   dp.onUnload();
 
+  // v1.635.0 用户窗口对位落账（账本回同步同族第十钉·写账侧第三员）：窗口这次不是 await 也
+  // 不止定时器，是「用户停在某界面上」——半屏改稿面板、删除确认弹窗、语音合成窗。窗口里另一
+  // 实例（收起悬浮双实例栈）改账，裸存旧镜像整本覆写=另一实例条目蒸发。微信同构：改稿/删除
+  // 是本条自己的事，不动同时段另一边的话。
+  store.saveHistory([{ id: "ed0", role: "user", content: "原文", ts: 1 }, { id: "ed1", role: "ai", content: "改稿回", ts: 2 }]);
+  // 真实链路一：改稿口——改稿窗口里另一实例先落账，新文案按改前三元原位补丁进账
+  const ed = openPage();
+  store.saveHistory(store.loadHistory().concat({ id: "ex1", role: "user", content: "改稿窗口另一实例插话", ts: 3 }));
+  const edMsg = ed.messages.find((m) => m.content === "原文");
+  ed.setData({ editId: edMsg.id, editDraft: "改后文案" });
+  ed.saveEdit();
+  let edLedger = store.loadHistory();
+  assert.equal(edLedger.length, 3, "改稿口对位：另一实例插话不被旧镜像整本覆写蒸发");
+  assert.equal(edLedger.find((m) => m.content === "改后文案").role, "user", "新文案按改前三元原位补丁进账");
+  assert.ok(edLedger.find((m) => m.content === "改稿窗口另一实例插话"), "窗口里另一实例条目原样保留（补丁不重排）");
+  // 账里找不到（面板开着时被清空/被删）：静默取消不落库，不把改稿硬写回不存在的条目
+  store.saveHistory([{ id: "ed2", role: "ai", content: "别的", ts: 9 }]);
+  ed.setData({ editId: edMsg.id, editDraft: "再改一版" });
+  ed.saveEdit();
+  assert.deepEqual(store.loadHistory().map((m) => m.content), ["别的"], "消息已不在账：改稿静默取消");
+  ed.onUnload();
+  // 真实链路二：删除三口——单删（他消息/她回复）原位剔除+批删逐条剔除，确认窗里另一实例
+  // 先落账全保留；弹窗里被清空不落账不硬写回（showModal 桩恒确认）
+  store.saveHistory([
+    { id: "dm0", role: "user", content: "删我A", ts: 1 },
+    { id: "dm1", role: "ai", content: "删我B", ts: 2 },
+    { id: "dm2", role: "ai", content: "留着", ts: 3 }
+  ]);
+  const dm = openPage();
+  store.saveHistory(store.loadHistory().concat({ id: "dx2", role: "user", content: "删除窗口另一实例插话", ts: 4 }));
+  dm.delUserMsg(dm.messages.find((m) => m.content === "删我A"));
+  await settle();
+  let dmLedger = store.loadHistory();
+  assert.deepEqual(dmLedger.map((m) => m.content), ["删我B", "留着", "删除窗口另一实例插话"], "单删口对位：删的那条原位移除，另一实例插话保留");
+  dm.delReply(dm.messages.find((m) => m.content === "删我B"));
+  await settle();
+  dmLedger = store.loadHistory();
+  assert.deepEqual(dmLedger.map((m) => m.content), ["留着", "删除窗口另一实例插话"], "删她回复口同口径（三元原位剔除不覆写）");
+  dm.setData({ multiOpen: true, selCount: 1 });
+  dm.messages.find((m) => m.content === "留着").selected = true;
+  dm.multiDelete();
+  await settle();
+  assert.deepEqual(store.loadHistory().map((m) => m.content), ["删除窗口另一实例插话"], "批删口对位：勾选条原位剔除，账里仅存的另一实例插话保留（旧裸存=镜像整本覆写插话蒸发）");
+  store.saveHistory([{ id: "dm3", role: "ai", content: "清空后新账", ts: 9 }]);
+  const dm2 = openPage();
+  store.saveHistory([]); // 弹窗开着时账被清空
+  dm2.messages.find((m) => m.content === "清空后新账").selected = true;
+  dm2.setData({ multiOpen: true, selCount: 1 });
+  dm2.multiDelete();
+  await settle();
+  assert.deepEqual(store.loadHistory(), [], "弹窗里被清空：批删一条都没找到不落账不硬写回");
+  dm2.onUnload();
+  dm.onUnload();
+  // 真实链路三：语音条口——合成+写盘 await 窗口里另一实例先落账，语音三件套按三元原位补丁
+  store.saveHistory([{ id: "ms0", role: "user", content: "语音底", ts: 1 }, { id: "ms1", role: "ai", content: "语音回", ts: 2 }]);
+  const ms = openPage();
+  store.saveHistory(store.loadHistory().concat({ id: "mx1", role: "user", content: "合成窗口另一实例插话", ts: 3 }));
+  files.writeFile = ({ success }) => success();
+  const tts2 = require("../miniprogram/utils/tts");
+  const realTts2 = tts2.synthesize;
+  tts2.synthesize = async () => new Uint8Array([1, 2, 3]);
+  const msPath = await ms.maybeSpeak(ms.messages.find((m) => m.content === "语音回"), "语音回", true);
+  await settle();
+  assert.ok(msPath, "语音条合成落盘返回路径");
+  const msLedger = store.loadHistory();
+  assert.equal(msLedger.length, 3, "语音条口对位：另一实例插话不被旧镜像整本覆写蒸发");
+  assert.ok(msLedger.find((m) => m.content === "语音回").voicePath, "语音三件套按三元原位补丁进账");
+  assert.ok(msLedger.find((m) => m.content === "合成窗口另一实例插话"), "窗口里另一实例条目原样保留");
+  // 账里找不到（合成窗口里被清空）：放弃本口落账，气泡语音条仍在
+  store.saveHistory([{ id: "ms2", role: "ai", content: "别的", ts: 9 }]);
+  const msPath2 = await ms.maybeSpeak(ms.messages.find((m) => m.content === "语音回"), "语音回", true);
+  assert.ok(msPath2, "放弃落账不影响返回路径（气泡语音条仍在）");
+  assert.deepEqual(store.loadHistory().map((m) => m.content), ["别的"], "消息已不在账：放弃本口落账");
+  tts2.synthesize = realTts2;
+  delete files.writeFile;
+  ms.onUnload();
+
   // 流式守卫：流式中她的回复还没落库，内存是唯一最新——重读会抹掉流式气泡，onShow 跳过同步
   const a2 = openPage();
   sendText(a2, "流式中的话");

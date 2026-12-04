@@ -1970,8 +1970,20 @@ Page({
     m.voicePath = path;
     m.played = false; // 语音未读（v1.521.0，微信未听语音条浅色 同构）：她发的语音未点开前挂未听，播过点亮
     m.voiceSec = Math.max(1, Math.round(text.length / 4)); // TTS 无时长元数据，按字数粗估
+    // 语音条对位落账（v1.635.0，账本回同步同族第十钉·写账侧第三员）：合成+写盘两个 await
+    // （网络秒级起）窗口里另一实例（收起悬浮双实例栈 v1.512.0）可改账，裸存 this.messages
+    // 旧镜像整本覆写=窗口里另一实例的条目蒸发。patch 的是属性不是 content（role/content/
+    // ts 三元恒等），按三元在当前账本原位补丁语音三件套，其余条目原样保留；账里找不到（窗
+    // 口里被清空/被删）放弃本口落账（气泡语音条仍在，回页重装按账本走）
+    const fresh = store.loadHistory() || [];
+    const hit = fresh.findIndex((x) => x && x.role === m.role && x.content === m.content && x.ts === m.ts);
+    if (hit >= 0) {
+      fresh[hit].voicePath = path;
+      fresh[hit].played = false;
+      fresh[hit].voiceSec = m.voiceSec;
+      store.saveHistory(fresh);
+    }
     this.setMessages(this.messages); // 整条重装（v1.405.0）：带 voicePath 的消息不切片，语音气泡必是完整一条
-    store.saveHistory(this.messages);
     return path;
   },
 
@@ -3196,8 +3208,18 @@ Page({
         }
         const idx = this.messages.findIndex((x) => x.id === m.id);
         if (idx < 0) return;
+        // 删除确认窗对位落账（v1.635.0，同 delReply 口）：确认弹窗开着（用户分钟级窗口）
+        // 另一实例（收起悬浮双实例栈 v1.512.0）可改账，裸存 splice 后的 this.messages 整本
+        // 覆写=窗口里另一实例的条目蒸发。按改前三元在当前账本原位删除，其余条目原样保留；
+        // 账里找不到（弹窗里被清空/被删）放弃本口落账——那条消息已不在账里，页面同删即一致
+        const doomed = { role: m.role, content: m.content, ts: m.ts };
+        const fresh = store.loadHistory() || [];
+        const hit = fresh.findIndex((x) => x && x.role === doomed.role && x.content === doomed.content && x.ts === doomed.ts);
         this.messages.splice(idx, 1);
-        store.saveHistory(this.messages);
+        if (hit >= 0) {
+          fresh.splice(hit, 1);
+          store.saveHistory(fresh);
+        }
         this.setMessages(this.messages); // 分页渲染下重装窗口（v1.210.0），时间条重算
         this.refreshPin();
       }
@@ -3456,6 +3478,18 @@ Page({
       this.cancelEdit();
       return;
     }
+    // 改稿窗口对位落账（v1.635.0，账本回同步同族第十钉·写账侧第三员）：半屏改稿面板开着
+    // （打字分钟级窗口）另一实例（收起悬浮双实例栈 v1.512.0）可改账，裸存改后的 this.messages
+    // 旧镜像整本覆写=窗口里另一实例的条目蒸发。定位取改前三元（此处 m 还没动，content 仍是
+    // 旧文案），在当前账本原位补丁新文案+失效三件（语音 chip/译文随旧文字清）；账里找不到
+    // （面板开着时被清空/被删）静默取消不落库——那条消息已经不在账里，不把改稿硬写回旧镜像
+    const origin = { role: m.role, content: m.content, ts: m.ts };
+    const fresh = store.loadHistory() || [];
+    const hit = fresh.findIndex((x) => x && x.role === origin.role && x.content === origin.content && x.ts === origin.ts);
+    if (hit < 0) {
+      this.cancelEdit();
+      return;
+    }
     m.content = draft;
     m.voicePath = "";
     m.translated = "";
@@ -3473,7 +3507,15 @@ Page({
       m.variants[m.variantIndex] = draft;
       patch[path + ".variants"] = m.variants;
     }
-    store.saveHistory(this.messages);
+    // 账本侧同补丁（fresh 条目与内存对象分离，loadHistory 每次重编 id 不能整对象替换——内存态
+    // selected/failed 等页面字段会漏进账本，只补本口该动的字段）
+    fresh[hit].content = draft;
+    fresh[hit].voicePath = "";
+    fresh[hit].translated = "";
+    if (m.variants && m.variantIndex != null && m.variants[m.variantIndex] != null) {
+      fresh[hit].variants = m.variants;
+    }
+    store.saveHistory(fresh);
     this.setData(patch);
   },
 
@@ -3495,8 +3537,19 @@ Page({
         }
         const idx = this.messages.findIndex((x) => x.id === m.id);
         if (idx < 0) return;
+        // 删除确认窗对位落账（v1.635.0，账本回同步同族第十钉·写账侧第三员）：确认弹窗开着
+        // （用户分钟级窗口）另一实例（收起悬浮双实例栈 v1.512.0）可改账，裸存 splice 后的
+        // this.messages 整本覆写=窗口里另一实例的条目蒸发。按改前三元在当前账本原位删除，
+        // 其余条目原样保留；账里找不到（弹窗里被清空/被删）放弃本口落账——那条消息已不在
+        // 账里，页面同删即与账本一致，不把旧镜像硬写回
+        const doomed = { role: m.role, content: m.content, ts: m.ts };
+        const fresh = store.loadHistory() || [];
+        const hit = fresh.findIndex((x) => x && x.role === doomed.role && x.content === doomed.content && x.ts === doomed.ts);
         this.messages.splice(idx, 1);
-        store.saveHistory(this.messages);
+        if (hit >= 0) {
+          fresh.splice(hit, 1);
+          store.saveHistory(fresh);
+        }
         this.setMessages(this.messages); // 分页渲染下重装窗口（v1.210.0），时间条重算
         this.refreshPin(); // 置顶的那条被删：置顶条静默消失（v1.414.0 校验）
       }
@@ -3559,8 +3612,19 @@ Page({
           this.audio.stop();
           this.setData({ playingVoice: "", pausedVoice: "", voiceProg: 0 });
         }
+        // 批删确认窗对位落账（v1.635.0，同 delReply 口）：确认弹窗开着（用户分钟级窗口）
+        // 另一实例（收起悬浮双实例栈 v1.512.0）可改账，裸存 filter 后的 this.messages 整本
+        // 覆写=窗口里另一实例的条目蒸发。勾选条目按改前三元在当前账本逐条原位删除，其余条目
+        // 原样保留；账里一条都没找到（弹窗里被清空/全被删）不落账——不把旧镜像硬写回
+        const doomed = this.messages
+          .filter((m) => m.selected)
+          .map((m) => ({ role: m.role, content: m.content, ts: m.ts }));
         this.messages = this.messages.filter((m) => !m.selected);
-        store.saveHistory(this.messages);
+        if (doomed.length) {
+          const fresh = store.loadHistory() || [];
+          const kept = fresh.filter((x) => !x || !doomed.some((d) => x.role === d.role && x.content === d.content && x.ts === d.ts));
+          if (kept.length !== fresh.length) store.saveHistory(kept);
+        }
         this.setData({ multiOpen: false, selCount: 0 });
         this.setMessages(this.messages); // 分页渲染下重装窗口（v1.210.0），时间条重算
         this.refreshPin(); // 置顶的那条被批量删：置顶条静默消失（v1.414.0 校验）

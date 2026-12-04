@@ -4399,7 +4399,7 @@ asyncTests.push(async function testAiVoice() {
   ok("tts.store-voice", storeSrc.indexOf('TTS_VOICE_KEY = "aigf_tts_voice"') >= 0 && storeSrc.indexOf("loadTtsVoice, saveTtsVoice") >= 0 && storeSrc.indexOf("tts.VOICES.some((x) => x.id === v) ? v : tts.DEFAULT_VOICE") >= 0, "音色独立键即存（同身份预设家族口径），读写都过白名单拦回缺省——旧账无键读回 bella 零迁移");
   ok("tts.settings-ui", settingsSrc.indexOf("onTtsVoiceChange(e)") >= 0 && settingsSrc.indexOf("store.saveTtsVoice(v.id)") >= 0 && settingsSrc.indexOf('require("../../utils/tts")') >= 0 && setWxml.indexOf("她的音色") >= 0 && setWxml.indexOf('bindchange="onTtsVoiceChange"') >= 0, "设置页音色 picker（她发语音行下）：选择即存即生效，聊天/通话同一把嗓");
   ok("tts.wire", src.indexOf('tts.synthesize(text, this.settings.siliconKey || "", store.loadTtsVoice())') >= 0, "聊天页 TTS 调用点传当前音色（自动转链与长按朗读同一处合成）");
-  ok("ts.glue", src.indexOf("this.maybeSpeak(aiMsg, finalText)") >= 0 && src.indexOf("tts.synthesize(text") >= 0 && src.indexOf("if (!text || (!force && !store.loadAiVoice()) || this.unloaded) return null;") >= 0 && src.indexOf('VOICE_DIR + "/v" + Date.now() + ".mp3"') >= 0 && src.indexOf("this.setMessages(this.messages); // 整条重装") >= 0 && src.indexOf("store.saveHistory(this.messages)") >= 0, "finish 成功分支接 maybeSpeak，落 VOICE_DIR（与他共目录）挂气泡后整条重装回存账本（v1.405.0 起带 voicePath 的消息必是完整一条不切片；v1.444.0 起 force 绕开关+返回路径，自动转链不传 force 语义不变）");
+  ok("ts.glue", src.indexOf("this.maybeSpeak(aiMsg, finalText)") >= 0 && src.indexOf("tts.synthesize(text") >= 0 && src.indexOf("if (!text || (!force && !store.loadAiVoice()) || this.unloaded) return null;") >= 0 && src.indexOf('VOICE_DIR + "/v" + Date.now() + ".mp3"') >= 0 && src.indexOf("this.setMessages(this.messages); // 整条重装") >= 0 && src.indexOf("fresh[hit].voicePath = path;") >= 0, "finish 成功分支接 maybeSpeak，落 VOICE_DIR（与他共目录）挂气泡后整条重装（v1.405.0 起带 voicePath 的消息必是完整一条不切片；v1.444.0 起 force 绕开关+返回路径，自动转链不传 force 语义不变；v1.635.0 起落账改对位补丁见 sync.userwin，钉锚随换装移交）");
   ok("ts.silent", src.indexOf("if (!buf || this.unloaded || this._renderIndex[m.id] === undefined) return null;") >= 0 && src.indexOf("text.length / 4") >= 0, "TTS 失败/退出/清空守卫静默不 toast（纯文字照常在），时长按字数粗估");
   ok("ts.wxml", wxml.indexOf("wx:if=\"{{item.msg.voicePath}}\" class=\"voice-chip {{playingVoice === item.msg.id ? 'playing' : (pausedVoice === item.msg.id ? 'paused' : (item.msg.played === false ? 'unread' : ''))}}\"") >= 0, "她方气泡语音条 chip（与他侧共用样式与 playVoice 回放，v1.217.0 起挂播放波纹态；v1.521.0 起挂未听 unread 态——她发的语音未点开前半透明；v1.554.0 起三态 playing/paused 兜底 unread）");
   ok("ts.set", settingsSrc.indexOf("onAiVoice()") >= 0 && settingsSrc.indexOf("store.saveAiVoice(!store.loadAiVoice())") >= 0 && setWxml.indexOf("她发语音") >= 0 && setWxml.indexOf('bindtap="onAiVoice"') >= 0, "设置页开关行点击翻转即存");
@@ -4611,7 +4611,7 @@ asyncTests.push(async function testEditReply() {
 
   ok("ed.menu", src.indexOf('items.push("编辑")') >= 0 && src.indexOf('pick === "编辑"') >= 0 && src.indexOf("onEditMsg(m)") >= 0, "长按菜单非流式出「编辑」，长按菜单→改稿面板");
   ok("ed.open", src.indexOf("onEditMsg(m) {") >= 0 && src.indexOf("editOpen: true, editId: m.id, editDraft: m.content") >= 0 && src.indexOf("onEditInput(e)") >= 0, "面板带原文案打开，textarea 输入进 editDraft");
-  ok("ed.save", src.indexOf("saveEdit() {") >= 0 && src.indexOf("m.content = draft;") >= 0 && src.indexOf("store.saveHistory(this.messages)") >= 0 && src.indexOf('[path + ".content"]: draft') >= 0, "保存改账本落库，气泡路径同步新文案");
+  ok("ed.save", src.indexOf("saveEdit() {") >= 0 && src.indexOf("m.content = draft;") >= 0 && src.indexOf("fresh[hit].content = draft;") >= 0 && src.indexOf('[path + ".content"]: draft') >= 0, "保存改账本原位补丁（v1.635.0 改稿窗口对位见 sync.userwin，钉锚随换装移交），气泡路径同步新文案");
   ok("ed.cascade", src.indexOf('m.voicePath = "";') >= 0 && src.indexOf('m.translated = "";') >= 0 && src.indexOf("m.variants[m.variantIndex] = draft;") >= 0, "语音 chip 与译文随旧文字失效一并清，变体当前选中版同步改");
   ok("ed.guard", src.indexOf("if (!id || !draft || this.unloaded || this.data.streaming)") >= 0 && src.indexOf("if (!m || m.content === draft)") >= 0, "空文案/没改/退出/流式中保存静默取消");
   ok("ed.wxml", wxml.indexOf('class="edit-input"') >= 0 && wxml.indexOf('bindtap="saveEdit"') >= 0 && wxml.indexOf('bindtap="cancelEdit"') >= 0 && wxss.indexOf(".edit-save") >= 0 && wxss.indexOf(".edit-panel") >= 0, "半屏改稿面板（textarea+取消/保存）与样式");
@@ -6455,6 +6455,20 @@ asyncTests.push(async function testV1303() {
       chatSrc.indexOf("x.role === m.role && x.imgPath === m.imgPath") >= 0 &&
       chatSrc.indexOf("fresh[hit].content = desc;") >= 0
   ); // 照片描述口对位落账（v1.634.0 同族）：describeLatestPhoto 识图两个 await（读文件+识图网络）后落账，窗口里另一实例改账裸存 this.messages 整本覆写=另一实例条目蒸发。被改写的是 content 本身（role/content/ts 三元对位不上），照片本体 imgPath 是稳定身份——按 role+imgPath 在当前账本原位补丁描述，其余条目原样保留；账里找不到（清空/被删）放弃本口落账（气泡描述仍在，回页重装按账本走）
+  ok(
+    "sync.userwin",
+    chatSrc.indexOf("语音条对位落账（v1.635.0") >= 0 &&
+      chatSrc.indexOf("fresh[hit].voicePath = path;") >= 0 &&
+      chatSrc.indexOf("改稿窗口对位落账（v1.635.0") >= 0 &&
+      chatSrc.indexOf("fresh[hit].content = draft;") >= 0
+  ); // 用户窗口对位落账·改态两口（v1.635.0，账本回同步同族第十钉·写账侧第三员）：两个「窗口=用户停在某界面上」的改态口——语音条口（maybeSpeak 合成+写盘两个 await 窗口里挂 voicePath/played/voiceSec 三件套）与改稿口（saveEdit 半屏面板打字分钟级窗口里改 content+清语音 chip/译文+同步变体）都在窗口里裸存旧镜像整本覆写=另一实例条目蒸发。补丁口不走 alignLedgerSave（改的是属性/文案不是追加，role/content/ts 三元定位原位补丁，fresh 条目与内存对象分离只补本口字段防 selected/failed 页面字段漏进账本），账里找不到（窗口里被清空/被删）放弃本口落账不硬写回（语音条仍在气泡/改稿静默取消，回页重装按账本走）
+  ok(
+    "sync.userdel",
+    (chatSrc.match(/删除确认窗对位落账（v1.635\.0/g) || []).length >= 2 &&
+      (chatSrc.match(/fresh\.splice\(hit, 1\);/g) || []).length >= 2 &&
+      chatSrc.indexOf("批删确认窗对位落账（v1.635.0") >= 0 &&
+      chatSrc.indexOf("kept.length !== fresh.length) store.saveHistory(kept);") >= 0
+  ); // 用户窗口对位落账·删除三口（v1.635.0 同族）：delUserMsg/delReply 单删与 multiDelete 批删的确认弹窗都是用户分钟级窗口，确认后裸存删完的 this.messages 整本覆写=窗口里另一实例条目蒸发。单删两口按改前三元在当前账本原位删除（fresh.splice），批删口勾选条目按三元逐条剔除（kept，一条都没找到=弹窗里被清空不落账）；账里找不到的放弃本口（页面同删即一致，不把旧镜像硬写回）
 
   // ---- me.*：我的资料（头像昵称）----
   delete storage.aigf_me;
