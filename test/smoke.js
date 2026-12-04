@@ -3754,6 +3754,16 @@ asyncTests.push(async function testHisProfile() {
     const g2 = await reqHp(base + "/profile?since=2000", "GET");
     eq("his.get-since", g2.count, 1);
     eq("his.get-since-fact", g2.facts[0].fact, "他写了一篇关于数据接入的文章");
+    // 撤档通道（v1.614.0）：DELETE /facts?source= 按 source 整源撤——上游整表改数据
+    // （contacts/friends id 重发号）后的幽灵清口；未知 source 幂等 removed=0
+    const d1 = await reqHp(base + "/facts?source=healthlog", "DELETE");
+    eq("his.delete-ok", d1.ok, true);
+    eq("his.delete-removed", d1.removed, 1); // healthlog 同 key 两条幂等后存 1 条，全撤
+    const g3 = await reqHp(base + "/profile", "GET");
+    eq("his.delete-after-count", g3.count, 1);
+    eq("his.delete-after-fact", g3.facts[0].fact, "他写了一篇关于数据接入的文章");
+    const d2 = await reqHp(base + "/facts?source=nosuch", "DELETE");
+    eq("his.delete-absent", d2.removed, 0); // 不存在的源零害
   }
   child.kill();
   fsHp.rmSync(tmp, { recursive: true, force: true });
@@ -6080,6 +6090,34 @@ asyncTests.push(async function testNeonCronWatcher() {
   // 安装器：两条每日任务 + 指向 cmd
   const ps1 = fsCn.readFileSync(rootCn + "/bridge/watchers/install-schedule.ps1", "utf-8");
   ok("cron.ps1", ps1.indexOf("push-neon-task.cmd") >= 0 && ps1.indexOf("/SC DAILY") >= 0 && ps1.indexOf("AIGF push-neon am") >= 0 && ps1.indexOf("AIGF push-neon pm") >= 0);
+
+  // v1.614.0 push-neon 对齐 Neon 重构后 schema：people 基表+变体表 JOIN（contacts 变体
+  // 只剩 tags jsonb 数组、friends 变体只剩 resume，name/description/starred 全在 people），
+  // music_tracks 砍了 created_at/updated_at（SELECT 不带时间列，ts 交 normFact 兜底）——
+  // 昨日上游改表，旧 SELECT 全 500，脚本整挂连 foods 都推不上
+  const pnSrc = fsCn.readFileSync(rootCn + "/bridge/watchers/push-neon.mjs", "utf-8");
+  ok("pn-v2.schema", pnSrc.indexOf("FROM contacts c JOIN people p ON p.id = c.id") >= 0
+    && pnSrc.indexOf("FROM friends f JOIN people p ON p.id = f.id") >= 0
+    && pnSrc.indexOf("SELECT id, title, artist, album, bilibili_url FROM music_tracks ORDER BY id") >= 0
+    && pnSrc.indexOf("t.tags && t.tags.gen") >= 0, "contacts/friends 变体 JOIN people 基表；music_tracks 无时间列；tags 数组拆 gen 世代");
+  // 分段 catch：任一表 SQL 炸不再整脚本退出（旧版 flush 在循环后，炸点前已排队的全丢）
+  ok("pn-v2.catch", pnSrc.indexOf("catch (e) {\n      failed.push(name);") >= 0
+    && pnSrc.indexOf("if (!run) continue;") >= 0
+    && pnSrc.indexOf("部分表失败") >= 0, "逐表 try/catch：失败表进 failed、其余继续推，队列不白排（撤档失败置 null 的表由 !run 跳过）");
+  // --prune=源1,源2：先撤后推的全量镜像（撤在 plan 循环前——「推完再撤」会把凑满 50
+  // 自动 flush 批已插表的新键一起吃掉，首跑实测两源归零）；守卫=plan 成员检查
+  ok("pn-v2.prune", pnSrc.indexOf('args.find((a) => a.startsWith("--prune="))') >= 0
+    && pnSrc.indexOf("await aigf.prune(src)") >= 0
+    && pnSrc.indexOf("planTables.has(table)") >= 0
+    && pnSrc.indexOf("planTables.has(table)") > pnSrc.indexOf("const planTables") && pnSrc.indexOf("const planTables") < pnSrc.indexOf("for (const [name, run] of plan)"), "--prune 在 plan 循环前先撤后推（撤档是唯一 DELETE 写入方，后续 POST 全量镜像），plan 成员守卫：对应表没被选中就不撤，撤档失败则此源本次不推保持原样");
+  const chkPn = cpCn.spawnSync(process.execPath, ["--check", rootCn + "/bridge/watchers/push-neon.mjs"], { encoding: "utf-8" });
+  eq("pn-v2.syntax", chkPn.status, 0);
+  // SDK 撤档口：prune(source) → DELETE /facts?source=（单次请求不重试，失败 {ok:false} 由 caller 决定）
+  const sdkSrc = fsCn.readFileSync(rootCn + "/bridge/sdk/aigf-sdk.js", "utf-8");
+  ok("sdk.prune", sdkSrc.indexOf("function prune(source)") >= 0
+    && sdkSrc.indexOf('method: "DELETE"') >= 0
+    && sdkSrc.indexOf("encodeURIComponent(s)") >= 0
+    && sdkSrc.indexOf("configure, facts, flush, prune") >= 0, "SDK prune：DELETE /facts?source= 撤档通道导出，与 push-neon --prune 配套");
 });
 
 // 巡访页 .json 配置齐全审计（test/pages-tour.js）：路由清单从巡访脚本源码提取，
@@ -7031,6 +7069,7 @@ asyncTests.push(async function testBackup() {
   ok("hf.filter", factsJs.indexOf("g.versions.some((v) => v.fact.indexOf(q) >= 0)") >= 0 && factsWxml.indexOf('bindinput="onQuery"') >= 0, "卷 chips+关键词双通道过滤（v1.441.0 组级）：关键词命中组内任一版本即整组保留（认知演进链掐一半看不见来龙去脉），来源/时间不搜——零加工");
   ok("hf.del", factsJs.indexOf("hisData.removeFact(hisData.loadFacts(), item)") >= 0 && factsJs.indexOf("if (r.ok) hisData.saveFacts(r.list);") >= 0 && factsWxml.indexOf('bindtap="onDelete"') >= 0, "删除单条=真删本地（removeFact 幂等键定位纯函数，ok 才直存），删后 reload 回页即刷新");
   ok("hf.ui", factsWxml.indexOf("还没有——他的项目推送后这里就有了") >= 0 && factsWxss.indexOf(".fact-chip") >= 0 && factsWxss.indexOf(".fact-search") >= 0 && factsWxss.indexOf(".fact-del") >= 0, "空态+卷 chips/搜索框/红字删除样式落位（红字同 multiDelete 家族）");
+  ok("hf.sync", factsJs.indexOf("onSync(e) {") >= 0 && factsJs.indexOf('if (this.data.syncing) return;') >= 0 && factsJs.indexOf('url: base + "/profile"') >= 0 && factsJs.indexOf("hisData.applyProfile(res.data)") >= 0 && factsJs.indexOf("hisData.saveSyncTs(maxTs)") >= 0 && factsWxml.indexOf('bindtap="onSync"') >= 0 && factsWxml.indexOf("从服务端重建") >= 0 && factsWxss.indexOf(".fact-sync.busy") >= 0, "从服务端重建（v1.614.0）：全量拉 /profile 不带 since + applyProfile 整卷替换 + 水位重算落 saveSyncTs——autoSync 的 mergeProfile 是增量合并（factId 只增更），bridge 端撤档后的幽灵事实（上游 id 重发号前的旧键）本地永远清不掉，整卷替换是唯一清口；同步中 busy 灰字防连点，本地删过的条目会被服务端卷回来（重推同事实本来也会再进来，同族语义）");
   ok("hf.his", read("utils/hisData.js").indexOf("function saveFacts(list)") >= 0 && read("utils/hisData.js").indexOf("function removeFact(facts, target)") >= 0 && read("utils/hisData.js").indexOf("f.source === t.source && f.key === t.key && f.fact === t.fact") >= 0, "hisData 配套：saveFacts 直写不动同步水位（删的条目 ts 小于水位不会回拉），removeFact id 优先/退化组合键定位");
   ok("hf.wire", settingsWxml.indexOf('bindtap="onFacts"') >= 0 && settingsWxml.indexOf("他项目推送的真实事实") >= 0 && settingsSrc.indexOf('wx.navigateTo({ url: "/pages/facts/facts" })') >= 0 && settingsSrc.indexOf("factsCount: hisData.loadFacts().length") >= 0, "设置页运行状态新增「他的档案」行（点行进档案页），条数 factsCount 随回页刷新");
   // 按事分组时间线（v1.441.0，mem0 记忆更新历史同构）：同 source+key 多版本是她认知的

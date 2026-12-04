@@ -14,6 +14,7 @@
 //   aigf.facts([{ source: "blog", category: "blog", key: "post:xx", fact: "他写了一篇关于xx的文章" }]);
 //   aigf.facts([...更多...]);
 //   await aigf.flush(); // 脚本收尾时冲一次；进程退不干净也没关系，下次再推幂等补上
+//   await aigf.prune("blog"); // （慎用）按 source 整源撤档——上游整表改数据后配合重推做全量镜像
 //
 // pin：/facts 与 /profile 都要 X-Pin 鉴权（env.AIGF_PIN 或 configure({pin})），
 // 与 contacts/friends/outfit Worker 的 X-Pin 模式同构；本地 server 不校验可带可不带。
@@ -128,4 +129,20 @@ process.on("exit", () => {
   }
 });
 
-module.exports = { configure, facts, flush, _bridge: () => bridge };
+// 撤档（v1.614.0 删除通道）：DELETE /facts?source=x 按 source 整源撤——只增不改
+// 覆盖不了「上游整表改数据」（Neon contacts/friends id 整表重发号，旧键事实同 key
+// 换了人）。配合 push-neon --prune 显式触发；单次请求不重试，失败返回 {ok:false}
+// 由 caller 决定（撤档后紧接 flush 重推，失败即中止本次撤档流程）。
+function prune(source) {
+  const s = String(source || "").trim();
+  if (!s) return Promise.reject(new Error("aigf.prune 需要 source"));
+  return fetch(bridge + "/facts?source=" + encodeURIComponent(s), {
+    method: "DELETE",
+    headers: authHeaders({}),
+    signal: AbortSignal.timeout(8000)
+  })
+    .then((res) => (res.ok ? res.json() : { ok: false, removed: 0 }))
+    .catch(() => ({ ok: false, removed: 0 }));
+}
+
+module.exports = { configure, facts, flush, prune, _bridge: () => bridge };

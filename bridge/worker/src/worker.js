@@ -1,5 +1,6 @@
 // 他的档案 bridge · Cloudflare Worker 版（aigf.tuqingyu.xyz）
-// 与本地 bridge/server.js 同构：POST /facts 幂等、GET /profile?since=、GET /health。
+// 与本地 bridge/server.js 同构：POST /facts 幂等、DELETE /facts?source= 撤档、
+// GET /profile?since=、GET /health。
 // 差异：数据存 D1（facts 表，只增不改）；/facts 与 /profile 需 X-Pin 鉴权（env.AIGF_PIN）。
 // 幂等 id = sha1(source\0key\0fact).slice(0,20)，与本地账本同算法——两端互推不重复。
 import { createHash } from "node:crypto";
@@ -66,6 +67,20 @@ export default {
         added += res.meta.changes || 0;
       }
       return json({ ok: true, added, total: rows.length, rejected });
+    }
+
+    // ---------- 撤档（v1.614.0 删除通道） ----------
+    // 只增不改覆盖不了「上游整表改数据」：Neon contacts/friends 的 id 整表重发号后，
+    // 旧键事实同 key 换了人，幽灵不清她档案永远同页自相矛盾。DELETE /facts?source=x
+    // 按 source 整源撤（Pin 鉴权同 /facts；键级细粒度删除走小程序档案管理页）。
+    // push 默认仍只增不删——全量镜像语义只随 push-neon --prune 显式打开。
+    if (url.pathname === "/facts" && request.method === "DELETE") {
+      const { err } = checkPin(request, env);
+      if (err) return err;
+      const source = String(url.searchParams.get("source") || "").trim().slice(0, 40);
+      if (!source) return json({ error: "需要 ?source=" }, 400);
+      const res = await env.DB.prepare("DELETE FROM facts WHERE source = ?").bind(source).run();
+      return json({ ok: true, removed: res.meta.changes || 0 });
     }
 
     // ---------- 拉取档案 ----------

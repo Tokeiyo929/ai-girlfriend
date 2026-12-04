@@ -32,4 +32,9 @@ assert.match(worker, /shared\/facts\.js/);
 assert.doesNotMatch(worker, /const estimateTokens =/);
 assert.doesNotMatch(worker, /function normFact\(/);
 
+// v1.614.0 撤档通道：DELETE /facts?source= 按 source 整源撤（Pin 鉴权同 /facts），
+// 上游整表改数据（contacts/friends id 重发号）后的幽灵清口；D1 语句精确锚定
+assert.match(worker, /request\.method === "DELETE"/);
+assert.match(worker, /DELETE FROM facts WHERE source = \?/);
+
 console.log("bridge-contract: pass");

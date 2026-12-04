@@ -210,6 +210,23 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  if (req.method === "DELETE" && url.pathname === "/facts") {
+    // 撤档（v1.614.0 删除通道，与 Worker 同构）：?source=x 按 source 整源撤——
+    // 只增不改覆盖不了「上游整表改数据」（Neon contacts/friends id 重发号，旧键
+    // 换了人）。push 默认仍只增不删，全量镜像语义只随 push-neon --prune 显式打开。
+    const source = String(url.searchParams.get("source") || "").trim().slice(0, 40);
+    if (!source) {
+      send(res, 400, { ok: false, error: "需要 ?source=" });
+      return;
+    }
+    const all = loadAll();
+    const kept = all.filter((f) => f.source !== source);
+    const removed = all.length - kept.length;
+    ensureDataFile();
+    fs.writeFileSync(DATA_FILE, kept.map((f) => JSON.stringify(f)).join("\n") + (kept.length ? "\n" : ""), "utf8");
+    send(res, 200, { ok: true, removed });
+    return;
+  }
   if (req.method === "GET" && url.pathname === "/profile") {
     // ?since= 增量：只回 ts >= since 的事实（首次全量不传 since）
     const since = Number(url.searchParams.get("since")) || 0;

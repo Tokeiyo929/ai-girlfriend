@@ -9,6 +9,9 @@
 //   [--foods|--quotes|--ingredients|--categories|--contacts|--friends|--outfits|
 //    --garments|--outfit-garments|--outfit-inspirations|--music|--resume|--tracks]
 //                                只推指定表（缺省全推）
+//   [--prune=源1,源2]            推完先撤再重推的源（DELETE /facts?source=，v1.614.0 删除
+//                                通道）——上游整表改数据（如 contacts/friends id 重发号）后
+//                                清旧键幽灵用；只撤对应表本次推成功的源，缺省不撤任何东西
 // 公网直连被干扰时走代理：NODE_USE_ENV_PROXY=1 HTTPS_PROXY=http://127.0.0.1:7897 node ...
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
@@ -31,7 +34,9 @@ const sql = neon(DATABASE_URL);
 
 const args = process.argv.slice(2);
 const local = args.includes("--local");
-const only = new Set(args.filter((a) => a.startsWith("--") && a !== "--local").map((a) => a.slice(2)));
+// --prune= 是撤档开关不是表白名单（v1.614.0）：不排除会把表名白名单吞成只剩
+// "prune=..."，全表 want() 为 false 一条都不推（首跑实测 pushed: 0 + 撤档全跳过）
+const only = new Set(args.filter((a) => a.startsWith("--") && a !== "--local" && !a.startsWith("--prune=")).map((a) => a.slice(2)));
 const want = (name) => only.size === 0 || only.has(name);
 
 if (local) {
@@ -102,28 +107,35 @@ async function pushFactsFromQuotes() {
   return facts.length;
 }
 
-// ---- contacts-app：族记家人 ----
+// ---- contacts-app：族记家人（v1.614.0 对齐重构后 schema：people 基表+contacts 变体
+// JOIN——公共字段全搬进 people（name/description/starred/added_at），contacts 变体只剩
+// tags；tags 现是 jsonb 数组 [{tags:{pa,sp,gen,zid}}]，gen=世代有值才写，缺就不提；
+// updated_at 已砍，ts 交 normFact 兜底）----
 async function pushFactsFromContacts() {
-  const rows = await sql`SELECT id, remark, nickname, description, tags, updated_at FROM contacts ORDER BY id`;
+  const rows = await sql`SELECT p.id, p.name, p.description, c.tags FROM contacts c JOIN people p ON p.id = c.id ORDER BY p.id`;
   const facts = rows.map((r) => {
-    const who = r.remark || r.nickname || "";
-    const gen = r.tags && r.tags.gen ? `（第${r.tags.gen}代）` : "";
+    const who = String(r.name || "").trim();
+    const tags = Array.isArray(r.tags) ? r.tags : [];
+    const gen = tags.map((t) => t && t.tags && t.tags.gen).find((g) => g != null && g !== "");
+    const genText = gen ? `（第${gen}代）` : "";
     const desc = String(r.description || "").trim();
-    const fact = `他的家人${who}${gen}${desc ? `：${desc}` : ""}`;
-    return { source: "contactapp", category: "contact", key: "contact:" + r.id, fact, ts: r.updated_at ? new Date(r.updated_at).getTime() : undefined };
+    const fact = `他的家人${who}${genText}${desc ? `：${desc}` : ""}`;
+    return { source: "contactapp", category: "contact", key: "contact:" + r.id, fact };
   });
   aigf.facts(facts);
   return facts.length;
 }
 
-// ---- friends-app：微信好友 ----
+// ---- friends-app：微信好友（v1.614.0 对齐重构后 schema：people 基表+friends 变体
+// JOIN——name/starred 在 people，变体只剩 resume（原 prefix 迁来的一句话简介，
+// description 空时补位）；updated_at 已砍，ts 交 normFact 兜底）----
 async function pushFactsFromFriends() {
-  const rows = await sql`SELECT id, remark, nickname, description, starred, updated_at FROM friends ORDER BY id`;
+  const rows = await sql`SELECT p.id, p.name, p.description, p.starred, f.resume FROM friends f JOIN people p ON p.id = f.id ORDER BY p.id`;
   const facts = rows.map((r) => {
-    const who = r.remark || r.nickname || "";
-    const desc = String(r.description || "").trim();
-    const fact = `他有一位朋友${who}${desc ? `：${desc}` : ""}${r.starred ? "，是他的星标朋友" : ""}`;
-    return { source: "friendsapp", category: "social", key: "friend:" + r.id, fact, ts: r.updated_at ? new Date(r.updated_at).getTime() : undefined };
+    const who = String(r.name || "").trim();
+    const brief = String(r.description || "").trim() || String(r.resume || "").trim();
+    const fact = `他有一位朋友${who}${brief ? `：${brief}` : ""}${r.starred ? "，是他的星标朋友" : ""}`;
+    return { source: "friendsapp", category: "social", key: "friend:" + r.id, fact };
   });
   aigf.facts(facts);
   return facts.length;
@@ -221,15 +233,16 @@ async function pushFactsFromOutfitInspirations() {
   return facts.length;
 }
 
-// ---- MyFood music_tracks：收藏的歌（词/封面/播放地址等媒体列不入事实）----
+// ---- MyFood music_tracks：收藏的歌（v1.614.0：created_at/updated_at 已砍，无时间列
+// ts 交 normFact 兜底；词/封面/播放地址等媒体列不入事实）----
 async function pushFactsFromMusic() {
-  const rows = await sql`SELECT id, title, artist, album, bilibili_url, created_at FROM music_tracks ORDER BY id`;
+  const rows = await sql`SELECT id, title, artist, album, bilibili_url FROM music_tracks ORDER BY id`;
   const facts = rows.map((r) => {
     let fact = `他收藏的歌「${r.title}」`;
     if (r.artist) fact += `——${r.artist}`;
     if (r.album) fact += `（专辑《${r.album}》）`;
     if (r.bilibili_url) fact += `，B 站有`;
-    return { source: "myfood", category: "misc", key: "music:" + r.id, fact, ts: r.created_at ? new Date(r.created_at).getTime() : undefined };
+    return { source: "myfood", category: "misc", key: "music:" + r.id, fact };
   });
   aigf.facts(facts);
   return facts.length;
@@ -263,6 +276,14 @@ async function pushFactsFromTracks() {
   return facts.length;
 }
 
+// 表名 → facts.source 映射（--prune 的撤档单位是 source；对应表推成功才许撤）
+const SOURCE_OF = {
+  foods: "myfood", quotes: "myfood", ingredients: "myfood", categories: "myfood", music: "myfood",
+  contacts: "contactapp", friends: "friendsapp",
+  outfits: "outfitscorer", garments: "outfitscorer", "outfit-garments": "outfitscorer", "outfit-inspirations": "outfitscorer",
+  resume: "resume", tracks: "track"
+};
+
 async function main() {
   const plan = [
     ["foods", want("foods") && pushFactsFromFoods],
@@ -280,15 +301,54 @@ async function main() {
     ["tracks", want("tracks") && pushFactsFromTracks],
   ].filter(([, run]) => run);
 
+  // --prune=源1,源2（v1.614.0）：先撤后推的全量镜像——必须在 plan 循环之前 DELETE。
+  // 原实现「推完再撤」是错的：凑满 50 条的自动 flush 批是 fire-and-forget，DELETE
+  // 执行时批早已 POST 进表，整源一撤连本次新键一起吃掉（首跑实测 contactapp/friendsapp
+  // 归零，D1 底账可查）——只有先撤干净，后续全部 POST 才是唯一写入方。守卫改为 plan
+  // 成员检查：对应表本次没被选中（want 为 false）就不撤；表 SQL 推炸只是临时空档，
+  // 下次幂等补推，比「撤掉已推成功的数据」的永久丢失轻。
+  const pruneArg = args.find((a) => a.startsWith("--prune="));
+  if (pruneArg) {
+    // "--prune=".length 是 8（首跑 slice(7) 拿成 "=contactapp" 撤了个不存在的源）
+    const planTables = new Set(plan.map(([name]) => name));
+    for (const src of pruneArg.slice(8).split(",").map((s) => s.trim()).filter(Boolean)) {
+      const table = Object.keys(SOURCE_OF).find((t) => SOURCE_OF[t] === src);
+      if (!table || !planTables.has(table)) {
+        console.error(`[aigf] prune ${src}: 跳过（对应表本次没被选中，不动库）`);
+        continue;
+      }
+      const r = await aigf.prune(src);
+      console.log(`[aigf] prune ${src}: ${r.ok ? `removed ${r.removed}` : "失败——中止本次撤档（跳过撤档，避免两头空档）"}`);
+      if (!r.ok) {
+        // 撤档失败还继续推会「旧账没清干净就叠新账」——幽灵清不掉，宁可这次不推此源
+        plan.forEach(([, run], i) => { if (SOURCE_OF[plan[i][0]] === src) plan[i][1] = null; });
+      }
+    }
+  }
+
+  // 分段 catch（v1.614.0）：原来任一表 SQL 炸全脚本退出，flush 在循环之后——
+  // 炸点前已排队的表全丢进程内，炸点后的表压根没跑。改跳过续推，队列不白排。
+  const failed = [];
   let total = 0;
   for (const [name, run] of plan) {
-    const n = await run();
-    total += n;
-    console.log(`[aigf] ${name}: ${n} facts queued`);
+    if (!run) continue;
+    try {
+      const n = await run();
+      total += n;
+      console.log(`[aigf] ${name}: ${n} facts queued`);
+    } catch (e) {
+      failed.push(name);
+      console.error(`[aigf] ${name}: 推送失败（跳过，其余继续）——`, e.message);
+    }
   }
+
   const ok = await aigf.flush();
   if (!ok) {
     console.error("[aigf] 推送失败（队列还回进程内已丢，下次再推幂等补上）——检查 bridge/代理");
+    process.exit(1);
+  }
+  if (failed.length) {
+    console.error(`[aigf] 部分表失败：${failed.join("、")}（其余已推，下次再推幂等补上）`);
     process.exit(1);
   }
   console.log("[aigf] neon facts pushed:", total);

@@ -1,4 +1,5 @@
 const hisData = require("../../utils/hisData");
+const http = require("../../platform/http");
 
 // 他的档案管理页（v1.440.0 起建，v1.441.0 升按事分组时间线，mem0 记忆更新历史同构，
 // v1.437 记忆页姊妹篇）：她了解的他此前只有设置页同步入口——2176 条事实整本黑箱，问出
@@ -13,7 +14,8 @@ Page({
     cats: [],
     activeCat: "全部",
     query: "",
-    list: []
+    list: [],
+    syncing: false
   },
 
   onShow() {
@@ -80,5 +82,38 @@ Page({
     const r = hisData.removeFact(hisData.loadFacts(), item);
     if (r.ok) hisData.saveFacts(r.list);
     this.reload();
+  },
+
+  // 从服务端重建（v1.614.0）：全量拉 /profile（不带 since）+ applyProfile 整卷替换，
+  // 水位一起重算——autoSync 的 mergeProfile 是增量合并（按 factId 只增更），bridge 端
+  // 撤掉的幽灵事实（如 Neon id 重发号前的旧键）本地永远删不掉，整卷替换是唯一清口。
+  // 语义在此页明示：以服务端为准，本地手动删过的条目会被服务端卷回来（他项目重推
+  // 同事实本来也会再进来，同族语义）。成功后落水位，后续 autoSync 照旧增量。
+  onSync(e) {
+    if (this.data.syncing) return;
+    this.setData({ syncing: true });
+    const base = hisData.loadBridgeBase();
+    const pin = hisData.loadBridgePin();
+    http.request({
+      url: base + "/profile",
+      method: "GET",
+      header: pin ? { "X-Pin": pin } : {},
+      timeout: 10000,
+      success: (res) => {
+        this.setData({ syncing: false });
+        const ok = res.statusCode === 200 && hisData.applyProfile(res.data);
+        wx.showToast({ title: ok ? "已按服务端重建" : "同步失败——检查地址/PIN", icon: "none" });
+        if (ok) {
+          const list = hisData.loadFacts();
+          const maxTs = list.reduce((m, f) => Math.max(m, f.ts || 0), 0);
+          if (maxTs) hisData.saveSyncTs(maxTs);
+          this.reload();
+        }
+      },
+      fail: () => {
+        this.setData({ syncing: false });
+        wx.showToast({ title: "同步失败——连不上 bridge", icon: "none" });
+      }
+    });
   }
 });

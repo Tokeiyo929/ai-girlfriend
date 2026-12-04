@@ -29,6 +29,18 @@
   color: var(--weui-FG-0);
 }
 
+/* 从服务端重建（v1.614.0）：与搜索框同行行尾，色随 toggle 链接同款品牌色 */
+.fact-sync {
+  font-size: 26rpx;
+  color: var(--wx-brand);
+  padding-left: 16rpx;
+  flex-shrink: 0;
+}
+
+.fact-sync.busy {
+  color: var(--wx-fg-weak);
+}
+
 .fact-cell {
   align-items: flex-start;
 }
