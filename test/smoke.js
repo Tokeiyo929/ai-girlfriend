@@ -4079,7 +4079,7 @@ asyncTests.push(async function testRegenerate() {
   // v1.578.0 纯文本回复才出重新生成/继续：媒体/卡牌条不收进变体库——「[表情]」「[视频]」
   // 裸占位滑回旧变体时 m.content=variants[idx] 写回文本气泡并落账进模型上下文（v1.577 同家族）
   ok("rg.text-only", src.indexOf('const isTextReply = !m.sticker && !m.imgPath && !m.voicePath && !m.videoPath && !isCardMsg(m);') >= 0 && src.indexOf('if (last && last.id === m.id && isTextReply) items.push("继续")') >= 0, "重新生成/继续同守卫 isTextReply（媒体/卡牌条不出）：占位不冒充可续写/可变体文本，她的 TTS 语音滑回只剩转写文音频丢失，媒体回复没有纯文本变体语义");
-  ok("rg.resend", (src.indexOf("const history = this.messages.slice(0, -1);") >= 0 && src.indexOf("store.saveHistory(history);") >= 0 && src.indexOf("this.requestAi(history);") >= 0) || (src.indexOf("prepareRegeneration") >= 0 && session.indexOf("history: list.slice(0, -1)") >= 0 && src.indexOf("store.saveHistory(next.history);") >= 0));
+  ok("rg.resend", (src.indexOf("const history = this.messages.slice(0, -1);") >= 0 && src.indexOf("store.saveHistory(history);") >= 0 && src.indexOf("this.requestAi(history);") >= 0) || (src.indexOf("prepareRegeneration") >= 0 && session.indexOf("history: list.slice(0, -1)") >= 0 && src.indexOf("this.requestAi(next.history);") >= 0 && src.indexOf("摘原回复前先读当下账本") >= 0)); // v1.641.0 账本写入锚随对位摘除换装移交（见 sync.regen-align）
   const wxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf-8");
   ok("rg.wxml-hook", wxml.indexOf('bindlongpress="onAiMsgLongPress"') >= 0 && wxml.indexOf('bindlongpress="onUserMsgLongPress"') >= 0); // 她的走菜单，他的走复制/撤回菜单
 });
@@ -6563,6 +6563,18 @@ asyncTests.push(async function testV1303() {
         fav639.indexOf("i = locateFav(favs, index, snap);") >= 0;
     })()
   ); // 窗前下标盲用收编（v1.639.0，账本回同步同族第十四钉·跨域第二员：聊天账本→朋友圈评论区+收藏账本）：v1.618 背景/v1.624 内容态/v1.626 草稿/v1.630 勾选/v1.631 清空挂账/v1.632 搜索跳转/v1.633 回复轮四口/v1.634 先入账+未接听+识图十口/v1.635 用户窗口五口/v1.636 改态五口/v1.637 他侧发送十三口之后写账侧收官、v1.638 记忆提炼结算口（跨域第一员）之后，全仓账本域「读→窗→save」链再无整本覆写位，但还有八个口的窗前下标盲用同根：朋友圈评论区与收藏账本的单点改口不吃整本覆写（落账函数本就 load→单点改→save），但身份锚是窗前下标——她的动态删评论/楼中楼回复（确认弹窗与回复输入框分钟级窗，各两调用位）、我的动态删自己的回复/楼主删她的评论（确认弹窗分钟级窗）、收藏笔记改条（编辑面板分钟级窗）/长按删除（确认弹窗分钟级窗）。窗里另一实例增删条目则窗前 idx 错位：盲删错行（把别人的楼删了/把插话删了）、回复贴错楼（reply:1 guard 恰好还放行）、改条改错、splice 越界炸页。修法（零新机制，快照对位同族换形）：长按/点回复/开面板时抓身份快照（评论区 {text,at|ts,reply} 全同才算同条；收藏 savedAt 创建戳不动+旧条 role+content+ts 三元兜底，v1.632 搜索跳转同款），确认/保存/发送时原位全同直接用、否则向外就近重定位，找不到（窗里已被删/整表清了）放弃本口不硬删错行不落错楼不硬写（改条 toast 后 refresh 回显当下账，放弃落账 v1.635 同款）；收藏快照对位 helper locateFav 原位向外扩找，评论区共用 sameCmt/relocCmt（feed 与 momentsMine 各一份，字段 at/ts 各按自家账形）。边界：snap 缺省走旧盲下标（老调用兼容）、她侧楼中楼回复注入（momentsMine.addReply 无下标口）与搜索过滤无关的页面展示态原样、八口页面动作语义不变（只换定位姿势）
+  ok(
+    "sync.regen-align",
+    chatSrc.indexOf("摘原回复前先读当下账本") >= 0 &&
+      chatSrc.indexOf('x.role === "ai" && x.content === m.content && x.ts === m.ts') >= 0 &&
+      chatSrc.indexOf("if (hit >= 0) store.saveHistory(fresh.slice(0, hit).concat(fresh.slice(hit + 1)));") >= 0 &&
+      chatSrc.indexOf("store.saveHistory(next.history);") < 0
+  ); // 重答口对位摘除（v1.641.0，账本回同步同族第十六处漂移·聊天域回锅续钉）：长按重答开局摘原回复此前拿窗前镜像 prepareRegeneration 的 slice(0,-1) 整本覆写——v1.637 收官声明（残余 saveHistory 位全为对位/补丁/剔除形状）漏网的镜像截断位：页面开着时另一实例（收起悬浮双实例栈 v1.512.0）落的账（未接听灰字/结算落定）被整本冲掉，且清空后重答会把整本旧镜像复活进账本（v1.633 发送口清空口径=只本轮重入账）。修法（零新机制，对位同族换形）：fresh 里 role/content/ts 三元倒序定位（页尾这条=最近一次同文，同 alignLedgerSave 扫描方向）原位摘除单条，另一实例条目保留在摘除位之后；找不到（原回复已被别家撤回/账已清）放弃本口落账（v1.636 找不到不硬写口径），新回复由落定对位接账本末尾。requestAi 仍传窗前镜像历史：变体 turnId/落定锚（prev.id===turnId）依赖镜像序，单实例语义不变
+  ok(
+    "sync.retry-fresh",
+    chatSrc.indexOf("this.requestAi(store.loadHistory() || []);") >= 0 &&
+      chatSrc.indexOf("const history = this.messages.slice(0, this.messages.indexOf(m));") < 0
+  ); // 失败气泡重试口删裸存（v1.641.0 同族·第二口）：失败气泡从未落库（store.saveHistory 滤 failed，v1.633 已钉「账本里没有要删的东西」），窗前镜像 slice(0, indexOf(m)) 整本覆写只为删一条账里没有的条目=纯遗留覆写位——镜像龄窗里另一实例落的账整本被冲掉，老失败气泡混在中间时其后成功消息也整段蒸发（截断覆写的另一面）。修法（零新机制，一行删写）：重试上下文改传当下账本（v1.633 发送口「即见即入」口径），顺带不再把历史失败气泡混进 LLM 上下文；页面态由 setMessages 从账本换装（view=账）
 
   // ---- me.*：我的资料（头像昵称）----
   delete storage.aigf_me;

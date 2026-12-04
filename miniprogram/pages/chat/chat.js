@@ -1587,9 +1587,13 @@ Page({
     this._bubbleTapId = id;
     const m = this.messages.find((x) => x.id === id);
     if (m && m.role === "ai" && m.failed && this.checkApiKey()) {
-      const history = this.messages.slice(0, this.messages.indexOf(m));
-      store.saveHistory(history);
-      this.requestAi(history);
+      // v1.641.0 账本回同步同族（窗前旧镜像截断覆写收编）：重试口删裸存——失败气泡从未
+      // 落库（store.saveHistory 滤 failed，v1.633 已钉「账本里没有要删的东西」），窗前镜像
+      // slice(0, indexOf(m)) 整本覆写只为删一条账里没有的条目，纯遗留覆写位：镜像龄窗里
+      // 另一实例（收起悬浮双实例栈 v1.512.0）落的账被整本冲掉，且老失败气泡混在中间时
+      // 其后成功消息也整段蒸发。重试上下文改传当下账本（v1.633 发送口「即见即入」口径），
+      // 顺带不再把历史失败气泡混进 LLM 上下文；页面态由 setMessages 从账本换装（view=账）
+      this.requestAi(store.loadHistory() || []);
     }
   },
 
@@ -3987,7 +3991,19 @@ Page({
     const next = chatSession.prepareRegeneration(this.messages, m);
     if (!next) return;
     this._variantsPending = next.variantsPending;
-    store.saveHistory(next.history);
+    // v1.641.0 账本回同步同族（窗前旧镜像截断覆写收编）：摘原回复前先读当下账本，
+    // role/content/ts 三元（v1.633 对位口径，账本无稳定 id）倒序定位（页尾这条=最近一次
+    // 同文，同 alignLedgerSave 扫描方向）原位摘除——页面开着时另一实例落的账保留在摘除位
+    // 之后，不再被窗前镜像 slice(0,-1) 整本覆写冲掉；找不到（原回复已被别家撤回/账已清）
+    // 放弃本口落账（v1.636 找不到不硬写口径），新回复由落定对位接账本末尾。requestAi 仍传
+    // 窗前镜像历史：变体 turnId/落定锚依赖镜像序，单实例语义不变
+    const fresh = store.loadHistory() || [];
+    let hit = -1;
+    for (let i = fresh.length - 1; i >= 0; i -= 1) {
+      const x = fresh[i];
+      if (x && x.role === "ai" && x.content === m.content && x.ts === m.ts) { hit = i; break; }
+    }
+    if (hit >= 0) store.saveHistory(fresh.slice(0, hit).concat(fresh.slice(hit + 1)));
     this.requestAi(next.history);
   },
 
