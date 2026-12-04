@@ -738,6 +738,31 @@ async function run() {
   mp.onUnload();
   store.saveHistory(mpBase); // 还原前序账，不把用例桩消息留给后序用例
 
+  // v1.655.0 置顶条条上 ✕ 取消（微信置顶条右端 ✕ 同构）：置顶的消息滚出分页窗口（几百条
+  // 前）或已删时，取消置顶原本要两跳——点条跳过去再长按菜单取消（已删时原菜单不可用）；
+  // 微信点 ✕ 一下就走。取消链与长按菜单「取消置顶」同款三行（unpinCurrent 抽链共用），
+  // catchtap 防冒泡（点 ✕ 不能当点条触发跳转闪烁）
+  const upBase = store.loadHistory(); // 只追加不整本换装：收场还原不冲前序账
+  store.saveHistory(upBase.concat([
+    { id: "up1", role: "user", content: "置顶条取消用例", ts: Date.now() - 1000 }
+  ]));
+  const up = openPage();
+  const upMsg = up.messages.find((m) => m.content === "置顶条取消用例"); // onLoad 重排 id，按 content 定位
+  up.togglePin(upMsg);
+  assert.equal(store.loadPin(), upMsg.ts, "前置：置顶挂上");
+  const realToast = global.wx.showToast;
+  const toasts = [];
+  global.wx.showToast = ({ title }) => { toasts.push(title); };
+  up.unpinCurrent();
+  assert.equal(store.loadPin(), 0, "✕ 取消清 savePin");
+  assert.equal(up.data.pinId, "", "✕ 取消置顶条收起");
+  assert.equal(up.data.pinPreview, "", "✕ 取消预览字清");
+  assert.deepEqual(toasts, ["已取消置顶"], "✕ 取消出 toast（微信点一下就走同款）");
+  assert.ok(!up.data.flashId, "✕ 不触发跳转闪烁（catchtap 防冒泡，unpinCurrent 不走 onPinJump 链）");
+  global.wx.showToast = realToast; // 收场撤 mock
+  up.onUnload();
+  store.saveHistory(upBase); // 还原前序账，不把用例桩消息留给后序用例
+
   // v1.187.0 长按自己的消息 → 撤回（微信原生 2 分钟撤回同构）：灰字留账本，不挖洞
   sendText(page, "打错字了");
   await settle();

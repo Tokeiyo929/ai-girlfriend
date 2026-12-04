@@ -3417,14 +3417,23 @@ Page({
   // 账本存 ts（跨会话稳定），页态 pinId 存会话消息 id（scroll-into-view 锚点用）
   togglePin(m) {
     if (store.loadPin() === m.ts) {
-      store.savePin(0);
-      this.setData({ pinId: "", pinPreview: "" });
-      wx.showToast({ title: "已取消置顶", icon: "none" });
+      this.unpinCurrent(); // 取消链同置顶条 ✕（v1.655.0 unpinCurrent 抽链）
       return;
     }
     store.savePin(m.ts);
     this.setData({ pinId: m.id, pinPreview: previewOf(m) || "[消息]" });
     wx.showToast({ title: "已置顶", icon: "none" });
+  },
+
+  // 置顶条 ✕ 直接取消（v1.655.0，微信置顶条右端 ✕ 同构）：置顶的消息滚出分页窗口（几百条
+  // 前）时取消置顶要两跳——点条跳过去再长按菜单取消，消息被删后更没有原菜单可用（refreshPin
+  // 静默清账兜底救的是孤儿不是主动取消）；微信点 ✕ 一下就走。取消链与长按菜单「取消置顶」
+  // 同款三行（savePin(0)+置顶条收+toast），零确认（微信 ✕ 点一下即取消同款），catchtap 不冒
+  // 泡出 onPinJump
+  unpinCurrent() {
+    store.savePin(0);
+    this.setData({ pinId: "", pinPreview: "" });
+    wx.showToast({ title: "已取消置顶", icon: "none" });
   },
 
   // 点置顶条跳原文：目标在分页窗口外先扩窗再锚定（revealIndex，引用跳转同款）；重复点

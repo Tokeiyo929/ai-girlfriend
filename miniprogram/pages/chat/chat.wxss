@@ -1946,6 +1946,17 @@
   font-size: 26rpx;
   color: #555;
 }
+/* 置顶条 ✕（v1.655.0，微信置顶条右端 ✕ 同构）：hit 区放宽好点，灰叉不抢预览焦点 */
+.pin-x {
+  flex-shrink: 0;
+  margin-left: 12rpx;
+  padding: 8rpx;
+}
+.pin-x-ico {
+  display: block;
+  width: 26rpx;
+  height: 26rpx;
+}
 
 /* 纪念日提醒条（v1.443.0，倒数日 App 桌面小组件同构）：pin-bar 同家族形态，当天绿
    （--wx-brand 同 days 页 .day-today）、临近橙（WeUI ORANGE）；暗色走 token 自适配 */

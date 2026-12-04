@@ -6722,6 +6722,11 @@ asyncTests.push(async function testHerPin() {
     return pi >= 0 && pj > pi ? chjs.slice(pi, pj) : "";
   })();
   ok("pn.sticker", pvBody.indexOf('if (m.sticker) return (m.content || "").trim() || "[表情]";') >= 0 && pvBody.indexOf('if (m.imgPath) return "[图片]";') > pvBody.indexOf("if (m.sticker)"), "previewOf imgPath 分支前插 sticker 分支，占位字「[表情]」配文透传");
+  // 置顶条条上取消 ✕（v1.655.0，微信置顶条右端 ✕ 同构）：置顶的消息滚出分页窗口（几百条
+  // 前）或已删时，取消置顶原本要两跳（点条跳过去→长按菜单取消，已删时原菜单不可用只剩
+  // refreshPin 孤儿兜底），微信点 ✕ 一下就走；取消链 savePin(0)+条收+toast 与长按菜单
+  // 「取消置顶」同款三行，catchtap 防冒泡（点 ✕ 不能当点条触发跳转）
+  ok("pn.unpin", chjs.indexOf("unpinCurrent()") >= 0 && /unpinCurrent\(\)\s*\{[^}]*store\.savePin\(0\)/.test(chjs) && chjs.indexOf("已取消置顶") >= 0 && chxml.indexOf('catchtap="unpinCurrent"') >= 0 && chxml.indexOf('class="pin-x"') >= 0 && chxss.indexOf(".pin-x") >= 0 && chxss.indexOf(".pin-x-ico") >= 0);
 });
 
 
