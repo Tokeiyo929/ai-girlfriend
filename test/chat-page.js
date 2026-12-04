@@ -5,6 +5,7 @@ const flow = require("../miniprogram/utils/chatFlow");
 const ai = require("../miniprogram/utils/ai");
 const store = require("../miniprogram/utils/store");
 const reminder = require("../miniprogram/utils/reminder"); // v1.650.0 语音条提醒运行时用例（onRemind 通用链落库断言）
+const { label: timeLabel } = require("../miniprogram/utils/timeGroup"); // v1.656.0 滚动时间胶囊（断言与页面同措辞域）
 
 const storage = new Map();
 const streams = [];
@@ -20,6 +21,7 @@ let lastSheetItems = null;
 let clip = "";
 let navCalls = []; // navigateTo 录音（v1.528.0 拍一拍退役后头像单击直进资料卡，导航可见才可断言）
 let previewCalls = []; // previewMedia 录音（v1.651.0 引用缩略图点开原图走 onPreviewImg 全段连滑）
+let queryStubs = null; // SelectorQuery 桩（v1.656.0 滚动时间胶囊用例投喂）：{ rects: [内容 top...], scroll: scrollTop }
 const files = {
   readdir: ({ dirPath, success }) => success({ files: [...savedFiles].filter((p) => p.indexOf(dirPath + "/") === 0).map((path) => path.split("/").pop()) }),
   unlink: ({ filePath }) => savedFiles.delete(filePath),
@@ -53,6 +55,15 @@ global.wx = {
   setClipboardData: ({ data }) => { clip = data; },
   chooseMedia: ({ success }) => success({ tempFiles: [{ tempFilePath: "/tmp/photo" }] }),
   previewMedia: ({ urls }) => { previewCalls.push(urls.map((u) => u.url)); }, // v1.547.0 现代 viewer mock（引用缩略图用例断言）
+  // 节点查询桩（v1.656.0 滚动时间胶囊）：selectAll(".row")→rects、select(".chat-scroll")→scrollOffset，
+  // exec 同步回调按调用序回 [rects, {scrollTop}]，queryStubs 未投喂时空桩（rects 空走弃用分支不炸）
+  createSelectorQuery: () => ({
+    in() { return this; },
+    selectAll() { return this; },
+    select() { return this; },
+    fields() { return this; },
+    exec(cb) { const s = queryStubs || { rects: [], scroll: 0 }; cb([s.rects.map((t) => ({ top: t })), { scrollTop: s.scroll }]); }
+  }),
   getImageInfo: ({ success }) => success({ type: "png" }),
   compressImage: ({ src, success }) => success({ tempFilePath: src }),
   // 语音消息（v1.206.0）：录音管理器单例 mock，start/stop 落录供页面流程用
@@ -762,6 +773,33 @@ async function run() {
   global.wx.showToast = realToast; // 收场撤 mock
   up.onUnload();
   store.saveHistory(upBase); // 还原前序账，不把用例桩消息留给后序用例
+
+  // v1.656.0 滚动时间胶囊（微信聊天页快速滚动→居中时间泡 同构）：回看长会话视口没日期条，
+  // 滚动中取视口上 1/3 处那条消息的时间（timeGroup label 同措辞），停驻 800ms 淡出；
+  // 贴底跟随不出（最新时间就在末尾时间条里，微信同款不弹）；指纹绑定缓存——流式/扩窗/
+  // 删改换指纹，节点序不齐弃用不显示（不拿错位坐标当真）
+  const stampBase = store.loadHistory();
+  const stmp = openPage();
+  const msgRows = () => stmp.data.renderList.filter((r) => r.kind === "msg");
+  queryStubs = { rects: msgRows().map((_, i) => i * 150), scroll: 100 };
+  stmp.onChatScroll({ detail: { scrollTop: 100, scrollHeight: 2600 } }); // 距底 1980 远：首轮建缓存不显示
+  assert.equal(stmp.data.scrollStamp, "", "首轮建缓存不显示（下个滚动事件接上）");
+  stmp.onChatScroll({ detail: { scrollTop: 100, scrollHeight: 2600 } }); // 二轮：缓存命中，target≈273 → top 150 那条
+  assert.equal(stmp.data.scrollStamp, timeLabel(msgRows()[1].msg.ts, Date.now()), "视口上 1/3 处那条消息的时间出胶囊");
+  for (const tick of [...timers]) { timers.delete(tick); tick(); }
+  assert.equal(stmp.data.scrollStamp, "", "停驻 800ms 淡出");
+  stmp.onChatScroll({ detail: { scrollTop: 2100, scrollHeight: 2600 } }); // 距底 -20：贴底跟随不出且收
+  assert.equal(stmp.data.scrollStamp, "", "贴底跟随不出（距底近收）");
+  stmp.setData({ renderList: stmp.data.renderList.concat([{ kind: "msg", msg: { id: "zz", role: "user", content: "加一条", ts: Date.now() }, key: "zz" }]) });
+  queryStubs = { rects: msgRows().slice(0, -1).map((_, i) => i * 150), scroll: 100 }; // 桩少一根模拟半渲染
+  stmp.onChatScroll({ detail: { scrollTop: 100, scrollHeight: 2600 } });
+  assert.equal(stmp.data.scrollStamp, "", "指纹换+节点不齐弃用不显示");
+  stmp.enterMulti();
+  stmp.onChatScroll({ detail: { scrollTop: 100, scrollHeight: 2600 } });
+  assert.equal(stmp.data.scrollStamp, "", "选择态不抢（hideStamp）");
+  stmp.onUnload();
+  queryStubs = null;
+  store.saveHistory(stampBase); // 还原前序账（本用例没动账，稳一手同族口径）
 
   // v1.187.0 长按自己的消息 → 撤回（微信原生 2 分钟撤回同构）：灰字留账本，不挖洞
   sendText(page, "打错字了");

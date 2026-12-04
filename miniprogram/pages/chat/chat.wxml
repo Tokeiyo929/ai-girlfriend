@@ -342,6 +342,10 @@
   <!-- 回看历史浮条：微信「↓ N条新消息」同构——有新回复时升级为绿底计条，平时纯箭头 -->
   <view wx:if="{{!follow}}" class="to-bottom {{newCount ? 'has-new' : ''}}" bindtap="onToBottom">{{newCount ? "↓ " + newCount + "条新消息" : "↓"}}</view>
 
+  <!-- 滚动时间胶囊（v1.656.0，微信聊天页快速滚动→居中时间泡 同构）：回看时视口上 1/3 处
+       那条消息的时间，停驻 800ms 淡出；贴底跟随不出（最新时间就在末尾时间条里） -->
+  <view wx:if="{{scrollStamp}}" class="stamp-bubble"><text>{{scrollStamp}}</text></view>
+
   <!-- 引用挂起条：摘录灰字；图片引用（v1.651.0，微信长按图片→引用 同构）挂小方缩略图，
        纯图无字只显图，图挂掉灰字「图片」兜底（onQuoteThumbErr） -->
   <view wx:if="{{quote || quoteImg}}" class="quote-bar">

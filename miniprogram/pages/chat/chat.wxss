@@ -341,6 +341,23 @@
   white-space: nowrap;
 }
 
+/* 滚动时间胶囊（v1.656.0，微信聊天页快速滚动→居中时间泡 同构）：深色半透小圆泡，
+   居中悬浮（to-bottom 同层不随内容滚），停驻 800ms 淡出 */
+.stamp-bubble {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  font-size: 24rpx;
+  padding: 10rpx 24rpx;
+  border-radius: 26rpx;
+  z-index: 6;
+  pointer-events: none; /* 纯指示不拦手势 */
+  white-space: nowrap;
+}
+
 /* 引用回复（v1.186.0，微信长按→引用同款）：输入栏上方挂摘录条，气泡内带引用块 */
 .quote-bar {
   display: flex;

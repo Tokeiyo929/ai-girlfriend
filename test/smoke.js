@@ -6730,6 +6730,25 @@ asyncTests.push(async function testHerPin() {
 });
 
 
+// ---- v1.656.0 滚动时间胶囊（微信聊天页快速滚动→居中时间泡 同构）：回看长会话视口没
+// 日期条，滚动中取视口上 1/3 处那条消息的时间（timeGroup label 同措辞），停驻 800ms
+// 淡出；贴底跟随不出（最新时间就在末尾时间条里，微信同款不弹）----
+asyncTests.push(async function testScrollStamp() {
+  const fsP = require("fs");
+  const chjs = fsP.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8");
+  const chxml = fsP.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf8");
+  const chxss = fsP.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf8");
+  // 接线：onChatScroll 尾挂 stampScroll（跟随逻辑不动），data 挂 scrollStamp 文案位，
+  // timeGroup label 改名 timeLabel 引入（复用同一措辞域），onUnload 收计时器
+  ok("st.wire", chjs.indexOf("this.stampScroll(e.detail); // 滚动时间胶囊") >= 0 && chjs.indexOf("scrollStamp: \"\"") >= 0 && chjs.indexOf("label: timeLabel") >= 0 && chjs.indexOf("this.hideStamp(); // 滚动时间胶囊计时随页面销毁一并收") >= 0 && chxml.indexOf('wx:if="{{scrollStamp}}"') >= 0 && chxml.indexOf('class="stamp-bubble"') >= 0 && chxss.indexOf(".stamp-bubble") >= 0);
+  // 定位：.row 全量 rect + scrollOffset 折内容坐标，指纹（长度+末条 id）绑定缓存——流式/
+  // 扩窗换指纹下次滚动事件才重建，滚动事件本体只做二分查找不碰 query
+  ok("st.rebuild", chjs.indexOf('q.selectAll(".row").fields({ rect: true });') >= 0 && chjs.indexOf('q.select(".chat-scroll").fields({ scrollOffset: true });') >= 0 && chjs.indexOf("const key = list.length + \":\" + (lastIt ? (lastIt.msg ? lastIt.msg.id : lastIt.key) : \"\");") >= 0 && chjs.indexOf("top: r.top - top, ts: tsList[i]") >= 0 && /while \(lo <= hi\)/.test(chjs));
+  // 守卫：选择态/搜索不抢、距底 160 内不出、停驻 800ms 淡出、pointer-events 纯指示
+  ok("st.guard", chjs.indexOf("if (this.data.multiOpen) { this.hideStamp(); return; }") >= 0 && chjs.indexOf("if (d.scrollHeight - d.scrollTop - vh < 160) { this.hideStamp(); return; }") >= 0 && chjs.indexOf("setTimeout(() => { if (!this.unloaded) this.setData({ scrollStamp: \"\" }); }, 800)") >= 0 && chxss.indexOf("pointer-events: none; /* 纯指示不拦手势 */") >= 0);
+});
+
+
 // ---- v1.415.0 消息提醒（utils/reminder 长按消息→提醒 到点灰字行）----
 asyncTests.push(async function testReminder() {
   const reminder = require("../miniprogram/utils/reminder");

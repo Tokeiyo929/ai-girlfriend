@@ -1,7 +1,7 @@
 const config = require("../../utils/config");
 const store = require("../../utils/store");
 const ai = require("../../utils/ai");
-const { buildChatView } = require("../../utils/timeGroup");
+const { buildChatView, label: timeLabel } = require("../../utils/timeGroup");
 const mdParse = require("../../utils/markdown");
 const { cleanDir } = require("../../utils/cleanup");
 const chatFlow = require("../../utils/chatFlow");
@@ -177,6 +177,8 @@ Page({
     follow: true,
     // 回看历史时她的新回复条数（v1.192.0，微信「↓ N条新消息」同构），贴底时恒 0
     newCount: 0,
+    // 滚动时间胶囊文案（v1.656.0，微信聊天页快速滚动→居中时间泡 同构），停驻 800ms 后清空
+    scrollStamp: "",
     personaName: "",
     statusBarH: 44,
     plusOpen: false,
@@ -874,6 +876,7 @@ Page({
     if (this._remTimer) { clearInterval(this._remTimer); this._remTimer = 0; } // 提醒扫描随页面销毁一并收（v1.415.0）
     if (this._flashTimer) { clearTimeout(this._flashTimer); this._flashTimer = null; }
     if (this._fxTimer) { clearTimeout(this._fxTimer); this._fxTimer = null; } // 彩蛋雨收尾随页面销毁一并收（v1.531.0）
+    this.hideStamp(); // 滚动时间胶囊计时随页面销毁一并收（v1.656.0）
     this.stopCallinRing(); // 来电振铃随页面销毁一并收（v1.532.0）
     this.clearTalkCountdown(); // 录音倒计时随页面销毁一并收（v1.223.0）
     this.stopCallBar(); // 绿条轮询随页面销毁一并收（v1.512.0）
@@ -3145,6 +3148,7 @@ Page({
       const dist = e.detail.scrollHeight - top - 520; // 520≈视口高(rpx→px 折算后的保守值)
       if (dist < 80) { this.setData({ follow: true, newCount: 0 }); this.markUserSeen(); }
     }
+    this.stampScroll(e.detail); // 滚动时间胶囊（v1.656.0，微信聊天页快速滚动→时间泡 同构）
   },
 
   onToBottom() {
@@ -3152,6 +3156,57 @@ Page({
     this.setData({ follow: true, newCount: 0 });
     this.markUserSeen();
     this.scrollBottom(true);
+    this.hideStamp(); // 回到底部即收胶囊（最新消息时间就在末尾时间条里）
+  },
+
+  // ---- 滚动时间胶囊（v1.656.0，微信聊天页快速滚动→居中时间泡 同构）----
+  // 回看长会话时视口里没有日期条，看不出看到的是哪天的消息。滚动中取视口上 1/3 处
+  // 那条消息的时间（timeGroup label 同措辞），停驻 800ms 淡出；距底近不出（贴底跟随
+  // 时最新时间就在末尾时间条里，微信同款不弹）。节点位置缓存 _stampTops：.row 一次
+  // query 全量 rect + 当时 scrollTop 折成内容坐标，与 renderList 指纹（长度+末条 id）
+  // 绑定——流式/扩窗/删改会换指纹，下次滚动事件才重建，滚动中每次事件只做二分查找。
+  stampScroll(d) {
+    if (this.data.multiOpen) { this.hideStamp(); return; } // 选择态不抢（批量删工具栏让位，微信同款不弹）
+    const vh = 520; // 视口高估算（onChatScroll 既有口径）
+    if (d.scrollHeight - d.scrollTop - vh < 160) { this.hideStamp(); return; } // 距底近不出
+    const list = this.data.renderList || [];
+    const lastIt = list[list.length - 1];
+    const key = list.length + ":" + (lastIt ? (lastIt.msg ? lastIt.msg.id : lastIt.key) : "");
+    if (this._stampKey !== key) { this._stampKey = key; this._stampTops = undefined; }
+    if (!this._stampTops) { this.stampRebuild(key); return; } // 无缓存先建（本轮不显示，下个滚动事件接上）
+    const rows = this._stampTops;
+    const target = d.scrollTop + vh / 3;
+    let lo = 0, hi = rows.length - 1, idx = -1; // 找 content top ≤ 目标点的最后一条消息
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (rows[mid].top <= target) { idx = mid; lo = mid + 1; } else hi = mid - 1; }
+    if (idx < 0) { this.hideStamp(); return; }
+    const text = timeLabel(rows[idx].ts, Date.now());
+    if (this.data.scrollStamp !== text) this.setData({ scrollStamp: text });
+    clearTimeout(this._stampTimer);
+    this._stampTimer = setTimeout(() => { if (!this.unloaded) this.setData({ scrollStamp: "" }); }, 800);
+  },
+
+  hideStamp() {
+    if (this._stampTimer) { clearTimeout(this._stampTimer); this._stampTimer = null; }
+    if (this.data.scrollStamp) this.setData({ scrollStamp: "" });
+  },
+
+  stampRebuild(key) {
+    const q = wx.createSelectorQuery().in(this);
+    q.selectAll(".row").fields({ rect: true });
+    q.select(".chat-scroll").fields({ scrollOffset: true });
+    q.exec((res) => {
+      const rects = res && res[0];
+      const off = res && res[1];
+      if (!rects || !rects.length || !off) return;
+      const list = this.data.renderList || [];
+      const lastIt = list[list.length - 1];
+      if (this._stampKey !== list.length + ":" + (lastIt ? (lastIt.msg ? lastIt.msg.id : lastIt.key) : "")) return; // 建完指纹已换，弃
+      const ids = list.filter((it) => it && it.kind === "msg" && it.msg).map((it) => it.msg.id);
+      if (rects.length !== ids.length) return; // 节点序与账目序不齐（半渲染/多选圈干扰），弃
+      const top = off.scrollTop || 0;
+      const tsList = list.filter((it) => it && it.kind === "msg" && it.msg).map((it) => it.msg.ts);
+      this._stampTops = rects.map((r, i) => ({ top: r.top - top, ts: tsList[i] }));
+    });
   },
 
   // 长按她的消息：action sheet（微信原生长按菜单形态）——复制/引用；非流式时的最后一条回复可重新生成
