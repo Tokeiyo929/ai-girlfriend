@@ -357,7 +357,8 @@ function buildVolumes(facts) {
 
 // 检索注入（v1.429.13 双通道）：①卷级——最近消息文本对每卷词表做子串命中，命中卷才注入
 // （misc 卷在零命中时兜底）；②事实级——最近一条用户消息对全部事实做 2-gram 实体重叠命中
-// （见 matchedFacts），卷词表没聊到但点名了库里实体也能捞出。
+// （见 matchedFacts），卷词表没聊到但点名了库里实体也能捞出。纯图轮零文本（v1.613.0）也算
+// 零命中口径：没有可检索的 query，但档案不该整块缺席——空 text 直接落 misc 兜底卷。
 // 返回系统提示词块；零数据/零命中返回空串——她不知道的就不出现。
 // 事实级命中（v1.429.13 Neon 全库接入配套）：卷检索是分类级的——问他「我吃过螺蛳粉吗」，
 // 那条事实不在饮食卷最新 12 行里她照样答不出。这里拿最近一条用户消息与全部事实做 2-gram
@@ -394,20 +395,24 @@ function matchedFacts(question, facts) {
     .map((x) => x.f);
 }
 
-// facts 是本轮去重后的档案快照。
+// facts 是本轮去重后的档案快照。text 允许为空（v1.613.0 纯图轮）：零 query 等于零命中，
+// 走 misc 兜底卷——他发图一个字没说，她照样认识他、知道他的近况，档案不能整块消失。
 function hisLoreBlock(recentTexts, facts) {
   const text = (recentTexts || []).join(" ");
-  if (!facts || !facts.length || !text) return "";
+  if (!facts || !facts.length) return "";
   const volumes = buildVolumes(facts);
   const matched = matchedFacts((recentTexts && recentTexts.length ? recentTexts[recentTexts.length - 1] : "") || "", facts);
   if (!volumes.length && !matched.length) return "";
-  const hit = volumes.filter((v) => {
-    if (v.category === "misc") return false;
-    const meta = CATALOG[v.category];
-    if (!meta.keys) return false;
-    const re = new RegExp(meta.keys);
-    return re.test(text);
-  });
+  // 空文本不做词表匹配（re.test("") 对空串语义不成立），直接落零命中分支选 misc 兜底卷
+  const hit = text
+    ? volumes.filter((v) => {
+        if (v.category === "misc") return false;
+        const meta = CATALOG[v.category];
+        if (!meta.keys) return false;
+        const re = new RegExp(meta.keys);
+        return re.test(text);
+      })
+    : [];
   const picked = hit.length ? hit.slice(0, VOLUME_BLOCKS) : volumes.filter((v) => v.category === "misc").slice(0, 1);
   const seen = {};
   picked.forEach((v) => v.lines.forEach((l) => { seen[l] = 1; })); // 卷里已带的行不再重复注入

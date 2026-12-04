@@ -362,7 +362,10 @@ async function buildPayload(settings, history, readPhotoBase64, sysExtra, now) {
   const recentUsers = recentUserMessages(history);
   const recentTexts = recentUsers.map((m) => m.content);
   const triggerText = recentTexts.join(" ");
-  const facts = triggerText ? hisData.currentFacts(hisData.loadFacts()) : [];
+  // 档案快照无条件装载（v1.613.0）：纯图轮（他发图一个字没说）没有 triggerText 可检索，
+  // 但他的档案不该整块缺席——facts 常载（loadFacts 是 storage 读，便宜），hisLoreBlock
+  // 空 text 走 misc 兜底卷（零命中口径）；有字轮的卷级/事实级检索照旧不受影响
+  const facts = hisData.currentFacts(hisData.loadFacts());
   // v1.431.0 去虚构：spot 推断/动线事件退役（模拟日程×模拟定位推「她此刻在哪」，
   // 与「AI=档案主人本人、信息只来自数据库」矛盾）——记忆空间标签/照片回指的 spot
   // 一律空串；她的世界 loreBlock 已于 v1.430.0 退役，persona.js 只剩 isTrivial 门控。

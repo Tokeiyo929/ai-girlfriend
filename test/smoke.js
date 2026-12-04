@@ -3779,6 +3779,11 @@ asyncTests.push(async function testHisProfile() {
   const miss = hisData.hisLoreBlock(["今天天气真好"], cur);
   ok("his.block-misc-fallback", miss.indexOf("【你的近况】") >= 0 && miss.indexOf("缺 id 也收") >= 0);
   ok("his.block-nofact", hisData.hisLoreBlock(["腰疼"], []) === "");
+  // 纯图轮零 query（v1.613.0）：他发图一个字没说，档案不该整块缺席——空 text 等于零命中
+  // 口径，走 misc 兜底卷（她的近况照常在场）；零数据照旧零注入
+  const pf = hisData.hisLoreBlock([], cur);
+  ok("his.block-photo-fallback", pf.indexOf("【你的近况】") >= 0 && pf.indexOf("缺 id 也收") >= 0);
+  eq("his.block-photo-nodata", hisData.hisLoreBlock([], []), "");
 
   // 事实级命中（v1.429.13 Neon 全库接入配套）：卷词表没聊到但点名了库里实体也能捞出——
   // 「理论上问到的库内数据必可达」。学历事实属 work 卷，问句不踩 work 词表，走 matched 通道
