@@ -487,6 +487,38 @@ asyncTests.push(async function testConsolidatePlaceholder() {
   delete wx.request;
 });
 
+// ---- 2d'''. consolidateRound 提炼窗后账本重读（v1.638.0，账本回同步同族记忆域第一员）：
+// existing 读于提炼 await 前，网络窗里记忆管理页（v1.437.0，设置页入口）手动增删照常落账，
+// 结算不能拿窗前旧镜像整本覆写——手动增被蒸发/手动删被复活，重启才跳对
+asyncTests.push(async function testConsolidateFreshReread() {
+  const chatFlow = require("../miniprogram/utils/chatFlow");
+  const settingsFr = { apiBase: "https://x", bridgePin: "k", model: "m" };
+  const nowFr = Date.now();
+  const rawFr = [];
+  wx.request = (opts) => rawFr.push(opts);
+  storage[memory.MEMORY_KEY] = [{ id: "m1", text: "他不吃香菜", ts: nowFr - 3600 * 1000, w: 3 }];
+  const histFr = [
+    { role: "user", content: "我最近开始健身了", ts: nowFr - 3600 * 1000 },
+    { role: "ai", content: "加油", ts: nowFr - 30 * 60 * 1000 }
+  ];
+  const prFr = chatFlow.consolidateRound(settingsFr, histFr, 0, 0, nowFr);
+  await new Promise((res) => setTimeout(res, 0)); // 提炼请求发出，网络窗开着
+  ok("mc.fresh-fired", rawFr.length === 1, "无精评轮提炼请求直发（0,0 计数不触发精评/做梦）");
+  // 窗口里他打开记忆管理页手动增删（memories.js onAdd/onDelete 同款读写姿势）
+  memory.saveMemory(memory.loadMemory().concat([{ id: "mu", text: "他对芒果过敏", ts: nowFr, w: 3 }]));
+  const afterDel = memory.loadMemory();
+  afterDel.splice(afterDel.findIndex((m) => m.text === "他不吃香菜"), 1);
+  memory.saveMemory(afterDel);
+  rawFr[0].success({ data: { choices: [{ message: { content: '{"add":[{"text":"他在健身"}],"del":["他不吃香菜"]}' } }] } });
+  await prFr;
+  const memFr = memory.loadMemory();
+  ok("mc.fresh-manual-alive", memFr.some((m) => m.text === "他对芒果过敏"), "窗外手动增不被旧镜像覆写蒸发");
+  ok("mc.fresh-manual-del-alive", !memFr.some((m) => m.text === "他不吃香菜"), "窗外手动删不被旧镜像复活（页面删了重进又回来=行动虚报）");
+  ok("mc.fresh-ai-add", memFr.some((m) => m.text === "他在健身"), "提炼 add 照常入账，del 对已删条目匹配不到=无害跳过");
+  delete wx.request;
+  delete storage[memory.MEMORY_KEY];
+});
+
 // ---- 3. chatPayload.js ----
 asyncTests.push(async function testPayload() {
   const reads = { a: "AAA", b: "" };
@@ -722,7 +754,7 @@ asyncTests.push(async function testSpot() {
   const cf = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf8");
   ok("sp.wire", cf.indexOf("geo.placeBlock(") < 0 && cf.indexOf("schedule.currentAct(") < 0 && cf.indexOf("roles.roleBlock() +") >= 0, "chatFlow 接线（v1.431.0 去虚构）：位置块/日程 spot 推断退役，身份预设块进 sysCore 紧跟人设");
   // 召回三处（memoryBlock/photoMemory.block/selectPhoto）空间标签同步退役：spot 恒空串
-  ok("sp3.wire", cf.indexOf('memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast(), undefined, "", now0)') >= 0 && cf.indexOf('photoMemory.block(now0, "")') >= 0 && cf.indexOf('photoMemory.selectPhoto(triggerText, now0, "")') >= 0 && cf.indexOf("memory.applyOps(existing, ops.add, ops.del, now0, {})") >= 0, "chatFlow 接线（v1.431.0 去虚构）：记忆/照片账本不再盖模拟 spot，入账与召回的空间标签全部落空串");
+  ok("sp3.wire", cf.indexOf('memoryBlock(memory.loadMemory(), memory.loadProfile(), memory.loadPast(), undefined, "", now0)') >= 0 && cf.indexOf('photoMemory.block(now0, "")') >= 0 && cf.indexOf('photoMemory.selectPhoto(triggerText, now0, "")') >= 0 && cf.indexOf("memory.applyOps(memory.loadMemory(), ops.add, ops.del, now0, {})") >= 0, "chatFlow 接线（v1.431.0 去虚构，锚随 v1.638.0 账本重读换装移交）：记忆/照片账本不再盖模拟 spot，入账与召回的空间标签全部落空串；提炼结算重读当下账本再套 ops 不拿窗前旧镜像整本覆写");
 
   // ---- v1.314.0 空间五期·她的动线事件（Generative Agents movement event 同构）----
   // spot 迁移不再静默换挡：迁移记账（herSpot/herSpotTs 白名单持久化）+ 刚迁到

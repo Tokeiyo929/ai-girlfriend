@@ -483,7 +483,12 @@ async function consolidateRound(settings, messages, llmAppraiseCount, consolidat
   const ops = await memory.consolidate(settings, existing, exchange);
   if (!ops || (!ops.add.length && !ops.del.length)) return out;
   // v1.431.0 去虚构：空间标签退役——模拟定位推出的「她所在场景」不是真实信息。
-  memory.saveMemory(memory.applyOps(existing, ops.add, ops.del, now0, {}));
+  // v1.638.0 账本回同步（记忆域）：existing 读于提炼 await 前，网络窗里记忆管理页
+  // （v1.437.0，设置页入口）手动增删照常落账——结算重读当下账本再套 ops：del 按文本
+  // 匹配找不到=窗外已删不复活，add 去重连窗外新条一起算；拿旧镜像整本覆写=窗外
+  // 手动增删蒸发/重启才跳对（v1.633 聊天账本同形，跨域第一员）。做梦口 497 行
+  // 本就 then 回调内重读，无需换装。
+  memory.saveMemory(memory.applyOps(memory.loadMemory(), ops.add, ops.del, now0, {}));
   out.consolidateCount += 1;
   if (out.consolidateCount % 8 === 0) {
     // 她做梦（v1.19.0，Letta dreaming 精神）：后台整理合并记忆碎片 + 画像刷新，
