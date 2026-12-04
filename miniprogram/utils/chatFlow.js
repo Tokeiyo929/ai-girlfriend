@@ -493,9 +493,16 @@ async function consolidateRound(settings, messages, llmAppraiseCount, consolidat
   if (out.consolidateCount % 8 === 0) {
     // 她做梦（v1.19.0，Letta dreaming 精神）：后台整理合并记忆碎片 + 画像刷新，
     // 同一个做梦时刻的两件事；各自失败静默。
+    const profile0 = memory.loadProfile(); // v1.643.0 快照对位：窗前画像串
     memory
-      .refreshProfile(settings, memory.loadProfile(), memory.loadMemory())
-      .then((p) => p && memory.saveProfile(p));
+      .refreshProfile(settings, profile0, memory.loadMemory())
+      .then((p) => {
+        if (!p) return;
+        // v1.643.0 落账对位：精炼网络窗里画像被备份恢复/另一实例同口并发改过则放弃本次落账
+        //（精炼基于窗前旧数据已过时，静默放弃 v1.635 同款）；画像未被碰过才落
+        if (memory.loadProfile() !== profile0) return;
+        memory.saveProfile(p);
+      });
     memory
       .tidy(settings, memory.loadMemory())
       .then((tidied) => {
@@ -548,6 +555,15 @@ async function digestRound(settings, history) {
   const texts = digest.pendingSlice(usable, Number(state.upTo) || 0, limit).map(digest.toDigestText);
   const text = await digestAsk(settings, digest.buildDigestMessages(state, texts));
   if (!text) return false;
+  // v1.643.0 落账重读（快照对位同族）：摘要网络窗里清空聊天（v1.259 口径）/备份恢复/另一实例
+  // 并发结算照常落账——账未被碰过原样落；被碰过：清成空账=放弃本口落账（摘要不能复活已删对话），
+  // 并发轮推进过=从当下游标续算不冲回。旧码拿窗前 state 整本覆写=清空后摘要复活+游标回退重复摘
+  const fresh = store.loadDigestState();
+  if (JSON.stringify(fresh) !== JSON.stringify(state)) {
+    if (!fresh.upTo && !fresh.digest) return false;
+    store.saveDigestState(digest.settleDigest(fresh, usable, limit, text));
+    return true;
+  }
   store.saveDigestState(digest.settleDigest(state, usable, limit, text));
   return true;
 }

@@ -29,11 +29,11 @@ function loadMe() {
 // 保存：昵称空串=回退默认「我」；tempAvatarPath 传了就把临时头像拷到固定路径
 // （temp 路径会失效，必须落盘；copyFile 不覆盖，先 unlink 旧头像再拷）。
 function saveMe(nickname, tempAvatarPath) {
-  const me = loadMe();
-  const nick = typeof nickname === "string" && nickname.trim() ? nickname.trim() : DEFAULT_NICK;
+  const me0 = loadMe(); // v1.643.0 窗前快照：对位基准
+  const nick0 = typeof nickname === "string" && nickname.trim() ? nickname.trim() : DEFAULT_NICK;
   const pickAvatar = new Promise((resolve) => {
     if (!tempAvatarPath) {
-      resolve(me.avatar);
+      resolve("");
       return;
     }
     fsm().unlink({
@@ -43,13 +43,20 @@ function saveMe(nickname, tempAvatarPath) {
           srcPath: tempAvatarPath,
           destPath: AVATAR_PATH,
           success: () => resolve(AVATAR_PATH),
-          fail: () => resolve(me.avatar) // 拷贝失败保住旧头像
+          fail: () => resolve("") // 拷贝失败=本口无新头像，落账保当下账本里的头像
         });
       }
     });
   });
-  return pickAvatar.then((avatar) => {
-    const next = { nickname: nick, avatar: avatar };
+  return pickAvatar.then((saved) => {
+    // v1.643.0 落账对位（账本回同步同族）：头像 unlink+copyFile IO 窗里另一实例改的头像/昵称
+    // 原样保留——窗前快照做基准，昵称被别人动过取当下、未被碰过用参数（单实例窗口恒空两者
+    // 恒等零行为差）；头像落当下账本兜底，本口只交新头像路径。纯昵称口 IO 窗恒空读写同点
+    const fresh = loadMe();
+    const next = {
+      nickname: fresh.nickname === me0.nickname ? nick0 : fresh.nickname,
+      avatar: saved || fresh.avatar
+    };
     try {
       storage.set(ME_KEY, next);
     } catch (e) {

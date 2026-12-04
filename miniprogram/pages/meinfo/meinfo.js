@@ -15,7 +15,8 @@ Page({
 
   onMeAvatar(e) {
     const temp = e.detail.avatarUrl;
-    me.saveMe(this.data.me.nickname, temp).then((next) => {
+    // v1.643.0 昵称取当下账本：页面数据是 onShow 冻结快照，选头像分钟级窗里另一实例改的昵称不被参数冲掉
+    me.saveMe(me.displayMe().nickname, temp).then((next) => {
       this.setData({ me: { nickname: next.nickname, avatar: next.avatar, hasAvatar: !!next.avatar } });
       wx.showToast({ title: "头像已更新", icon: "none" });
     });
