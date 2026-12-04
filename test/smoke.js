@@ -5364,7 +5364,16 @@ asyncTests.push(async function testSong() {
   ok("sg.fallback", !!rfb && rfb.song.title === "雨声歌单" && rfb.note.indexOf("数呼吸数不下去") >= 0, "空池/零数据回落人物志池：pool: [] 走 SONGS（pick 0.5→雨声歌单），why 状态外露锚保留——没同步过 facts 的世界歌分享功能不死");
   const cf = require("fs").readFileSync(__dirname + "/../miniprogram/utils/chatFlow.js", "utf-8");
   ok("sg.note", cf.indexOf("function maybeSong") >= 0 && cf.indexOf("maybeSong,") >= 0 && cf.indexOf("moodTier(m).key") >= 0, "chatFlow.maybeSong 包装器 + exports 导出（tier 取 moodTier 同家族）");
-  ok("sg.poolsrc", cf.indexOf("pool: song.poolFromFacts(hisData.loadFacts())") >= 0, "chatFlow.maybeSong 注入真实歌池（v1.612.0）：每次决策现场 loadFacts 解析（storage 读便宜、池随同步自动更新，决策纯函数不碰 storage 同家族口径），没同步过 facts 时池空回落人物志池");
+  ok("sg.poolsrc", cf.indexOf("pool: song.poolFromFacts(hisData.currentFacts(hisData.loadFacts()))") >= 0, "chatFlow.maybeSong 注入真实歌池（v1.615.0 过 currentFacts）：每次决策现场解析（storage 读便宜、池随同步自动更新，决策纯函数不碰 storage 同家族口径），同 key 多版本并存下旧版收藏不进池——与档案注入 currentFacts 同家族口径；没同步过 facts 时池空回落人物志池");
+  // v1.615.0 歌池多版本：myfood/music 不走 --prune（v1.614.0 迁移口径），升级靠同 key
+  // 新旧文案共存——池子必须只吃每 key 最新（currentFacts 语义），旧版收藏留在池里
+  // = 她分享他早就不在听的歌。
+  const vpool = song.poolFromFacts(hisData.currentFacts([
+    { source: "myfood", category: "misc", key: "music:5", fact: "他收藏的歌「大风吹」——旧版歌手名", ts: 100 },
+    { source: "myfood", category: "misc", key: "music:5", fact: "他收藏的歌「大风吹」——王赫野 / 刘惜君", ts: 200 },
+    { source: "myfood", category: "misc", key: "music:6", fact: "他收藏的歌「南方的秋天」——周子琰", ts: 150 }
+  ]));
+  ok("sg.poolkey", vpool.length === 2 && vpool[0].artist === "王赫野 / 刘惜君" && vpool.some(function (s) { return s.title === "南方的秋天"; }), "歌池多版本同 key 只进最新（currentFacts 每 key 取 ts 最新与档案注入同口径）：music:5 新旧两版只有新版歌手进池，旧版收藏不混入她翻的歌单");
   const chatjs = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   ok("sg.wire", chatjs.indexOf("chatFlow.maybeSong({") >= 0 && chatjs.indexOf("store.loadSongAt()") >= 0 && chatjs.indexOf("store.saveSongAt(") >= 0 && /role: "ai"[\s\S]{0,200}song: \{ title: sg\.song\.title/.test(chatjs) && /sg\) [\s\S]{0,300}store\.saveHistory\(hist\)/.test(chatjs), "chat.requestAi 接线：maybeSong 调用（冷却账 loadSongAt/落账 saveSongAt 独立键 aigf_chat_song）、歌卡 role:\"ai\" 带 song 进 LLM 历史（她真实分享过要被记住，同红包先例）且落账立即 saveHistory（流式失败歌也在账）");
   ok("sg.guard", chatjs.split("&& !songSys").length - 1 === 7 && chatjs.indexOf("+ songSys") >= 0, "歌曲轮优先，其他主动互动跳过（v1.527.0 表情包跟甩局入列；v1.528.0 拍一拍退役出列），歌曲进入请求上下文");

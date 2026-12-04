@@ -274,6 +274,9 @@ function maybeHerloc(opts) {
 // 状态外露）与门控（档位/轮数/36h 冷却）在 song.decide，编排层只管落歌卡和轻锚。
 // v1.612.0 歌池接真实数据：他的 music_tracks 收藏歌单（Neon→bridge facts→hisData）经
 // poolFromFacts 解析成池传入——她分享的是翻他歌单循环上的歌；没同步过 facts 回落人物志池。
+// v1.615.0 池子过 currentFacts：同 key 多版本并存（myfood/music 不走 --prune，升级靠
+// 同 key 新旧文案共存）下平铺 loadFacts 会把旧版收藏也解析进池——她分享他早就不在
+// 听的旧版歌。与下方档案注入喂 currentFacts 同家族口径（每 key 取 ts 最新=现状）。
 function maybeSong(opts) {
   const o = opts || {};
   const m = mood.loadMood(o.now || Date.now());
@@ -285,7 +288,7 @@ function maybeSong(opts) {
     now: o.now,
     rounds: o.rounds,
     content: o.content,
-    pool: song.poolFromFacts(hisData.loadFacts())
+    pool: song.poolFromFacts(hisData.currentFacts(hisData.loadFacts()))
   });
 }
 
