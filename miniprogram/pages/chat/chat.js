@@ -1334,6 +1334,14 @@ Page({
     this.setData({ openFileCard: null });
   },
 
+  // 点文字气泡里的裸链接（v1.657.0，微信聊天 URL 变蓝可点 同构收窄）：个人小程序不能开
+  // 外链 web-view（同 v1.416.0 链接卡豁免口径），复制即完整反馈——wx.setClipboardData
+  // 原生自带「内容已复制」toast。catchtap 不冒泡（防触发 onBubbleTap 回应浮条）
+  onTextLinkTap(e) {
+    wx.vibrateShort({ type: "light", fail() {} });
+    wx.setClipboardData({ data: e.currentTarget.dataset.url });
+  },
+
   // 点她转的链接卡（v1.416.0，微信文章链接卡点开进文章页 同构收窄）：浮层看标题+来源+
   // 时间，点遮罩或关闭收起。不真开文章（个人小程序不能跳外部链接，web-view 要企业主体，
   // 豁免说明写在浮层灰字），浮层即完整反馈（同 herfile 文件浮层先例）

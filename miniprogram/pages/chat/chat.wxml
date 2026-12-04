@@ -174,7 +174,7 @@
                  content 占位「[语音]」（转写降级）不渲染；点收起收回，只内存不落库重进即消 -->
             <view wx:if="{{item.msg.voicePath && !item.msg.recalled && item.msg.content !== '[语音]' && showTranscript === item.msg.id}}" class="vt-block" data-id="{{item.msg.id}}" catchtap="onHideTranscript">{{item.msg.content}} <text class="vt-fold">收起</text></view>
             <block wx:if="{{item.msg.recalled}}">你撤回了一条消息 <text wx:if="{{item.msg.editBack}}" class="re-edit" data-id="{{item.msg.id}}" catchtap="onRecallEdit">重新编辑</text></block>
-            <block wx:elif="{{item.msg.content && !item.msg.voicePath && !item.msg.videoPath && !item.msg.file && !item.msg.contact && !item.msg.song && !item.msg.location && !item.msg.type && !item.msg.sticker}}"><text class="{{item.pureEmoji ? 'bare-emoji' : ''}}">{{item.msg.content}}</text></block>
+            <block wx:elif="{{item.msg.content && !item.msg.voicePath && !item.msg.videoPath && !item.msg.file && !item.msg.contact && !item.msg.song && !item.msg.location && !item.msg.type && !item.msg.sticker}}"><block wx:if="{{item.msg.segs}}"><block wx:for="{{item.msg.segs}}" wx:for-item="seg" wx:key="idx"><text wx:if="{{seg.link}}" class="txt-link" data-url="{{seg.t}}" catchtap="onTextLinkTap">{{seg.t}}</text><text wx:else>{{seg.t}}</text></block></block><text wx:else class="{{item.pureEmoji ? 'bare-emoji' : ''}}">{{item.msg.content}}</text></block>
             <!-- 我发的消息译文灰字块（v1.649.0，微信长按→翻译同构，她侧 v1.199.0 先例他侧镜像）：
                  长按自己的外文消息→翻译，译文挂气泡内灰字（样式复用 .translated 同款）；撤回灰字态
                  不渲染（同 vt-block 撤回收窄口径）；只存内存不落库（v1.199 口径），重进即消 -->
@@ -310,7 +310,7 @@
                   <view wx:else class="md-p"><rich-text nodes="{{b.nodes}}" /></view>
                 </block>
               </block>
-              <block wx:else><text class="{{item.pureEmoji ? 'bare-emoji' : ''}}">{{item.msg.content}}</text></block>
+              <block wx:else><block wx:if="{{item.msg.segs}}"><block wx:for="{{item.msg.segs}}" wx:for-item="seg" wx:key="idx"><text wx:if="{{seg.link}}" class="txt-link" data-url="{{seg.t}}" catchtap="onTextLinkTap">{{seg.t}}</text><text wx:else>{{seg.t}}</text></block></block><text wx:else class="{{item.pureEmoji ? 'bare-emoji' : ''}}">{{item.msg.content}}</text></block>
               <!-- 流式打字机光标（v1.241.0，ChatGPT-Web 同构）：正在流式的那条气泡尾随闪烁竖条 -->
               <text wx:if="{{item.typing}}" class="stream-cursor">▍</text>
             </block>

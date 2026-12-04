@@ -856,6 +856,25 @@ asyncTests.push(async function testPayloadTimePrefix() {
   eq("tg.pat-kinds", v4.renderList.map((x) => x.kind), ["time", "msg", "pat", "msg"]);
   eq("tg.pat-text", v4.renderList[2].msg.content, "你拍了拍『小雅』");
   eq("tg.pat-idx", v4.indexById.b, 3);
+  // 裸链接切段（v1.657.0，微信聊天 URL 变蓝可点 同构）：命中段标 link，尾标点留在链接外；
+  // 零链接文本不生成 segs（渲染走原插值零开销），流式中的条目不切（content 未定防不同步）
+  const { linkSegs } = require("../miniprogram/utils/timeGroup");
+  eq("tg.link-none", linkSegs("没有链接的普通话"), null);
+  const l1 = linkSegs("看这个 https://example.com/a?b=1 挺好");
+  ok("tg.link-seg", l1 && l1.length === 3 && l1[0].t === "看这个 " && l1[1].link === true && l1[1].t === "https://example.com/a?b=1" && l1[2].t === " 挺好");
+  const l2 = linkSegs("官网 www.baidu.com。再看");
+  ok("tg.link-www-tail", l2 && l2.length === 3 && l2[1].link === true && l2[1].t === "www.baidu.com" && l2[2].t === "。再看");
+  const l3 = linkSegs("https://example.com/a. 好");
+  ok("tg.link-strip", l3 && l3.length === 2 && l3[0].link === true && l3[0].t === "https://example.com/a" && l3[1].t === ". 好");
+  const v5 = buildChatView([{ id: "l", content: "看 https://example.com/a 挺好", ts: now }], now);
+  ok("tg.link-view", v5.renderList[1].msg.segs && v5.renderList[1].msg.segs.length === 3 && v5.renderList[1].msg.segs[1].link === true);
+  const plainMsg = { id: "p", content: "没有链接的普通话", ts: now };
+  buildChatView([plainMsg], now);
+  const v6 = buildChatView([plainMsg], now);
+  ok("tg.link-plain-ref", v6.renderList[1].msg.segs === undefined && v6.renderList[1].msg === plainMsg);
+  const typingMsg = { id: "tp", content: "https://example.com", ts: now };
+  const v7 = buildChatView([typingMsg], now, 0, { typingId: "tp" });
+  ok("tg.link-typing", v7.renderList[1].msg.segs === undefined);
   // 时间感知块（注入 system prompt）
   const { nowBlock } = require("../miniprogram/utils/timeGroup");
   const nb = nowBlock(new Date("2026-11-25T23:14:00"));
@@ -4254,7 +4273,7 @@ asyncTests.push(async function testHaptic() {
   const src = require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf-8");
   const count = (src.match(/wx\.vibrateShort\(\{ type: "light", fail\(\) \{\} \}\);/g) || []).length;
 
-  ok("hp.count", count === 11, "十一口同款轻震动（两侧长按菜单/语音条/贴纸长按/多选勾选/回应浮条/点文件卡/设提醒选定/到点出提醒行/点链接卡/v1.536.0 消息振动；v1.528.0 拍一拍触感随全功能退役收走）");
+  ok("hp.count", count === 12, "十二口同款轻震动（两侧长按菜单/语音条/贴纸长按/多选勾选/回应浮条/点文件卡/设提醒选定/到点出提醒行/点链接卡/v1.536.0 消息振动/v1.657.0 点裸链接；v1.528.0 拍一拍触感随全功能退役收走）");
   ok("hp.menu", src.indexOf('onUserMsgLongPress(e) {\n    wx.vibrateShort({ type: "light", fail() {} });') >= 0 && src.indexOf('onAiMsgLongPress(e) {\n    wx.vibrateShort({ type: "light", fail() {} });') >= 0, "两个长按菜单入口先震后判守卫（弹出必有触感）");
   ok("hp.tap", src.indexOf("toggleSel(e) {\n    if (!this.data.multiOpen) return;") >= 0 && src.indexOf('wx.vibrateShort({ type: "light", fail() {} }); // 勾选切换触感（v1.231.0，微信多选同款）') >= 0, "勾选在守卫后触发（无效操作不震动）");
 });
@@ -4569,7 +4588,7 @@ asyncTests.push(async function testLocationMsg() {
   ok("lc.cell", wxml.indexOf('bindtap="onPlusLocation"') >= 0 && wxml.indexOf('class="plus-icon-svg"') >= 0 && wxml.indexOf("位置") >= 0, "⊕ 面板第四格位置入口（v1.429.4 图标换内联 SVG 线性灰图，emoji 弃用）");
   ok("lc.handler", src.indexOf("onPlusLocation() {") >= 0 && src.indexOf("wx.chooseLocation(") >= 0 && (src.indexOf('content: "[位置] " + name') >= 0 || (src.indexOf("messageComposer.location") >= 0 && composer.indexOf('content: "[位置] " + name') >= 0)), "选点落库：location 对象 + [位置] 文字 content 双承载（载荷/搜索零改）");
   ok("lc.guard", src.indexOf('const name = (loc && loc.name) || (loc && loc.address) || "";') >= 0 && src.indexOf("fail() {}") >= 0, "空点名兜底地址，取消选点/拒授权静默关面板");
-  ok("lc.wxml", wxml.indexOf("item.msg.location && !item.msg.recalled") >= 0 && wxml.indexOf("loc-name") >= 0 && wxml.indexOf('!item.msg.type && !item.msg.sticker}}"><text class="{{item.pureEmoji ? \'bare-emoji\' : \'\'}}">{{item.msg.content}}</text>') >= 0, "位置卡渲染（撤回灰字不渲染），文字分支排除 location/骰拳 type/表情包 sticker 防 [位置][骰子][表情] 占位重复出（红包退役 v1.431.11 后排除链已无 red；v1.527.0 补 sticker 排他侧表情包图下双显老账）；v1.509.0 文字节点包 bare-emoji 条件 text 纯表情大字直出");
+  ok("lc.wxml", wxml.indexOf("item.msg.location && !item.msg.recalled") >= 0 && wxml.indexOf("loc-name") >= 0 && wxml.indexOf('!item.msg.type && !item.msg.sticker}}"><block wx:if="{{item.msg.segs}}">') >= 0, "位置卡渲染（撤回灰字不渲染），文字分支排除 location/骰拳 type/表情包 sticker 防 [位置][骰子][表情] 占位重复出（红包退役 v1.431.11 后排除链已无 red；v1.527.0 补 sticker 排他侧表情包图下双显老账）；v1.509.0 文字节点包 bare-emoji 条件 text 纯表情大字直出；v1.657.0 排除链尾接 segs 嵌套渲染（裸链接切段 v1.657.0）");
   ok("lc.wxss", wxss.indexOf(".loc-name") >= 0 && wxss.indexOf(".loc-name {\n  color: var(--wx-link);") >= 0 && wxss.indexOf(".loc-addr") >= 0, "蓝字地名卡微信同款配色（名称蓝走链接 token 亮暗自适+地址弱灰）");
   // v1.473.0 位置卡补全（微信点位置卡→地图详情 同构）：我侧真坐标落账+点卡开地图；她侧裸文字补成蓝字卡
   ok("lc.geo", composer.indexOf("const lat = o.lat == null || o.lat === \"\" ? NaN : Number(o.lat);") >= 0 && composer.indexOf("hasGeo ? { name, address, lat, lon } : { name, address }") >= 0, "chooseLocation 真经纬度随卡落账（非法值/空串丢弃不带坐标，她侧虚构地点照旧纯展示）");
@@ -4645,7 +4664,7 @@ asyncTests.push(async function testMarkdown() {
   ok("md.blocks", ls.map((b) => b.type).join(",") === "ul,ol,quote,h" && ls[0].items.length === 2 && ls[3].level === 2, "列表/引用/标题块级各归各类，连续行聚组");
   ok("md.safe", wxml.indexOf('<rich-text nodes="{{b.nodes}}" />') >= 0 && JSON.stringify(md.parse("<img>**x**")).indexOf('"name":"img"') < 0, "零 HTML 字符串产出——文本节点转义，标签仅 span/a 白名单");
 
-  ok("md.wire", src.indexOf("mdOf(m, skipCache) {") >= 0 && src.split('["renderList[" + ').length - 1 >= 3 && wxml.indexOf('wx:for="{{item.md.blocks}}"') >= 0 && wxml.indexOf("<block wx:else><text class=\"{{item.pureEmoji ? 'bare-emoji' : ''}}\">{{item.msg.content}}</text></block>") >= 0, "装配/流式/编辑/变体 content 落点全挂 md，无 md 退回纯文本（v1.509.0 纯表情跳 md 走该分支 bare 大字直出）");
+  ok("md.wire", src.indexOf("mdOf(m, skipCache) {") >= 0 && src.split('["renderList[" + ').length - 1 >= 3 && wxml.indexOf('wx:for="{{item.md.blocks}}"') >= 0 && wxml.indexOf("<block wx:else><block wx:if=\"{{item.msg.segs}}\">") >= 0 && wxml.indexOf("<text wx:else class=\"{{item.pureEmoji ? 'bare-emoji' : ''}}\">{{item.msg.content}}</text>") >= 0, "装配/流式/编辑/变体 content 落点全挂 md，无 md 退回纯文本（v1.509.0 纯表情跳 md 走该分支 bare 大字直出；v1.657.0 else 兜底接 segs 嵌套，无 segs 原样 text 带 bare-emoji 条件）");
   ok("md.style", wxss.indexOf(".md-code") >= 0 && wxss.indexOf(".md-b") >= 0 && wxss.indexOf("@media (prefers-color-scheme: dark)") >= 0, "md-* 样式族亮暗双色 token 收口");
 
   const tb = md.parse("| 名字 | 数量 | 备注 |\n|:----|----:|:---:|\n| **猫** | 3 | `好` |\n| 狗 | 5 | 也行 |").blocks[0];
@@ -6748,6 +6767,19 @@ asyncTests.push(async function testScrollStamp() {
   ok("st.guard", chjs.indexOf("if (this.data.multiOpen) { this.hideStamp(); return; }") >= 0 && chjs.indexOf("if (d.scrollHeight - d.scrollTop - vh < 160) { this.hideStamp(); return; }") >= 0 && chjs.indexOf("setTimeout(() => { if (!this.unloaded) this.setData({ scrollStamp: \"\" }); }, 800)") >= 0 && chxss.indexOf("pointer-events: none; /* 纯指示不拦手势 */") >= 0);
 });
 
+// ---- v1.657.0 裸链接识别（气泡 URL 变蓝可点：linkSegs 切段 + tap 复制）----
+asyncTests.push(async function testTextLink() {
+  const fsP = require("fs");
+  const chjs = fsP.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8");
+  const chxml = fsP.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxml", "utf8");
+  const chxss = fsP.readFileSync(__dirname + "/../miniprogram/pages/chat/chat.wxss", "utf8");
+  // 接线：tap 复制即完整反馈（个人小程序不能开外链 web-view，同 v1.416.0 链接卡豁免口径），
+  // catchtap 不冒泡防触发 onBubbleTap 回应浮条；两侧气泡各一段嵌套渲染（seg.link 走 .txt-link）
+  ok("ck.link-wire", chjs.indexOf("onTextLinkTap(e) {") >= 0 && chjs.indexOf('wx.setClipboardData({ data: e.currentTarget.dataset.url });') >= 0 && chxml.indexOf('class="txt-link" data-url="{{seg.t}}" catchtap="onTextLinkTap"') >= 0 && chxss.indexOf(".txt-link {") >= 0 && chxss.indexOf("color: var(--wx-link);") >= 0);
+  // 渲染守卫：无 segs 走原插值（两处 wx:else 文本位齐），seg 段无 link 时普通 text 兜底；
+  // wxml 读 item.msg.segs（segs 挂在 msg 下，v1.657.0 预览抓过 item.segs 层级错渲染不生效的老账）
+  ok("ck.link-guard", (chxml.match(/<text wx:else class="\{\{item\.pureEmoji \? 'bare-emoji' : ''\}\}">\{\{item\.msg\.content\}\}<\/text>/g) || []).length === 2 && chxml.indexOf('<text wx:else>{{seg.t}}</text>') >= 0 && chxml.indexOf('wx:if="{{item.msg.segs}}"') >= 0 && chxml.indexOf('wx:for="{{item.msg.segs}}"') >= 0 && chxml.indexOf("{{item.segs}}") < 0);
+});
 
 // ---- v1.415.0 消息提醒（utils/reminder 长按消息→提醒 到点灰字行）----
 asyncTests.push(async function testReminder() {

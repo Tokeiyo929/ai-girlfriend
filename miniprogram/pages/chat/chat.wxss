@@ -222,6 +222,12 @@
   display: none;
 }
 
+/* 裸链接蓝字（v1.657.0，微信聊天 URL 变蓝同构）；色走 --wx-link token，内联 text 不换行随流排 */
+.txt-link {
+  color: var(--wx-link);
+  word-break: break-all;
+}
+
 .bare-emoji {
   font-size: 60rpx;
   line-height: 1.25;

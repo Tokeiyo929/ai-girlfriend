@@ -103,6 +103,32 @@ function splitReplyParts(m) {
   return chunks;
 }
 
+// 裸链接识别（v1.657.0，微信聊天文字里 URL 自动变蓝可点 同构）：文本按 URL 切段，
+// 命中段标 link 供页面渲染 .txt-link 蓝字可点（tap 复制，个人小程序不能开外链 web-view，
+// 同 v1.416.0 链接卡豁免口径）。零命中返回 null——纯文本不生成 segs，渲染走原插值零开销。
+// 尾部标点剥离（微信同构：句号/逗号紧跟链接时留在链接外）；剥离不足 4 字符的「链接」
+// （裸 www 之类）不算链接，回归普通文本。
+// 半角 ? 是 URL query 起始（?b=1），不能当句末标点切——中文问句用全角 ？ 已在排除列
+const URL_RE = /(?:https?:\/\/|www\.)[^\s，。！？!~…、；;'"」』）)】\]<>]+/g;
+function linkSegs(text) {
+  if (!text || text.length < 4) return null;
+  if (text.indexOf("www.") < 0 && !/https?:\/\//.test(text)) return null; // 快门卫：无链接特征零开销返回
+  const segs = [];
+  let last = 0, m, hit = false;
+  URL_RE.lastIndex = 0;
+  while ((m = URL_RE.exec(text)) !== null) {
+    let raw = m[0].replace(/[.,;:!?…]+$/, "");
+    if (raw.length < 4) raw = m[0]; // 剥离后不成形（裸 www）不剥
+    hit = true;
+    if (m.index > last) segs.push({ t: text.slice(last, m.index), idx: segs.length });
+    segs.push({ t: raw, link: true, idx: segs.length });
+    last = m.index + raw.length; // 被剥离的标点落回后续普通文本
+  }
+  if (!hit) return null;
+  if (last < text.length) segs.push({ t: text.slice(last), idx: segs.length });
+  return segs;
+}
+
 // 返回 {renderList, indexById}：
 // renderList 元素 = {kind:"time", label, key} | {kind:"msg", msg, key} | {kind:"pat", msg, key}
 // indexById: msg.id → renderList 下标（定位要刷新的气泡）
@@ -131,23 +157,29 @@ function buildChatView(messages, nowTs, gapMs, opts) {
     if (m.role === "pat") {
       renderList.push({ kind: "pat", msg: m, key });
     } else {
-      const parts = (opts && opts.typingId) === m.id ? null : splitReplyParts(m);
+      const typing = (opts && opts.typingId) === m.id;
+      const parts = typing ? null : splitReplyParts(m);
       if (parts) {
         for (let i = 0; i < parts.length; i += 1) {
           if (i === 0) indexById[m.id] = renderList.length; // 指第一条，刷新流式标记落点
           renderList.push({
             kind: "msg",
-            msg: Object.assign({}, m, { content: parts[i] }),
+            msg: Object.assign({}, m, { content: parts[i], segs: linkSegs(parts[i]) }),
             key: key + "#" + i,
             groupTail: i === parts.length - 1 // 组尾条带头像+完整间距，中间条收紧
           });
         }
+      } else if (typing) {
+        renderList.push({ kind: "msg", msg: m, key }); // 流式中 content 未定不切 segs，finish 重装时才挂
       } else {
-        renderList.push({ kind: "msg", msg: m, key });
+        // 零链接文本原样引用账本对象（不浅拷贝，渲染零回归面）；有链接才包一层挂 segs
+        const segs = linkSegs(m.content);
+        if (segs) renderList.push({ kind: "msg", msg: Object.assign({}, m, { segs }), key });
+        else renderList.push({ kind: "msg", msg: m, key });
       }
     }
   }
   return { renderList, indexById };
 }
 
-module.exports = { buildChatView, label, dayKey, dayLabel, nowBlock, shouldGreet, splitReplyParts };
+module.exports = { buildChatView, label, dayKey, dayLabel, nowBlock, shouldGreet, splitReplyParts, linkSegs };

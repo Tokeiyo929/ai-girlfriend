@@ -1917,6 +1917,27 @@ async function run() {
   store.saveHistory(store.loadHistory().slice(0, hushBefore)); // 收场裁账同族口径
   await settle();
 
+  // v1.657.0 裸链接识别（微信聊天 URL 变蓝可点 同构收窄）：buildChatView 切段挂 segs，
+  // URL query（?b=1）整段归链接不算句末标点；零链接文本不挂 segs 走原插值零回归面；
+  // tap 复制即完整反馈（个人小程序不能开外链 web-view，同 v1.416.0 链接卡豁免口径，
+  // catchtap 不冒泡不触发回应浮条——静态钉 ck.link-wire 已断）
+  const linkBase = store.loadHistory();
+  store.saveHistory(linkBase.concat([
+    { id: "lnk1", role: "user", content: "看这个 https://example.com/a?b=1 挺好", ts: Date.now() },
+    { id: "lnk2", role: "user", content: "没有链接的普通话", ts: Date.now() }
+  ]));
+  const lnkPage = openPage();
+  const lnkRows = lnkPage.data.renderList.filter((r) => r.kind === "msg" && r.msg && /https:\/\/example\.com|没有链接/.test(r.msg.content)); // onLoad 重排 id（m1/m2…）按内容定位
+  assert.ok(Array.isArray(lnkRows[0].msg.segs) && lnkRows[0].msg.segs.length === 3 && lnkRows[0].msg.segs[1].link === true && lnkRows[0].msg.segs[1].t === "https://example.com/a?b=1", "气泡挂 segs，URL query 整段归链接");
+  assert.equal(lnkRows[1].msg.segs, undefined, "零链接文本不挂 segs 走原插值");
+  const realClip = clip;
+  clip = "";
+  lnkPage.onTextLinkTap({ currentTarget: { dataset: { url: "https://example.com/a?b=1" } } });
+  assert.equal(clip, "https://example.com/a?b=1", "点链接复制（tap 即完整反馈）");
+  clip = realClip;
+  lnkPage.onUnload();
+  store.saveHistory(linkBase); // 还原前序账，不把用例种子留给后序用例
+
   console.log("chat-page: pass");
 }
 
