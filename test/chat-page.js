@@ -305,6 +305,36 @@ async function run() {
   page.onTalkCancel();
   await settle();
 
+  // v1.619.0 通话中不演家族戏码（通话同族第十一钉）：回复轮八处自发附加物（骰子跟甩/
+  // 名片/位置/歌卡/文件卡/链接卡/表情包跟甩/打了又删）全挂通话探针。正通着话她不会
+  // 同时「单曲循环分享」「斗图」「甩骰子」——这些全是她那边的自发状态外露，真有东西
+  // 电话里直接说；通话中的回复就是文字（v1.616 锚口径），戏码挂断回页再演。此处用
+  // maybeSong 恒真 stub 测守卫本身：通话中落不了歌卡，挂断后照演。独立实例开演，
+  // 收场裁账——这 +5 条会顶爆 digest 的 contextLimit 轮数门，别污染后续用例的状态链。
+  const realPagesFam = global.getCurrentPages;
+  const realSong = flow.maybeSong;
+  flow.maybeSong = () => ({ song: { title: "大风吹", artist: "王赫野" }, text: "[歌曲] 大风吹", note: "歌卡锚" });
+  const famPage = openPage();
+  const famBefore = store.loadHistory().length;
+  global.getCurrentPages = () => [{ route: "pages/call/call", destroyed: false, data: { ringing: false, video: false } }];
+  sendText(famPage, "通话中发条消息");
+  await settle();
+  streams.at(-1).onFinish("嗯嗯，我在呢");
+  await settle();
+  await settle();
+  assert.equal(store.loadHistory().some((m) => m.song), false, "通话中不落歌卡");
+  global.getCurrentPages = realPagesFam;
+  sendText(famPage, "挂断后发条消息");
+  await settle();
+  streams.at(-1).onFinish("回来啦");
+  await settle();
+  await settle();
+  assert.equal(store.loadHistory().some((m) => m.song), true, "无通话照常演");
+  flow.maybeSong = realSong;
+  famPage.onUnload();
+  store.saveHistory(store.loadHistory().slice(0, famBefore)); // 账本裁回原长：轮数门/lastSeen 链恢复原位
+  await settle();
+
   // v1.199.0 长按她的回复 → 翻译（微信长按→翻译同构）：外文消息出「翻译」项，译文灰字挂气泡内
   let translatedInput = "";
   const realTranslate = ai.translateText;

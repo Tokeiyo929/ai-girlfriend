@@ -2316,8 +2316,14 @@ Page({
     // 游戏：她接了就不演下面撤回/红包那些自发戏码。守卫同家族：重答轮/续写轮不接；
     // 自动重试（attempt0>0）不重甩——她上一把已经在账。无冷却账（玩就玩，零 store 改动）。
     let diceSys = "";
+    // 通话中不演家族戏码（v1.619.0，!callBridge.findCall() 同款探针，通话同族第十一钉）：
+    // 收起悬浮双实例栈（v1.512.0）聊天页输入面板全开，通话中回复轮可达——骰子跟甩/名片/
+    // 位置/歌卡/文件卡/链接卡/表情包跟甩/打了又删八处自发附加物照常可触发。正通着话她
+    // 不会同时「单曲循环分享」「发文件」「斗图」「甩骰子」——这些全是她那边的自发状态外露
+    // （分享欲/接招式），真有东西电话里直接说；通话中的回复就是文字（v1.616 锚口径），
+    // 戏码挂断回页再演。守卫各自挂条件链头（probe 便宜，与 v1.607-617 各守卫独立调用同款）。
     const tailMsg = (!cont && attempt0 === 0 && !this._variantsPending) ? hist[hist.length - 1] : null;
-    if (tailMsg && tailMsg.role === "user" && (tailMsg.type === "dice" || tailMsg.type === "rps")) {
+    if (tailMsg && !callBridge.findCall() && tailMsg.role === "user" && (tailMsg.type === "dice" || tailMsg.type === "rps")) {
       const d = chatFlow.maybeDice({ rand: Math.random(), vrand: Math.random(), kind: tailMsg.type, his: tailMsg.value, rounds: hist.length });
       if (d) {
         hist = hist.concat({ id: "m" + this.msgSeq++, role: "ai", type: d.kind, value: d.value, content: d.text, ts: Date.now() });
@@ -2331,7 +2337,7 @@ Page({
   // 阿棠」给模型看。守卫同家族：重答轮/续写轮/变体挂账/自动重试不演；骰子局优先（她接了
   // 就专心玩不发名片）；48h 冷却账 store 独立键。导语全来自人物志 friends 卷（引荐不是推销）。
   let contactSys = "";
-  if (tailMsg && tailMsg.role === "user" && tailMsg.content && !diceSys) {
+  if (tailMsg && !callBridge.findCall() && tailMsg.role === "user" && tailMsg.content && !diceSys) {
     const ct = chatFlow.maybeContact({ rand: Math.random(), pick: Math.random(), lastAt: store.loadContactAt(), rounds: hist.length, content: tailMsg.content });
     if (ct) {
       hist = hist.concat({
@@ -2354,7 +2360,7 @@ Page({
   // 同家族：重答轮/续写轮/变体挂账/自动重试不演；骰子局优先；24h 冷却账 store 独立键。
   let songSys = ""; // 声明前置：位置局门（下一行 if）引用它，放歌曲块前会 TDZ
   let locSys = "";
-  if (tailMsg && tailMsg.role === "user" && tailMsg.content && !diceSys && !contactSys && !locSys && !songSys) {
+  if (tailMsg && !callBridge.findCall() && tailMsg.role === "user" && tailMsg.content && !diceSys && !contactSys && !locSys && !songSys) {
     const hl = chatFlow.maybeHerloc({ rand: Math.random(), pick: Math.random(), lastAt: store.loadHerlocAt(), rounds: hist.length, content: tailMsg.content });
     if (hl) {
       hist = hist.concat({
@@ -2375,7 +2381,7 @@ Page({
   // 到坂本龙一/画画单曲循环/失眠雨声歌单）。双轨：他聊到歌语境命中概率翻倍，没聊低频
   // 自发（听歌是状态外露）。守卫同家族：重答轮/续写轮/变体挂账/自动重试不演；骰子局/
   // 名片局/位置局优先；36h 冷却账 store 独立键。
-  if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys) {
+  if (!cont && attempt0 === 0 && !this._variantsPending && !callBridge.findCall() && !diceSys && !contactSys && !locSys && !songSys) {
     const sg = chatFlow.maybeSong({ rand: Math.random(), pick: Math.random(), lastAt: store.loadSongAt(), rounds: hist.length, content: (tailMsg && tailMsg.content) || "" });
     if (sg) {
       hist = hist.concat({
@@ -2396,7 +2402,7 @@ Page({
   // 概率翻倍，没聊低频自发。落卡立即 saveHistory（流式失败文件卡也在账），24h 冷却账在
   // store。
   let fileSys = "";
-  if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys) {
+  if (!cont && attempt0 === 0 && !this._variantsPending && !callBridge.findCall() && !diceSys && !contactSys && !locSys && !songSys) {
     const f = chatFlow.maybeHerFile({ rand: Math.random(), pick: Math.random(), lastAt: store.loadHerFileAt(), rounds: hist.length, content: (tailMsg && tailMsg.content) || "" });
     if (f) {
       hist = hist.concat({
@@ -2417,7 +2423,7 @@ Page({
   // 翻倍，没聊低频自发（分享欲驱动）。落卡立即 saveHistory（流式失败链接卡也在账），48h
   // 冷却账在 store。
   let linkSys = "";
-  if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys && !fileSys) {
+  if (!cont && attempt0 === 0 && !this._variantsPending && !callBridge.findCall() && !diceSys && !contactSys && !locSys && !songSys && !fileSys) {
     const lk = chatFlow.maybeHerLink({ rand: Math.random(), pick: Math.random(), lastAt: store.loadHerlinkAt(), rounds: hist.length, content: (tailMsg && tailMsg.content) || "" });
     if (lk) {
       hist = hist.concat({
@@ -2441,7 +2447,7 @@ Page({
   // 不演；骰子局/名片局/位置局/歌曲局/文件局/链接局优先（同轮只演一出）；30min 冷却账
   // store 独立键。他没甩图这轮就不跟（接招式，自己凭空甩图没头没尾——表情包是斗图语言）。
   let stickerSys = "";
-  if (!cont && attempt0 === 0 && !this._variantsPending && tailMsg && tailMsg.role === "user" && tailMsg.sticker && !diceSys && !contactSys && !locSys && !songSys && !fileSys && !linkSys) {
+  if (!cont && attempt0 === 0 && !this._variantsPending && tailMsg && !callBridge.findCall() && tailMsg.role === "user" && tailMsg.sticker && !diceSys && !contactSys && !locSys && !songSys && !fileSys && !linkSys) {
     const st = chatFlow.maybeSticker({ rand: Math.random(), vrand: Math.random(), lastAt: store.loadStickerAt(), rounds: hist.length, list: store.loadStickers() });
     if (st) {
       // 她的卡同则（v1.566.0）：maybeSticker 从 /aigf_sticker 挑图，面板删掉那张后 cleanDir
@@ -2486,7 +2492,7 @@ Page({
     // 不知道（戏票不入账，复述不出=穿不了帮）。重答轮（变体挂账认 [-2] 位是他，灰字插队
     // 会顶掉）/续写轮/自动重试（同一轮不双票）都不演；4h 冷却账在 store，跨开关页仍有效。
     let unsayNote = "";
-    if (!cont && attempt0 === 0 && !this._variantsPending && !diceSys && !contactSys && !locSys && !songSys && !stickerSys) {
+    if (!cont && attempt0 === 0 && !this._variantsPending && !callBridge.findCall() && !diceSys && !contactSys && !locSys && !songSys && !stickerSys) {
       const u = chatFlow.maybeUnsay({ rand: Math.random(), lastAt: store.loadUnsayAt(), rounds: hist.length });
       if (u) {
         hist = hist.concat(messageComposer.pat({ id: "m" + this.msgSeq++, content: "她撤回了一条消息", ts: Date.now() }));

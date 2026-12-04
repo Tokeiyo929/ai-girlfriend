@@ -5904,7 +5904,7 @@ asyncTests.push(async function testSticker() {
   ok("st.follow-hit", fhit && fhit.sticker === FLIST[1] && fhit.text === "[表情]" && fhit.note.indexOf("你跟甩了一个表情包") > 0, "命中跟甩：清单按 vrand 选图（她无自有收藏夹，甩的是他的收藏）、[表情] 占位文字层、note 斗图轻锚（模型看不见图不描述画面）");
   // 编排接线：尾条 sticker 触发（接招式，他没甩图不跟）、消息镜像 userMedia 字段（role:"ai"
   // 带 imgPath+sticker 进 LLM 历史）、冷却账独立键、同轮只演一出守卫链
-  ok("st.follow-wire", src.indexOf('let stickerSys = "";') >= 0 && src.indexOf('tailMsg && tailMsg.role === "user" && tailMsg.sticker') >= 0 && src.indexOf("chatFlow.maybeSticker({ rand: Math.random(), vrand: Math.random(), lastAt: store.loadStickerAt(), rounds: hist.length, list: store.loadStickers() })") >= 0 && src.indexOf("imgPath: herDest || st.sticker,") >= 0 && src.indexOf("store.saveStickerAt(Date.now());") >= 0 && src.indexOf("stickerSys = st.note;") >= 0, "接线：尾条 sticker 才跟、消息镜像 userMedia（imgPath+sticker role:\"ai\"）先入账、30min 冷却账 store 独立键；imgPath 改挂 /aigf_chat 拷贝（v1.566.0 herDest || st.sticker，面板删表情不破她历史气泡）");
+  ok("st.follow-wire", src.indexOf('let stickerSys = "";') >= 0 && src.indexOf('tailMsg && !callBridge.findCall() && tailMsg.role === "user" && tailMsg.sticker') >= 0 && src.indexOf("chatFlow.maybeSticker({ rand: Math.random(), vrand: Math.random(), lastAt: store.loadStickerAt(), rounds: hist.length, list: store.loadStickers() })") >= 0 && src.indexOf("imgPath: herDest || st.sticker,") >= 0 && src.indexOf("store.saveStickerAt(Date.now());") >= 0 && src.indexOf("stickerSys = st.note;") >= 0, "接线：尾条 sticker 才跟（条件链挂通话探针 v1.619.0 通话同族第十一钉同款）、消息镜像 userMedia（imgPath+sticker role:\"ai\"）先入账、30min 冷却账 store 独立键；imgPath 改挂 /aigf_chat 拷贝（v1.566.0 herDest || st.sticker，面板删表情不破她历史气泡）");
   // 表情卡长按菜单收窄（chat.js 两侧，v1.567.0，微信长按表情无保存图片/提取文字/复制 同构）：
   // 表情本就从面板清单来（我侧 ⊕ 发出、她侧 decide 挑图），此前两侧表情卡落图片菜单全项——
   // 添加到表情会把面板已有的图再拷一份重复入列，保存图片/提取文字是相册图语义不是表情语义，
@@ -6326,6 +6326,17 @@ asyncTests.push(async function testV1303() {
     chatSrc.indexOf("他边通话边发来这条消息") >= 0 &&
       chatSrc.indexOf("他边通话边发这条文字") < 0
   ); // 通话锚措辞形态中立：不把照片/语音轮硬说成「这条文字」，同页不再自相矛盾
+  ok(
+    "tx.incallfamily",
+    chatSrc.indexOf("// 通话中不演家族戏码（v1.619.0") >= 0 &&
+      chatSrc.indexOf("if (tailMsg && !callBridge.findCall() && tailMsg.role === \"user\" && (tailMsg.type === \"dice\" || tailMsg.type === \"rps\")) {") >= 0 &&
+      chatSrc.indexOf("if (tailMsg && !callBridge.findCall() && tailMsg.role === \"user\" && tailMsg.content && !diceSys) {") >= 0 &&
+      chatSrc.indexOf("if (tailMsg && !callBridge.findCall() && tailMsg.role === \"user\" && tailMsg.content && !diceSys && !contactSys && !locSys && !songSys) {") >= 0 &&
+      chatSrc.split("if (!cont && attempt0 === 0 && !this._variantsPending && !callBridge.findCall() && !diceSys && !contactSys && !locSys && !songSys) {").length - 1 >= 2 &&
+      chatSrc.indexOf("if (!cont && attempt0 === 0 && !this._variantsPending && !callBridge.findCall() && !diceSys && !contactSys && !locSys && !songSys && !fileSys) {") >= 0 &&
+      chatSrc.indexOf("tailMsg && !callBridge.findCall() && tailMsg.role === \"user\" && tailMsg.sticker") >= 0 &&
+      chatSrc.indexOf("if (!cont && attempt0 === 0 && !this._variantsPending && !callBridge.findCall() && !diceSys && !contactSys && !locSys && !songSys && !stickerSys) {") >= 0
+  ); // 通话同族第十一钉：回复轮八处自发戏码（骰子跟甩/名片/位置/歌卡/文件卡/链接卡/表情包跟甩/打了又删）全挂通话探针——正通着话她不演这些，文字回复照常；song/file 条件行同文用 split 计数钉双处
 
 
   // ---- sync.*：双实例账本回同步（v1.605.0，收起悬浮同栈双聊天实例断形）----
