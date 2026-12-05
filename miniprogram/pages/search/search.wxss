@@ -20,13 +20,16 @@
   color: var(--wx-fg);
 }
 
-/* 分类 tab 行：微信搜索结果上方同款，选中项深色加粗+绿短线 */
+/* 分类 tab 行：微信搜索结果上方同款，选中项深色加粗+绿短线；
+   v1.673.0 起 10 项超一屏，横滑 tab 行（scroll-view scroll-x，fav-tabs 家族同款），
+   tab 子项禁缩禁折行、超出横滑 */
 .tabs {
   display: flex;
   gap: 28rpx;
   padding: 16rpx 32rpx;
   background: var(--wx-panel);
   border-bottom: 1rpx solid var(--wx-line);
+  white-space: nowrap;
 }
 
 .tab {
@@ -34,6 +37,8 @@
   color: var(--wx-fg-sub);
   padding-bottom: 10rpx;
   position: relative;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .tab.on {

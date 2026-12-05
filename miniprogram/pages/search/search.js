@@ -21,13 +21,14 @@ const handoffs = require("../../application/handoffs");
 
 Page({
   data: {
-    tab: "all", // all=全部（文字搜索） img=图片（照片墙） date=日期（日子列表） voice=语音（语音列表） link=链接（文章卡列表） file=文件（文件卡列表） music=音乐（歌曲卡列表） location=位置（位置卡列表）
+    tab: "all", // all=全部（文字搜索） img=图片（照片墙） date=日期（日子列表） voice=语音（语音列表） link=链接（文章卡列表） file=文件（文件卡列表） music=音乐（歌曲卡列表） location=位置（位置卡列表） sticker=表情（表情墙，v1.673.0）
     imgFilter: "all", // 照片墙时间筛选（v1.671.0，微信搜索图片分类 今天/本周/本月/全部 同构）：切 tab 重置
     videoFilter: "all", // 视频墙时间筛选（v1.671.0 同款）：切 tab 重置
     keyword: "",
     results: [],
     searched: false,
     photos: [],
+    stickers: [], // 表情墙（v1.673.0，微信搜索表情分类同构）：sticker 消息倒序，点图全屏预览
     dates: [],
     voices: [],
     links: [],
@@ -49,7 +50,7 @@ Page({
     // 带分类跳入（v1.553.0，微信 聊天信息→图片、视频与文件 同构）：聊天信息浮层直达，
     // tab 参数直开对应分类（白名单内才生效，未知值走默认「全部」）；复用 onTabTap 同款
     // 收集逻辑，与手点 tab 完全同链
-    if (options && options.tab && ["img", "video", "date", "voice", "link", "file", "music", "location"].indexOf(options.tab) >= 0) {
+    if (options && options.tab && ["img", "video", "date", "voice", "link", "file", "music", "location", "sticker"].indexOf(options.tab) >= 0) {
       this.onTabTap({ currentTarget: { dataset: { tab: options.tab } } });
     }
     // 带词跳入（v1.263.0，微信长按→搜一搜 同构）：带 q 参数进页直接查一发（微信搜一搜
@@ -119,6 +120,7 @@ Page({
     if (tab === "file") this.collectFiles();
     if (tab === "music") this.collectSongs();
     if (tab === "location") this.collectLocations();
+    if (tab === "sticker") this.collectStickers();
   },
 
   // 卡片分类次级搜索（v1.672.0，微信链接/文件/音乐/位置分类顶部搜索框同构）：输入即按
@@ -176,6 +178,36 @@ Page({
   onVideoFilterTap(e) {
     this.setData({ videoFilter: e.currentTarget.dataset.k });
     this.collectVideos();
+  },
+
+  // 表情墙（v1.673.0，微信搜索页表情分类同构）：账本里所有表情消息倒序（sticker 标志
+  // 排他与图片墙互斥——v1.671.0 修复把 sticker 排除出照片墙后表情必须有家，否则搜索页
+  // 不可达；撤回 imgPath 已清空天然不出现）。配文表情墙格同微信只显图不显字；微信表情
+  // 分类顶部无时间筛选条，纯墙同构
+  collectStickers() {
+    const history = store.loadHistory();
+    const stickers = history
+      .map((m, index) => ({
+        index,
+        imgPath: m.imgPath || "",
+        sticker: m.sticker || false,
+        who: m.role === "user" ? "我" : (config.loadSettings().personaName || "TA"),
+        when: exporter.fmtTime(m.ts)
+      }))
+      .filter((s) => s.imgPath && s.sticker)
+      .reverse();
+    this.setData({ stickers });
+  },
+
+  // 点表情墙的图全屏预览（照片墙 onPhotoTap 同款现代 viewer）：urls 收表情墙全部图
+  onStickerTap(e) {
+    const index = Number(e.currentTarget.dataset.index) || 0;
+    const list = this.data.stickers.map((s) => s.imgPath);
+    wx.previewMedia({ urls: list.map((u) => ({ url: u })), current: index });
+  },
+
+  onStickerMetaTap(e) {
+    this.jumpBack(e.currentTarget.dataset.index);
   },
 
   // 视频墙（v1.468.0，微信搜索页视频 tab 同构）：账本里所有带视频消息倒序（她拍给我看的、

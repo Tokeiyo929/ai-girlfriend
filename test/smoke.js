@@ -3994,14 +3994,14 @@ asyncTests.push(async function testSearchHistory() {
   // 查找聊天记录「音乐」分类（v1.560.0，微信搜索页音乐 tab 同构）：账本里他分享的歌曲卡
   // 倒序列出（userSong 落账 song{title,artist}），♪ 封面块+歌名/歌手，点卡跳回原消息
   //（歌卡无音频本体，同文件 tab 跳转口径——微信分类点卡播放，这里没有播放去处收窄成跳转）
-  ok("mc.tab", spage.indexOf('if (tab === "music") this.collectSongs()') >= 0 && spage.indexOf("songs: []") >= 0 && spage.indexOf('"link", "file", "music", "location"]') >= 0, "音乐 tab 切换即收集：onTabTap 补 music 分支、data 声明 songs、onLoad tab 参数白名单随家族扩收（聊天信息/长按搜一搜同参数链同生效，v1.664.0 白名单随位置 tab 再扩）");
+  ok("mc.tab", spage.indexOf('if (tab === "music") this.collectSongs()') >= 0 && spage.indexOf("songs: []") >= 0 && spage.indexOf('"link", "file", "music", "location", "sticker"]') >= 0, "音乐 tab 切换即收集：onTabTap 补 music 分支、data 声明 songs、onLoad tab 参数白名单随家族扩收（聊天信息/长按搜一搜同参数链同生效，v1.664.0 白名单随位置 tab 再扩、v1.673.0 随表情 tab 再扩）");
   ok("mc.collect", spage.indexOf("keep: m.song && !m.recalled") >= 0 && spage.indexOf("(m.song && m.song.title) || \"\"") >= 0 && spage.indexOf("(m.song && m.song.artist) || \"\"") >= 0 && spage.indexOf("this.setData({ songs })") >= 0, "歌曲卡列表收 song 消息（撤回排除同 link/file 口径），安全取歌名/歌手倒序最新在前，who/when 署名行同家族");
   ok("mc.wxml", searchWxml.indexOf('data-tab="music"') >= 0 && searchWxml.indexOf("wx:elif=\"{{tab === 'file'}}\"") >= 0 && searchWxml.indexOf('bindtap="onSongTap"') >= 0 && searchWxml.indexOf("wx:if=\"{{!songs.length}}\"") >= 0, "第八 tab+家族尾文件块 wx:else 拆显式 elif 防误兜底，歌卡行 ♪ 块+点行跳回同一 jumpBack 通道，空态还没有歌曲");
   ok("mc.wxss", searchWxss.indexOf(".sg-cover") >= 0 && searchWxss.indexOf("background: #6b7f8f") >= 0 && searchWxss.indexOf(".sg-main") >= 0, "歌卡行样式：♪ 封面块灰蓝同收藏页歌卡 sc-cover 色板，sg-main 收歌名/歌手两行");
   // 查找聊天记录「位置」分类（v1.664.0，微信搜索页位置 tab 同构）：账本里所有位置卡倒序
   // 列出（⊕→发送位置落账 location{name,address}，chat 页 onLocTap 点开地图同字段），
   // 📍 封面块+地名/地址灰字，点卡跳回原消息（同文件/歌卡 jumpBack 口径，地图从聊天页再开）
-  ok("lc.tab", spage.indexOf('if (tab === "location") this.collectLocations()') >= 0 && spage.indexOf("locations: []") >= 0 && spage.indexOf('"link", "file", "music", "location"]') >= 0, "位置 tab 接线：onTabTap 补 location 分支、data 声明 locations、onLoad tab 参数白名单随家族扩收（直开分类链同生效）");
+  ok("lc.tab", spage.indexOf('if (tab === "location") this.collectLocations()') >= 0 && spage.indexOf("locations: []") >= 0 && spage.indexOf('"link", "file", "music", "location", "sticker"]') >= 0, "位置 tab 接线：onTabTap 补 location 分支、data 声明 locations、onLoad tab 参数白名单随家族扩收（直开分类链同生效，v1.673.0 随表情 tab 再扩）");
   ok("lc.collect", spage.indexOf("keep: m.location && !m.recalled") >= 0 && spage.indexOf('(m.location && m.location.name) || "位置"') >= 0 && spage.indexOf("(m.location && m.location.address) || \"\"") >= 0 && spage.indexOf("this.setData({ locations })") >= 0, "位置卡列表收 location 消息（撤回只改 content 不清 location 字段，keep 双条件排除），安全取地名/地址倒序最新在前，who/when 署名行同家族");
   ok("lc.wxml", searchWxml.indexOf('data-tab="location"') >= 0 && searchWxml.indexOf("wx:elif=\"{{tab === 'location'}}\"") >= 0 && searchWxml.indexOf('bindtap="onLocationTap"') >= 0 && searchWxml.indexOf("wx:if=\"{{!locations.length}}\"") >= 0, "第九 tab+家族尾位置块（显式 elif 防误兜底），📍 块+地名/地址两行，点行跳回同一 jumpBack 通道，空态还没有位置");
   ok("lc.tap", spage.indexOf("onLocationTap(e)") >= 0 && spage.indexOf("this.jumpBack(e.currentTarget.dataset.index)") >= 0, "点位置行跳回原消息（同 link/file/song jumpBack 通道）");
@@ -4023,7 +4023,7 @@ asyncTests.push(async function testSearchHistory() {
   ok("ss.menu", src.split('pick === "搜一搜"').length - 1 === 2 && src.split("this.searchMsg(m)").length - 1 === 2 && src.split('items.push("搜一搜")').length - 1 === 2, "她/他的长按菜单各挂一个搜一搜，统一 items.push 挂菜单末尾（引用/重新生成/撤回位次不动）");
   ok("ss.glue", src.indexOf('searchMsg(m) {') >= 0 && src.indexOf('"/pages/search/search?q=" + encodeURIComponent(word)') >= 0 && src.indexOf("if (!word) return;") >= 0, "带词跳搜索页，空词不出手");
   ok("ss.q", spage.indexOf("options && options.q") >= 0 && spage.indexOf("decodeURIComponent(options.q).trim()") >= 0 && spage.indexOf("this.pushHist(word)") >= 0, "搜索页收 q 进页即查，入历史与键盘确认同款");
-  ok("ss.tab", spage.indexOf('["img", "video", "date", "voice", "link", "file", "music", "location"].indexOf(options.tab) >= 0') >= 0 && spage.indexOf("this.onTabTap({ currentTarget: { dataset: { tab: options.tab } } });") >= 0, "搜索页收 tab 直开分类（v1.553.0，聊天信息→图片、视频与文件 配套）：白名单分类内才生效（v1.560.0 扩 music、v1.664.0 扩 location）（未知值走默认「全部」），复用 onTabTap 同链（收集/清理与手点 tab 完全一致），与 q 参数并存不互斥");
+  ok("ss.tab", spage.indexOf('["img", "video", "date", "voice", "link", "file", "music", "location", "sticker"].indexOf(options.tab) >= 0') >= 0 && spage.indexOf("this.onTabTap({ currentTarget: { dataset: { tab: options.tab } } });") >= 0, "搜索页收 tab 直开分类（v1.553.0，聊天信息→图片、视频与文件 配套）：白名单分类内才生效（v1.560.0 扩 music、v1.664.0 扩 location、v1.673.0 扩 sticker）（未知值走默认「全部」），复用 onTabTap 同链（收集/清理与手点 tab 完全一致），与 q 参数并存不互斥");
 });
 
 // 搜索页视频 tab（v1.468.0，微信 查找聊天内容→视频 同构收尾）：微信搜索 tab 家族是
@@ -4083,6 +4083,38 @@ asyncTests.push(async function testSearchWallFilter() {
     "sr.card-kw-reset",
     spage.indexOf('this.setData({ tab, imgFilter: "all", videoFilter: "all", cardKw: "", dayMsgs: [], dayLabelOpen: "" })') >= 0,
     "切 tab 次级搜索词同批重置（同 imgFilter/videoFilter 家族清法，下钻态只属于各自 tab）"
+  );
+  ok(
+    "sk.tab",
+    spage.indexOf('"music", "location", "sticker"]') >= 0 &&
+      spage.indexOf('if (tab === "sticker") this.collectStickers();') >= 0,
+    "表情 tab 接入 tab 家族（v1.673.0，微信搜索表情分类同构）：onLoad 直达白名单收 sticker（v1.553 分类跳入同链），onTabTap 点 tab 收表情墙"
+  );
+  ok(
+    "sk.collect",
+    spage.indexOf("collectStickers() {") >= 0 &&
+      spage.indexOf(".filter((s) => s.imgPath && s.sticker)") >= 0 &&
+      spage.indexOf("stickers })") >= 0 &&
+      spage.indexOf("onStickerTap(e) {") >= 0 &&
+      spage.indexOf("onStickerMetaTap(e) {") >= 0,
+    "表情墙收账本 sticker 消息倒序（与照片墙 !p.sticker 互斥成双——v1.671 排除后表情必须有家否则搜索页不可达），点图 previewMedia 全屏预览、点署名行跳回原消息"
+  );
+  ok(
+    "sk.ui",
+    swxml.indexOf("data-tab=\"sticker\"") >= 0 &&
+      swxml.indexOf("wx:elif=\"{{tab === 'sticker'}}\"") >= 0 &&
+      swxml.indexOf("bindtap=\"onStickerTap\"") >= 0 &&
+      swxml.indexOf("catchtap=\"onStickerMetaTap\"") >= 0 &&
+      swxml.indexOf("还没有表情") >= 0,
+    "tab 行尾挂「表情」，表情墙块复用 photo-grid 骨架（三列图+署名行，零新样式），空态「还没有表情」"
+  );
+  ok(
+    "sk.tabs-scroll",
+    swxml.indexOf('<scroll-view class="tabs" scroll-x enhanced enable-flex show-scrollbar="{{false}}">') >= 0 &&
+      swxml.indexOf("</scroll-view>") >= 0 &&
+      swxss.indexOf(".tabs {") < swxss.indexOf("white-space: nowrap;") &&
+      swxss.indexOf(".tab {") < swxss.indexOf("flex-shrink: 0;"),
+    "tab 行 10 项超一屏改横滑（v1.673.0，fav-tabs scroll-x 家族同款）：wxml tabs 换 scroll-view scroll-x 隐藏滚动条，wxss .tab flex-shrink:0+nowrap 禁缩禁折行——第 10 个表情 tab 进场后全行曾折成两字竖排（876rpx>750rpx 溢出挤压），微信分类行单行横滑同构"
   );
 });
 

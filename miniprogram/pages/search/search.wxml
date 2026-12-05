@@ -30,8 +30,9 @@
     </view>
   </view>
 
-  <!-- 分类 tab（v1.197.0 图片 + v1.468.0 视频 + v1.200.0 日期 + v1.446.0 语音 + v1.447.0 链接/文件 + v1.560.0 音乐 + v1.664.0 位置，微信搜索页 tab 家族同构）：选中项加粗+绿短线 -->
-  <view class="tabs">
+  <!-- 分类 tab（v1.197.0 图片 + v1.468.0 视频 + v1.200.0 日期 + v1.446.0 语音 + v1.447.0 链接/文件 + v1.560.0 音乐 + v1.664.0 位置 + v1.673.0 表情，微信搜索页 tab 家族同构）：选中项加粗+绿短线；
+       v1.673.0 起 10 项超一屏宽，改横滑 tab 行（favorites fav-tabs scroll-x 同款 scroll-view 家族），tab 不折行超宽滑 -->
+  <scroll-view class="tabs" scroll-x enhanced enable-flex show-scrollbar="{{false}}">
     <view class="tab {{tab === 'all' ? 'on' : ''}}" data-tab="all" bindtap="onTabTap">全部</view>
     <view class="tab {{tab === 'img' ? 'on' : ''}}" data-tab="img" bindtap="onTabTap">图片</view>
     <view class="tab {{tab === 'video' ? 'on' : ''}}" data-tab="video" bindtap="onTabTap">视频</view>
@@ -41,7 +42,8 @@
     <view class="tab {{tab === 'file' ? 'on' : ''}}" data-tab="file" bindtap="onTabTap">文件</view>
     <view class="tab {{tab === 'music' ? 'on' : ''}}" data-tab="music" bindtap="onTabTap">音乐</view>
     <view class="tab {{tab === 'location' ? 'on' : ''}}" data-tab="location" bindtap="onTabTap">位置</view>
-  </view>
+    <view class="tab {{tab === 'sticker' ? 'on' : ''}}" data-tab="sticker" bindtap="onTabTap">表情</view>
+  </scroll-view>
 
   <!-- 全部 tab：文字搜索结果列表 -->
   <block wx:if="{{tab === 'all'}}">
@@ -281,5 +283,22 @@
       </view>
       <view wx:if="{{!locations.length}}" class="empty">{{cardKw ? '没有匹配的位置' : '还没有位置'}}</view>
     </view>
+  </block>
+
+  <!-- 表情 tab（v1.673.0，微信搜索页表情分类同构）：表情消息倒序三列墙（photo-grid 同
+       骨架零新样式），点图全屏预览（照片墙 onPhotoTap 同款 viewer），点署名行跳回那条
+       消息；微信表情分类顶部无时间筛选条，纯墙同构 -->
+  <block wx:elif="{{tab === 'sticker'}}">
+    <view class="photo-grid">
+      <view
+        wx:for="{{stickers}}"
+        wx:key="index"
+        class="photo-cell"
+      >
+        <image class="photo-img" src="{{item.imgPath}}" mode="aspectFill" bindtap="onStickerTap" data-index="{{item.index}}" />
+        <view class="photo-meta" catchtap="onStickerMetaTap" data-index="{{item.index}}">{{item.who}} · {{item.when}}</view>
+      </view>
+    </view>
+    <view wx:if="{{!stickers.length}}" class="empty">还没有表情</view>
   </block>
 </view>

@@ -4,6 +4,12 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.673.0
+
+- 搜索页表情分类缺席，且是 v1.671.0 修复的暴露面：collectPhotos 补透传 sticker 后照片墙真把表情包排除了（微信里表情与图片分类分开），但本仓搜索页没有「表情」tab——表情消息从此在搜索页完全不可达，分类修复造成分类缺口。微信查找聊天内容分类本就含表情（表情包墙，与图片/视频并列），顶部无时间筛选条、纯墙同构。
+- 修法：①data 挂 `stickers`；②collectStickers 收账本全部 sticker 消息倒序（与照片墙 `!p.sticker` 互斥成双，撤回 imgPath 已清空天然不出现），配文表情墙格同微信只显图不显字；③onStickerTap 点图 previewMedia 全屏预览（照片墙 onPhotoTap 同款现代 viewer），onStickerMetaTap 点署名行 jumpBack 跳回原消息；④wxml tab 行尾挂「表情」，表情墙块复用 photo-grid 骨架（三列图+署名行，零新样式），空态「还没有表情」；⑤onLoad tab 直达白名单随家族扩收 sticker（v1.553 分类跳入链同生效）；⑥tab 行第 10 项进场后超一屏宽（876rpx>750rpx）把全行挤成两字竖排——tabs 换 scroll-view scroll-x 横滑 tab 行（favorites fav-tabs 家族同款，enhanced+enable-flex+隐藏滚动条），wxss .tab flex-shrink:0+nowrap 禁缩禁折行，超出横滑微信分类行同构。
+- 测试：smoke 2427→2431（+4：sk.tab 白名单与 onTabTap 接线、sk.collect 收集口径与预览/跳回、sk.ui tab 行与墙块结构、sk.tabs-scroll 横滑 tab 行 wxml/wxss 锚；mc.tab/lc.tab/ss.tab 白名单锚随家族扩收换新串并续写演化注释），集成门 4/4 PASS，README/changelog 同步 v1.673.0。
+
 ### v1.672.0
 
 - 搜索页链接/文件/音乐/位置四个卡片分类没有次级搜索，进分类只能肉眼看全量倒序列表。微信搜聊天记录进这四类时顶部都有搜索框，翻历史链接（几个月攒下的文章卡）按标题搜是标配；本仓分类列表只差这一格（图片/视频已有 v1.671.0 时间筛选条，文字搜索又只搜正文不搜卡片名）。
