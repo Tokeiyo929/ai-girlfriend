@@ -4,6 +4,12 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.665.0
+
+- 她的头像全链贯通。avatarSrc 数据位全链早已备好——她侧气泡（v1.431.0 家族）、聊天信息浮层头像行（v1.467.0）、来电浮条（v1.267.0）、通话页大头像与视频态无照片回退（v1.460.0）、朋友圈封面署名/她侧帖子头像/我点赞行头像（v1.493.0）、她的资料页头像本体（v1.519.0）——但全仓对 avatarSrc 只有空串初始和加载失败清空两处，数据源从未建成，她的头像在所有面永远是灰人像兜底；且她的资料页 wx:if 错误地 meAvatar（我的头像）优先，她名下挂着我的头像归属错乱。
+- 修法：①新建 `utils/her.js` 数据源（镜像 me.js 口径：选图拿 temp 后 unlink 旧+copyFile 新落盘 `aigf_her_avatar.png`，temp 路径会失效必须拷；storage 键 aigf_her 落账；单字段单写者不需要 me.saveMe 的 v1.643 多字段对位窗）；②设置口落在她的资料页头像本体——微信联系头像不可换、她是自造 persona，同 meinfo「头像昵称填写卡」家族口径：无图 tap 直开选图（灰人像态预览无 URL，v1.519 静默不动改有口）、有图 tap 大图预览（v1.519 原行为）、长按换图（重选即覆盖），落盘当页即时生效；③四页读源贯通：chat onShow diff 读（同 meAvatar 家族口径，气泡/浮层/来电浮条同 data 共源，资料页选图返回即刷新）、profile onShow 读、moments onShow 读（封面署名/帖子/点赞行三处）、call onLoad 读（大头像+视频回退同源，注释里从未存在的 assets/avatar.png 旧意图随之落账）；资料页 meAvatar 错挂退役（wxml wx:if 撤净、js setData/require 撤净）。
+- 测试：smoke 2395→2403（+8：ha.save 落盘链、ha.roundtrip/ha.load/ha.empty 存取行为、ha.profile 接线+归属归正、ha.chat/ha.moments/ha.call 三页读源；av.wire/av.wxml 锚随 v1.519 行为扩收换新串），README/changelog 同步 v1.665.0。
+
 ### v1.664.0
 
 - 查找聊天内容多了「位置」分类。真微信「查找聊天内容」分类家族有图片/视频/文件/链接/音乐/位置/日期（交易随钱包退役正确缺席），搜索页 v1.560.0 音乐 tab 落位后还差位置——聊天页位置卡全链存在（⊕→发送位置落账 location{name,address}，点卡 wx.openLocation 开地图，长按收藏 fav.location），关键词搜索也命中（当天行摘要「[位置] 地名」），但分类 tab 家族没它的位：发过的位置只能靠想起来地名去搜，没法一屏看全。

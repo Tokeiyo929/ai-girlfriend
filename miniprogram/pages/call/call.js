@@ -14,6 +14,7 @@
 const config = require("../../utils/config");
 const chatFlow = require("../../utils/chatFlow");
 const store = require("../../utils/store");
+const her = require("../../utils/her"); // 她的头像（v1.665.0）：大头像与视频回退源
 const tts = require("../../utils/tts");
 const asr = require("../../utils/asr");
 const ai = require("../../utils/ai");
@@ -40,7 +41,7 @@ function fmt(sec) {
 
 Page({
   data: {
-    // 头像图源：assets/avatar.png 存在即启用，加载失败回退灰人像 SVG（同聊天页）
+    // 头像图源（v1.665.0 her.js 数据源，onLoad 读档）：加载失败回退灰人像 SVG（同聊天页）
     avatarSrc: "",
     name: "",
     ringing: true, // 振铃中（两秒后她接起）
@@ -76,6 +77,9 @@ Page({
     // 上一通挂断没走到清理（进程被杀等）就是纯死文件；进新通话即全清，不占本地配额
     cleanDir(files.root() + "/aigf_call", new Set());
     this.audio = wx.createInnerAudioContext();
+    // 她的头像（v1.665.0）：her.js 数据源，大头像与视频态无照片回退同源（此前注释里的
+    // 旧 assets 意图从未存在，源位一直空挂灰人像）
+    this.setData({ avatarSrc: her.loadAvatar() });
     // 小窗起点（v1.543.0，微信拖动我画面 同构）：movable-view x/y 是画面层内绝对坐标，
     // 按窗口把原右下静态位（220/300rpx 窗 + 40/380rpx 边距）折算成 px 起手，之后任意拖
     const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();

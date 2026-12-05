@@ -18,6 +18,7 @@ const diary = require("../../utils/diary");
 const feed = require("../../utils/feed");
 const momentsMine = require("../../utils/momentsMine");
 const me = require("../../utils/me");
+const her = require("../../utils/her"); // 她的头像（v1.665.0）：封面署名/她侧帖子/我点赞行同源
 const mood = require("../../utils/mood");
 const hermoments = require("../../utils/hermoments");
 const herreply = require("../../utils/herreply");
@@ -140,6 +141,8 @@ Page({
     // 名字（v1.431.0）：设置页「我的身份」同源 personaName（无性别默认 TA），不再吃
     // persona.PROFILE 虚构卡面——数字人的名字是可配置的显示名，不是代码里编的人。
     this.setData({ name: config.loadSettings().personaName || "TA", meName: meInfo.nickname, meAvatar: meInfo.avatar, coverImage });
+    // 她的头像（v1.665.0）：封面署名头像/她侧帖子头像/我点赞行同源（资料页选图落盘）
+    this.setData({ avatarSrc: her.loadAvatar() });
     // 状态尾巴（v1.515.0，微信状态延伸 同构：发状态的人头像右下小圆徽）——她此刻心情
     // emoji 常挂列表/详情头像右下（v1.514.0 profile 状态尾巴同族小号），我侧动态是我，不挂
     this.setData({ statusFace: mood.moodFace(mood.loadMood(), Date.now()).emoji });

@@ -11,6 +11,7 @@ const hisData = require("../../utils/hisData");
 const tts = require("../../utils/tts");
 const asr = require("../../utils/asr");
 const meStore = require("../../utils/me");
+const herStore = require("../../utils/her"); // 她的头像（v1.665.0）
 const { EMOJI_GROUPS, EMOJIS, isPureEmoji } = require("../../utils/emoji");
 const reminder = require("../../utils/reminder"); // 消息提醒（v1.415.0，微信长按消息→提醒 同构）
 const days = require("../../utils/days"); // 纪念日账（v1.442.0）；v1.443.0 当天提醒条走 banner()
@@ -568,6 +569,10 @@ Page({
     if (meInfo.avatar !== this.data.meAvatar || meInfo.nickname !== this.data.meName) {
       this.setData({ meAvatar: meInfo.avatar, meName: meInfo.nickname });
     }
+    // 她的头像（v1.665.0）：her.js 数据源（资料页选图落盘），回页即刷新——气泡/聊天信息
+    // 浮层/来电浮条同 data 共源
+    const herAvatar = herStore.loadAvatar();
+    if (herAvatar !== this.data.avatarSrc) this.setData({ avatarSrc: herAvatar });
     this.refreshPin(); // 置顶聊天（v1.414.0）：回来校验一遍（置顶消息被删/清空则置顶条静默消失）
     this.refreshDaysBanner(); // 纪念日提醒条（v1.443.0）：onShow 现算，跨零点回页即刷新
     this.refreshReminders(); // 消息提醒（v1.415.0）：离开期间到点的回来一并出（补扫）

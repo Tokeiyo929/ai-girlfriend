@@ -4,7 +4,7 @@
 // 照片/头像/各入口照旧（真账）。页面不造人设文本。
 const config = require("../../utils/config");
 const store = require("../../utils/store");
-const me = require("../../utils/me");
+const her = require("../../utils/her"); // 她的头像（v1.665.0）：数据源与选图口
 const mood = require("../../utils/mood");
 const callBridge = require("../../utils/callBridge"); // 通话桥（v1.512.0）：通话收起中回那通电话
 const feed = require("../../utils/feed"); // 她的动态账（v1.540.0 朋友圈入口红点判新用，纯读不补发）
@@ -26,10 +26,10 @@ Page({
     city: "",
     photoThumbs: [],
     photoCount: 0,
-    // 头像图源：meAvatar 优先（我的资料），avatarSrc 兼容位保留，加载失败回退灰人像
-    // SVG（与聊天页/朋友圈同款兜底）
+    // 头像图源（v1.665.0 转正）：她的头像 her.js 数据源，加载失败回退灰人像 SVG
+    //（与聊天页/朋友圈同款兜底）。此前 avatarSrc 兼容位永空、本页错误地 meAvatar（我的
+    // 头像）优先——她的资料页挂我的头像归属错乱，随她头像源建成一并收回
     avatarSrc: "",
-    meAvatar: "",
     statusBarH: 44,
     // 状态卡（v1.514.0，微信状态详情卡 同构）：点头像尾巴/心情行开卡，卡内赞一次落账
     statusOpen: false,
@@ -61,7 +61,7 @@ Page({
     const posts = feed.load();
     this.setData({
       profile: { name: name, nickname: name, wechatId: "aigf", phone: "未设置" },
-      meAvatar: me.displayMe().avatar,
+      avatarSrc: her.loadAvatar(),
       city: "未设置",
       photoThumbs: photos.slice(0, 3),
       photoCount: photos.length,
@@ -144,13 +144,35 @@ Page({
     this.setData({ avatarSrc: "" });
   },
 
-  // 点头像开大图预览（v1.519.0，微信点好友头像进头像大图 同构）：资料页头像此前无 tap
-  // 点了没反应，微信同场景点开头像大图全屏预览（系统 previewImage 同形态可保存）；
-  // 加载失败回退灰人像 SVG 时无 URL 可预览，静默不动（微信头像总有大图，这里按真账）
+  // 点头像开大图预览（v1.519.0，微信点好友头像进头像大图 同构）：系统 previewImage 同形态
+  // 可保存。v1.665.0 起头像有管理口：没设头像时 tap 直开选图（灰人像态预览无 URL），
+  // 设过头像长按换图——微信联系头像不可换、她是自造 persona，同 meinfo 填写卡家族口径
   onAvatarPreview() {
-    const src = this.data.meAvatar || this.data.avatarSrc;
-    if (!src) return;
+    const src = this.data.avatarSrc;
+    if (!src) return this.onAvatarChoose();
     wx.previewImage({ urls: [src], current: src });
+  },
+
+  // 选图→落盘→生效（v1.665.0）：chooseMedia 相册/拍摄一张，her.saveAvatar 落盘固定
+  // 路径（temp 会失效必须拷），当页即时生效，其余页面回页 onShow 重读全链同步
+  onAvatarChoose() {
+    wx.chooseMedia({
+      count: 1,
+      mediaType: ["image"],
+      sourceType: ["album", "camera"],
+      success: (res) => {
+        const temp = res.tempFiles && res.tempFiles[0] && res.tempFiles[0].tempFilePath;
+        if (!temp) return;
+        her.saveAvatar(temp).then((saved) => {
+          if (saved) this.setData({ avatarSrc: saved });
+        });
+      }
+    });
+  },
+
+  // 长按头像换图（v1.665.0）：同选图口，重选即覆盖
+  onAvatarLongPress() {
+    this.onAvatarChoose();
   },
 
   goChat() {

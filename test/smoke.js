@@ -7273,11 +7273,29 @@ asyncTests.push(async function testBackup() {
   // 第一版只做备注，入口文案保留微信全称
   ok("rk.wire", profileJsM.indexOf("onEditRemark() {") >= 0 && profileJsM.indexOf('remarkDraft: config.loadSettings().personaRemark || ""') >= 0 && profileJsM.indexOf("config.saveSettings({ personaRemark: draft })") >= 0 && profileJsM.indexOf('"profile.name": draft || "TA"') >= 0 && profileJsM.indexOf("onRemarkDraft(e) {") >= 0 && profileJsM.indexOf("onRemarkPanelTap() {}") >= 0, "备注编辑接线：onEditRemark 开浮层预填 personaName、onRemarkSave trim 落 config.saveSettings 且资料页名字行即时跟上（聊天/朋友圈 onShow 重读同步）、面板 catchtap 拦冒泡只有点遮罩关");
   ok("rk.ui", profileWxmlM.indexOf('class="cell link remark-row"') >= 0 && profileWxmlM.indexOf('bindtap="onEditRemark"') >= 0 && profileWxmlM.indexOf("设置备注和标签") >= 0 && profileWxmlM.indexOf('wx:if="{{remarkOpen}}"') >= 0 && profileWxmlM.indexOf('bindinput="onRemarkDraft"') >= 0 && profileWxmlM.indexOf('bindtap="onRemarkSave"') >= 0 && profileWxmlM.indexOf('focus="{{remarkOpen}}"') >= 0 && profileWxssM.indexOf(".remark-mask") >= 0 && profileWxssM.indexOf(".remark-btn.primary") >= 0 && profileWxssM.indexOf("@keyframes remarkUp") >= 0, "备注形态落位：头像区下「设置备注和标签」独立白条 + 底部滑入编辑浮层（textarea 预填 maxlength=30、提示行说明改完全局跟名、取消/保存双钮绿底保存）");
-  // 点头像开大图预览（v1.519.0，微信点好友头像进头像大图 同构）：资料页头像此前无 tap
-  // 点了没反应——微信同场景点头像开大图全屏预览（系统 previewImage 同形态可保存）。
-  // meAvatar（我的资料）优先，avatarSrc（真账图）兜底，灰人像 SVG 无 URL 静默不动
-  ok("av.wire", profileJsM.indexOf("onAvatarPreview() {") >= 0 && profileJsM.indexOf("const src = this.data.meAvatar || this.data.avatarSrc;") >= 0 && profileJsM.indexOf("if (!src) return;") >= 0 && profileJsM.indexOf("wx.previewImage({ urls: [src], current: src });") >= 0, "头像大图接线：onAvatarPreview 取 meAvatar/avatarSrc 真 URL 开 wx.previewImage（current=src 单图全屏），无图静默不动");
-  ok("av.wxml", profileWxmlM.indexOf('<view class="avatar" bindtap="onAvatarPreview">') >= 0, "头像本体挂 tap（status-tail 尾巴兄弟节点自带 onMoodTap 不冲突，点尾巴开状态卡/点头像开大图各走各链）");
+  // 点头像开大图预览（v1.519.0，微信点好友头像进头像大图 同构）：系统 previewImage 同形态
+  // 可保存。v1.665.0 起头像吃她的头像数据源（meAvatar 错挂退役），无图 tap 转选图口
+  ok("av.wire", profileJsM.indexOf("onAvatarPreview() {") >= 0 && profileJsM.indexOf("const src = this.data.avatarSrc;") >= 0 && profileJsM.indexOf("if (!src) return this.onAvatarChoose();") >= 0 && profileJsM.indexOf("wx.previewImage({ urls: [src], current: src });") >= 0, "头像大图接线：onAvatarPreview 取她的头像真 URL 开 wx.previewImage（current=src 单图全屏），无图转 onAvatarChoose 选图口（灰人像态预览无 URL）");
+  ok("av.wxml", profileWxmlM.indexOf('<view class="avatar" bindtap="onAvatarPreview" bindlongpress="onAvatarLongPress">') >= 0, "头像本体挂 tap+longpress（status-tail 尾巴兄弟节点自带 onMoodTap 不冲突，点尾巴开状态卡/点头像开大图各走各链）");
+  // 她的头像（v1.665.0）：avatarSrc 数据位全链（气泡/浮层/来电浮条/通话页/朋友圈三处/
+  // 资料页）早已备好但全仓零赋值——她的头像永远是灰人像；且她的资料页 wx:if 错误地
+  // meAvatar（我的头像）优先，归属错乱。本轮：utils/her.js 数据源建成（镜像 me.js
+  // unlink+copyFile 落盘，单字段单写者无对位窗）+ 资料页头像设置口（无图 tap 选图/有图
+  // tap 大图/长按换图）+ 四页 onShow/onLoad 读源全链贯通
+  const herSrc = read("utils/her.js");
+  const chatSrcHa = read("pages/chat/chat.js");
+  const momentsSrcHa = read("pages/moments/moments.js");
+  const callSrcHa = read("pages/call/call.js");
+  ok("ha.save", herSrc.indexOf('const HER_KEY = "aigf_her";') >= 0 && herSrc.indexOf('const AVATAR_PATH = files.root() + "/aigf_her_avatar.png";') >= 0 && herSrc.indexOf("unlink") >= 0 && herSrc.indexOf("copyFile") >= 0 && herSrc.indexOf("storage.set(HER_KEY, { avatar: AVATAR_PATH })") >= 0, "her.saveAvatar temp 落盘：unlink 旧+copyFile 新到 aigf_her_avatar.png（temp 路径会失效必须落盘，copyFile 不覆盖），storage 落账 aigf_her；拷贝失败回退当下账本头像，单字段单写者不需要 me.saveMe 多字段对位窗");
+  const herMod = require("../miniprogram/utils/her.js");
+  eq("ha.roundtrip", await herMod.saveAvatar("D:/tmp/her-x.png"), herMod.AVATAR_PATH);
+  eq("ha.load", herMod.loadAvatar(), herMod.AVATAR_PATH);
+  delete storage.aigf_her; // 空态：未设头像 loadAvatar 空串（各页灰人像兜底自行决定）
+  eq("ha.empty", herMod.loadAvatar(), "");
+  ok("ha.profile", profileJsM.indexOf("avatarSrc: her.loadAvatar(),") >= 0 && profileJsM.indexOf("onAvatarChoose() {") >= 0 && profileJsM.indexOf("onAvatarLongPress() {") >= 0 && profileJsM.indexOf("her.saveAvatar(temp).then((saved) => {") >= 0 && profileJsM.indexOf("me.displayMe") === -1 && profileJsM.indexOf("meAvatar:") === -1 && profileWxmlM.indexOf('wx:if="{{meAvatar}}"') === -1, "资料页接线：onShow 读 her 源、onAvatarChoose 选图落盘当页生效、长按换图同口；meAvatar（我的头像）错挂退役——她的资料页头像归属归正，wxml meAvatar wx:if 撤净");
+  ok("ha.chat", chatSrcHa.indexOf("const herAvatar = herStore.loadAvatar();") >= 0 && chatSrcHa.indexOf("if (herAvatar !== this.data.avatarSrc) this.setData({ avatarSrc: herAvatar });") >= 0, "聊天页接线：onShow diff 读源（同 meAvatar 家族口径），气泡/聊天信息浮层/来电浮条同 data 共源，资料页选图返回即刷新");
+  ok("ha.moments", momentsSrcHa.indexOf("this.setData({ avatarSrc: her.loadAvatar() });") >= 0, "朋友圈接线：onShow 读源，封面署名头像/她侧帖子头像/我点赞行三处同 data 共源");
+  ok("ha.call", callSrcHa.indexOf("this.setData({ avatarSrc: her.loadAvatar() });") >= 0 && callSrcHa.indexOf("assets/avatar.png") === -1, "通话页接线：onLoad 读源，大头像与视频态无照片回退同源（注释里从未存在的 assets/avatar.png 意图随之落账）");
   // 资料页右上 ⋯ 菜单（v1.520.0，微信好友资料页 同构）：⋯ 此前死钮——微信资料页右上 ⋯
   // 是活的，菜单第一项「设置备注和标签」与 v1.518.0 备注浮层同链；加入黑名单/投诉无真账
   // 不造；笔形死钮退役（微信资料页无笔形钮，那是朋友圈个人主页元素，v1.429 时代残留）
