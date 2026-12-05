@@ -1842,7 +1842,7 @@ Page({
     });
   },
 
-  // 转写（SiliconFlow SenseVoice，与语义检索共用 siliconKey）：失败/没配 key 空文案降级，
+  // 转写（SiliconFlow SenseVoice，与她发语音/TTS 共用 siliconKey）：失败/没配 key 空文案降级，
   // 语音照发——她看到 [语音] 知道你说了话（听不到内容），回放不依赖转写。
   // 松手到落库有几秒上传转写（微信语音即时可见，这条降级链补等待态 v1.218.0）；
   // 转写上传逻辑抽 utils/asr.js（v1.432.0，通话页按住说话同管线）
@@ -2155,6 +2155,12 @@ Page({
     const r = await tts.synthesize(text, this.settings.siliconKey || "", store.loadTtsVoice());
     if (!r.buf || this.unloaded || this._renderIndex[m.id] === undefined) return { path: null, status: r.status };
     const path = VOICE_DIR + "/v" + Date.now() + ".mp3";
+    // 拷前先建目录（v1.681.0，同 commitVoice v1.680.0 口径——收藏语音再发口同姿势）：全新
+    // 安装 VOICE_DIR 还没人建过时 writeFile 对不存在目录直炸，fail: resolve 吞掉即静默丢
+    // 语音（合成钱白花连红字都没有）。同页三口同目录（收藏再发/commitVoice/本口），独漏本口。
+    await new Promise((resolve) => {
+      fsm.mkdir({ dirPath: VOICE_DIR, recursive: true, complete: resolve });
+    });
     await new Promise((resolve) => {
       fsm.writeFile({ filePath: path, data: r.buf, success: resolve, fail: resolve });
     });

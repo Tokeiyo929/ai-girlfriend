@@ -4,7 +4,7 @@ const http = require("../platform/http");
 // 聊天页拿去落文件挂气泡 chip。独立请求失败 resolve({ buf: null, status })——
 // v1.679.0 起 status 上抛失败真因（401 key 被拒/402 余额不足/403 未授权/0 网络不通），
 // 页面侧 whyText 点名，不再一把「未配置或网络不通」盖脸装无事；
-// 与语义检索/语音转写共用 siliconKey。
+// 与语音转写共用 siliconKey（语义召回是 hisData 本地检索不耗 key）。
 // 音色（v1.526.0，SillyTavern TTS voice 选择同构）：bella 固定女声升级可选——SiliconFlow
 // CosyVoice2 官方八个系统音色（女四男四，中文描述取官方文案），缺省 bella 零行为变化。
 // 音色名写错上游 400 静默降级（她没声音了），所以清单只收官方文档核对过的这八个。

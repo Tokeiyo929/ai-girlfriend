@@ -99,6 +99,14 @@ function save(list) {
   } catch (e) {}
 }
 
+// 目录确保（v1.681.0，同 chat.js TTS 落盘 v1.680.0 口径）：DIR 全仓无人 mkdir——全新安装
+// 第一次发动态 copyFile 对不存在目录直炸，图文口每张 fail 跳过（发出无图动态）、视频口
+// fail resolve 空串 add() 拒发，页面 toast「重试」但目录永远没人建，重试必炸死循环。
+// 两口共用这一跳：mkdir recursive 后再启动拷贝链。
+function ensureDir(done) {
+  fsm().mkdir({ dirPath: DIR, recursive: true, complete: () => done() });
+}
+
 // 临时图拷进固定目录：temp 路径会失效；目标名用 post id + 序号，天然不撞
 function copyImages(id, tempPaths) {
   return new Promise((resolve) => {
@@ -128,7 +136,7 @@ function copyImages(id, tempPaths) {
         fail: () => next() // 单张拷贝失败就跳过，不整条卡死
       });
     };
-    next();
+    ensureDir(() => next());
   });
 }
 
@@ -138,11 +146,13 @@ function copyVideo(id, tempPath) {
   return new Promise((resolve) => {
     const m = String(tempPath || "").match(/\.([A-Za-z0-9]{1,4})$/);
     const dest = DIR + "/" + id + "-v." + (m ? m[1].toLowerCase() : "mp4");
-    fsm().copyFile({
-      srcPath: tempPath,
-      destPath: dest,
-      success: () => resolve(dest),
-      fail: () => resolve("")
+    ensureDir(() => {
+      fsm().copyFile({
+        srcPath: tempPath,
+        destPath: dest,
+        success: () => resolve(dest),
+        fail: () => resolve("")
+      });
     });
   });
 }

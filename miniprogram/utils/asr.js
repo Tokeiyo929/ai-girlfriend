@@ -1,5 +1,6 @@
 // 语音转写（v1.432.0，从 chat.js sendVoice 抽出供聊天页/通话页共用）：
-// 录音文件 → SiliconFlow ASR（SenseVoiceSmall，与语义检索/她发语音/TTS 共用 siliconKey）→ 文本。
+// 录音文件 → SiliconFlow ASR（SenseVoiceSmall，与她发语音/TTS 共用 siliconKey；语义召回是
+// hisData 本地检索不耗 key）→ 文本。
 // v1.680.0 契约升级 resolve { text, status }（对齐 tts.synthesize 的 { buf, status }）：
 // 200 成功带 text（可为空=音频里真没识别出话），非 200 { text: "", status: statusCode }，
 // 网络失败 { text: "", status: 0 }。调用方按 status 分流：非 200 用 tts.whyText 点名真因

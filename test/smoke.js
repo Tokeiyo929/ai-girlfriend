@@ -44,6 +44,7 @@ global.wx = {
       else fail({});
     },
     unlink: ({ filePath, complete }) => { fsmCalls.unlinked.push(filePath); if (complete) complete(); }, // complete 必须回调：me.js/momentsMine 落盘链依赖它推进，不回调=挂起（v1.303.0 踩过）
+    mkdir: ({ complete }) => { if (complete) complete(); }, // 同步直通：v1.681.0 momentsMine 拷图/视频先 ensureDir（chat-page/voice-flow 同款桩口径）
     copyFile: ({ success }) => success({}) // me.js 头像落盘 / momentsMine 图落盘用（Node mock 直通）
   })
 };
@@ -4239,7 +4240,7 @@ asyncTests.push(async function testVoice() {
       src.indexOf("if (!callBridge.findCall()) {\n          this._pendingVoiceReply = false;\n          this.requestAi(this.messages);\n        }") >= 0
   ); // 挂起补答守卫：旗标不清留到挂断后，v1.590 旗标消耗语义不变
   const asrSrc = require("fs").readFileSync(__dirname + "/../miniprogram/utils/asr.js", "utf-8");
-  ok("vo.asr", asrSrc.indexOf("api.siliconflow.cn/v1/audio/transcriptions") >= 0 && asrSrc.indexOf("FunAudioLLM/SenseVoiceSmall") >= 0 && asrSrc.indexOf('"Bearer " + key') >= 0 && asrSrc.indexOf("resolve({ text: text, status: res.statusCode || 0 })") >= 0 && asrSrc.indexOf('fail: () => resolve({ text: "", status: 0 })') >= 0 && src.indexOf("asr.transcribe(tempPath, key).then((r) => {") >= 0, "SiliconFlow ASR 转写（v1.432.0 抽 utils/asr.js 供聊天页/通话页共用；与语义检索/她发语音共用 siliconKey），v1.680.0 契约 {text,status}：200 带文（空=真没听清）、非 200 透传 statusCode、网络失败 0，聊天页接管线");
+  ok("vo.asr", asrSrc.indexOf("api.siliconflow.cn/v1/audio/transcriptions") >= 0 && asrSrc.indexOf("FunAudioLLM/SenseVoiceSmall") >= 0 && asrSrc.indexOf('"Bearer " + key') >= 0 && asrSrc.indexOf("resolve({ text: text, status: res.statusCode || 0 })") >= 0 && asrSrc.indexOf('fail: () => resolve({ text: "", status: 0 })') >= 0 && src.indexOf("asr.transcribe(tempPath, key).then((r) => {") >= 0, "SiliconFlow ASR 转写（v1.432.0 抽 utils/asr.js 供聊天页/通话页共用；与她发语音共用 siliconKey），v1.680.0 契约 {text,status}：200 带文（空=真没听清）、非 200 透传 statusCode、网络失败 0，聊天页接管线");
   const asrCallSrc = require("fs").readFileSync(__dirname + "/../miniprogram/pages/call/call.js", "utf-8");
   ok("asr.why", (src.split("r.status !== 200").length - 1) === 3 && src.indexOf('title: "转不了文字（" + tts.whyText(r.status, key) + "）"') >= 0 && src.indexOf('title: "转写没成功（" + tts.whyText(r.status, key) + "），她听不到内容"') >= 0 && (asrCallSrc.split("r.status !== 200").length - 1) === 1 && asrCallSrc.indexOf('title: "转写不了（" + tts.whyText(r.status, key) + "）"') >= 0, "ASR 失败真因点名（v1.680.0，tts.whyText 同一真相阶梯）：chat 三口（语音输入浮层/sendVoice/retryTranscribe）+call onVoiceRecorded 按 status!==200 分流 whyText——欠费/被拒不再谎报「没听清」，200 空文案才是听觉问题；key 空分支各自守在前早退不变");
   const pushFn = src.slice(src.indexOf("pushVoice(dest"), src.indexOf("playVoice(e)"));
@@ -4340,6 +4341,7 @@ asyncTests.push(async function testAiVoice() {
   // v1.444.0 长按朗读（SillyTavern 消息级 TTS 同构）：语音开关全开=每条都读太吵、不开=永远无声——按需填中间态
   ok("rd.mod", src.indexOf("async maybeSpeak(m, text, force)") >= 0 && src.indexOf("(!force && !store.loadAiVoice())") >= 0 && src.indexOf("playVoiceOf(m) {") >= 0 && src.indexOf("playVoiceOf(m);") >= 0 && src.indexOf("this.maybeSpeak(aiMsg, finalText)") >= 0, "maybeSpeak 加 force 绕开关+返回落盘路径（自动转链不传 force 语义不变），playVoice 抽出 playVoiceOf 共用播放核心（chip 点击与朗读自动播走同一条链零分叉）");
   ok("rd.demand", src.indexOf("async speakOnDemand(m)") >= 0 && src.indexOf("if (!m || m.voicePath) {") >= 0 && src.indexOf('wx.showLoading({ title: "正在读…", mask: true })') >= 0 && src.indexOf('String(m.content || "").slice(0, 200), true') >= 0 && src.indexOf("if (!r || !r.path) {") >= 0 && src.indexOf('tts.whyText(r ? r.status : null, this.settings.siliconKey || "")') >= 0, "speakOnDemand 主动动作要有反馈：已是语音条直接播、loading「正在读…」、截 200 字合成（CosyVoice2 长文本易超时，微信语音 60s 上限同道理）、失败 toast 按 maybeSpeak 上抛 status 经 whyText 点名真因（v1.679.0 起不再一把「未配置或网络不通」盖脸，不像自动转链全程静默）、成功自动播");
+  ok("rd.mkdir", src.indexOf("fsm.mkdir({ dirPath: VOICE_DIR, recursive: true, complete: resolve });") >= 0 && src.indexOf("fsm.writeFile({ filePath: path, data: r.buf, success: resolve, fail: resolve });") >= 0, "TTS 落盘 mkdir 前置（v1.681.0，同 commitVoice v1.680.0/收藏语音再发口同族同目录）：maybeSpeak 合成后 writeFile 直写 VOICE_DIR——全新安装目录没人建过 writeFile 对不存在目录 fail 被 resolve 吞掉即静默丢语音（合成钱白花连红字都没有），同页三口同目录独漏本口；修法 write 前 mkdir recursive 先行（call 页通话 TTS 落盘同款形状）");
   ok("rd.ui", src.indexOf('if (!m.voicePath && !m.videoPath && !isCardMsg(m) && !m.sticker) items.push("朗读");') >= 0 && src.indexOf('pick === "朗读"') >= 0 && src.indexOf("this.speakOnDemand(m);") >= 0, "长按菜单「朗读」项（已是语音条不出——点气泡即播；v1.563.0 起卡牌占位也不出，cm.tts 同域；v1.567.0 表情卡同列，st.menu 同域；v1.575.0 视频条同列 rd.video 同域），pick 分支接 speakOnDemand；流式中也可出（播放不进流式约束）");
   ok("rd.video", src.indexOf('if (!m.voicePath && !m.videoPath && !isCardMsg(m) && !m.sticker) items.push("朗读");') >= 0, "朗读守卫补 videoPath（chat.js，v1.575.0）：「[视频]」占位不可念（占位不可念家族收口，v1.563.0 卡牌/v1.567.0 表情先例）——她侧视频创建链路已退役但账本遗留数据仍可能带 videoPath（她侧视频长按菜单 v1.462/464 就是同款防御位），守卫在 media 判定列 voicePath/videoPath 相邻");
   // v1.445.0 图片提取文字（微信长按图片→提取文字 同构）：截图发她之前先自查图里写了什么
@@ -6528,6 +6530,8 @@ asyncTests.push(async function testV1303() {
   const pv3 = await momentsMine.add("纯文字兜底", [], 1700000004000, "");
   ok("mm.add-video-empty", pv3 && pv3.text === "纯文字兜底" && !pv3.video); // videoPath 空走旧图文口径不变
   ok("mm.remove-video-unlink", momentsMine.remove("me1700000002000") === true && fsmCalls.unlinked.indexOf("D:/u/aigf_moment/me1700000002000-v.mov") >= 0); // 视频文件一并清
+  const mm681 = require("fs").readFileSync(__dirname + "/../miniprogram/utils/momentsMine.js", "utf-8");
+  ok("mm.dir-ensure", mm681.indexOf("function ensureDir(done) {") >= 0 && mm681.indexOf("ensureDir(() => next());") >= 0 && mm681.indexOf("ensureDir(() => {") >= 0 && mm681.indexOf('fsm().mkdir({ dirPath: DIR, recursive: true, complete: () => done() });') >= 0, "动态媒体目录确保（v1.681.0，同 chat.js TTS/commitVoice mkdir 前置同族）：DIR /aigf_moment 全仓无人 mkdir——全新安装第一次发动态 copyFile 对不存在目录直炸（图文口每张 fail 跳过=发出无图动态、视频口 fail 空串拒发+toast 重试永远炸死循环）；copyImages/copyVideo 两口共用 ensureDir 先行，上方 mm.add-images/mm.add-video 行为链同步验证（漏 mkdir 时 mock TypeError 整套挂）");
   // 所在位置（v1.474.0，微信发朋友圈带「所在位置」同构）：第五参 loc 随动态落账，
   // 坐标守卫同 messageComposer v1.473.0——非法值丢坐标降级纯文字，name 必填
   const pl1 = await momentsMine.add("带位置", [], 1700000005000, "", { name: "西湖", address: "杭州", lat: 30.24, lon: 120.15 });

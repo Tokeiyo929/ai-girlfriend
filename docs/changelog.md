@@ -4,6 +4,12 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.681.0
+
+- v1.680.0 修 `commitVoice` 拷前 mkdir 时顺手扫了「写盘口目录前置缺口」一族：全仓以 `USER_DATA_PATH` 子目录为落点的写入/拷贝口里，还有两处**从来没人建过目录**——聊天页朗读（`maybeSpeak` 落 `VOICE_DIR=/aigf_voice` 的 mp3，chat.js:2155）和我的动态发图/发视频（`momentsMine.js copyImages/copyVideo` 拷进 `/aigf_moment`）。同页收藏语音再发口（v1.437.0）和 `commitVoice`（v1.680.0）都建了 `/aigf_voice`，独漏朗读口；`/aigf_moment` 则全仓无人 mkdir。全新安装第一次触发即炸：`writeFile/copyFile` 对不存在目录直走 `fail`，fail 全被 `resolve` 吞掉——朗读口静默丢语音（TTS 合成钱白花，连红字都没有），动态图文口每张图 fail 跳过发出无图动态、视频口 resolve 空串 `add()` 拒发，页面 toast「重试」但目录永远没人建，重试必炸死循环。老用户存量目录从别的口建过所以一直没事，这正是它藏到 v1.681 的原因：断形只在「全新安装 + 第一次用这个口」的世界成立。
+- 修法：①聊天页 `maybeSpeak` 写盘前补 `fsm.mkdir({ dirPath: VOICE_DIR, recursive: true, complete: resolve })`（v1.680.0 `commitVoice` 同款形状，同页三口同目录口径终于齐）；②`momentsMine.js` 新增 `ensureDir(done)`（mkdir recursive 后再启动拷贝链），`copyImages`/`copyVideo` 两口共用——图文口九张图共享一次 mkdir（先建目录再进入拷贝循环，不每张建一遍），视频口拷前先建。三处全是「目录确保后才开始写」的时序保证，不是 fail 兜底：fail 兜底救不回静默丢数据。③顺手修 asr.js/tts.js/chat.js 三处注释：`与语义检索共用 siliconKey` → `语义召回是 hisData 本地检索不耗 key`（族扫确认的事实修正，零行为变化）。
+- 测试：smoke 2439→2441（+2：rd.mkdir 钉朗读口写盘前 mkdir 前置、mm.dir-ensure 钉 `ensureDir` 形状与两口接线），mock 补桩（v1.680.0 commitVoice mkdir 同款同步桩，目录存在性从 mock 状态真查——断形红态漏 mkdir 时 mock TypeError 整套挂，钉真咬），集成门 6/6 PASS；模拟器驱动实测验收——fsm 劫持先 `rmdir` 删掉 `/aigf_voice` 模拟全新安装（录一次日志 `["mkdir","writeFile"]` 时序实锤：mkdir 先行、writeFile 后落），mock 200 合成绿态截图她侧「播放 · 4″」语音气泡落条自动播，成功链（合成→mkdir→写盘→挂条→chip 全链）走通；IDE 重启清干净逻辑层临时劫持后无残留。README/changelog 同步 v1.681.0。
+
 ### v1.680.0
 
 - v1.679.0 TTS 链已按 status 点真因，但 ASR 链还在说谎：转写失败（欠费 402/被拒 401/未授权 403/网络断）时 `transcribe` 只 resolve 空串，四个口一律当「没听清」处理——聊天页按住说话 [语音] 占位照发+toast「转写没成功，她听不到内容」，语音输入/重试转写只说「转写没成功」，通话页直接「没听清，再说一遍」。同一把 siliconKey 欠费，TTS 已经点名余额不足、ASR 还在装没事——你对着一支欠费的麦克风喊到嗓子哑，账单问题谎报成听觉问题，红字谎报同罪。
