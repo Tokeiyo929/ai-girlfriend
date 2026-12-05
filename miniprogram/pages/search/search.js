@@ -21,7 +21,7 @@ const handoffs = require("../../application/handoffs");
 
 Page({
   data: {
-    tab: "all", // all=全部（文字搜索） img=图片（照片墙） date=日期（日子列表） voice=语音（语音列表） link=链接（文章卡列表） file=文件（文件卡列表） music=音乐（歌曲卡列表）
+    tab: "all", // all=全部（文字搜索） img=图片（照片墙） date=日期（日子列表） voice=语音（语音列表） link=链接（文章卡列表） file=文件（文件卡列表） music=音乐（歌曲卡列表） location=位置（位置卡列表）
     keyword: "",
     results: [],
     searched: false,
@@ -31,6 +31,7 @@ Page({
     links: [],
     files: [],
     songs: [],
+    locations: [],
     videos: [],
     dayMsgs: [],
     dayLabelOpen: "",
@@ -45,7 +46,7 @@ Page({
     // 带分类跳入（v1.553.0，微信 聊天信息→图片、视频与文件 同构）：聊天信息浮层直达，
     // tab 参数直开对应分类（白名单内才生效，未知值走默认「全部」）；复用 onTabTap 同款
     // 收集逻辑，与手点 tab 完全同链
-    if (options && options.tab && ["img", "video", "date", "voice", "link", "file", "music"].indexOf(options.tab) >= 0) {
+    if (options && options.tab && ["img", "video", "date", "voice", "link", "file", "music", "location"].indexOf(options.tab) >= 0) {
       this.onTabTap({ currentTarget: { dataset: { tab: options.tab } } });
     }
     // 带词跳入（v1.263.0，微信长按→搜一搜 同构）：带 q 参数进页直接查一发（微信搜一搜
@@ -114,6 +115,7 @@ Page({
     if (tab === "link") this.collectLinks();
     if (tab === "file") this.collectFiles();
     if (tab === "music") this.collectSongs();
+    if (tab === "location") this.collectLocations();
   },
 
   // 照片墙：账本里所有带图消息倒序（最新在前）。表情包不算图片（sticker 标志排除），
@@ -415,6 +417,26 @@ Page({
     this.setData({ songs });
   },
 
+  // 位置分类（v1.664.0，微信搜索页位置 tab 同构）：账本里所有位置卡倒序（⊕→发送位置
+  // 落账带 location{name,address}，chat 页 onLocTap 点开地图同款字段）；撤回不清 location
+  // 字段（recallMsg 只改 content/recalled），keep 守卫同歌卡双条件；点卡跳回原消息
+  // （同文件/歌卡 tab 口径——搜索页不直开地图，从聊天页卡片再点开，v1.560 收窄句式同款）
+  collectLocations() {
+    const history = store.loadHistory();
+    const locations = history
+      .map((m, index) => ({
+        index,
+        title: (m.location && m.location.name) || "位置",
+        address: (m.location && m.location.address) || "",
+        who: m.role === "user" ? "我" : (config.loadSettings().personaName || "TA"),
+        when: exporter.fmtTime(m.ts),
+        keep: m.location && !m.recalled
+      }))
+      .filter((l) => l.keep)
+      .reverse();
+    this.setData({ locations });
+  },
+
   // 点链接/文件行跳回原消息（同一 jumpBack 通道）
   onLinkTap(e) {
     this.jumpBack(e.currentTarget.dataset.index);
@@ -425,6 +447,11 @@ Page({
   },
 
   onSongTap(e) {
+    this.jumpBack(e.currentTarget.dataset.index);
+  },
+
+  // 点位置行跳回原消息（v1.664.0，同 link/file/song jumpBack 通道）
+  onLocationTap(e) {
     this.jumpBack(e.currentTarget.dataset.index);
   },
 

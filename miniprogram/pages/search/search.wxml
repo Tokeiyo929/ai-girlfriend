@@ -30,7 +30,7 @@
     </view>
   </view>
 
-  <!-- 分类 tab（v1.197.0 图片 + v1.468.0 视频 + v1.200.0 日期 + v1.446.0 语音 + v1.447.0 链接/文件 + v1.560.0 音乐，微信搜索页 tab 家族同构）：选中项加粗+绿短线 -->
+  <!-- 分类 tab（v1.197.0 图片 + v1.468.0 视频 + v1.200.0 日期 + v1.446.0 语音 + v1.447.0 链接/文件 + v1.560.0 音乐 + v1.664.0 位置，微信搜索页 tab 家族同构）：选中项加粗+绿短线 -->
   <view class="tabs">
     <view class="tab {{tab === 'all' ? 'on' : ''}}" data-tab="all" bindtap="onTabTap">全部</view>
     <view class="tab {{tab === 'img' ? 'on' : ''}}" data-tab="img" bindtap="onTabTap">图片</view>
@@ -40,6 +40,7 @@
     <view class="tab {{tab === 'link' ? 'on' : ''}}" data-tab="link" bindtap="onTabTap">链接</view>
     <view class="tab {{tab === 'file' ? 'on' : ''}}" data-tab="file" bindtap="onTabTap">文件</view>
     <view class="tab {{tab === 'music' ? 'on' : ''}}" data-tab="music" bindtap="onTabTap">音乐</view>
+    <view class="tab {{tab === 'location' ? 'on' : ''}}" data-tab="location" bindtap="onTabTap">位置</view>
   </view>
 
   <!-- 全部 tab：文字搜索结果列表 -->
@@ -221,6 +222,34 @@
         </view>
       </view>
       <view wx:if="{{!songs.length}}" class="empty">还没有歌曲</view>
+    </view>
+  </block>
+
+  <!-- 位置 tab（v1.664.0，微信搜索页位置 tab 同构）：位置卡倒序 📍 封面块+地名/地址灰字
+       （聊天页 loc-card 蓝地名+灰地址同款信息、收藏页 fav-loc 同款两行），点卡跳回原消息
+       （同文件/歌卡 tab 跳转口径，地图从聊天页卡片再点开） -->
+  <block wx:elif="{{tab === 'location'}}">
+    <view class="card-list">
+      <view
+        wx:for="{{locations}}"
+        wx:key="index"
+        class="card-cell"
+        data-index="{{item.index}}"
+        bindtap="onLocationTap"
+      >
+        <view class="sg-row">
+          <view class="sg-cover">📍</view>
+          <view class="sg-main">
+            <view class="card-title">{{item.title}}</view>
+            <view class="card-sub">{{item.address}}</view>
+          </view>
+        </view>
+        <view class="head-row">
+          <text class="card-sub"></text>
+          <text class="who">{{item.who}} · {{item.when}}</text>
+        </view>
+      </view>
+      <view wx:if="{{!locations.length}}" class="empty">还没有位置</view>
     </view>
   </block>
 </view>

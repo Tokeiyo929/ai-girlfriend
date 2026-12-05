@@ -4,6 +4,12 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.664.0
+
+- 查找聊天内容多了「位置」分类。真微信「查找聊天内容」分类家族有图片/视频/文件/链接/音乐/位置/日期（交易随钱包退役正确缺席），搜索页 v1.560.0 音乐 tab 落位后还差位置——聊天页位置卡全链存在（⊕→发送位置落账 location{name,address}，点卡 wx.openLocation 开地图，长按收藏 fav.location），关键词搜索也命中（当天行摘要「[位置] 地名」），但分类 tab 家族没它的位：发过的位置只能靠想起来地名去搜，没法一屏看全。
+- 修法：第九 tab 照家族同款模板落位——onTabTap 补 location 分支收 collectLocations（账本位置卡倒序，撤回只改 content 不清 location 字段所以 keep 双条件 `m.location && !m.recalled` 同歌卡口径；地名安全取值兜底「位置」）、onLoad tab 参数白名单随家族扩收（聊天信息/长按搜一搜带 tab 直开同链生效）、data 声明 locations；wxml 家族尾补位置块（显式 elif 防误兜底，📍 封面块+地名/地址两行同聊天页 loc-card 信息、空态「还没有位置」），点卡跳回原消息同 link/file/song jumpBack 口径（搜索页不直开地图，地图从聊天页卡片再点开，v1.560 歌卡收窄句式同款）。
+- 测试：smoke 2391→2395（+4：lc.tab 接线/白名单、lc.collect 收集与撤回守卫、lc.wxml tab+块+空态、lc.tap jumpBack 通道；mc.tab 白名单锚随扩收换新串），README/changelog 同步 v1.664.0。
+
 ### v1.663.0
 
 - 她的文本气泡长按出「复制链接」了。AI 气泡的 markdown 走 rich-text 渲染，而 rich-text 内 `<a>` 在小程序里天生不可点（组件级限制）——她侧裸链接 v1.657.0 起是「点一下复制」，AI 气泡里的链接蓝而点不动，同一句话两侧 affordance 不齐。微信同构差异说明：真微信点链是开网页，个人小程序开不了外链 web-view（v1.416.0 豁免口径），她侧已收窄成 tap 复制，AI 气泡够不着 tap 就用长按菜单兜底。
