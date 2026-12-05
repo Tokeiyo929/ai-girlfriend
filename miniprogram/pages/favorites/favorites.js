@@ -345,7 +345,9 @@ Page({
   openNoteEdit(orig) {
     const favs = store.loadFavorites();
     const f = favs[orig];
-    if (!f || !f.note) return;
+    // v1.668.0 放开纯文字收藏：微信长按文字收藏→编辑 进同款编辑器改字保存（保存端只改
+    // content 不动 note 标志，纯文字收藏编辑后仍是纯文字收藏）；笔记点条进编辑原行为不动
+    if (!f) return;
     // v1.639.0 账本回同步同族：面板打开时抓身份快照，保存端重定位用（面板是分钟级用户窗，
     // 窗里另一实例增删收藏后窗前下标错位——盲用会改错条或越界）
     this.setData({ noteOpen: true, noteText: f.content || "", noteIdx: orig, noteFocus: true,
@@ -386,7 +388,8 @@ Page({
     this.setData({ noteOpen: false, noteText: "", noteIdx: -1, noteFocus: false, noteSnap: null });
   },
 
-  // 长按菜单（v1.194.0，微信长按菜单形态）：再发一次（转发回聊天）/ 删除。
+  // 长按菜单（v1.194.0，微信长按菜单形态）：再发一次（转发回聊天）/ 编辑（v1.668.0，微信
+  // 长按文字收藏→编辑 同构——纯文字收藏与笔记进同款编辑浮层改字保存）/ 删除。
   // 只出删除的家族（再发无处可发或没有价值）：聊天记录卡（v1.451.0，整卡重发会原样灌回
   // 一遍对话）；她发的文件卡（v1.454.0，无本体再发只会发出空卡）；链接/名片/位置/歌曲
   // （v1.455.0/v1.456.0，项目内我侧没有这些消息形态，再发无处可发）
@@ -397,15 +400,23 @@ Page({
     const merged = !!target.merged;
     const deadFile = !!(target.file && !target.file.path);
     const onlyDelete = merged || deadFile || !!target.link || !!target.contact || !!target.location || !!target.song;
+    // 编辑位（v1.668.0，微信长按文字收藏→编辑 同构）：只有纯文字与笔记可编——图片/视频/
+    // 语音/文件/名片/位置/歌曲/表情各有本体或专属卡不可改字（微信同款：编辑只对文字收
+    // 藏与笔记出），聊天记录卡整卡重灌不重编
+    const canEdit = !merged && !target.imgPath && !target.videoPath && !target.voicePath && !target.file && !target.link && !target.contact && !target.location && !target.song && !!target.content;
     // v1.639.0 账本回同步同族：长按时抓身份快照（确认弹窗是分钟级用户窗，窗里另一实例
     // 增删收藏后窗前下标错位——盲 splice 删错条）
     const f0 = store.loadFavorites()[target.orig];
     const snap = f0 ? { savedAt: f0.savedAt || null, ts: f0.ts || null, role: f0.role, content: f0.content || "" } : null;
+    const menu = onlyDelete ? ["删除"] : ["再发一次"];
+    if (canEdit) menu.push("编辑");
+    menu.push("删除");
     wx.showActionSheet({
-      itemList: onlyDelete ? ["删除"] : ["再发一次", "删除"],
+      itemList: menu,
       success: (res) => {
         if (!onlyDelete && res.tapIndex === 0) this.resend(target);
-        if (res.tapIndex === (onlyDelete ? 0 : 1)) this.removeItem(target.orig, snap);
+        else if (canEdit && res.tapIndex === (onlyDelete ? -1 : 1)) this.openNoteEdit(target.orig);
+        else if (res.tapIndex === menu.length - 1) this.removeItem(target.orig, snap);
       }
     });
   },
