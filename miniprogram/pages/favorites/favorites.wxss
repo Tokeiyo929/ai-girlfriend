@@ -165,6 +165,19 @@
   line-height: 1.45;
 }
 
+/* 纯文字详情浮层正文（v1.669.0，微信收藏详情大字排版 同构收窄成居中窄卡）：
+   pre-wrap 同列表 cell，长文限高内部滚防撑爆屏 */
+.tx-content {
+  font-size: 32rpx;
+  line-height: 1.6;
+  color: var(--wx-fg);
+  word-break: break-all;
+  white-space: pre-wrap;
+  max-height: 46vh;
+  overflow-y: auto;
+  margin-bottom: 16rpx;
+}
+
 .lk-from {
   margin-top: 14rpx;
   font-size: 24rpx;

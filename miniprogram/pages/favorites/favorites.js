@@ -79,6 +79,8 @@ Page({
     contactCur: null,
     fileOpen: false,
     fileCur: null,
+    textOpen: false,
+    textCur: null,
     playingFav: -1,
     playingMerge: -1, // 合并卡浮层里正在播的语音（v1.558.0）：-1=没播
     noteOpen: false,
@@ -218,11 +220,19 @@ Page({
   },
 
   // 点开聊天记录卡（v1.451.0，微信合并转发卡点开同构）：浮层逐条回看，role 左右分侧同聊天页；
-  // 顶部署名用她的名字（卡是「我」收藏的，但对话是两个人的）；笔记条（v1.530.0）点开进编辑浮层
+  // 顶部署名用她的名字（卡是「我」收藏的，但对话是两个人的）；笔记条（v1.530.0）点开进编辑浮层；
+  // 纯文字条（v1.669.0）点开进详情浮层
   openMerge(e) {
     const index = e.currentTarget.dataset.index;
     const target = this.data.items[index];
     if (target && target.note) return this.openNoteEdit(target.orig);
+    // 纯文字收藏详情（v1.669.0，微信点开文字收藏→详情页 同构）：正文全文+时间+来源行——
+    // 链接/名片/文件各有浮层读口（v1.455/456/562），纯文字此前点开落空 return 是家族里唯一
+    // no-op 的 tap；编辑不在这里（长按菜单→编辑 v1.668 同微信详情页 ⋯→编辑 位次）
+    if (target && target.content && !target.merged && !target.imgPath && !target.videoPath && !target.voicePath && !target.file && !target.link && !target.contact && !target.location && !target.song) {
+      this.setData({ textOpen: true, textCur: { content: target.content, who: config.loadSettings().personaName || "TA", when: target.when } });
+      return;
+    }
     if (!target || !target.merged) return;
     this.stopAudio(); // 进浮层先收列表侧播放（playingFav 同清），一条音频链不双态
     this.setData({
@@ -333,6 +343,11 @@ Page({
 
   closeFavFile() {
     this.setData({ fileOpen: false, fileCur: null });
+  },
+
+  // 纯文字详情浮层收起（v1.669.0，同 link/contact/file 浮层家族口）：点遮罩收
+  closeFavText() {
+    this.setData({ textOpen: false, textCur: null });
   },
 
   // ---- 新建笔记（v1.530.0，微信收藏右上角 + 建笔记 同构）：收藏清单不再只是聊天消息的

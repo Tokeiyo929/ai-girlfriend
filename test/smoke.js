@@ -5718,6 +5718,11 @@ asyncTests.push(async function testFavorite() {
   // 同样不进；合并卡逐条 text 快照无类型锚不动（剥前缀会误伤手打「[xx]」开头的真文字）
   ok("fv.text-of", page.indexOf("function favTextOf(x) {") >= 0 && page.indexOf('if (x.file || x.link || x.contact || x.location || x.song) return "";') >= 0 && page.indexOf('if (x.content === "[表情]" || x.content === "[视频]") return "";') >= 0 && page.indexOf('if (x.voicePath && x.content === "[语音]") return "";') >= 0, "favTextOf 三层收窄：五卡前缀退场（结构化字段承担真信息）、纯占位退场、语音占位退场，文字/笔记原样可搜");
   ok("fv.filter-text", page.indexOf("favTextOf(x), x.who,") >= 0 && page.indexOf("x.content, x.who,") < 0, "applyFilter hay 首字段换 favTextOf，裸 content 出 hay");
+  // 纯文字收藏详情（v1.669.0，微信点开文字收藏→详情页 同构）：链接/名片/文件/笔记/合并卡各有
+  // 点开读口，纯文字此前点开落空 return 是家族里唯一 no-op 的 tap——openMerge 分流进 lk-panel
+  // 家族详情浮层（正文全文+时间+「来自与她的聊天」来源行），编辑从长按菜单走（v1.668，微信详情页 ⋯→编辑 同位次）
+  ok("fv.text-open", page.indexOf('this.setData({ textOpen: true, textCur: { content: target.content, who: config.loadSettings().personaName || "TA", when: target.when } });') >= 0 && page.indexOf("closeFavText() {") >= 0 && page.indexOf('this.setData({ textOpen: false, textCur: null });') >= 0, "openMerge 纯文字分流（note 编辑/merged 浮层分支之后、merged 空守卫之前：content 有且八类本体字段全无才进详情，图片/语音/视频/文件/链接/名片/位置/歌卡/表情各走原口），来源行同 mergeWho 取 personaName（收藏是我发的也写与她的聊天，微信 1v1 会话来源同款），closeFavText 点遮罩收同家族口");
+  ok("fv.text-ui", wxml.indexOf('wx:if="{{textOpen}}" class="merge-mask" bindtap="closeFavText"') >= 0 && wxml.indexOf('class="tx-content">{{textCur.content}}') >= 0 && wxml.indexOf("来自与{{textCur.who}}的聊天") >= 0 && favCss.indexOf(".tx-content {") >= 0, "详情浮层挂 lk-panel 家族（mask+窄卡，链接触发词同款）：tx-content 正文 pre-wrap 32rpx 大字限高内滚（微信详情页大字排版同构收窄），lk-time 收藏时刻+lk-from 来源行灰字");
 });
 
 asyncTests.push(async function testFavResend() {

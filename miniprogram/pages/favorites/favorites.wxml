@@ -118,6 +118,15 @@
     <view class="lk-note">收藏副本 · 小程序暂不支持打开外部链接</view>
   </view>
 
+  <!-- 纯文字详情浮层（v1.669.0，微信点开文字收藏→详情页 同构）：正文全文+时间+来源行，
+       编辑从长按菜单走（微信详情页 ⋯→编辑 同位次），lk-panel 家族同款窄卡 -->
+  <view wx:if="{{textOpen}}" class="merge-mask" bindtap="closeFavText"></view>
+  <view wx:if="{{textOpen}}" class="lk-panel">
+    <view class="tx-content">{{textCur.content}}</view>
+    <view class="lk-time">{{textCur.when}}</view>
+    <view class="lk-from">来自与{{textCur.who}}的聊天</view>
+  </view>
+
   <!-- 名片浮层（v1.456.0，聊天页点名片卡出导语同构）：名字+角色+她的那句导语+时间 -->
   <view wx:if="{{contactOpen}}" class="merge-mask" bindtap="closeFavContact"></view>
   <view wx:if="{{contactOpen}}" class="lk-panel">
