@@ -112,6 +112,13 @@ Page({
     cleanDir(DIR, keep);
   },
 
+  // 下拉刷新（v1.670.0，微信收藏页下拉刷新 同构）：重读本地清单走 refresh 同链（含存储卫生
+  // 顺跑），无网络；moments 页 v1.303.0 同款三行体
+  onPullDownRefresh() {
+    this.refresh();
+    wx.stopPullDownRefresh();
+  },
+
   refresh() {
     const favs = store.loadFavorites();
     const items = favs.map((f, i) => ({

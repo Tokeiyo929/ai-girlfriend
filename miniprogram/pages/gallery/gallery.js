@@ -55,6 +55,13 @@ Page({
     cleanDir(DIR, new Set(photos));
   },
 
+  // 下拉刷新（v1.670.0，微信聊天图片/视频页下拉刷新 同构）：重读本地清单对账；多选态不重置
+  // （刷新只对账不重置视图，selSet 锚 path 身份稳定不漂），moments 页 v1.303.0 同款收口
+  onPullDownRefresh() {
+    this.setData({ photos: store.loadGallery() });
+    wx.stopPullDownRefresh();
+  },
+
   // 右上「选择」（v1.548.0，微信图片管理页右上选择 同构）：进多选态，再点取消收
   onManage() {
     this.setData({ selMode: !this.data.selMode, selSet: [], selMap: {} });

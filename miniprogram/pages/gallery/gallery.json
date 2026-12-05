@@ -3,5 +3,6 @@
   "navigationBarBackgroundColor": "@navProfileBg",
   "navigationBarTextStyle": "@navProfileTxt",
   "backgroundColor": "@navProfileBg",
+  "enablePullDownRefresh": true,
   "usingComponents": {}
 }

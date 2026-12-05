@@ -4,6 +4,12 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.670.0
+
+- 收藏页与心动相册下拉刷新无响应。微信收藏页、聊天图片/视频页都支持下拉刷新（下拉出原生转圈重载列表），本仓全链此前只有朋友圈页有下拉刷新（v1.303.0）——收藏与相册的数据装载只挂在 onShow，页面开着不动时账本被别处改过（聊天页新收藏/他例删除）拉一下就是死水，微信标配行为缺席。
+- 修法：①favorites.json/gallery.json 各开 `enablePullDownRefresh: true`（gallery 的 @navProfileBg 主题引用原样保留）；②favorites.js 补 `onPullDownRefresh` 三行体——重读本地清单走 refresh 同链（存储卫生顺跑）后 `wx.stopPullDownRefresh()`，moments v1.303.0 家族同款；③gallery.js 补同款——重读 `store.loadGallery()` 对账后收口，多选态不重置（刷新只对账不重置视图，selSet 锚 path 身份稳定不漂）。全部无网络，纯本地账重读。
+- 测试：smoke 2414→2418（+4：pd.fav-json/pd.fav-handler/pd.gal-json/pd.gal-handler 下拉刷新开关联动与重读链），README/changelog 同步 v1.670.0。
+
 ### v1.669.0
 
 - 点开纯文字收藏没反应。微信收藏里点开任意一条收藏都有去处——文字收藏进详情页（正文大字+收藏时间+「来自与 XX 的聊天」来源行，编辑在 ⋯ 菜单），笔记进编辑器；本仓收藏家族的点开读口只差最后一格：图片全屏预览/语音播放/视频原生回放/链接·名片·文件浮层/合并卡浮层/笔记编辑器全齐，唯独纯文字条点开落进 openMerge 的空守卫 `!target.merged return` 零响应——列表 cell 虽显全文，但点开必有详情的家族行为断形。

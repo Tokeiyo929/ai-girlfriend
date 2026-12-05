@@ -2769,6 +2769,13 @@ asyncTests.push(async function testRetrieval() {
   // ② 导入逐张 stat+copy 文件 IO 窗（9 张可达秒级）且 showLoading 不挡交互，窗前 list 整本覆写冲掉窗里删除/导入
   ok("gl.del-fresh", galjs.indexOf("const list = store.loadGallery().filter((p) => !gone.has(p));") >= 0 && galjs.indexOf("确认窗里另一实例落的账原样保留") >= 0, "批量删落账重读当下账本（v1.642.0，账本回同步同族第十七处漂移）：showModal 确认窗窗前 photos 是冻结快照，盲滤整本覆写冲掉窗里另一实例落的账——改按 gone 路径身份滤当下账本（path 入账时生成不改，身份稳定），窗里已被删的选中项=无害跳过不硬删（v1.635 同款放弃），单实例窗口恒空零行为差，页面动作语义不变（只换落账姿势）");
   ok("gl.import-fresh", galjs.indexOf("const saved = [];") >= 0 && galjs.indexOf("if (saved.length) store.saveGallery(saved.concat(store.loadGallery()));") >= 0 && galjs.indexOf("拷贝窗里另一实例落的账原样保留") >= 0, "导入落账重读当下账本（v1.642.0 同族）：importFiles 逐张 stat+copy IO 窗且 showLoading 无 mask 不挡交互，窗里长按删除/另一实例导入落的账被窗前 list 整本冲掉——收成改 saved 收集循环内不落账，落账时 saved.concat(loadGallery()) 新条接当下账本头（新的在前口径原样）；空收成（全太大/全失败）不落账，消掉空覆写位；onAdd 回显本就 setData({ photos: store.loadGallery() }) 重读换装原样");
+  // v1.670.0 下拉刷新家族收口（微信收藏页/聊天图片页下拉刷新 同构，朋友圈 v1.303.0 同款三行体）：
+  // favorites/gallery 两页开 enablePullDownRefresh + onPullDownRefresh 重读本地账（无网络）——
+  // 此前全仓只有 moments 有下拉刷新，收藏/相册下拉无响应是微信标配缺席
+  ok("pd.fav-json", JSON.parse(read("miniprogram/pages/favorites/favorites.json")).enablePullDownRefresh === true, "收藏页 json 开下拉刷新（enablePullDownRefresh true），下拉出原生转圈不再无响应");
+  ok("pd.fav-handler", read("miniprogram/pages/favorites/favorites.js").indexOf("onPullDownRefresh() {") >= 0 && read("miniprogram/pages/favorites/favorites.js").indexOf("this.refresh();") >= 0 && read("miniprogram/pages/favorites/favorites.js").indexOf("wx.stopPullDownRefresh();") >= 0, "收藏页 onPullDownRefresh 走 refresh 同链（含存储卫生顺跑）后 stopPullDownRefresh 收口，moments v1.303.0 家族同款");
+  ok("pd.gal-json", JSON.parse(read("miniprogram/pages/gallery/gallery.json")).enablePullDownRefresh === true, "相册页 json 开下拉刷新，@navProfileBg 主题引用原样保留（audit.theme-ref-2 同锚不吃）");
+  ok("pd.gal-handler", galjs.indexOf("onPullDownRefresh() {") >= 0 && galjs.indexOf("this.setData({ photos: store.loadGallery() });") >= 0 && galjs.indexOf("wx.stopPullDownRefresh();") >= 0, "相册页 onPullDownRefresh 重读本地账本对账后收口；多选态不重置（刷新只对账不重置视图，selSet 锚 path 身份稳定）");
 })();
 
 // ── v1.550.0 以下是新消息：微信回会话未读分割线 同构 ──
