@@ -76,7 +76,10 @@ function session(wsUrl) {
   const args = parseArgs(process.argv.slice(2));
   const ts = await get(`http://127.0.0.1:${args.port}/json/list`);
   const svc = ts.find((t) => t.title.includes("小程序逻辑层"));
-  const host = ts.find((t) => t.type === "page" && t.title.includes("electron-project.html"));
+  // 壳 quit 重启后可能并存两个 electron-project 宿主：isTemp=1 骨架窗（devid=s1，无合成
+  // 内容抓屏必黑帧，v1.659.0 实测）与主窗（devid=s0）——优先非 isTemp，双窗并存不翻车
+  const hosts = ts.filter((t) => t.type === "page" && t.title.includes("electron-project.html"));
+  const host = hosts.find((t) => t.url.indexOf("isTemp=1") < 0) || hosts[0];
   if (!host) {
     console.error("宿主目标未找到（electron-project.html）——壳未带 --remote-debugging-port 启动或项目窗口未开");
     process.exit(1);
