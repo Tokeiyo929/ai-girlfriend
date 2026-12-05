@@ -66,8 +66,15 @@
     </view>
   </block>
 
-  <!-- 图片 tab：三列照片墙，点图全屏预览（v1.449.0），点署名行跳回那条消息 -->
+  <!-- 图片 tab：时间筛选条（v1.671.0，微信搜索图片分类顶部 今天/本周/本月/全部 同构）+
+       三列照片墙，点图全屏预览（v1.449.0），点署名行跳回那条消息 -->
   <block wx:elif="{{tab === 'img'}}">
+    <view class="wall-segs">
+      <view class="wall-seg {{imgFilter === 'all' ? 'on' : ''}}" data-k="all" bindtap="onImgFilterTap">全部</view>
+      <view class="wall-seg {{imgFilter === 'day' ? 'on' : ''}}" data-k="day" bindtap="onImgFilterTap">今天</view>
+      <view class="wall-seg {{imgFilter === 'week' ? 'on' : ''}}" data-k="week" bindtap="onImgFilterTap">本周</view>
+      <view class="wall-seg {{imgFilter === 'month' ? 'on' : ''}}" data-k="month" bindtap="onImgFilterTap">本月</view>
+    </view>
     <view class="photo-grid">
       <view
         wx:for="{{photos}}"
@@ -78,13 +85,20 @@
         <view class="photo-meta" catchtap="onPhotoMetaTap" data-index="{{item.index}}">{{item.who}} · {{item.when}}</view>
       </view>
     </view>
-    <view wx:if="{{!photos.length}}" class="empty">还没有照片</view>
+    <view wx:if="{{!photos.length}}" class="empty">{{imgFilter === 'all' ? '还没有照片' : '该时段没有图片'}}</view>
   </block>
 
-  <!-- 视频 tab（v1.468.0，微信搜索页视频 tab 同构）：三列视频墙（photo-grid 同骨架），
-       video 组件首帧当封面+静音+无控件（气泡渲染同款封面心智），点格 wx.previewMedia
-       全屏播（type:"video"，微信视频分类点开即播同款），点署名行跳回那条消息 -->
+  <!-- 视频 tab（v1.468.0，微信搜索页视频 tab 同构）：时间筛选条（v1.671.0 同款）+
+       三列视频墙（photo-grid 同骨架），video 组件首帧当封面+静音+无控件（气泡渲染
+       同款封面心智），点格 wx.previewMedia 全屏播（type:"video"，微信视频分类点开即播
+       同款），点署名行跳回那条消息 -->
   <block wx:elif="{{tab === 'video'}}">
+    <view class="wall-segs">
+      <view class="wall-seg {{videoFilter === 'all' ? 'on' : ''}}" data-k="all" bindtap="onVideoFilterTap">全部</view>
+      <view class="wall-seg {{videoFilter === 'day' ? 'on' : ''}}" data-k="day" bindtap="onVideoFilterTap">今天</view>
+      <view class="wall-seg {{videoFilter === 'week' ? 'on' : ''}}" data-k="week" bindtap="onVideoFilterTap">本周</view>
+      <view class="wall-seg {{videoFilter === 'month' ? 'on' : ''}}" data-k="month" bindtap="onVideoFilterTap">本月</view>
+    </view>
     <view class="photo-grid">
       <view
         wx:for="{{videos}}"
@@ -95,7 +109,7 @@
         <view class="photo-meta" catchtap="onVideoMetaTap" data-index="{{item.index}}">{{item.who}} · {{item.when}}</view>
       </view>
     </view>
-    <view wx:if="{{!videos.length}}" class="empty">还没有视频</view>
+    <view wx:if="{{!videos.length}}" class="empty">{{videoFilter === 'all' ? '还没有视频' : '该时段没有视频'}}</view>
   </block>
 
   <!-- 日期 tab（v1.200.0 日子列表 + v1.448.0 下钻，微信点日子先看当天列表同款）：

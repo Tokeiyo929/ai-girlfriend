@@ -4,6 +4,12 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.671.0
+
+- 搜索图片/视频分类没有时间筛选，且照片墙的表情包排除一直空转。微信搜聊天记录进图片/视频分类顶部有「今天/本周/本月/全部」时间筛选条；本仓两墙只收全量死水，翻几个月前的图要在几百格里肉眼看时间。顺带发现 v1.197.0 的原样破：collectPhotos 的 map 从没透传 sticker 字段，`.filter((p) => !p.sticker)` 恒真——表情包一直混在照片墙里，微信里表情与图片分类是分开的。
+- 修法：①search.js 补 `wallCutoff(k)` 窗口助手——今天=自然日零点、本周=周一零点、本月=一号零点、all 不筛；②collectPhotos/collectVideos map 透传 `ts`（collectPhotos 同时补透传 `sticker`，表情包排除从此真生效）+ 过滤式挂 `ts >= cutoff` 门；③data 挂 `imgFilter/videoFilter`，onImgFilterTap/onVideoFilterTap 换窗口即重收对应墙，onTabTap 切走重置全部（下钻态只属于日期 tab 同款清法）；④wxml 两墙块头各挂筛选条（wall-segs，全部/今天/本周/本月四钮），空态随筛选拼措辞（窗内=「该时段没有图片/视频」）；⑤wxss 筛选条横排 panel 底同 tabs 家族，选中绿加粗无下划线。筛选只管墙不落库。
+- 测试：smoke 2418→2424（+6：wf.state/wf.cut/wf.collect/wf.tap/wf.ui/wf.wxss 窗口助手、两墙过滤门、筛选态与 UI；si.collect 换锚并钉 sticker 透传真生效、vd.collect/dd.back 随新链换锚），README/changelog 同步 v1.671.0。
+
 ### v1.670.0
 
 - 收藏页与心动相册下拉刷新无响应。微信收藏页、聊天图片/视频页都支持下拉刷新（下拉出原生转圈重载列表），本仓全链此前只有朋友圈页有下拉刷新（v1.303.0）——收藏与相册的数据装载只挂在 onShow，页面开着不动时账本被别处改过（聊天页新收藏/他例删除）拉一下就是死水，微信标配行为缺席。

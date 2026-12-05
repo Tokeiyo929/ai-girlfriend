@@ -53,6 +53,25 @@
   background: var(--wx-brand);
 }
 
+/* 时间筛选条（v1.671.0，微信搜索图片/视频分类顶部 今天/本周/本月/全部 同构）：
+   横排轻字绿选中，同 tabs 家族 panel 底，无下划线（绿字即选中态） */
+.wall-segs {
+  display: flex;
+  gap: 28rpx;
+  padding: 16rpx 32rpx;
+  background: var(--wx-panel);
+}
+
+.wall-seg {
+  font-size: 26rpx;
+  color: var(--wx-fg-sub);
+}
+
+.wall-seg.on {
+  color: var(--wx-brand);
+  font-weight: 600;
+}
+
 .list {
   padding: 8rpx 0;
 }

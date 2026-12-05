@@ -3936,7 +3936,7 @@ asyncTests.push(async function testSearchHistory() {
   // 查找聊天记录「图片」分类（v1.197.0，微信搜索页「全部/图片」tab 同构）：
   // tab 切换免关键词出照片墙（倒序最新在前，表情包不算图片），点图与文字结果走同一跳转通道
   ok("si.tab", page.indexOf('tab: "all"') >= 0 && page.indexOf("onTabTap") >= 0 && page.indexOf('if (tab === "img") this.collectPhotos()') >= 0, "tab 态+图片 tab 立即收集");
-  ok("si.collect", page.indexOf(".filter((p) => p.imgPath && !p.sticker)") >= 0 && page.indexOf(".reverse()") >= 0 && page.indexOf('who: m.role === "user" ? "我" : (config.loadSettings().personaName || "TA")') >= 0, "照片墙收账本带图消息（表情包不算图片），倒序最新在前；署名取 personaName（v1.431.0 去虚构）");
+  ok("si.collect", page.indexOf(".filter((p) => p.imgPath && !p.sticker && p.ts >= cutoff)") >= 0 && page.indexOf("sticker: m.sticker || false") >= 0 && page.indexOf(".reverse()") >= 0 && page.indexOf('who: m.role === "user" ? "我" : (config.loadSettings().personaName || "TA")') >= 0, "照片墙收账本带图消息（表情包不算图片——v1.671.0 修 v1.197 起 map 漏带 sticker、!p.sticker 恒真表情包一直混墙的原样破：map 透传 sticker 才真排除），倒序最新在前；署名取 personaName（v1.431.0 去虚构）；ts 随行带出供时间窗口过滤");
   ok("si.jump", page.split("jumpBack(").length - 1 >= 3 && (page.indexOf('wx.setStorageSync("searchJump", { index })') >= 0 || page.indexOf("searchSession.putJump(index, store.loadHistory()[index])") >= 0), "onResultTap/onPhotoTap 共用 jumpBack，一个 storage 交接通道（v1.632.0 起带身份快照）");
   const searchWxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/search/search.wxml", "utf-8");
   ok("si.wxml", searchWxml.indexOf('data-tab="all"') >= 0 && searchWxml.indexOf('data-tab="img"') >= 0 && searchWxml.indexOf("wx:if=\"{{tab === 'all'}}\"") >= 0 && searchWxml.indexOf("photo-grid") >= 0 && searchWxml.indexOf('bindtap="onPhotoTap"') >= 0, "tab 行+互斥两栏+照片墙网格");
@@ -4009,7 +4009,7 @@ asyncTests.push(async function testSearchHistory() {
   // 当天几十条想看中间还得滚——下钻列当天全部消息一行摘要，点行跳回那条
   ok("dd.preview", spage.indexOf('if (m.recalled) return "撤回了一条消息";') >= 0 && spage.indexOf('if (m.type === "dice") return "[骰子]";') >= 0 && spage.indexOf('return t.length > 24 ? t.slice(0, 24) + "…" : t;') >= 0, "当天行摘要覆盖全形态（撤回/骰子猜拳/图/语音秒数/视频/红包/转账/文件/名片/歌曲/位置/链接/文本截 24 字）");
   ok("dd.collect", spage.indexOf("collectDay(Number(e.currentTarget.dataset.index))") >= 0 && spage.indexOf("dayKey(m.ts) !== dayKey(history[index].ts)") >= 0 && spage.indexOf("dayMsgs: msgs, dayLabelOpen: label") >= 0, "从那天首条走到跨天为止，渲染就绪行+当天标签");
-  ok("dd.back", spage.indexOf('this.setData({ tab, dayMsgs: [], dayLabelOpen: "" })') >= 0 && spage.indexOf('this.setData({ dayMsgs: [], dayLabelOpen: "" })') >= 0 && spage.indexOf("onDayMsgTap(e)") >= 0, "返回头/切 tab 清下钻态，点行与全部分类同一 jumpBack");
+  ok("dd.back", spage.indexOf('this.setData({ tab, imgFilter: "all", videoFilter: "all", dayMsgs: [], dayLabelOpen: "" })') >= 0 && spage.indexOf('this.setData({ dayMsgs: [], dayLabelOpen: "" })') >= 0 && spage.indexOf("onDayMsgTap(e)") >= 0, "返回头/切 tab 清下钻态（v1.671.0 同口顺带重置两墙时间筛选），点行与全部分类同一 jumpBack");
   ok("dd.wxml", searchWxml.indexOf('bindtap="onDayBack"') >= 0 && searchWxml.indexOf('bindtap="onDayMsgTap"') >= 0 && searchWxml.indexOf("wx:if=\"{{dayMsgs.length}}\"") >= 0 && searchWxml.indexOf("wx:else class=\"date-list\"") >= 0, "日期块两态互斥：下钻列表/日子列表，返回头+摘要行");
   ok("dd.wxss", searchWxss.indexOf(".day-head") >= 0 && searchWxss.indexOf(".day-msg-cell") >= 0 && searchWxss.indexOf(".day-msg-preview") >= 0, "返回头+时刻/署名/摘要三段行样式");
   // 照片墙大图预览（v1.449.0，微信图片分类点图全屏同款；v1.547.0 统一 previewMedia 现代
@@ -4034,10 +4034,26 @@ asyncTests.push(async function testSearchVideo() {
   const swxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/search/search.wxml", "utf-8");
   const swxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/search/search.wxss", "utf-8");
   ok("vd.tab", spage.indexOf('if (tab === "video") this.collectVideos();') >= 0 && spage.indexOf("videos: []") >= 0, "视频 tab 切换即收集（search.js onTabTap），data 默认 videos 空数组同 photos/links/files 家族");
-  ok("vd.collect", spage.indexOf("collectVideos() {") >= 0 && spage.indexOf(".filter((v) => v.videoPath)") >= 0 && spage.indexOf("videoPath: m.videoPath || \"\"") >= 0 && spage.indexOf(".reverse();") >= 0, "视频墙收账本带 videoPath 消息（撤回 videoPath 已清空天然不出现），安全取字段倒序最新在前（collectPhotos 同款口径）");
+  ok("vd.collect", spage.indexOf("collectVideos() {") >= 0 && spage.indexOf(".filter((v) => v.videoPath && v.ts >= cutoff)") >= 0 && spage.indexOf("videoPath: m.videoPath || \"\"") >= 0 && spage.indexOf(".reverse();") >= 0, "视频墙收账本带 videoPath 消息（撤回 videoPath 已清空天然不出现），安全取字段倒序最新在前（collectPhotos 同款口径）；ts >= cutoff 时间窗口门（v1.671.0）");
   ok("vd.preview", spage.indexOf("onVideoTap(e)") >= 0 && spage.indexOf('wx.previewMedia({') >= 0 && spage.indexOf('sources: this.data.videos.map((v) => ({ url: v.videoPath, type: "video" }))') >= 0 && spage.indexOf("onVideoMetaTap(e)") >= 0 && spage.indexOf("this.jumpBack(e.currentTarget.dataset.index);") >= 0, "点格 wx.previewMedia 全屏播（sources type:\"video\" 微信视频分类点开即播同款，收全部视频连贯左右滑 current 指当前条），点署名行 jumpBack 跳回原消息（照片墙 onPhotoMetaTap 同款互不串扰）");
   ok("vd.wxml", swxml.indexOf('data-tab="video"') >= 0 && swxml.indexOf("wx:elif=\"{{tab === 'video'}}\"") >= 0 && swxml.indexOf('class="video-thumb" src="{{item.videoPath}}"') >= 0 && swxml.indexOf('bindtap="onVideoTap"') >= 0 && swxml.indexOf('catchtap="onVideoMetaTap"') >= 0 && swxml.indexOf("还没有视频") >= 0, "第二 tab（图片后）+视频块（photo-grid 同骨架三列墙）：video 组件首帧当封面+静音+无控件+关进度手势（气泡渲染同款封面心智），点格/点署名行各挂事件（photo-cell 防双触发同款）");
   ok("vd.wxss", swxss.indexOf(".video-thumb {") >= 0 && swxss.indexOf("aspect-ratio: 1;") >= 0 && swxss.indexOf("background: #000;") >= 0, "方图铺满黑底圆角（封面心智），grid/cell/meta 全套复用 photo 墙零新增");
+});
+
+
+// 照片墙/视频墙时间筛选条（v1.671.0，微信搜索图片/视频分类顶部「今天/本周/本月/全部」同构）：
+// 微信搜聊天记录进图片分类顶部有时间筛选，本仓两墙只收全量死水；顺带修 v1.197 起照片墙
+// sticker 恒真混墙原样破（map 漏带 sticker，!p.sticker 永不过滤）
+asyncTests.push(async function testSearchWallFilter() {
+  const spage = require("fs").readFileSync(__dirname + "/../miniprogram/pages/search/search.js", "utf-8");
+  const swxml = require("fs").readFileSync(__dirname + "/../miniprogram/pages/search/search.wxml", "utf-8");
+  const swxss = require("fs").readFileSync(__dirname + "/../miniprogram/pages/search/search.wxss", "utf-8");
+  ok("wf.state", spage.indexOf('imgFilter: "all"') >= 0 && spage.indexOf('videoFilter: "all"') >= 0 && spage.indexOf('this.setData({ tab, imgFilter: "all", videoFilter: "all", dayMsgs: [], dayLabelOpen: "" })') >= 0, "两墙筛选态各挂 data 默认全部，切 tab 重置（下钻态只属于日期 tab 同款清法）");
+  ok("wf.cut", spage.indexOf("wallCutoff(k) {") >= 0 && spage.indexOf('if (k === "all") return 0;') >= 0 && spage.indexOf('if (k === "day") return d.getTime();') >= 0 && spage.indexOf("(d.getDay() + 6) % 7") >= 0 && spage.indexOf('else if (k === "month") d.setDate(1);') >= 0, "窗口起点取自然日/本周一/本月一号零点（周一为本周起点），all 不筛——只算窗口不落库");
+  ok("wf.collect", spage.indexOf("const cutoff = this.wallCutoff(this.data.imgFilter);") >= 0 && spage.indexOf("const cutoff = this.wallCutoff(this.data.videoFilter);") >= 0 && spage.indexOf(".filter((v) => v.videoPath && v.ts >= cutoff)") >= 0 && spage.indexOf("ts: m.ts || 0") >= 0, "照片墙/视频墙收账都带窗口门（p.ts/v.ts >= cutoff），map 透传 ts 供过滤；sticker 排除同块真生效（si.collect 详述）");
+  ok("wf.tap", spage.indexOf("onImgFilterTap(e) {") >= 0 && spage.indexOf("onVideoFilterTap(e) {") >= 0 && spage.indexOf("this.setData({ imgFilter: e.currentTarget.dataset.k });") >= 0 && spage.indexOf("this.setData({ videoFilter: e.currentTarget.dataset.k });") >= 0, "点筛选换窗口即重收对应墙（collectPhotos/collectVideos 各自同口），筛选态只挂内存");
+  ok("wf.ui", swxml.split("wall-segs").length - 1 === 2 && swxml.indexOf('data-k="day" bindtap="onImgFilterTap"') >= 0 && swxml.indexOf('data-k="month" bindtap="onVideoFilterTap"') >= 0 && swxml.indexOf("该时段没有图片") >= 0 && swxml.indexOf("该时段没有视频") >= 0 && swxml.indexOf("{{imgFilter === 'all' ? '还没有照片' : '该时段没有图片'}}") >= 0, "两墙块头各挂筛选条（全部/今天/本周/本月四钮 data-k），空态随筛选拼措辞（全部=还没有照片，窗内=该时段没有图片）");
+  ok("wf.wxss", swxss.indexOf(".wall-segs {") >= 0 && swxss.indexOf(".wall-seg.on") >= 0 && swxss.indexOf("color: var(--wx-brand);") >= 0, "筛选条横排 panel 底同 tabs 家族，选中绿加粗无下划线（绿字即选中态）");
 });
 
 

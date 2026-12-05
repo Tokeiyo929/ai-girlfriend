@@ -22,6 +22,8 @@ const handoffs = require("../../application/handoffs");
 Page({
   data: {
     tab: "all", // all=全部（文字搜索） img=图片（照片墙） date=日期（日子列表） voice=语音（语音列表） link=链接（文章卡列表） file=文件（文件卡列表） music=音乐（歌曲卡列表） location=位置（位置卡列表）
+    imgFilter: "all", // 照片墙时间筛选（v1.671.0，微信搜索图片分类 今天/本周/本月/全部 同构）：切 tab 重置
+    videoFilter: "all", // 视频墙时间筛选（v1.671.0 同款）：切 tab 重置
     keyword: "",
     results: [],
     searched: false,
@@ -107,7 +109,7 @@ Page({
     const tab = e.currentTarget.dataset.tab;
     if (tab === this.data.tab) return;
     if (this.data.tab === "voice") this.stopVoice();
-    this.setData({ tab, dayMsgs: [], dayLabelOpen: "" }); // 下钻态只属于日期 tab，切走即清
+    this.setData({ tab, imgFilter: "all", videoFilter: "all", dayMsgs: [], dayLabelOpen: "" }); // 下钻态/时间筛选只属于各自 tab，切走即清重置
     if (tab === "img") this.collectPhotos();
     if (tab === "video") this.collectVideos();
     if (tab === "date") this.collectDates();
@@ -120,18 +122,47 @@ Page({
 
   // 照片墙：账本里所有带图消息倒序（最新在前）。表情包不算图片（sticker 标志排除），
   // 撤回消息 imgPath 已清空，天然不出现；照片收藏的副本在 /aigf_fav，不进聊天账本。
+  // 微信同款时间筛选（v1.671.0，微信搜索图片/视频分类顶部「今天/本周/本月/全部」同构）：
+  // 窗口起点取自然日/本周一/本月一号零点，all 不筛；只管墙不落库，切 tab 重置全部
+  wallCutoff(k) {
+    if (k === "all") return 0;
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    if (k === "day") return d.getTime();
+    if (k === "week") d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); // 周一为本周起点
+    else if (k === "month") d.setDate(1);
+    return d.getTime();
+  },
+
+  // 照片墙：账本里所有带图消息倒序（最新在前）。表情包不算图片（sticker 标志排除，
+  // map 必须透传 sticker——v1.197 起 map 漏带、!p.sticker 恒真，表情包一直混墙，本次修），
+  // 撤回消息 imgPath 已清空，天然不出现；照片收藏的副本在 /aigf_fav，不进聊天账本。
   collectPhotos() {
     const history = store.loadHistory();
+    const cutoff = this.wallCutoff(this.data.imgFilter);
     const photos = history
       .map((m, index) => ({
         index,
         imgPath: m.imgPath || "",
+        sticker: m.sticker || false,
+        ts: m.ts || 0,
         who: m.role === "user" ? "我" : (config.loadSettings().personaName || "TA"),
         when: exporter.fmtTime(m.ts)
       }))
-      .filter((p) => p.imgPath && !p.sticker)
+      .filter((p) => p.imgPath && !p.sticker && p.ts >= cutoff)
       .reverse();
     this.setData({ photos });
+  },
+
+  // 时间筛选条点按（v1.671.0）：换窗口即重收，墙与筛选态都只挂内存
+  onImgFilterTap(e) {
+    this.setData({ imgFilter: e.currentTarget.dataset.k });
+    this.collectPhotos();
+  },
+
+  onVideoFilterTap(e) {
+    this.setData({ videoFilter: e.currentTarget.dataset.k });
+    this.collectVideos();
   },
 
   // 视频墙（v1.468.0，微信搜索页视频 tab 同构）：账本里所有带视频消息倒序（她拍给我看的、
@@ -139,14 +170,16 @@ Page({
   //（type:"video"，微信视频分类点开即播同款，比照片墙多带 type），点署名行跳回原消息
   collectVideos() {
     const history = store.loadHistory();
+    const cutoff = this.wallCutoff(this.data.videoFilter);
     const videos = history
       .map((m, index) => ({
         index,
         videoPath: m.videoPath || "",
+        ts: m.ts || 0,
         who: m.role === "user" ? "我" : (config.loadSettings().personaName || "TA"),
         when: exporter.fmtTime(m.ts)
       }))
-      .filter((v) => v.videoPath)
+      .filter((v) => v.videoPath && v.ts >= cutoff)
       .reverse();
     this.setData({ videos });
   },
