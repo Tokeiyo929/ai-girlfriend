@@ -19,9 +19,12 @@ const INLINE_RE = /(`+)([\s\S]*?)\1|\*\*([\s\S]+?)\*\*|~~([\s\S]+?)~~|\*([^*\n]+
 // [文字](url) 包裹的 http(s) URL 自动转 a 节点——AI 回复里链接最常见的形态就是裸 URL。
 // 字符白名单按 RFC3986 保留字符（天然不吃中文标点），尾部 ASCII 句读标点剪除
 // （"看 https://x.io. 好" 的尾点属于句子），右括号只在 ( 未配平时剪——"（https://a.io）"）
-// 大小写不敏感（v1.658.0，微信/iOS 数据探测器同构）：HTTPS:// 大写协议头也成链，
-// i 位只放行协议头，白名单字符类本身大小写通吃不受影响
-const AUTO_URL_RE = /https?:\/\/[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+/gi;
+// www. 同入域（v1.659.0，微信同构补全：收到的消息里 www. 开头同样成链，v1.242 只吃
+// http(s):// 的口径收窄；her 纯文本消息 v1.657 起 chat 侧 segs 已同款覆盖）；www. 形态
+// href 按 GFM autolink 同款补 https:// 前缀，链接文本保留 www. 原样。大小写不敏感
+// （v1.658.0，微信/iOS 数据探测器同构）：HTTPS:// 大写协议头也成链，i 位只放行协议头，
+// 白名单字符类本身大小写通吃不受影响
+const AUTO_URL_RE = /(?:https?:\/\/|www\.)[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+/gi;
 
 function trimUrlTail(url) {
   let u = url;
@@ -37,11 +40,17 @@ function linkNodes(text) {
   let m;
   while ((m = re.exec(text))) {
     const url = trimUrlTail(m[0]);
-    if (!url || url.length <= 8) continue; // 协议头剪没了/过短不成链接
+    let href = url;
+    if (/^www\./i.test(url)) {
+      if (url.length < 5) continue; // 剥后不成形（裸 www.）不算链接，同 chat 侧 segs <4 回退口径
+      href = "https://" + url; // GFM autolink 同款补协议头，链接文本保留 www. 原样
+    } else if (!url || url.length <= 8) {
+      continue; // 协议头剪没了/过短不成链接
+    }
     const start = m.index;
     const end = start + url.length;
     if (start > last) nodes.push({ type: "text", text: text.slice(last, start) });
-    nodes.push({ name: "a", attrs: { class: "md-a", href: url }, children: [{ type: "text", text: url }] });
+    nodes.push({ name: "a", attrs: { class: "md-a", href }, children: [{ type: "text", text: url }] });
     re.lastIndex = end;
     last = end;
   }

@@ -4745,7 +4745,22 @@ asyncTests.push(async function testMarkdown() {
     const up = md.parse("看她主页 HTTPS://EXAMPLE.COM/A?B=1，很美吧").blocks[0].nodes;
     const au = up.filter((n) => n.name === "a")[0];
     return au && au.attrs.href === "HTTPS://EXAMPLE.COM/A?B=1" && au.children[0].text === "HTTPS://EXAMPLE.COM/A?B=1";
-  })(), "大写协议头/域名也成链（v1.658.0 大小写不敏感，微信/iOS 数据探测器同构；href 保留原文大小写），重建正则 flags 继承 i 位；www. 不在 markdown autolink 域（v1.242 只吃 http(s)://，她的纯文本 www. 走 chat 侧 segs 已成链）");
+  })(), "大写协议头/域名也成链（v1.658.0 大小写不敏感，微信/iOS 数据探测器同构；href 保留原文大小写），重建正则 flags 继承 i 位；www. 自 v1.659.0 同入域");
+  ok("md.auto-www", (() => {
+    const n = md.parse("官网 www.baidu.com。再看").blocks[0].nodes;
+    const a = n.filter((x) => x.name === "a")[0];
+    const t = md.parse("去 www.example.com. 好吗").blocks[0].nodes;
+    const a2 = t.filter((x) => x.name === "a")[0];
+    const up = md.parse("复制来的 WWW.EXAMPLE.COM/POST 在这").blocks[0].nodes;
+    const a3 = up.filter((x) => x.name === "a")[0];
+    return a && a.attrs.href === "https://www.baidu.com" && a.children[0].text === "www.baidu.com" && a2 && a2.attrs.href === "https://www.example.com" && a2.children[0].text === "www.example.com" && a3 && a3.attrs.href === "https://WWW.EXAMPLE.COM/POST" && a3.children[0].text === "WWW.EXAMPLE.COM/POST";
+  })(), "www. 裸链接也成链（v1.659.0 微信同构：收到的消息里 www. 开头同样变蓝），href 按 GFM autolink 同款补 https:// 前缀、链接文本保留 www. 原样；中文句号/尾点剥离同 URL 口径；大写 WWW. 前缀判定用 ^www\\.i（i 位正则大小写通吃，href/text 保留原文）");
+  ok("md.auto-www-guard", (() => {
+    const no = md.parse("一个 www. 裸头不成链").blocks[0].nodes;
+    const mix = md.parse("路径混写 https://www.x.io/page").blocks[0].nodes;
+    const a = mix.filter((x) => x.name === "a")[0];
+    return !no.some((x) => x.name === "a") && a && a.attrs.href === "https://www.x.io/page" && a.children[0].text === "https://www.x.io/page";
+  })(), "裸 www. 后无域不成链；alternation 顺序 https:// 优先整段吃掉（内嵌 www. 不二次成链、协议形态 href 不补前缀）");
   ok("md.auto-js", require("fs").readFileSync(__dirname + "/../miniprogram/utils/markdown.js", "utf-8").indexOf("const linked = linkNodes(plain);") >= 0, "autolink 挂在 inlineNodes 的 flush 上——所有 plain 落点（含转义还原段）统一过链接化");
 
   // ---- 嵌套列表（v1.243.0，GFM 同构）：缩进子项挂父项 children，聊天气泡固定一层子级 ----
