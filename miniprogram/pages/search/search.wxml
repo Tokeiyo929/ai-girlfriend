@@ -171,8 +171,12 @@
   </block>
 
   <!-- 链接 tab（v1.447.0，微信搜索页链接 tab 同构）：她转的链接卡倒序，标题+来源灰字，
-       点行跳回原消息再点卡看浮层（浮层是聊天页职责不重复做） -->
+       点行跳回原消息再点卡看浮层（浮层是聊天页职责不重复做）；顶部次级搜索条（v1.672.0
+       微信分类内搜索同构）输入即按标题过滤 -->
   <block wx:elif="{{tab === 'link'}}">
+    <view class="bar">
+      <input class="input" value="{{cardKw}}" bindinput="onCardKwInput" confirm-type="search" placeholder="搜索链接" />
+    </view>
     <view class="card-list">
       <view
         wx:for="{{links}}"
@@ -187,13 +191,17 @@
           <text class="who">{{item.who}} · {{item.when}}</text>
         </view>
       </view>
-      <view wx:if="{{!links.length}}" class="empty">还没有链接</view>
+      <view wx:if="{{!links.length}}" class="empty">{{cardKw ? '没有匹配的链接' : '还没有链接'}}</view>
     </view>
   </block>
 
   <!-- 文件 tab（v1.447.0，微信搜索页文件 tab 同构）：文件卡倒序，名字+大小灰字；
-       v1.560.0 起家族尾加音乐 tab，wx:else 拆成显式 elif 防误兜底 -->
+       v1.560.0 起家族尾加音乐 tab，wx:else 拆成显式 elif 防误兜底；顶部次级搜索条
+       （v1.672.0 同款）输入即按文件名过滤 -->
   <block wx:elif="{{tab === 'file'}}">
+    <view class="bar">
+      <input class="input" value="{{cardKw}}" bindinput="onCardKwInput" confirm-type="search" placeholder="搜索文件" />
+    </view>
     <view class="card-list">
       <view
         wx:for="{{files}}"
@@ -208,13 +216,17 @@
           <text class="who">{{item.who}} · {{item.when}}</text>
         </view>
       </view>
-      <view wx:if="{{!files.length}}" class="empty">还没有文件</view>
+      <view wx:if="{{!files.length}}" class="empty">{{cardKw ? '没有匹配的文件' : '还没有文件'}}</view>
     </view>
   </block>
 
   <!-- 音乐 tab（v1.560.0，微信搜索页音乐 tab 同构）：歌曲卡倒序 ♪ 封面块+歌名/歌手灰字
-       （收藏页歌卡同款色板），点卡跳回原消息（歌卡无音频本体，同文件 tab 跳转口径） -->
+       （收藏页歌卡同款色板），点卡跳回原消息（歌卡无音频本体，同文件 tab 跳转口径）；
+       顶部次级搜索条（v1.672.0 同款）输入即按歌名/歌手过滤 -->
   <block wx:elif="{{tab === 'music'}}">
+    <view class="bar">
+      <input class="input" value="{{cardKw}}" bindinput="onCardKwInput" confirm-type="search" placeholder="搜索歌曲" />
+    </view>
     <view class="card-list">
       <view
         wx:for="{{songs}}"
@@ -235,14 +247,18 @@
           <text class="who">{{item.who}} · {{item.when}}</text>
         </view>
       </view>
-      <view wx:if="{{!songs.length}}" class="empty">还没有歌曲</view>
+      <view wx:if="{{!songs.length}}" class="empty">{{cardKw ? '没有匹配的歌曲' : '还没有歌曲'}}</view>
     </view>
   </block>
 
   <!-- 位置 tab（v1.664.0，微信搜索页位置 tab 同构）：位置卡倒序 📍 封面块+地名/地址灰字
        （聊天页 loc-card 蓝地名+灰地址同款信息、收藏页 fav-loc 同款两行），点卡跳回原消息
-       （同文件/歌卡 tab 跳转口径，地图从聊天页卡片再点开） -->
+       （同文件/歌卡 tab 跳转口径，地图从聊天页卡片再点开）；顶部次级搜索条（v1.672.0 同款）
+       输入即按地名/地址过滤 -->
   <block wx:elif="{{tab === 'location'}}">
+    <view class="bar">
+      <input class="input" value="{{cardKw}}" bindinput="onCardKwInput" confirm-type="search" placeholder="搜索位置" />
+    </view>
     <view class="card-list">
       <view
         wx:for="{{locations}}"
@@ -263,7 +279,7 @@
           <text class="who">{{item.who}} · {{item.when}}</text>
         </view>
       </view>
-      <view wx:if="{{!locations.length}}" class="empty">还没有位置</view>
+      <view wx:if="{{!locations.length}}" class="empty">{{cardKw ? '没有匹配的位置' : '还没有位置'}}</view>
     </view>
   </block>
 </view>

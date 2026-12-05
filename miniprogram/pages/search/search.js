@@ -34,6 +34,7 @@ Page({
     files: [],
     songs: [],
     locations: [],
+    cardKw: "", // 卡片分类次级搜索词（v1.672.0，微信链接/文件/音乐/位置分类顶部搜索框同构）
     videos: [],
     dayMsgs: [],
     dayLabelOpen: "",
@@ -109,11 +110,23 @@ Page({
     const tab = e.currentTarget.dataset.tab;
     if (tab === this.data.tab) return;
     if (this.data.tab === "voice") this.stopVoice();
-    this.setData({ tab, imgFilter: "all", videoFilter: "all", dayMsgs: [], dayLabelOpen: "" }); // 下钻态/时间筛选只属于各自 tab，切走即清重置
+    this.setData({ tab, imgFilter: "all", videoFilter: "all", cardKw: "", dayMsgs: [], dayLabelOpen: "" }); // 下钻态/时间筛选/次级搜索词只属于各自 tab，切走即清重置
     if (tab === "img") this.collectPhotos();
     if (tab === "video") this.collectVideos();
     if (tab === "date") this.collectDates();
     if (tab === "voice") this.collectVoices();
+    if (tab === "link") this.collectLinks();
+    if (tab === "file") this.collectFiles();
+    if (tab === "music") this.collectSongs();
+    if (tab === "location") this.collectLocations();
+  },
+
+  // 卡片分类次级搜索（v1.672.0，微信链接/文件/音乐/位置分类顶部搜索框同构）：输入即按
+  // 名字字段过滤当前 tab 卡片列表（词取 trim 后不区分大小写），换词重收当墙；筛选只管
+  // 视图不落库，切 tab 重置（同 imgFilter/videoFilter 家族清法）
+  onCardKwInput(e) {
+    this.setData({ cardKw: e.detail.value });
+    const tab = this.data.tab;
     if (tab === "link") this.collectLinks();
     if (tab === "file") this.collectFiles();
     if (tab === "music") this.collectSongs();
@@ -387,6 +400,7 @@ Page({
   // （文字链没有来源公众号语义）；撤回消息两种形态都不列
   collectLinks() {
     const history = store.loadHistory();
+    const kw = (this.data.cardKw || "").trim().toLowerCase();
     const links = history
       .map((m, index) => {
         if (m.recalled) return null;
@@ -410,13 +424,15 @@ Page({
         return null;
       })
       .filter(Boolean)
-      .reverse();
+      .reverse()
+      .filter((l) => !kw || l.title.toLowerCase().includes(kw)); // 次级搜索按标题过滤（v1.672.0）
     this.setData({ links });
   },
 
   // 文件分类（v1.447.0，微信搜索页文件 tab 同构）：文件卡倒序列出，名字+大小
   collectFiles() {
     const history = store.loadHistory();
+    const kw = (this.data.cardKw || "").trim().toLowerCase();
     const files = history
       .map((m, index) => ({
         index,
@@ -427,7 +443,8 @@ Page({
         keep: m.file && !m.recalled
       }))
       .filter((f) => f.keep)
-      .reverse();
+      .reverse()
+      .filter((f) => !kw || f.name.toLowerCase().includes(kw)); // 次级搜索按文件名过滤（v1.672.0）
     this.setData({ files });
   },
 
@@ -436,6 +453,7 @@ Page({
   // 点卡跳回原消息（同文件 tab 口径——微信分类点卡播放，这里没有播放去处收窄成跳转）
   collectSongs() {
     const history = store.loadHistory();
+    const kw = (this.data.cardKw || "").trim().toLowerCase();
     const songs = history
       .map((m, index) => ({
         index,
@@ -446,7 +464,8 @@ Page({
         keep: m.song && !m.recalled
       }))
       .filter((s) => s.keep)
-      .reverse();
+      .reverse()
+      .filter((s) => !kw || (s.title + s.artist).toLowerCase().includes(kw)); // 次级搜索按歌名/歌手过滤（v1.672.0）
     this.setData({ songs });
   },
 
@@ -456,6 +475,7 @@ Page({
   // （同文件/歌卡 tab 口径——搜索页不直开地图，从聊天页卡片再点开，v1.560 收窄句式同款）
   collectLocations() {
     const history = store.loadHistory();
+    const kw = (this.data.cardKw || "").trim().toLowerCase();
     const locations = history
       .map((m, index) => ({
         index,
@@ -466,7 +486,8 @@ Page({
         keep: m.location && !m.recalled
       }))
       .filter((l) => l.keep)
-      .reverse();
+      .reverse()
+      .filter((l) => !kw || (l.title + l.address).toLowerCase().includes(kw)); // 次级搜索按地名/地址过滤（v1.672.0）
     this.setData({ locations });
   },
 
