@@ -76,6 +76,17 @@ Page({
     this.setData({ selSet: this.data.selSet, selMap });
   },
 
+  // 全选/取消全选（v1.666.0，微信图片管理多选「全选」同构，聊天多选 v1.666 同批）：一键勾满
+  // 全部照片，再点全满即清空。selSet 整体重建、selMap 随重建（toggleSel 同姿势，逐条 push 也
+  // 行但几百张时 N 次 indexOf 白扫），删除底条复用既有 onDeleteSel 链零改
+  onSelAll() {
+    const full = this.data.photos.length > 0 && this.data.selSet.length === this.data.photos.length;
+    const selSet = full ? [] : this.data.photos.slice();
+    const selMap = {};
+    selSet.forEach((p) => { selMap[p] = true; });
+    this.setData({ selSet: selSet, selMap: selMap });
+  },
+
   // 底条「删除」（v1.548.0）：一次确认批量删——文件+清单同清（与长按删除同口径），删完退多选
   onDeleteSel() {
     const n = this.data.selSet.length;

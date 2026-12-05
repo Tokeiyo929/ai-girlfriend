@@ -79,6 +79,11 @@
   color: var(--wx-fg-sub);
 }
 
+.sel-all {
+  font-size: 30rpx;
+  color: var(--wx-fg);
+}
+
 .sel-del {
   font-size: 30rpx;
   color: var(--wx-fg-weak);

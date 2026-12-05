@@ -25,9 +25,10 @@
     </view>
   </view>
 
-  <!-- 多选底条（v1.548.0，聊天多选底条 v1.226.0 同构）：已选计数+红字删除，删完退多选 -->
+  <!-- 多选底条（v1.548.0，聊天多选底条 v1.226.0 同构）：已选计数+全选/取消全选（v1.666.0）+红字删除，删完退多选 -->
   <view wx:if="{{selMode}}" class="sel-bar">
     <view class="sel-count">已选 {{selSet.length}}</view>
+    <view class="sel-all" bindtap="onSelAll">{{photos.length && selSet.length === photos.length ? "取消全选" : "全选"}}</view>
     <view class="sel-del {{selSet.length ? 'on' : ''}}" bindtap="onDeleteSel">删除</view>
   </view>
 

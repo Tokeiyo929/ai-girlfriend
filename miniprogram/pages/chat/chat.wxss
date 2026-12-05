@@ -1445,6 +1445,12 @@
   font-size: 26rpx;
 }
 
+.multi-all {
+  color: var(--wx-fg);
+  font-size: 30rpx;
+  padding: 8rpx 24rpx;
+}
+
 .multi-cancel {
   color: var(--wx-fg);
   font-size: 30rpx;

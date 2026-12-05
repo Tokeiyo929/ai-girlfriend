@@ -2761,6 +2761,9 @@ asyncTests.push(async function testRetrieval() {
   ok("gl.sel-ui", read("miniprogram/pages/gallery/gallery.wxml").indexOf('class="mgmt" bindtap="onManage"') >= 0 && read("miniprogram/pages/gallery/gallery.wxml").indexOf('class="sel-circle {{selMap[item] ? \'on\' : \'\'}}"') >= 0 && read("miniprogram/pages/gallery/gallery.wxml").indexOf('class="sel-del {{selSet.length ? \'on\' : \'\'}}" bindtap="onDeleteSel"') >= 0 && read("miniprogram/pages/gallery/gallery.wxss").indexOf("var(--wx-brand)") >= 0 && read("miniprogram/pages/gallery/gallery.wxss").indexOf("env(safe-area-inset-bottom)") >= 0, "多选态 UI：右上选择/取消钮、图上勾选圈（selMap 驱动点亮）+已选底条红字删除（--wx-brand/多选底条 token 同聊天 v1.226.0 家族），多选态收「＋传照片」格防误触");
   // v1.549.0 提示随态切换：多选态点图=勾选、长按已守卫，旧提示在多选态是误导——selMode 三元换文案
   ok("gl.tip", read("miniprogram/pages/gallery/gallery.wxml").indexOf('{{selMode ? "点图勾选 · 底条批量删除" : "只存在手机本地，不上传任何服务器 · 点开预览 · 长按删除"}}') >= 0, "顶栏提示随态切换：多选态「点图勾选 · 底条批量删除」，看图态原提示原样——提示不再描述不存在的行为");
+  // v1.666.0 相册多选全选（微信图片管理多选「全选」同构，聊天多选 v1.666 同批）：一键勾满全部，再点全满即清
+  ok("gl.all", galjs.indexOf("onSelAll() {") >= 0 && galjs.indexOf("const full = this.data.photos.length > 0 && this.data.selSet.length === this.data.photos.length;") >= 0 && galjs.indexOf("const selSet = full ? [] : this.data.photos.slice();") >= 0, "底条「全选」一键勾满全部照片（selSet 整体重建+selMap 随重建，toggleSel 同姿势；几百张时免逐条 indexOf 白扫），全满再点即清空，删除底条复用 onDeleteSel 零改");
+  ok("gl.allw", read("miniprogram/pages/gallery/gallery.wxml").indexOf('class="sel-all" bindtap="onSelAll"') >= 0 && read("miniprogram/pages/gallery/gallery.wxml").indexOf('{{photos.length && selSet.length === photos.length ? "取消全选" : "全选"}}') >= 0 && read("miniprogram/pages/gallery/gallery.wxss").indexOf(".sel-all {") >= 0, "多选底条全选钮随态换字（照片数与勾选数相等=全满出「取消全选」，空相册恒出「全选」），黑字可点观感同聊天 multi-all 家族");
   // v1.642.0 相册账本两口落账重读（账本回同步同族、跨域第三员：聊天账本→记忆→评论区/收藏→相册账本）：
   // ① 批量删确认弹窗是分钟级窗，窗前 this.data.photos 是 onShow 冻结快照，窗里另一实例落的账整本冲掉；
   // ② 导入逐张 stat+copy 文件 IO 窗（9 张可达秒级）且 showLoading 不挡交互，窗前 list 整本覆写冲掉窗里删除/导入
@@ -5461,6 +5464,11 @@ asyncTests.push(async function testMultiSelect() {
   ok("ms.voice", src.indexOf("m.selected && m.voicePath && (m.id === this.data.playingVoice || m.id === this.data.pausedVoice)") >= 0, "只在被删的正是回放中或暂停中语音时先停（不动别的回放，v1.554.0 守卫收暂停态）");
   ok("ms.wxml", wxml.split("sel-circle").length - 1 >= 2 && wxml.indexOf('wx:if="{{!multiOpen}}" class="input-bar"') >= 0 && wxml.indexOf('class="multi-bar"') >= 0, "两行首勾选圈，多选态输入栏让位底部工具栏（微信同构）");
   ok("ms.wxss", wxss.indexOf(".sel-circle.on") >= 0 && wxss.indexOf(".multi-del") >= 0 && wxss.indexOf("var(--wx-brand)") >= 0, "选中品牌绿底白勾，删除红字零选灰");
+  // v1.666.0 多选全选（微信多选「全选/取消全选」同构，相册多选 v1.666 同批）：一键勾满窗内可选消息，
+  // 再点全满即整窗清——批量删几百条旧消息不再逐条点
+  ok("ms.all", src.indexOf("selAll() {") >= 0 && src.indexOf('const all = this.messages.filter((m) => m.role !== "pat");') >= 0 && src.indexOf("const full = all.length > 0 && all.every((m) => m.selected);") >= 0 && src.indexOf("all.forEach((m) => { m.selected = !full; });") >= 0 && src.indexOf('patch["renderList[" + i + "].msg.selected"] = !full;') >= 0 && src.indexOf("selCount: full ? 0 : all.length, allSel: !full") >= 0, "全选一键勾满窗内可选消息（pat 拍一拍灰字同 toggleSel 守卫不可选，撤回/失败行可勾同批量删价值），全满再点即整窗清零；落法同 exitMulti 双清姿势——账本对象直接改（setData 不碰 JS 对象）、renderList 行逐条 setData 落视图；窗口=分页渲染的全部（v1.210.0），合并收藏也只有窗口可收，全选与收藏同窗");
+  ok("ms.all-state", src.indexOf("allSel: false, // 窗内可选消息已全勾满") >= 0 && src.indexOf("selCount: this.data.selCount + (m.selected ? 1 : -1), allSel: full") >= 0 && src.indexOf('const selectable = merged.filter((m) => m.role !== "pat");') >= 0, "「全选/取消全选」随态换字：data.allSel 只挂内存（同 selected 家族不落库），toggleSel 逐条勾恰好凑满整窗也换字，v1.630 账本回同步重装窗随真值回填（勾选按位保留可能恰好凑满，multiOpen 开着且字变了才 setData），enterMulti 进态复位");
+  ok("ms.all-ui", wxml.indexOf('class="multi-all" bindtap="selAll"') >= 0 && wxml.indexOf('{{allSel ? "取消全选" : "全选"}}') >= 0 && wxss.indexOf(".multi-all {") >= 0, "多选底栏「全选/取消全选」钮（微信多选「全选」同构收窄落底栏同 v1.226 计数同栏口径），黑字同 multi-cancel 可点观感，收藏/删除零选灰链零动");
 });
 
 asyncTests.push(async function testMultiMerge() {
@@ -6224,8 +6232,8 @@ asyncTests.push(async function testV1303() {
     "sync.multikept",
     chatSrc.indexOf("if (i < base && cur[i] && cur[i].selected) o.selected = true; // 勾选按位保留") >= 0 &&
       chatSrc.indexOf("const selCount = merged.filter((m) => m.selected).length;") >= 0 &&
-      chatSrc.indexOf("if (this.data.multiOpen && this.data.selCount !== selCount) this.setData({ selCount: selCount });") >= 0
-  ); // 多选勾选保留（v1.630.0，账本回同步同族第五处漂移）：多选态只挂内存不落库——多选开着期间账本变更（她落账/通话灰字/另一实例改账），切走回来 onShow 条数门重装读账本，fresh 新对象天然丢 selected：勾选圈全空但 selCount 旧数挂着，multiDelete 的 filter(!m.selected) 不过滤任何条——0 条被删 saveHistory 原账照存，toast 虚报「已删除 N 条」（条数守卫/对位门只保消息形态不保多选态）。修法零新机制按位回填：账本条目无稳定唯一 id（ts 同毫秒可撞，按 ts 回填会过勾），与本门对位浅比较同口径（失败气泡只挂尾部/变更只有尾部追加与原地落账），cur[i].selected 原位落 merged[i]，selCount 数合并后真勾条数（multiOpen 开着且变了才 setData，账本里已不在的按真实存活回填计数随真值走）；微信多选切走回来勾选保留 同构
+      chatSrc.indexOf("if (this.data.multiOpen && (this.data.selCount !== selCount || this.data.allSel !== full)) this.setData({ selCount: selCount, allSel: full });") >= 0
+  ); // 多选勾选保留（v1.630.0，账本回同步同族第五处漂移）：多选态只挂内存不落库——多选开着期间账本变更（她落账/通话灰字/另一实例改账），切走回来 onShow 条数门重装读账本，fresh 新对象天然丢 selected：勾选圈全空但 selCount 旧数挂着，multiDelete 的 filter(!m.selected) 不过滤任何条——0 条被删 saveHistory 原账照存，toast 虚报「已删除 N 条」（条数守卫/对位门只保消息形态不保多选态）。修法零新机制按位回填：账本条目无稳定唯一 id（ts 同毫秒可撞，按 ts 回填会过勾），与本门对位浅比较同口径（失败气泡只挂尾部/变更只有尾部追加与原地落账），cur[i].selected 原位落 merged[i]，selCount 数合并后真勾条数（multiOpen 开着且变了才 setData，账本里已不在的按真实存活回填计数随真值走）；微信多选切走回来勾选保留 同构。v1.666.0 allSel（「全选/取消全选」字）同随真值回填——按位保留可能恰好凑满整窗，只回填计数不回填字就虚挂
   ok(
     "sync.fin-align",
     chatSrc.indexOf("const aligned = this.alignLedgerSave(messages, messages.length - 1, false);") >= 0 &&

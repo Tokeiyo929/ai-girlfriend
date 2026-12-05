@@ -229,6 +229,7 @@ Page({
     // 多选（v1.226.0，微信长按→多选 同构）：选择态勾选计数，selected 只挂内存不落库
     multiOpen: false,
     selCount: 0,
+    allSel: false, // 窗内可选消息已全勾满（v1.666.0，微信多选「全选/取消全选」随态换字）
     emojis: EMOJIS,
     // 表情面板分类（v1.233.0，微信表情面板同构）：emojiTab 指向当前分组索引
     emojiGroups: EMOJI_GROUPS,
@@ -538,7 +539,10 @@ Page({
         const selCount = merged.filter((m) => m.selected).length;
         this.msgSeq = merged.length + 1;
         this.setMessages(merged);
-        if (this.data.multiOpen && this.data.selCount !== selCount) this.setData({ selCount: selCount });
+        // 全选字随真值走（v1.666.0）：回填勾选可能恰好凑满窗，multiOpen 开着且计数或字变了才 setData
+        const selectable = merged.filter((m) => m.role !== "pat");
+        const full = selectable.length > 0 && selectable.every((m) => m.selected);
+        if (this.data.multiOpen && (this.data.selCount !== selCount || this.data.allSel !== full)) this.setData({ selCount: selCount, allSel: full });
       }
     }
     // 双实例背景回同步（v1.618.0，账本回同步同族第二处漂移）：背景只在 onLoad 读一次——
@@ -3813,6 +3817,7 @@ Page({
     this.setData({
       multiOpen: true,
       selCount: 0,
+      allSel: false,
       plusOpen: false,
       stickerOpen: false,
       smileOpen: false,
@@ -3840,8 +3845,29 @@ Page({
     if (!m || m.role === "pat") return;
     wx.vibrateShort({ type: "light", fail() {} }); // 勾选切换触感（v1.231.0，微信多选同款）
     m.selected = !m.selected;
+    // 全选字随真值走（v1.666.0）：逐条勾也可能恰好勾满整窗，「全选」要跟着换「取消全选」
+    const all = this.messages.filter((x) => x.role !== "pat");
+    const full = all.length > 0 && all.every((x) => x.selected);
     const path = "renderList[" + this._renderIndex[id] + "].msg";
-    this.setData({ [path + ".selected"]: m.selected, selCount: this.data.selCount + (m.selected ? 1 : -1) });
+    this.setData({ [path + ".selected"]: m.selected, selCount: this.data.selCount + (m.selected ? 1 : -1), allSel: full });
+  },
+
+  // 全选/取消全选（v1.666.0，微信多选「全选」同构）：一键勾满窗内可选消息，再点全满即整窗清。
+  // 可选口径同 toggleSel——pat 拍一拍灰字不可选（旧账遗留行，长按/勾选全家族同守卫），撤回/
+  // 失败行可勾（批量删除价值同 toggleSel 口径，multiMerge 自有 recalled/failed 过滤）；窗口=
+  // 分页渲染的全部（v1.210.0），合并收藏也只有窗口可收，全选与收藏同窗。落法同 exitMulti 双清
+  // 姿势：账本对象直接改（setData 不碰 JS 对象），renderList 行逐条 setData 落视图
+  selAll() {
+    if (!this.data.multiOpen) return;
+    const all = this.messages.filter((m) => m.role !== "pat");
+    const full = all.length > 0 && all.every((m) => m.selected);
+    all.forEach((m) => { m.selected = !full; });
+    const patch = {};
+    all.forEach((m) => {
+      const i = this._renderIndex[m.id];
+      if (i != null && this.data.renderList[i] && this.data.renderList[i].msg) patch["renderList[" + i + "].msg.selected"] = !full;
+    });
+    this.setData({ ...patch, selCount: full ? 0 : all.length, allSel: !full });
   },
 
   // 批量删除：红字二次确认（微信同款）后整批移出账本，重装窗口时间条重算
