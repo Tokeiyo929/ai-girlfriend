@@ -378,7 +378,7 @@ async function run() {
   const tts = require("../miniprogram/utils/tts");
   const realTts = tts.synthesize;
   let ttsCalls = 0;
-  tts.synthesize = async () => { ttsCalls++; return new Uint8Array([1, 2, 3]); };
+  tts.synthesize = async () => { ttsCalls++; return { buf: new Uint8Array([1, 2, 3]), status: 200 }; }; // v1.679.0 合成契约 { buf, status }
   store.saveAiVoice(true);
   const vtPage = openPage();
   const vtBefore = store.loadHistory().length;
@@ -1645,7 +1645,7 @@ async function run() {
   files.writeFile = ({ success }) => success();
   const tts2 = require("../miniprogram/utils/tts");
   const realTts2 = tts2.synthesize;
-  tts2.synthesize = async () => new Uint8Array([1, 2, 3]);
+  tts2.synthesize = async () => ({ buf: new Uint8Array([1, 2, 3]), status: 200 }); // v1.679.0 合成契约 { buf, status }
   const msPath = await ms.maybeSpeak(ms.messages.find((m) => m.content === "语音回"), "语音回", true);
   await settle();
   assert.ok(msPath, "语音条合成落盘返回路径");

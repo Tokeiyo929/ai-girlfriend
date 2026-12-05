@@ -501,15 +501,17 @@ Page({
     // 都会跳令牌作废旧句——v1.584 只停播放中的，合成窗里守卫全放行且 audio.stop() 是空
     // 操作（还没 src），落地就抢在你话中途开口。令牌跳变=整句不发声（账里已有，只是没念出）
     const seq = this._speakSeq = (this._speakSeq || 0) + 1;
-    const buf = await tts.synthesize(text, this.settings.siliconKey || "", store.loadTtsVoice());
-    if (!buf) {
+    const r = await tts.synthesize(text, this.settings.siliconKey || "", store.loadTtsVoice());
+    if (!r.buf) {
       // 发声降级可见（v1.586.0，voiceReady 灰字同族）：key 齐但合成失败（网络不通/
       // 服务端拒绝）——字幕照上声音整通静默，用户分不清网络断还是扬声器坏；一通只提示
-      // 一次（句句弹是骚扰），后续失败继续静默。key 没配时复用 voiceReady 灰字同文案
+      // 一次（句句弹是骚扰），后续失败继续静默。v1.679.0 起按合成上抛 status 点名真因
+      //（tts.whyText：401 被拒/402 余额不足/403 未授权/0 网络不通），不再把欠费 402
+      // 谎报成「网络不通」，与朗读链/设置页语音探针同一真相阶梯
       if (!this._ttsFailToasted && !this.destroyed) {
         this._ttsFailToasted = true;
         const vk = this.settings.siliconKey || "";
-        wx.showToast({ title: !vk || vk.indexOf("可选") >= 0 ? "她暂时发不出声音（语音 key 未配置）" : "她暂时发不出声音（网络不通）", icon: "none" });
+        wx.showToast({ title: "她暂时发不出声音（" + tts.whyText(r.status, vk) + "）", icon: "none" });
       }
       return;
     }
@@ -520,7 +522,7 @@ Page({
     });
     const path = dir + "/c" + Date.now() + ".mp3";
     await new Promise((resolve) => {
-      fsm.writeFile({ filePath: path, data: buf, success: resolve, fail: resolve });
+      fsm.writeFile({ filePath: path, data: r.buf, success: resolve, fail: resolve });
     });
     if (this.destroyed || this._speakSeq !== seq) return; // 作废令牌：不播（文件即弃，下通 onLoad 自洁收走）
     this.audio.src = path;

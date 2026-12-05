@@ -2133,11 +2133,11 @@ Page({
     // 通话中想回听照常可点（面板可见才点得到，同 v1.617 口径）；合成/写盘/挂条全在守卫后，
     // 短路零开销。单实例旧世界通话时聊天页不可见，此路不可达守卫恒真零行为变化。
     if (!force && callBridge.findCall()) return null;
-    const buf = await tts.synthesize(text, this.settings.siliconKey || "", store.loadTtsVoice());
-    if (!buf || this.unloaded || this._renderIndex[m.id] === undefined) return null;
+    const r = await tts.synthesize(text, this.settings.siliconKey || "", store.loadTtsVoice());
+    if (!r.buf || this.unloaded || this._renderIndex[m.id] === undefined) return { path: null, status: r.status };
     const path = VOICE_DIR + "/v" + Date.now() + ".mp3";
     await new Promise((resolve) => {
-      fsm.writeFile({ filePath: path, data: buf, success: resolve, fail: resolve });
+      fsm.writeFile({ filePath: path, data: r.buf, success: resolve, fail: resolve });
     });
     if (this.unloaded || this._renderIndex[m.id] === undefined) return null;
     m.voicePath = path;
@@ -2157,11 +2157,13 @@ Page({
       store.saveHistory(fresh);
     }
     this.setMessages(this.messages); // 整条重装（v1.405.0）：带 voicePath 的消息不切片，语音气泡必是完整一条
-    return path;
+    return { path: path, status: 200 };
   },
 
   // 长按朗读（v1.444.0，SillyTavern 消息级 TTS 同构）：用户主动点的动作要有反馈——
-  // loading「正在读…」、失败 toast 明示（key 未配置/网络不通），不像自动转链全程静默。
+  // loading「正在读…」、失败 toast 明示，不像自动转链全程静默。v1.679.0 起失败按合成
+  // 上抛的 status 点名真因（tts.whyText：401 被拒/402 余额不足/403 未授权/0 网络不通），
+  // 不再一把「未配置或网络不通」盖脸——本仓 key 欠费 402 时旧文案谎报网络问题。
   // 截 200 字合成（CosyVoice2 长文本易超时失败，微信语音 60s 上限同道理）；合成完自动播
   //（朗读=她开口，不该再点一次气泡），chip 留着可重播/2 倍速/转文字全家族复用。
   async speakOnDemand(m) {
@@ -2170,10 +2172,10 @@ Page({
       return;
     }
     wx.showLoading({ title: "正在读…", mask: true });
-    const path = await this.maybeSpeak(m, String(m.content || "").slice(0, 200), true);
+    const r = await this.maybeSpeak(m, String(m.content || "").slice(0, 200), true);
     wx.hideLoading();
-    if (!path) {
-      wx.showToast({ title: "没合成出来（语音 key 未配置或网络不通）", icon: "none" });
+    if (!r || !r.path) {
+      wx.showToast({ title: "没合成出来（" + tts.whyText(r ? r.status : null, this.settings.siliconKey || "") + "）", icon: "none" });
       return;
     }
     if (this.unloaded || this._hidden) {

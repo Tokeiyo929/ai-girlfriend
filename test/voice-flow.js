@@ -102,7 +102,7 @@ ai.chatStream = (callbacks) => {
   return stream;
 };
 ai.describePhoto = async () => "窗台上的猫";
-tts.synthesize = async (text) => { spoken.push(text); return null; }; // 念过即记账，不落音频文件
+tts.synthesize = async (text) => { spoken.push(text); return { buf: null, status: 0 }; }; // 念过即记账，不落音频文件（v1.679.0 契约 { buf, status }，失败同样 null buf）
 
 let definition;
 global.Page = (page) => { definition = page; };

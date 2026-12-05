@@ -1,7 +1,9 @@
 const http = require("../platform/http");
 // 她的语音（v1.207.0，SillyTavern TTS 扩展同构 + 微信语音气泡同构）：
 // 回复文字 → SiliconFlow TTS（CosyVoice2）→ mp3 二进制 ArrayBuffer，
-// 聊天页拿去落文件挂气泡 chip。独立请求失败即 resolve(null)，页面侧静默降级纯文字，
+// 聊天页拿去落文件挂气泡 chip。独立请求失败 resolve({ buf: null, status })——
+// v1.679.0 起 status 上抛失败真因（401 key 被拒/402 余额不足/403 未授权/0 网络不通），
+// 页面侧 whyText 点名，不再一把「未配置或网络不通」盖脸装无事；
 // 与语义检索/语音转写共用 siliconKey。
 // 音色（v1.526.0，SillyTavern TTS voice 选择同构）：bella 固定女声升级可选——SiliconFlow
 // CosyVoice2 官方八个系统音色（女四男四，中文描述取官方文案），缺省 bella 零行为变化。
@@ -17,6 +19,18 @@ const VOICES = [
   { id: "david", label: "欢快男声" }
 ];
 const DEFAULT_VOICE = "bella";
+// 失败原因文案（v1.679.0，诊断口家族收口）：与 v1.678 设置页语音探针六态同一真相阶梯。
+// 此前页面侧一把「语音 key 未配置或网络不通」盖脸——本仓 key 欠费 402 时朗读/通话全说
+// 「网络不通」，真根因被文案埋住。空 key 不用等 401 直接点明未配置（同 call.js 旧口径）。
+function whyText(status, key) {
+  if (!key || key.indexOf("可选") >= 0) return "语音 key 未配置";
+  if (status === 401) return "语音 key 被拒";
+  if (status === 402) return "语音 key 余额不足";
+  if (status === 403) return "模型未授权";
+  if (status === 0) return "网络不通";
+  if (status) return "服务异常 · HTTP " + status;
+  return "没合成出来";
+}
 function synthesize(text, key, voice) {
   return new Promise((resolve) => {
     const v = VOICES.some((x) => x.id === voice) ? voice : DEFAULT_VOICE;
@@ -33,13 +47,13 @@ function synthesize(text, key, voice) {
         response_format: "mp3"
       },
       success: (res) => {
-        // 非 200 时 body 是错误 JSON，统一按失败处理（页面侧静默降级）
-        if (res.statusCode === 200 && res.data && res.data.byteLength > 0) resolve(res.data);
-        else resolve(null);
+        // 非 200 时 body 是错误 JSON，统一按失败处理；status 随失败上抛给 whyText 点名
+        if (res.statusCode === 200 && res.data && res.data.byteLength > 0) resolve({ buf: res.data, status: 200 });
+        else resolve({ buf: null, status: res.statusCode || 0 });
       },
-      fail: () => resolve(null)
+      fail: () => resolve({ buf: null, status: 0 })
     });
   });
 }
 
-module.exports = { synthesize, VOICES, DEFAULT_VOICE };
+module.exports = { synthesize, VOICES, DEFAULT_VOICE, whyText };
