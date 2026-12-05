@@ -190,12 +190,14 @@ Page({
     });
   },
 
-  // ---- 语音测试（v1.677.0，诊断口家族第三钉）：TTS（她发语音/朗读）、ASR（按住说话 ----
-  // 转写）、语义召回（检索）三链共用的 siliconKey 无自测口——过期/欠费时全链静默降级
-  // （asr.resolve("")/tts 失败吞掉），「她突然不说话」无处排查（v1.431.4 事故同坑）。
-  // 对端探针用 SiliconFlow 可用模型清单 GET /v1/models（零消耗），Bearer key 即探即验。
-  // 没 key 时不发请求分态提示「未配置」（空 key 只会 401，误报成服务问题）。三链清单
-  // 接口验的是 key 身份有效性；余额/单模型配额见官网账单页（presence 边界，探针不冒充）
+  // ---- 语音测试（v1.677.0 诊断口家族第三钉；v1.678.0 补真实发声探针）：TTS（她发 ----
+  // 语音/朗读）、ASR（按住说话转写）、语义召回（检索）三链共用的 siliconKey 无自测口。
+  // v1.677 的探针 GET /v1/models 只验 key 身份——免费端点对欠费账户照样 200 绿（实测：
+  // 探针绿「正常」的同时真 TTS /v1/audio/speech 402「account balance is insufficient」，
+  // 她每轮静默不发语音，两层信号打架——绿灯撒谎家族第三例）；余额查询口已 deprecated
+  // （410），便补第二段真实发声探针：1 个字走 tts.js 同款 CosyVoice2（手动点击才发，
+  // 成本约零），「key 对但发不出声」的欠费/未授权态当场抓红。没 key 时不发请求分态
+  // 提示「未配置」（空 key 只会 401，误报成服务问题）。
   onVoiceTest() {
     if (this._voiceTesting) return; // 防连点并发守卫，同 onConnTest
     this._voiceTesting = true;
@@ -210,20 +212,46 @@ Page({
     }
     this.setData({ voiceState: "testing", voiceLine: "正在测试…" });
     const t0 = Date.now();
+    const done = () => { this._voiceTesting = false; };
+    // 第一段：GET /v1/models 验 key 身份 + 网络（零消耗）
     wx.request({
       url: "https://api.siliconflow.cn/v1/models",
       method: "GET",
       timeout: 6000,
       header: { Authorization: "Bearer " + key },
       success: (res) => {
-        if (res.statusCode === 200) {
-          this.setData({ voiceState: "ok", voiceLine: "正常 · " + (Date.now() - t0) + "ms" });
-        } else {
+        if (res.statusCode !== 200) {
           this.setData({ voiceState: "bad", voiceLine: "key 被拒 · HTTP " + res.statusCode });
+          done();
+          return;
         }
+        // 第二段（v1.678.0）：真实发声探针，1 个字验「能出声」——免费清单接口到不了这层
+        wx.request({
+          url: "https://api.siliconflow.cn/v1/audio/speech",
+          method: "POST",
+          timeout: 6000,
+          responseType: "arraybuffer",
+          header: { Authorization: "Bearer " + key, "content-type": "application/json" },
+          data: { model: "FunAudioLLM/CosyVoice2-0.5B", input: "嗯", response_format: "mp3" },
+          success: (r2) => {
+            if (r2.statusCode === 200) {
+              this.setData({ voiceState: "ok", voiceLine: "正常 · 能发声 · " + (Date.now() - t0) + "ms" });
+            } else if (r2.statusCode === 402) {
+              this.setData({ voiceState: "bad", voiceLine: "key 有效 · 余额不足，充值后恢复" });
+            } else if (r2.statusCode === 403) {
+              this.setData({ voiceState: "bad", voiceLine: "key 有效 · 模型未授权 · HTTP 403" });
+            } else {
+              this.setData({ voiceState: "bad", voiceLine: "服务异常 · HTTP " + r2.statusCode });
+            }
+          },
+          fail: () => this.setData({ voiceState: "bad", voiceLine: "连不上 · 查网络/合法域名" }),
+          complete: done
+        });
       },
-      fail: () => this.setData({ voiceState: "bad", voiceLine: "连不上 · 查网络/合法域名" }),
-      complete: () => { this._voiceTesting = false; }
+      fail: () => {
+        this.setData({ voiceState: "bad", voiceLine: "连不上 · 查网络/合法域名" });
+        done();
+      }
     });
   },
 

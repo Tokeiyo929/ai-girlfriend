@@ -64,36 +64,50 @@ async function main() {
   const targets = await getTargets();
   console.error("CDP_TARGETS", targets.length);
   const parentPages = targets.filter((item) => item.type === "page" && (item.title.includes("electron-project-lite") || item.title.includes("electron-project.html")));
-  const fullModeParent = parentPages.find((item) => item.title.includes("windowMode=fullMode"))
-    || parentPages.find((item) => item.title.includes("windowMode%3DfullMode"));
-  if (PARENT_ONLY && !fullModeParent) {
+  // fullMode-titled parents first; cli.open does not always embed windowMode
+  // in the target title, so fall back to probing .simulator per candidate —
+  // a stale boot window matches the title filter but has no simulator DOM.
+  const fullModeParents = parentPages.filter((item) => item.title.includes("windowMode=fullMode") || item.title.includes("windowMode%3DfullMode"));
+  const otherParents = parentPages.filter((item) => !fullModeParents.includes(item));
+  if (PARENT_ONLY && !parentPages.length) {
     throw new Error("Full-mode DevTools parent not found. Open with CLI --windowMode fullMode before capturing.");
   }
-  const target = PARENT_ONLY
-    ? fullModeParent
+  let target = PARENT_ONLY
+    ? null
     : targets.find((item) => item.type === "webview" && item.title === "小程序渲染层")
       || targets.find((item) => item.type === "webview" && item.url.includes("__pageframe__"));
-  if (!target) throw new Error("No WeChat mini-program webview target found on the DevTools CDP port");
+  if (!PARENT_ONLY && !target) throw new Error("No WeChat mini-program webview target found on the DevTools CDP port");
 
-  const cdp = await connect(target.webSocketDebuggerUrl);
+  let cdp = null;
+  let simulatorBounds = null;
   try {
+    if (PARENT_ONLY) {
+      for (const candidate of [...fullModeParents, ...otherParents]) {
+        console.error("CDP_PROBE", candidate.title.slice(0, 80));
+        const conn = await connect(candidate.webSocketDebuggerUrl);
+        const boundsResult = await conn.send("Runtime.evaluate", {
+          expression: "(() => { const node = document.querySelector('.simulator'); if (!node) return null; const rect = node.getBoundingClientRect(); return { x: rect.x, y: rect.y, width: rect.width, height: rect.height, viewportWidth: innerWidth, viewportHeight: innerHeight }; })()",
+          returnByValue: true
+        });
+        const bounds = boundsResult.result && boundsResult.result.value;
+        if (bounds) {
+          cdp = conn;
+          simulatorBounds = bounds;
+          target = candidate;
+          break;
+        }
+        conn.close();
+      }
+      if (!cdp) throw new Error("WeChat simulator DOM bounds were not found in any DevTools project window");
+    } else {
+      cdp = await connect(target.webSocketDebuggerUrl);
+    }
     console.error("CDP_COMMAND", "Page.enable");
     await cdp.send("Page.enable");
     const before = await cdp.send("Runtime.evaluate", {
       expression: "JSON.stringify({innerWidth,innerHeight,devicePixelRatio,screenWidth:screen.width,screenHeight:screen.height})",
       returnByValue: true
     });
-    // Do not override metrics on the Electron host. That changes the
-    // simulator's CSS layout before capture and produces a cropped phone.
-    let simulatorBounds = null;
-    if (PARENT_ONLY) {
-      const boundsResult = await cdp.send("Runtime.evaluate", {
-        expression: "(() => { const node = document.querySelector('.simulator'); if (!node) return null; const rect = node.getBoundingClientRect(); return { x: rect.x, y: rect.y, width: rect.width, height: rect.height, viewportWidth: innerWidth, viewportHeight: innerHeight }; })()",
-        returnByValue: true
-      });
-      simulatorBounds = boundsResult.result && boundsResult.result.value;
-      if (!simulatorBounds) throw new Error("WeChat simulator DOM bounds were not found");
-    }
     if (!PARENT_ONLY) await cdp.send("Emulation.setDeviceMetricsOverride", {
       // iPhone 11 reference viewport
       width: 375,
