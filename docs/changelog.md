@@ -4,6 +4,12 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.677.0
+
+- 设置页有连接测试（v1.675.0）验 bridge，但语音 key（SiliconFlow `siliconKey`）没有任何自测口——TTS（她发语音/朗读）、ASR（按住说话转写）、语义召回（检索）三条链共用这一把 key，过期/欠费/被删时全链静默降级成纯文字，用户只觉得「她不说话了」，不知道为什么也没处查。诊断口家族第三钉（网络诊断→连接测试→语音 key 测试）：出问题先自测，而不是黑等。
+- 修法：①设置页「连接测试」行后补「语音测试」行（同款 weui-cell 家族）；②`onVoiceTest`——`this._voiceTesting` 防连点并发守卫（同 onConnTest），key 读 `config.loadSettings().siliconKey`（secret.js 经 config 汇入，与 TTS/ASR 同源一份配置不另设）；空 key 早退灰字「未配置 · utils/secret.js 填 siliconKey」（没 key 不发请求，空 key 只会 401 误报成服务问题）；③探针 `wx.request GET https://api.siliconflow.cn/v1/models` Bearer 鉴权（列表接口零配额消耗，timeout 6s），四态：`正在测试…` → `正常 · Nms`（绿 conn-ok）/ `key 被拒 · HTTP N`、`连不上 · 查网络/合法域名`（红 conn-bad）。探针只验 key 身份，不拉不写任何数据。
+- 测试：smoke 2435→2437（+2：vt.set key 来源/守卫/探针端点与页端接线锚、vt.ui 四态措辞与着色复用 conn-ok/conn-bad 家族类名锚），集成门 4/4 PASS；模拟器驱动实测红绿两态截图验收（真 key 绿「正常 · 136ms」/ 坏 key 红「key 被拒 · HTTP 401」，坏 key 仅临时写入验收，测后 secret.js 已 cmp 原样恢复）。README/changelog 同步 v1.677.0。
+
 ### v1.676.0
 
 - v1.675.0 连接测试只验「地址可达 + PIN 正确 + 服务活着」，但模型 key 住 bridge/Worker secret（`DEEPSEEK_KEY`）——key 没配时 `/profile` 照旧 200 绿灯，探针说「正常」、真聊天 `/chat` 却 500「DEEPSEEK_KEY missing」。绿灯撒谎是诊断工具最坏的失败模式。

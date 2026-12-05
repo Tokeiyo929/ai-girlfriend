@@ -4398,6 +4398,12 @@ asyncTests.push(async function testEarpiece() {
   // PIN 正确+服务活着+模型 key 已配」（bridge /profile 响应带 model 布尔 presence 声明）
   ok("ct.set", setJs.indexOf("onConnTest()") >= 0 && setJs.indexOf('base + "/profile?since="') >= 0 && setJs.indexOf('"X-Pin": pin') >= 0 && setJs.indexOf("hisData.loadBridgeBase()") >= 0 && setJs.indexOf("hisData.loadBridgePin()") >= 0 && setJs.indexOf("this._connTesting") >= 0 && setJs.indexOf("res.data.model === false") >= 0 && setWxml.indexOf('bindtap="onConnTest"') >= 0 && setWxml.indexOf("连接测试") >= 0, "设置页「连接测试」行（聊天接口区 API 地址/模型行同款 weui-cell 家族）：请求走 hisData 读 bridge 地址+PIN（与聊天/同步同源一份配置不另设），GET /profile?since=now 空集探测不拉不写任何数据，v1.676.0 响应 model===false 出「模型 key 未配置」红态（presence 验证老 bridge 无字段不误报），守卫 _connTesting 防连点并发探测");
   ok("ct.ui", setJs.indexOf('connLine: "正在连接…"') >= 0 && setJs.indexOf('"正常 · "') >= 0 && setJs.indexOf("地址可达 · PIN 不对") >= 0 && setJs.indexOf("服务异常 · HTTP ") >= 0 && setJs.indexOf("连不上 · 查网络/合法域名") >= 0 && setJs.indexOf("服务正常 · 模型 key 未配置") >= 0 && setWxml.indexOf("conn-ok") >= 0 && setWxml.indexOf("conn-bad") >= 0, "结果行五态措辞与着色（v1.676.0 补模型 key 态）：测试中/正常·耗时（绿 conn-ok）/PIN 不对与 HTTP 异常与连不上与 key 未配置（红 conn-bad，备份陈旧行同款红字警示家族），响应 ok:true 判活+model 布尔验 key（undefined≠false 不误报）");
+
+  // v1.677.0 设置页语音测试（诊断口家族第三钉）：TTS/ASR/语义召回三链共用的 siliconKey 无
+  // 自测口——过期/欠费时全链静默降级，「她突然不说话」无处排查（v1.431.4 事故同坑）。
+  // 对端探针 SiliconFlow GET /v1/models（清单接口零消耗），Bearer key 即探即验
+  ok("vt.set", setJs.indexOf("onVoiceTest()") >= 0 && setJs.indexOf("https://api.siliconflow.cn/v1/models") >= 0 && setJs.indexOf('Authorization: "Bearer " + key') >= 0 && setJs.indexOf("config.loadSettings().siliconKey") >= 0 && setJs.indexOf("this._voiceTesting") >= 0 && setWxml.indexOf('bindtap="onVoiceTest"') >= 0 && setWxml.indexOf("语音测试") >= 0, "设置页「语音测试」行（连接测试同款 weui-cell 家族，诊断口家族第三钉）：key 读 config.loadSettings().siliconKey（chat.js/call.js 同源一份不另设），探针 SiliconFlow GET /v1/models 零消耗验 key 身份，守卫 _voiceTesting 防连点；没 key 不发请求分态提示（空 key 只会 401 误报成服务问题）");
+  ok("vt.ui", setJs.indexOf('voiceLine: "正在测试…"') >= 0 && setJs.indexOf('"正常 · "') >= 0 && setJs.indexOf("key 被拒 · HTTP ") >= 0 && setJs.indexOf("连不上 · 查网络/合法域名") >= 0 && setJs.indexOf("未配置 · utils/secret.js 填 siliconKey") >= 0 && setWxml.indexOf("voiceState === 'ok' ? 'conn-ok'") >= 0 && setWxml.indexOf("voiceState === 'bad' ? 'conn-bad'") >= 0, "语音结果行四态措辞与着色：测试中/正常·耗时（绿 conn-ok）/key 被拒 HTTP 与连不上与未配置（红 conn-bad），着色复用连接测试家族类名不另设新样式");
 });
 
 asyncTests.push(async function testVoiceFast() {

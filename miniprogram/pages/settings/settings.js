@@ -65,6 +65,8 @@ Page({
     myStatus: null,
     connState: "idle", // 连接测试（v1.675.0）：idle/testing/ok/bad 四态管结果行着色
     connLine: "点击测试",
+    voiceState: "idle", // 语音 key 测试（v1.677.0）：同连接测试四态家族，独立一套互不干扰
+    voiceLine: "点击测试",
     statusPresets: STATUS_PRESETS,
     stats: { historyCount: 0, memoryCount: 0, factsCount: 0, galleryCount: 0 }
   },
@@ -185,6 +187,43 @@ Page({
       },
       fail: () => this.setData({ connState: "bad", connLine: "连不上 · 查网络/合法域名" }),
       complete: () => { this._connTesting = false; }
+    });
+  },
+
+  // ---- 语音测试（v1.677.0，诊断口家族第三钉）：TTS（她发语音/朗读）、ASR（按住说话 ----
+  // 转写）、语义召回（检索）三链共用的 siliconKey 无自测口——过期/欠费时全链静默降级
+  // （asr.resolve("")/tts 失败吞掉），「她突然不说话」无处排查（v1.431.4 事故同坑）。
+  // 对端探针用 SiliconFlow 可用模型清单 GET /v1/models（零消耗），Bearer key 即探即验。
+  // 没 key 时不发请求分态提示「未配置」（空 key 只会 401，误报成服务问题）。三链清单
+  // 接口验的是 key 身份有效性；余额/单模型配额见官网账单页（presence 边界，探针不冒充）
+  onVoiceTest() {
+    if (this._voiceTesting) return; // 防连点并发守卫，同 onConnTest
+    this._voiceTesting = true;
+    const key = (config.loadSettings().siliconKey || "").trim();
+    if (!key) {
+      this.setData({
+        voiceState: "bad",
+        voiceLine: "未配置 · utils/secret.js 填 siliconKey"
+      });
+      this._voiceTesting = false;
+      return;
+    }
+    this.setData({ voiceState: "testing", voiceLine: "正在测试…" });
+    const t0 = Date.now();
+    wx.request({
+      url: "https://api.siliconflow.cn/v1/models",
+      method: "GET",
+      timeout: 6000,
+      header: { Authorization: "Bearer " + key },
+      success: (res) => {
+        if (res.statusCode === 200) {
+          this.setData({ voiceState: "ok", voiceLine: "正常 · " + (Date.now() - t0) + "ms" });
+        } else {
+          this.setData({ voiceState: "bad", voiceLine: "key 被拒 · HTTP " + res.statusCode });
+        }
+      },
+      fail: () => this.setData({ voiceState: "bad", voiceLine: "连不上 · 查网络/合法域名" }),
+      complete: () => { this._voiceTesting = false; }
     });
   },
 
