@@ -1924,11 +1924,14 @@ async function run() {
   const linkBase = store.loadHistory();
   store.saveHistory(linkBase.concat([
     { id: "lnk1", role: "user", content: "看这个 https://example.com/a?b=1 挺好", ts: Date.now() },
-    { id: "lnk2", role: "user", content: "没有链接的普通话", ts: Date.now() }
+    { id: "lnk2", role: "user", content: "没有链接的普通话", ts: Date.now() },
+    { id: "lnk3", role: "user", content: "官网 WWW.EXAMPLE.COM 上大写", ts: Date.now() }
   ]));
   const lnkPage = openPage();
-  const lnkRows = lnkPage.data.renderList.filter((r) => r.kind === "msg" && r.msg && /https:\/\/example\.com|没有链接/.test(r.msg.content)); // onLoad 重排 id（m1/m2…）按内容定位
+  const lnkRows = lnkPage.data.renderList.filter((r) => r.kind === "msg" && r.msg && /https:\/\/example\.com|没有链接|WWW\.EXAMPLE/.test(r.msg.content)); // onLoad 重排 id（m1/m2…）按内容定位
   assert.ok(Array.isArray(lnkRows[0].msg.segs) && lnkRows[0].msg.segs.length === 3 && lnkRows[0].msg.segs[1].link === true && lnkRows[0].msg.segs[1].t === "https://example.com/a?b=1", "气泡挂 segs，URL query 整段归链接");
+  const lnkUpper = lnkRows.filter((r) => r.msg.content.indexOf("WWW.EXAMPLE") >= 0)[0];
+  assert.ok(lnkUpper && lnkUpper.msg.segs && lnkUpper.msg.segs.length === 3 && lnkUpper.msg.segs[1].link === true && lnkUpper.msg.segs[1].t === "WWW.EXAMPLE.COM", "大写 URL 也挂 segs 成链（v1.658.0 大小写不敏感）");
   assert.equal(lnkRows[1].msg.segs, undefined, "零链接文本不挂 segs 走原插值");
   const realClip = clip;
   clip = "";

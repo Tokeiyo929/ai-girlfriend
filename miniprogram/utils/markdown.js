@@ -19,7 +19,9 @@ const INLINE_RE = /(`+)([\s\S]*?)\1|\*\*([\s\S]+?)\*\*|~~([\s\S]+?)~~|\*([^*\n]+
 // [文字](url) 包裹的 http(s) URL 自动转 a 节点——AI 回复里链接最常见的形态就是裸 URL。
 // 字符白名单按 RFC3986 保留字符（天然不吃中文标点），尾部 ASCII 句读标点剪除
 // （"看 https://x.io. 好" 的尾点属于句子），右括号只在 ( 未配平时剪——"（https://a.io）"）
-const AUTO_URL_RE = /https?:\/\/[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+/g;
+// 大小写不敏感（v1.658.0，微信/iOS 数据探测器同构）：HTTPS:// 大写协议头也成链，
+// i 位只放行协议头，白名单字符类本身大小写通吃不受影响
+const AUTO_URL_RE = /https?:\/\/[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+/gi;
 
 function trimUrlTail(url) {
   let u = url;
@@ -29,7 +31,7 @@ function trimUrlTail(url) {
 }
 
 function linkNodes(text) {
-  const re = new RegExp(AUTO_URL_RE.source, "g");
+  const re = new RegExp(AUTO_URL_RE.source, AUTO_URL_RE.flags); // 重建吃全部 flags（i 位跟 AUTO_URL_RE 走，v1.658.0）
   const nodes = [];
   let last = 0;
   let m;

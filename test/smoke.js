@@ -875,6 +875,15 @@ asyncTests.push(async function testPayloadTimePrefix() {
   const typingMsg = { id: "tp", content: "https://example.com", ts: now };
   const v7 = buildChatView([typingMsg], now, 0, { typingId: "tp" });
   ok("tg.link-typing", v7.renderList[1].msg.segs === undefined);
+  // 大小写不敏感（v1.658.0，微信/iOS 数据探测器同构）：WWW./HTTP(S):// 大写协议头也成链
+  const lc1 = linkSegs("官网 WWW.EXAMPLE.COM 挺好");
+  ok("tg.link-case-www", lc1 && lc1.length === 3 && lc1[1].link === true && lc1[1].t === "WWW.EXAMPLE.COM" && lc1[2].t === " 挺好");
+  const lc2 = linkSegs("HTTPS://X.IO/A?B=1 带参");
+  ok("tg.link-case-http", lc2 && lc2.length === 2 && lc2[0].link === true && lc2[0].t === "HTTPS://X.IO/A?B=1" && lc2[1].t === " 带参");
+  const lc3 = linkSegs("混合 Www.Example.Com 路径保留");
+  ok("tg.link-case-mix", lc3 && lc3[1].link === true && lc3[1].t === "Www.Example.Com");
+  const lc4 = linkSegs("HTTPS://EXAMPLE.COM.");
+  ok("tg.link-case-still", lc4 && lc4.length === 2 && lc4[0].link === true && lc4[0].t === "HTTPS://EXAMPLE.COM" && lc4[1].t === ".", "大写链接尾点照剥且落回普通文本（标点剥离不受 i 位影响，同 tg.link-strip 剥离回退口径，句末无字剩孤点归普通段）");
   // 时间感知块（注入 system prompt）
   const { nowBlock } = require("../miniprogram/utils/timeGroup");
   const nb = nowBlock(new Date("2026-11-25T23:14:00"));
@@ -4732,6 +4741,11 @@ asyncTests.push(async function testMarkdown() {
     return bal.some((n) => n.name === "a" && n.attrs.href.endsWith("(b)")) && cn.some((n) => n.name === "a" && n.attrs.href === "https://a.io") && bold;
   })(), "配平括号全保留、中文括号边界不吞、粗体嵌套内同样链接化（inlineNodes 递归自动继承）");
   ok("md.auto-nodbl", md.parse("显式 [文字](https://a.io) 与裸 https://b.io 并存").blocks[0].nodes.filter((n) => n.name === "a").length === 2, "显式 [文字](url) 先被 INLINE_RE 吃走，autolink 只扫 plain 段不双吃；样式复用 md-a 零新增");
+  ok("md.auto-case", (() => {
+    const up = md.parse("看她主页 HTTPS://EXAMPLE.COM/A?B=1，很美吧").blocks[0].nodes;
+    const au = up.filter((n) => n.name === "a")[0];
+    return au && au.attrs.href === "HTTPS://EXAMPLE.COM/A?B=1" && au.children[0].text === "HTTPS://EXAMPLE.COM/A?B=1";
+  })(), "大写协议头/域名也成链（v1.658.0 大小写不敏感，微信/iOS 数据探测器同构；href 保留原文大小写），重建正则 flags 继承 i 位；www. 不在 markdown autolink 域（v1.242 只吃 http(s)://，她的纯文本 www. 走 chat 侧 segs 已成链）");
   ok("md.auto-js", require("fs").readFileSync(__dirname + "/../miniprogram/utils/markdown.js", "utf-8").indexOf("const linked = linkNodes(plain);") >= 0, "autolink 挂在 inlineNodes 的 flush 上——所有 plain 落点（含转义还原段）统一过链接化");
 
   // ---- 嵌套列表（v1.243.0，GFM 同构）：缩进子项挂父项 children，聊天气泡固定一层子级 ----

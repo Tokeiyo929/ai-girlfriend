@@ -109,10 +109,12 @@ function splitReplyParts(m) {
 // 尾部标点剥离（微信同构：句号/逗号紧跟链接时留在链接外）；剥离不足 4 字符的「链接」
 // （裸 www 之类）不算链接，回归普通文本。
 // 半角 ? 是 URL query 起始（?b=1），不能当句末标点切——中文问句用全角 ？ 已在排除列
-const URL_RE = /(?:https?:\/\/|www\.)[^\s，。！？!~…、；;'"」』）)】\]<>]+/g;
+// 大小写不敏感（v1.658.0，微信/iOS 数据探测器同构）：WWW./HTTP:// 大写也成链，
+// 复制粘贴来的大写协议头（HTTPS://…）不再保持黑字；排除列与标点剥离不受 i 位影响
+const URL_RE = /(?:https?:\/\/|www\.)[^\s，。！？!~…、；;'"」』）)】\]<>]+/gi;
 function linkSegs(text) {
   if (!text || text.length < 4) return null;
-  if (text.indexOf("www.") < 0 && !/https?:\/\//.test(text)) return null; // 快门卫：无链接特征零开销返回
+  if (!/www\.|https?:\/\//i.test(text)) return null; // 快门卫：无链接特征零开销返回
   const segs = [];
   let last = 0, m, hit = false;
   URL_RE.lastIndex = 0;
