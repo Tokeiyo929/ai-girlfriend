@@ -2088,6 +2088,13 @@ asyncTests.push(async function testStyle() {
   ];
   eq("st.phrases", style.phrases(hist), ["笑死", "绝了"]);
   eq("st.patterns", style.patterns(hist), ["又是加班的一天"]);
+  // www. 裸域同守卫（v1.660.0，链接族口径收尾）：chat 侧 v1.657.0 起认 www. 为链接，
+  // 含裸域的消息照旧不进文风样本（只发一句裸域消息也不会挖出「官网」口头禅）
+  const histWww = [
+    u("笑死"), u("笑死"), u("笑死"), u("绝了"), u("绝了"), u("绝了"),
+    u("官网 www.example.com/a"), u("官网 www.example.com/b"), u("官网 www.example.com/c")
+  ];
+  eq("st.www-skip", style.phrases(histWww), ["笑死", "绝了"]);
   eq("st.min-msgs", style.phrases([u("笑死"), u("笑死"), u("笑死")]), []);
   eq("st.empty", style.block([]), "");
   eq("st.few", style.block([u("笑死"), u("笑死"), u("笑死")]), "");
@@ -3717,6 +3724,43 @@ asyncTests.push(async function testPayloadSnapshots() {
     else wx.setStorageSync(SYNC_KEY, previousFacts);
     if (previousWeather === "") wx.removeStorageSync(WEATHER_KEY);
     else wx.setStorageSync(WEATHER_KEY, previousWeather);
+  }
+});
+
+asyncTests.push(async function testArticleWwwLink() {
+  // 文章注入认 www. 裸域事实（v1.660.0，v1.657/659 链接族同口径收尾）：档案里写
+  // 「我的博客 www.tuqingyu.xyz/island」此前 URL_RE 只认 http(s)://，事实被当纯文本，
+  // 话题踩中也不抓正文。修后：www. 事实照样进候选，抓取侧按 markdown /^www\./i
+  // 同款补 https:// scheme（原文保留不折），大写 WWW. 同补。
+  const request = wx.request;
+  const urls = [];
+  wx.request = (options) => {
+    urls.push(new URL(options.url).searchParams.get("url"));
+    options.success({ statusCode: 200, data: { text: "海岛正文内容。" } });
+  };
+  try {
+    const b1 = await hisData.articleBlock(
+      "你写的海岛攻略",
+      [{ key: "p:1", category: "blog", fact: "我写的海岛攻略 www.tuqingyu.xyz/island", ts: 10 }]
+    );
+    ok("his.www-picked", b1.indexOf("www.tuqingyu.xyz/island") >= 0 && b1.indexOf("海岛正文内容") >= 0);
+    eq("his.www-scheme", urls.join(","), "https://www.tuqingyu.xyz/island");
+
+    urls.length = 0;
+    await hisData.articleBlock(
+      "你的跑步文章",
+      [{ key: "p:2", category: "blog", fact: "跑步心得 WWW.EXAMPLE.COM/run", ts: 20 }]
+    );
+    eq("his.www-upper", urls.join(","), "https://WWW.EXAMPLE.COM/run");
+
+    urls.length = 0;
+    const b2 = await hisData.articleBlock(
+      "海岛攻略",
+      [{ key: "p:3", category: "blog", fact: "我写过一篇海岛攻略，没带链接", ts: 30 }]
+    );
+    eq("his.no-link-skip", b2 + urls.join(","), "");
+  } finally {
+    wx.request = request;
   }
 });
 

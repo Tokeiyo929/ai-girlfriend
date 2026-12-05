@@ -421,7 +421,7 @@ function hisLoreBlock(recentTexts, facts) {
 // 经 bridge /fetch 代理抓正文（服务端抓：绕小程序域名校验+服务端拆 HTML 成纯文本），
 // 截 1600 字注入【你的文章】。门控：链接事实（去链接后的正文）与问题 2-gram 重叠≥1
 // 才抓才注——命不中不动网络；抓失败静默零注（AI 宁可说不知道，不许编文章内容）。
-const URL_RE = /https?:\/\/[^\s，。、；；！？」』）)\]]+/;
+const URL_RE = /(?:https?:\/\/|www\.)[^\s，。、；；！？」』）)\]]+/i;
 const ARTICLE_LEN = 1600; // 正文截断（字符）
 const ART_PICK = 1; // 单轮最多注入 1 篇（token 纪律）
 
@@ -465,8 +465,11 @@ async function articleBlock(question, facts) {
   let s = "";
   for (let i = 0; i < cands.length; i += 1) {
     const f = cands[i];
-    const url = (String(f.fact).match(URL_RE) || [""])[0];
-    if (!url) continue;
+    const raw = (String(f.fact).match(URL_RE) || [""])[0];
+    if (!raw) continue;
+    // www. 裸域补 scheme（v1.659.0 markdown 同款 /^www\./i 口径）：bridge /fetch 要完整 URL，
+    // 档案原文里的 www. 保持原样注入展示，抓取侧才补 https://（大写 WWW. 同补，原文大小写不折）
+    const url = /^www\./i.test(raw) ? "https://" + raw : raw;
     const text = await fetchViaBridge("/fetch?url=" + encodeURIComponent(url));
     if (!text) continue;
     s +=

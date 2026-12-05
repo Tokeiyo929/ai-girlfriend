@@ -4,6 +4,13 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.660.0
+
+- 链接族收尾：文章注入（v1.431.0）认 `www.` 裸域事实了。此前 `hisData` 的 URL_RE 只认 `http(s)://`，档案里写「我的博客 www.tuqingyu.xyz/island」这类资料被当纯文本，聊到相关话题也不抓正文注入——显示侧 v1.657/658/659 都认了 `www.`，知识注入侧还停在旧口径。
+- 修法：URL_RE 扩 `(?:https?:\/\/|www\.)` 形态（i 位，大写 `WWW.` 同认，截断列仍是中文标点那套）；抓取侧按 markdown（v1.659.0）同款 `/^www\./i` 判定补 `https://` scheme 传 bridge /fetch，档案原文保留 `www.` 原样注入，不折大小写。`https://` 分支整段吃掉不补前缀，无链接事实照旧零注入。
+- 同口径收尾：`style.js` 的「链接不是语言样本」守卫也补 `www.`（`/www\./i`）——聊天里只发一句「官网 www.baidu.com」不会再被挖成口头禅。
+- 测试：smoke 2378→2383（+5 钉 his.www-picked/www-scheme/www-upper 裸域三形态抓取链与 scheme 补齐、his.no-link-skip 无链接事实零注入、st.www-skip 裸域消息不进文风样本），README/changelog 同步 v1.660.0。
+
 ### v1.659.0
 
 - 她的消息里 `www.` 开头的裸链接现在也变蓝了。之前 markdown 渲染只认 `http(s)://`，她写「官网 www.baidu.com」是普通黑字——同一句话在用户消息里（v1.657.0 切段）早已成链，两侧不同构。

@@ -35,7 +35,7 @@ function hisClauses(history, role) {
     const m = history[i];
     if (!m || m.role !== ROLE || m.failed || !m.content) continue;
     const c = String(m.content).trim();
-    if (!c || /\d/.test(c) || /https?:/.test(c)) continue; // 数字/链接不是语言样本
+    if (!c || /\d/.test(c) || /https?:/.test(c) || /www\./i.test(c)) continue; // 数字/链接不是语言样本（www. 裸域同口径，v1.657.0 起 chat 侧已认 www. 为链接）
     const parts = c.split(/[，。！？；;,.!?~\n\s]+/);
     for (let j = 0; j < parts.length; j++) {
       const p = parts[j].trim();
