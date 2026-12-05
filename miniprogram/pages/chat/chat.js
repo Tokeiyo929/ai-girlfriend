@@ -1,7 +1,7 @@
 const config = require("../../utils/config");
 const store = require("../../utils/store");
 const ai = require("../../utils/ai");
-const { buildChatView, label: timeLabel } = require("../../utils/timeGroup");
+const { buildChatView, label: timeLabel, firstLink } = require("../../utils/timeGroup");
 const mdParse = require("../../utils/markdown");
 const { cleanDir } = require("../../utils/cleanup");
 const chatFlow = require("../../utils/chatFlow");
@@ -3234,6 +3234,12 @@ Page({
       : m.videoPath && !m.recalled ? ["收藏", "保存视频", "静音播放"]
       : isCardMsg(m) ? ["收藏"] // 卡牌菜单收窄（v1.563.0）：占位复制无意义（v1.462.0 视频同款先例），微信长按文件/链接/名片/位置/歌曲也无复制项
       : isPureEmoji(m.content) ? ["收藏"] : ["复制", "收藏"]; // 纯 emoji 无词可复制（v1.509.0 微信纯表情菜单同构）
+    // 复制链接（v1.663.0，她侧裸链 tap 复制的 AI 气泡兜底位）：rich-text 内 <a> 小程序
+    // 天生不可点（组件级限制），markdown 链接在 AI 气泡里蓝而点不动——长按菜单补
+    // 「复制链接」，firstLink 与聊天侧切段同一套口径抽首个链接（md 显式链 href 的括号
+    // 天然落在截断列外，抽出的就是纯 URL）；图文气泡不出（微信长按图片菜单无复制链接位）
+    const linkUrl = !m.imgPath && !m.videoPath && m.content ? firstLink(m.content) : null;
+    if (linkUrl && items[0] === "复制") items.splice(1, 0, "复制链接");
     const last = this.messages[this.messages.length - 1];
     // 纯文本回复判定（v1.578.0）：重新生成/继续是她的话的文字层动作，媒体/卡牌条不出——
     // 重新生成把「[表情]」「[视频]」裸占位收进变体库（prepareRegeneration variants:[m.content]），
@@ -3302,6 +3308,7 @@ Page({
         else if (pick === "静音播放") this.mutePlayVideo(m);
         else if (pick === "提取文字") this.extractText(m);
         else if (pick === "添加到表情") this.stickerFromMsg(m);
+        else if (pick === "复制链接") wx.setClipboardData({ data: linkUrl }); // v1.663.0：她侧 onTextLinkTap 复制裸链接原文同口径（www. 原样不补协议）
         else wx.setClipboardData({ data: m.content });
       }
     });

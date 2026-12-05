@@ -891,6 +891,7 @@ asyncTests.push(async function testPayloadTimePrefix() {
   ok("se.fl-www", firstLink("官网 www.tuqingyu.xyz/island 看看") === "www.tuqingyu.xyz/island");
   ok("se.fl-case", firstLink("WWW.EXAMPLE.COM 挺好") === "WWW.EXAMPLE.COM");
   ok("se.fl-none", firstLink("普通文本没有链接") === null && firstLink("") === null && firstLink("看 https://x.io. 好玩") === "https://x.io", "零命中 null 与尾点剥离同 linkSegs 口径");
+  ok("se.fl-md", firstLink("[我的博客](www.tuqingyu.xyz/island)") === "www.tuqingyu.xyz/island" && firstLink("看 [文章](https://x.io/a) 吧") === "https://x.io/a", "md 显式链 href 括号天然落在截断列外，抽出的就是纯 URL（复制链接用，v1.663.0）");
   // 时间感知块（注入 system prompt）
   const { nowBlock } = require("../miniprogram/utils/timeGroup");
   const nb = nowBlock(new Date("2026-11-25T23:14:00"));
@@ -4181,6 +4182,11 @@ asyncTests.push(async function testPureEmojiBubble() {
   ok("em.wxss", wxss.indexOf(".bubble.bare {") >= 0 && wxss.indexOf(".bubble.bare::before {") >= 0 && wxss.indexOf(".bare-emoji {") >= 0 && wxss.indexOf("font-size: 60rpx;") >= 0, "bare 掉背景/内边距/尾巴（微信纯表情无气泡框），bare-emoji 60rpx≈微信 30px 大字");
   ok("em.menu-self", src.indexOf("} else if (isPureEmoji(m.content)) {") >= 0 && src.indexOf('items = ["收藏"];') >= 0, "他侧长按菜单：纯 emoji 只收藏（无词可复制不出复制项，微信纯表情菜单同款）");
   ok("em.menu-ai", src.indexOf(': isPureEmoji(m.content) ? ["收藏"] : ["复制", "收藏"];') >= 0 && src.indexOf(".test(m.content) && !isPureEmoji(m.content)") >= 0, "她侧菜单：默认分支纯 emoji 只收藏、翻译项剔除纯 emoji（无词可翻）");
+  // 复制链接（v1.663.0，她侧裸链 tap 复制的 AI 气泡兜底位）：rich-text 内 <a> 小程序天生
+  // 不可点，AI 气泡里的链接蓝而点不动——长按菜单在「复制」后插「复制链接」，firstLink
+  // 同一套口径抽首个链接（md 显式链 href 括号天然落在截断列外）；图文气泡不出，复制
+  // www. 原样不补协议（同 onTextLinkTap 裸链接原文口径）
+  ok("cp.link-menu", src.indexOf("const linkUrl = !m.imgPath && !m.videoPath && m.content ? firstLink(m.content) : null;") >= 0 && src.indexOf('if (linkUrl && items[0] === "复制") items.splice(1, 0, "复制链接");') >= 0 && src.indexOf('pick === "复制链接"') >= 0 && src.indexOf("wx.setClipboardData({ data: linkUrl })") >= 0, "AI 文本气泡长按「复制链接」：菜单构造、items[0]===复制 守卫（只在默认文本分支出位）、分发复制 firstLink 原文，三元链本体零动（em.menu-ai/sv.menu 钉文本不变）");
   ok("em.search", src.split('if (!isPureEmoji(m.content)) items.push("搜一搜")').length === 3, "两侧搜一搜条件收窄（split 计数=2 处，无词不搜微信同款），位次零挪动");
 });
 
