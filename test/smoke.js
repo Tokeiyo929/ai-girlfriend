@@ -884,6 +884,13 @@ asyncTests.push(async function testPayloadTimePrefix() {
   ok("tg.link-case-mix", lc3 && lc3[1].link === true && lc3[1].t === "Www.Example.Com");
   const lc4 = linkSegs("HTTPS://EXAMPLE.COM.");
   ok("tg.link-case-still", lc4 && lc4.length === 2 && lc4[0].link === true && lc4[0].t === "HTTPS://EXAMPLE.COM" && lc4[1].t === ".", "大写链接尾点照剥且落回普通文本（标点剥离不受 i 位影响，同 tg.link-strip 剥离回退口径，句末无字剩孤点归普通段）");
+  // 首个裸链接（v1.662.0，搜索页「链接」tab 文字消息入列用）：吃 linkSegs 输出取首个
+  // link 段，口径零复制——http/www/大写三形态与零命中守卫各钉一粒
+  const { firstLink } = require("../miniprogram/utils/timeGroup");
+  ok("se.fl-http", firstLink("看 https://x.io/a?b=1 好") === "https://x.io/a?b=1");
+  ok("se.fl-www", firstLink("官网 www.tuqingyu.xyz/island 看看") === "www.tuqingyu.xyz/island");
+  ok("se.fl-case", firstLink("WWW.EXAMPLE.COM 挺好") === "WWW.EXAMPLE.COM");
+  ok("se.fl-none", firstLink("普通文本没有链接") === null && firstLink("") === null && firstLink("看 https://x.io. 好玩") === "https://x.io", "零命中 null 与尾点剥离同 linkSegs 口径");
   // 时间感知块（注入 system prompt）
   const { nowBlock } = require("../miniprogram/utils/timeGroup");
   const nb = nowBlock(new Date("2026-11-25T23:14:00"));
@@ -3969,7 +3976,8 @@ asyncTests.push(async function testSearchHistory() {
   // 查找聊天记录「链接/文件」分类（v1.447.0，微信搜索页链接/文件 tab 同构）：她转的文章卡
   // 和发来的文件卡此前翻旧只能滚，列表出标题/名字点行跳回原消息（浮层是聊天页职责不重复做）
   ok("lf.tab", spage.indexOf('if (tab === "link") this.collectLinks()') >= 0 && spage.indexOf('if (tab === "file") this.collectFiles()') >= 0 && spage.indexOf("links: []") >= 0 && spage.indexOf("files: []") >= 0, "链接/文件 tab 切换即收集");
-  ok("lf.collect", spage.indexOf("keep: m.link && !m.recalled") >= 0 && spage.indexOf("keep: m.file && !m.recalled") >= 0 && spage.indexOf("(m.link && m.link.title) || \"\"") >= 0 && spage.indexOf("(m.file && m.file.sizeKB) || 0") >= 0, "卡片列表收 link/file 消息（撤回排除），安全取字段倒序最新在前");
+  ok("lf.collect", spage.indexOf("keep: m.file && !m.recalled") >= 0 && spage.indexOf("(m.file && m.file.sizeKB) || 0") >= 0 && spage.indexOf('title: m.link.title || ""') >= 0 && spage.indexOf("if (m.recalled) return null;") >= 0, "卡片列表收 link/file 消息（撤回排除），安全取字段倒序最新在前；链接 tab 重构为早退分支后撤回守卫前置（v1.662.0）");
+  ok("se.linktxt", spage.indexOf("dayKey, dayLabel, firstLink") >= 0 && spage.indexOf("firstLink(m.text)") >= 0 && spage.indexOf('from: ""') >= 0 && spage.indexOf(".filter(Boolean)") >= 0, "文字裸 URL 入列（v1.662.0，微信查找聊天内容→链接 文字消息同列同构）：firstLink 与聊天侧切段零复制同口径抽首个链接做标题，from 空（文字链无来源公众号），撤回两种形态都不列");
   ok("lf.wxml", searchWxml.indexOf('data-tab="link"') >= 0 && searchWxml.indexOf('data-tab="file"') >= 0 && searchWxml.indexOf('bindtap="onLinkTap"') >= 0 && searchWxml.indexOf('bindtap="onFileTap"') >= 0 && searchWxml.indexOf("card-title") >= 0, "第六/七 tab+两列表块，点行跳回同一通道");
   ok("lf.wxss", searchWxss.indexOf(".card-cell") >= 0 && searchWxss.indexOf(".card-title") >= 0 && searchWxss.indexOf("text-overflow: ellipsis") >= 0, "卡片行白底+标题超长省略");
   // 查找聊天记录「音乐」分类（v1.560.0，微信搜索页音乐 tab 同构）：账本里他分享的歌曲卡

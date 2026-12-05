@@ -15,7 +15,7 @@ const store = require("../../utils/store");
 const config = require("../../utils/config");
 const hs = require("../../utils/historySearch");
 const exporter = require("../../utils/exporter");
-const { dayKey, dayLabel } = require("../../utils/timeGroup");
+const { dayKey, dayLabel, firstLink } = require("../../utils/timeGroup");
 const searchSession = require("../../application/searchSession");
 const handoffs = require("../../application/handoffs");
 
@@ -345,19 +345,36 @@ Page({
   },
 
   // 链接分类（v1.447.0，微信搜索页链接 tab 同构）：她转的链接卡倒序列出，
-  // 标题+来源；点行跳回原消息（浮层看详情是聊天页职责，搜索页不重复做）
+  // 标题+来源；点行跳回原消息（浮层看详情是聊天页职责，搜索页不重复做）。
+  // v1.662.0 补文字裸 URL 入列（微信查找聊天内容→链接里文字消息中的链接同样列出，
+  // 此前只收文章卡——v1.657-661 把两侧文本链接做成一等公民后搜索侧还看不见它们）：
+  // 标题取消息里首个链接原文（firstLink 与聊天侧切段同一套口径），from 留空
+  // （文字链没有来源公众号语义）；撤回消息两种形态都不列
   collectLinks() {
     const history = store.loadHistory();
     const links = history
-      .map((m, index) => ({
-        index,
-        title: (m.link && m.link.title) || "",
-        from: (m.link && m.link.from) || "",
-        who: m.role === "user" ? "我" : (config.loadSettings().personaName || "TA"),
-        when: exporter.fmtTime(m.ts),
-        keep: m.link && !m.recalled
-      }))
-      .filter((l) => l.keep)
+      .map((m, index) => {
+        if (m.recalled) return null;
+        if (m.link)
+          return {
+            index,
+            title: m.link.title || "",
+            from: m.link.from || "",
+            who: m.role === "user" ? "我" : (config.loadSettings().personaName || "TA"),
+            when: exporter.fmtTime(m.ts)
+          };
+        const url = m.text && firstLink(m.text);
+        if (url)
+          return {
+            index,
+            title: url,
+            from: "",
+            who: m.role === "user" ? "我" : (config.loadSettings().personaName || "TA"),
+            when: exporter.fmtTime(m.ts)
+          };
+        return null;
+      })
+      .filter(Boolean)
       .reverse();
     this.setData({ links });
   },

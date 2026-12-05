@@ -4,6 +4,12 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.662.0
+
+- 搜索页「链接」tab 收文字裸 URL 了。此前 collectLinks 只列她转的文章卡（v1.447.0），文字消息里的链接——v1.657/658/659/661 一路把它做成聊天页一等公民之后——在查找聊天内容里仍然看不见，翻「当时发过的那个链接」只能滚回聊天流。微信同构：查找聊天内容→链接里文字消息中的链接同样列出，不只卡片。
+- 修法：timeGroup 新增纯函数 `firstLink(text)`——直接吃 linkSegs 输出取首个 link 段（尾部标点剥离与 <4 字守卫零复制同口径，大小写 i 位随 linkSegs 走），避免搜索侧自抄第四份 URL 正则后两侧对同一句话一个认链一个不认。collectLinks 重构为早退分支：撤回消息两种形态都不列，文章卡照旧标题+来源，文字消息用 firstLink 抽首个链接原文做标题、`from` 留空（文字链没有来源公众号语义），卡与文按时间倒序混排。
+- 测试：smoke 2384→2389（+5：se.fl-http/www/case/none 四粒行为钉钉 firstLink 三形态与零命中+尾点剥离，se.linktxt 静态钉搜索页接线；lf.collect 跟新——撤回守卫从 keep 表达式前置为早退分支），README/changelog 同步 v1.662.0。
+
 ### v1.661.0
 
 - markdown 显式链 `[文字](www.x.io)` 认 www. href 了（链接族最后一块收尾）。此前 INLINE_RE 的 href 只吃 `http(s)://`，她写 `[我的博客](www.tuqingyu.xyz/island)` 整段回退裸文本——方括号露出来不说，内层 `www.x.io)` 还会被裸链 autolink 单独吃走，配平括号留在 href 里成畸形链。

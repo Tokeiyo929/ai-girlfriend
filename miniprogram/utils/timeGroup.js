@@ -131,6 +131,16 @@ function linkSegs(text) {
   return segs;
 }
 
+// 首个裸链接（v1.662.0，搜索页「链接」tab 文字消息入列用）：linkSegs 的单命中版——
+// 直接吃 linkSegs 输出取首个 link 段，尾部标点剥离与 <4 字守卫零复制同口径，
+// 避免搜索侧自抄一份正则后两侧对同一句话一个认链一个不认。零命中返回 null
+function firstLink(text) {
+  const segs = linkSegs(text);
+  if (!segs) return null;
+  const s = segs.find((x) => x.link);
+  return s ? s.t : null;
+}
+
 // 返回 {renderList, indexById}：
 // renderList 元素 = {kind:"time", label, key} | {kind:"msg", msg, key} | {kind:"pat", msg, key}
 // indexById: msg.id → renderList 下标（定位要刷新的气泡）
@@ -184,4 +194,4 @@ function buildChatView(messages, nowTs, gapMs, opts) {
   return { renderList, indexById };
 }
 
-module.exports = { buildChatView, label, dayKey, dayLabel, nowBlock, shouldGreet, splitReplyParts, linkSegs };
+module.exports = { buildChatView, label, dayKey, dayLabel, nowBlock, shouldGreet, splitReplyParts, linkSegs, firstLink };
