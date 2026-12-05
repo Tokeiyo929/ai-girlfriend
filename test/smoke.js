@@ -4806,6 +4806,14 @@ asyncTests.push(async function testMarkdown() {
     return !no.some((x) => x.name === "a") && a && a.attrs.href === "https://www.x.io/page" && a.children[0].text === "https://www.x.io/page";
   })(), "裸 www. 后无域不成链；alternation 顺序 https:// 优先整段吃掉（内嵌 www. 不二次成链、协议形态 href 不补前缀）");
   ok("md.auto-js", require("fs").readFileSync(__dirname + "/../miniprogram/utils/markdown.js", "utf-8").indexOf("const linked = linkNodes(plain);") >= 0, "autolink 挂在 inlineNodes 的 flush 上——所有 plain 落点（含转义还原段）统一过链接化");
+  ok("md.bracket-www", (() => {
+    const n = md.parse("推荐 [我的博客](www.tuqingyu.xyz/island) 看看").blocks[0].nodes;
+    const a = n.filter((x) => x.name === "a")[0];
+    const up = md.parse("[文章](WWW.EXAMPLE.COM/POST) 在这").blocks[0].nodes;
+    const a2 = up.filter((x) => x.name === "a")[0];
+    const http = md.parse("[旧文](https://a.io/x) 还在").blocks[0].nodes.filter((x) => x.name === "a")[0];
+    return a && a.attrs.href === "https://www.tuqingyu.xyz/island" && a.children[0].text === "我的博客" && a2 && a2.attrs.href === "https://WWW.EXAMPLE.COM/POST" && a2.children[0].text === "文章" && http && http.attrs.href === "https://a.io/x" && http.children[0].text === "旧文";
+  })(), "显式 [文字](www.x.io) 也成链（v1.661.0，链接族收尾：此前 INLINE_RE href 只认 http(s)://，www. 形态整段回退裸文本——方括号露出来、内层 www.x.io 还被 autolink 吃成带尾括号的畸形链）；href 按 v1.659.0 口径补 https://（CommonMark 会当相对路径渲染成死链），链接文本与大小写原样，http 形态零回归");
 
   // ---- 嵌套列表（v1.243.0，GFM 同构）：缩进子项挂父项 children，聊天气泡固定一层子级 ----
   ok("md.nest", (() => {

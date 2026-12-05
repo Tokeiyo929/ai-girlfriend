@@ -12,8 +12,10 @@ const highlight = require("./highlight");
 // 纯函数文件：无状态、无副作用，页面侧用 content 做 src 指纹缓存（content 变了才重算）。
 
 // 内联扫描：行内码最先配对（码内不再解析任何符号），粗体先于斜体（** 与 * 最左优先），
-// 删除线、链接、反斜杠转义（\* \~ \` \\ 还原字面量）随后
-const INLINE_RE = /(`+)([\s\S]*?)\1|\*\*([\s\S]+?)\*\*|~~([\s\S]+?)~~|\*([^*\n]+?)\*|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(\\[*~`\\])/g;
+// 删除线、链接、反斜杠转义（\* \~ \` \\ 还原字面量）随后。链接 href 自 v1.661.0 认 www.
+// 形态（此前只吃 http(s)://，[文字](www.x.io) 整段回退裸文本露方括号、内层还被 autolink
+// 吃成带尾括号的畸形链）；i 位随行（大写 WWW. 同认，重建处 flags 必须继承——v1.658.0 教训）
+const INLINE_RE = /(`+)([\s\S]*?)\1|\*\*([\s\S]+?)\*\*|~~([\s\S]+?)~~|\*([^*\n]+?)\*|\[([^\]\n]+)\]\(((?:https?:\/\/|www\.)[^\s)]+)\)|(\\[*~`\\])/gi;
 
 // 裸链接自动链接化（v1.242.0，GFM autolink / 微信聊天同构）：plain 文本段里没被
 // [文字](url) 包裹的 http(s) URL 自动转 a 节点——AI 回复里链接最常见的形态就是裸 URL。
@@ -62,7 +64,7 @@ function linkNodes(text) {
 // 每次调用 new 局部正则实例——模块级带 g 的正则共享 lastIndex，递归时内层会把
 // 外层正在推进的 lastIndex 踩回去，导致同一个粗体对被无限重扫（实测 4GB 堆炸穿）
 function inlineNodes(text) {
-  const re = new RegExp(INLINE_RE.source, "g");
+  const re = new RegExp(INLINE_RE.source, INLINE_RE.flags); // flags 跟 INLINE_RE 走（i 位，v1.658.0 AUTO_URL_RE 同款教训：硬编码 "g" 丢 i）
   const nodes = [];
   let plain = "";
   let last = 0;
@@ -92,7 +94,10 @@ function inlineNodes(text) {
       nodes.push({ name: "span", attrs: { class: "md-i" }, children: [{ type: "text", text: m[5] }] });
     } else if (m[7] !== undefined) {
       flush();
-      nodes.push({ name: "a", attrs: { class: "md-a", href: m[7] }, children: [{ type: "text", text: m[6] }] });
+      // www. href 同 v1.659.0 裸链接口径补 https://（CommonMark 会当相对路径渲染成死链，
+      // GitHub 对 www. 自动补协议的惯例同款）；链接文本 [文字] 与大小写原样保留
+      const href = /^www\./i.test(m[7]) ? "https://" + m[7] : m[7];
+      nodes.push({ name: "a", attrs: { class: "md-a", href }, children: [{ type: "text", text: m[6] }] });
     } else if (m[8] !== undefined) {
       plain += m[8][1]; // 转义还原：\* → * 等
     }

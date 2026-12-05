@@ -4,6 +4,12 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.661.0
+
+- markdown 显式链 `[文字](www.x.io)` 认 www. href 了（链接族最后一块收尾）。此前 INLINE_RE 的 href 只吃 `http(s)://`，她写 `[我的博客](www.tuqingyu.xyz/island)` 整段回退裸文本——方括号露出来不说，内层 `www.x.io)` 还会被裸链 autolink 单独吃走，配平括号留在 href 里成畸形链。
+- 修法：href 捕获组扩 `(?:https?:\/\/|www\.)` 形态，消费处按 v1.659.0 同款 `/^www\./i` 判定补 `https://` 前缀（CommonMark 会把 scheme-less href 当相对路径渲染成死链），链接文本 `[文字]` 与大小写原样；`http(s)://` 形态零回归。INLINE_RE 补 `i` 位且 inlineNodes 重建正则 flags 从硬编码 `"g"` 改为继承——v1.658.0 在 AUTO_URL_RE 上踩过的同一个坑（大写 `WWW.` 的 href 若 i 位丢失就匹配不上）。
+- 测试：smoke 2383→2384（+1 钉 md.bracket-www 三形态：www. 补前缀且方括号吃干净、大写 WWW. 同认、http 形态零回归），README/changelog 同步 v1.661.0。
+
 ### v1.660.0
 
 - 链接族收尾：文章注入（v1.431.0）认 `www.` 裸域事实了。此前 `hisData` 的 URL_RE 只认 `http(s)://`，档案里写「我的博客 www.tuqingyu.xyz/island」这类资料被当纯文本，聊到相关话题也不抓正文注入——显示侧 v1.657/658/659 都认了 `www.`，知识注入侧还停在旧口径。
