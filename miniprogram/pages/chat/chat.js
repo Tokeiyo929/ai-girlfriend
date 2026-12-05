@@ -152,6 +152,9 @@ const CHAT_BG_DIR = files.root() + "/aigf_bg";
 // 分页渲染窗口（v1.210.0，微信翻聊天记录同构）：首屏与每次上滑装载的消息条数
 const PAGE_SIZE = 60;
 
+// 多选上限（v1.667.0，微信多选「最多支持选择100条消息」同构）：第 101 条拒勾、全选到 100 条为止
+const MULTI_MAX = 100;
+
 // 经典表情面板（v1.205.0，微信输入栏笑脸同构；v1.233.0 起按微信面板六分类分组 +
 // 底部 tab 切换）：EMOJIS 全量池与 EMOJI_GROUPS 分组数据都在 utils/emoji.js
 
@@ -3843,6 +3846,10 @@ Page({
     const id = e.currentTarget.dataset.id;
     const m = this.messages.find((x) => x.id === id);
     if (!m || m.role === "pat") return;
+    if (!m.selected && this.data.selCount >= MULTI_MAX) {
+      wx.showToast({ title: "最多支持选择100条消息", icon: "none" }); // v1.667.0 微信多选 100 条上限同款提示
+      return;
+    }
     wx.vibrateShort({ type: "light", fail() {} }); // 勾选切换触感（v1.231.0，微信多选同款）
     m.selected = !m.selected;
     // 全选字随真值走（v1.666.0）：逐条勾也可能恰好勾满整窗，「全选」要跟着换「取消全选」
@@ -3856,18 +3863,25 @@ Page({
   // 可选口径同 toggleSel——pat 拍一拍灰字不可选（旧账遗留行，长按/勾选全家族同守卫），撤回/
   // 失败行可勾（批量删除价值同 toggleSel 口径，multiMerge 自有 recalled/failed 过滤）；窗口=
   // 分页渲染的全部（v1.210.0），合并收藏也只有窗口可收，全选与收藏同窗。落法同 exitMulti 双清
-  // 姿势：账本对象直接改（setData 不碰 JS 对象），renderList 行逐条 setData 落视图
+  // 姿势：账本对象直接改（setData 不碰 JS 对象），renderList 行逐条 setData 落视图。
+  // 100 条上限（v1.667.0，微信多选「最多支持选择100条消息」同构）：窗口装回超 100 时全选只
+  // 勾窗口最新 100 条并 toast，allSel 保持 false（「全选」钮不换字，再点重试同款）
   selAll() {
     if (!this.data.multiOpen) return;
     const all = this.messages.filter((m) => m.role !== "pat");
     const full = all.length > 0 && all.every((m) => m.selected);
-    all.forEach((m) => { m.selected = !full; });
+    let take = all;
+    if (!full && all.length > MULTI_MAX) {
+      take = all.slice(-MULTI_MAX); // 上限内取窗口最新 100 条
+      wx.showToast({ title: "最多支持选择100条消息", icon: "none" });
+    }
+    take.forEach((m) => { m.selected = !full; });
     const patch = {};
-    all.forEach((m) => {
+    take.forEach((m) => {
       const i = this._renderIndex[m.id];
       if (i != null && this.data.renderList[i] && this.data.renderList[i].msg) patch["renderList[" + i + "].msg.selected"] = !full;
     });
-    this.setData({ ...patch, selCount: full ? 0 : all.length, allSel: !full });
+    this.setData({ ...patch, selCount: full ? 0 : take.length, allSel: !full && take.length === all.length });
   },
 
   // 批量删除：红字二次确认（微信同款）后整批移出账本，重装窗口时间条重算
