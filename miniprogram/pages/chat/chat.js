@@ -1823,10 +1823,16 @@ Page({
       return;
     }
     wx.showLoading({ title: "正在听…", mask: false });
-    asr.transcribe(tempPath, key).then((raw) => {
+    asr.transcribe(tempPath, key).then((r) => {
       wx.hideLoading();
       if (!this._voiceInputMode) return; // 等转写时点了遮罩取消：字不再进框（取消语义完整）
-      const t = (raw || "").trim();
+      const t = (r.text || "").trim();
+      if (r.status !== 200) {
+        // v1.680.0 按 status 点名真因（tts.whyText 同一真相阶梯）：欠费/被拒谎报「没听清」
+        // 会让用户对着话筒喊三遍——账单问题不是听觉问题
+        wx.showToast({ title: "转不了文字（" + tts.whyText(r.status, key) + "）", icon: "none" });
+        return;
+      }
       if (!t) {
         wx.showToast({ title: "没听清，再说一遍", icon: "none" });
         return;
@@ -1847,23 +1853,31 @@ Page({
       return;
     }
     wx.showLoading({ title: "正在听…", mask: false });
-    asr.transcribe(tempPath, key).then((raw) => {
+    asr.transcribe(tempPath, key).then((r) => {
       wx.hideLoading();
-      const t = (raw || "").trim();
-      if (!t) wx.showToast({ title: "转写没成功，她听不到内容", icon: "none" }); // 失败可见（v1.424.0）：原静默降级让她不听时无从排查
+      const t = (r.text || "").trim();
+      // v1.680.0 非 200 按 status 点真因；200 空文案才是真没听清（[语音] 占位照发不变）
+      if (r.status !== 200) wx.showToast({ title: "转写没成功（" + tts.whyText(r.status, key) + "），她听不到内容", icon: "none" });
+      else if (!t) wx.showToast({ title: "转写没成功，她听不到内容", icon: "none" }); // 失败可见（v1.424.0）：原静默降级让她不听时无从排查
       this.commitVoice(tempPath, durationMs, t);
     });
   },
 
-  // 落库（发图同构：拷独立目录+账本+渲染+触发回复）；转写空 → [语音] 占位（同表情包语义）
+  // 落库（发图同构：拷独立目录+账本+渲染+触发回复）；转写空 → [语音] 占位（同表情包语义）。
+  // 拷前先建目录（v1.680.0）：全新安装首条语音时 /aigf_voice 还没人建（cleanDir 只清不建，
+  // 收藏语音再发口同姿势），copyFile 直炸「语音没存下来」——红/绿态共用这条落库链
   commitVoice(tempPath, durationMs, text) {
     if (this.unloaded || !this.checkApiKey()) return;
     const dest = VOICE_DIR + "/v" + Date.now() + ".mp3";
-    fsm.copyFile({
-      srcPath: tempPath,
-      destPath: dest,
-      success: () => this.pushVoice(dest, durationMs, text),
-      fail: () => wx.showToast({ title: "语音没存下来", icon: "none" })
+    fsm.mkdir({
+      dirPath: VOICE_DIR,
+      recursive: true,
+      complete: () => fsm.copyFile({
+        srcPath: tempPath,
+        destPath: dest,
+        success: () => this.pushVoice(dest, durationMs, text),
+        fail: () => wx.showToast({ title: "语音没存下来", icon: "none" })
+      })
     });
   },
 
@@ -2083,10 +2097,15 @@ Page({
       return;
     }
     wx.showLoading({ title: "正在听…", mask: false });
-    asr.transcribe(m.voicePath, key).then((raw) => {
+    asr.transcribe(m.voicePath, key).then((r) => {
       wx.hideLoading();
       if (this.unloaded) return;
-      const t = (raw || "").trim();
+      const t = (r.text || "").trim();
+      if (r.status !== 200) {
+        // v1.680.0 真因点名（tts.whyText 同一真相阶梯）：重试用户最需要知道为什么还不行
+        wx.showToast({ title: "转写没成功（" + tts.whyText(r.status, key) + "）", icon: "none" });
+        return;
+      }
       if (!t) {
         wx.showToast({ title: "转写没成功，她听不到内容", icon: "none" });
         return;

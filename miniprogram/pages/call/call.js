@@ -408,10 +408,16 @@ Page({
       wx.showToast({ title: "语音 key 未配置，转写不了", icon: "none" });
       return;
     }
-    asr.transcribe(path, key).then((raw) => {
+    asr.transcribe(path, key).then((r) => {
       if (this.destroyed) return;
-      const text = (raw || "").trim();
+      const text = (r.text || "").trim();
       this.setData({ transcribing: false });
+      if (r.status !== 200) {
+        // v1.680.0 按 status 点名真因（tts.whyText 同一真相阶梯）：通话里最依赖声音，
+        // 账单问题谎报「没听清」用户会对着话筒喊到挂断
+        wx.showToast({ title: "转写不了（" + tts.whyText(r.status, key) + "）", icon: "none" });
+        return;
+      }
       if (!text) {
         wx.showToast({ title: "没听清，再说一遍", icon: "none" });
         return;

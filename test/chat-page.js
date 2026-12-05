@@ -25,7 +25,7 @@ let queryStubs = null; // SelectorQuery 桩（v1.656.0 滚动时间胶囊用例�
 const files = {
   readdir: ({ dirPath, success }) => success({ files: [...savedFiles].filter((p) => p.indexOf(dirPath + "/") === 0).map((path) => path.split("/").pop()) }),
   unlink: ({ filePath }) => savedFiles.delete(filePath),
-  mkdir: ({ dirPath, complete }) => setImmediate(() => { photoDir = dirPath; complete(); }),
+  mkdir: ({ dirPath, complete }) => { photoDir = dirPath; complete(); }, // 同步 complete：v1.680.0 commitVoice 先建目录多一跳，异步桩把落账推到断言窗口外（ledger-page 同款）
   copyFile: ({ destPath, success }) => {
     assert.equal(destPath.slice(0, destPath.lastIndexOf("/")), photoDir);
     savedFiles.add(destPath);
@@ -692,7 +692,7 @@ async function run() {
   config.loadSettings = () => ({ apiBase: "http://127.0.0.1:8787/chat", bridgePin: "test", personaName: "小雅", siliconKey: "rt-key" }); // 占位重试门要 key（语音输入浮层同口径）
   const realTranscribe = asrMod.transcribe;
   let rtInput = null;
-  asrMod.transcribe = async (path, key) => { rtInput = { path, key }; return "重试转写出来的话"; };
+  asrMod.transcribe = async (path, key) => { rtInput = { path, key }; return { text: "重试转写出来的话", status: 200 }; };
   const rt = openPage();
   const rtMsg = rt.messages.find((m) => m.voicePath === "/test/voice/rt.mp3"); // onLoad 重排 id，按 voicePath 定位
   const rtRows = () => rt.data.renderList;
@@ -706,7 +706,7 @@ async function run() {
   assert.equal(streams.length, streamCountBeforeRt, "重试不触发她回复（微信转文字零回复同构）");
   // 空转写：换新占位测（rt1 已被第一轮补丁成转写文，占位语义已消）——toast 失败可见，
   // 账本不动、灰字块不展
-  asrMod.transcribe = async () => "";
+  asrMod.transcribe = async () => ({ text: "", status: 200 });
   actionSheetPick = "转文字";
   store.saveHistory(store.loadHistory().concat([
     { id: "rt2", role: "user", content: "[语音]", voicePath: "/test/voice/rt2.mp3", voiceSec: 2, ts: Date.now() - 4000 }

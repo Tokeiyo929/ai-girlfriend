@@ -28,7 +28,7 @@ const savedFiles = new Set();
 const files = {
   readdir: ({ dirPath, success }) => success({ files: [...savedFiles].filter((p) => p.indexOf(dirPath + "/") === 0).map((path) => path.split("/").pop()) }),
   unlink: ({ filePath }) => savedFiles.delete(filePath),
-  mkdir: ({ dirPath, complete }) => setImmediate(() => { photoDir = dirPath; complete(); }),
+  mkdir: ({ dirPath, complete }) => { photoDir = dirPath; complete(); }, // 同步 complete：v1.680.0 commitVoice 先建目录多一跳，异步桩把落账推到断言窗口外（ledger-page 同款）
   copyFile: ({ destPath, success }) => {
     savedFiles.add(destPath);
     success();
@@ -137,7 +137,7 @@ function sendText(page, text) {
 const TALK_TOUCH = { touches: [{ clientY: 400 }] };
 
 async function run() {
-  // ---- utils/asr.js：录音文件 → SiliconFlow SenseVoice → 文本，失败/坏回包一律 resolve("") ----
+  // ---- utils/asr.js：录音文件 → SiliconFlow SenseVoice → {text,status}（v1.680.0 契约），页面按 status 分流真因 ----
   let p = asr.transcribe("/tmp/v1.mp3", "sk-test");
   await settle();
   const up = uploads.at(-1);
@@ -147,16 +147,16 @@ async function run() {
   assert.deepEqual(up.formData, { model: "FunAudioLLM/SenseVoiceSmall" });
   assert.equal(up.header.Authorization, "Bearer sk-test");
   assert.equal(up.timeout, 20000);
-  up.success({ data: JSON.stringify({ text: " 今晚吃啥 " }) });
-  assert.equal(await p, " 今晚吃啥 ", "原文透传，trim 是页面侧职责");
+  up.success({ statusCode: 200, data: JSON.stringify({ text: " 今晚吃啥 " }) });
+  assert.deepEqual(await p, { text: " 今晚吃啥 ", status: 200 }, "v1.680.0 契约 {text,status}：原文透传+status 透传，trim 是页面侧职责");
   p = asr.transcribe("/tmp/v2.mp3", "sk-test");
   await settle();
-  uploads.at(-1).success({ data: "<html>bad</html>" });
-  assert.equal(await p, "", "非 JSON 回包降级空文案");
+  uploads.at(-1).success({ statusCode: 200, data: "<html>bad</html>" });
+  assert.deepEqual(await p, { text: "", status: 200 }, "坏回包空文案但 status 透传（页面按 200 空文案走没听清）");
   p = asr.transcribe("/tmp/v3.mp3", "sk-test");
   await settle();
   uploads.at(-1).fail(new Error("offline"));
-  assert.equal(await p, "", "上传失败降级空文案");
+  assert.deepEqual(await p, { text: "", status: 0 }, "上传失败 status 0（页面 whyText 点名网络不通）");
 
   // ---- 聊天页按住说话整链 ----
   const chat = openPage(chatPage);
@@ -169,7 +169,7 @@ async function run() {
   recorderEvents({ tempFilePath: "/tmp/talk1.mp3", duration: 1500 });
   await settle();
   assert.equal(loadings.at(-1), "正在听…", "转写等待态可见");
-  uploads.at(-1).success({ data: JSON.stringify({ text: " 你睡了吗 " }) });
+  uploads.at(-1).success({ statusCode: 200, data: JSON.stringify({ text: " 你睡了吗 " }) });
   await settle();
   const voiceMsg = store.loadHistory().at(-1);
   assert.equal(voiceMsg.content, "你睡了吗", "转写文案直接作为消息内容");
@@ -184,7 +184,7 @@ async function run() {
   chat.onTalkEnd();
   recorderEvents({ tempFilePath: "/tmp/talk2.mp3", duration: 800 });
   await settle();
-  uploads.at(-1).success({ data: "not json" });
+  uploads.at(-1).success({ statusCode: 200, data: "not json" });
   await settle();
   assert.equal(store.loadHistory().at(-1).content, "[语音]");
   assert.ok(toasts.includes("转写没成功，她听不到内容"));
@@ -260,7 +260,7 @@ async function run() {
   assert.equal(call.data.transcribing, true, "松手即转写等待态");
   recorderEvents({ tempFilePath: "/tmp/c1.mp3" });
   await settle();
-  uploads.at(-1).success({ data: JSON.stringify({ text: "晚饭吃了吗" }) });
+  uploads.at(-1).success({ statusCode: 200, data: JSON.stringify({ text: "晚饭吃了吗" }) });
   await settle();
   assert.equal(call.data.lines.at(-1).who, "me");
   assert.equal(call.data.lines.at(-1).text, "晚饭吃了吗");
@@ -280,7 +280,7 @@ async function run() {
   call.onTalkEnd();
   recorderEvents({ tempFilePath: "/tmp/c1b.mp3" });
   await settle();
-  uploads.at(-1).success({ data: JSON.stringify({ text: "忙啥呢" }) });
+  uploads.at(-1).success({ statusCode: 200, data: JSON.stringify({ text: "忙啥呢" }) });
   await settle();
   assert.ok(capturedExtra.indexOf("【你们正在语音通话中】") >= 0, "通话叮嘱进 sysExtra");
   flow.buildPayload = async (_, history) => ({ core: "", softs: [], messages: structuredClone(history) });
@@ -294,7 +294,7 @@ async function run() {
   call.onTalkEnd();
   recorderEvents({ tempFilePath: "/tmp/c2.mp3" });
   await settle();
-  uploads.at(-1).success({ data: JSON.stringify({ text: "   " }) });
+  uploads.at(-1).success({ statusCode: 200, data: JSON.stringify({ text: "   " }) });
   await settle();
   assert.equal(call.data.lines.length, linesBefore, "空文案不上屏");
   assert.equal(streams.length, streamsBefore, "空文案不发起她的一轮");
@@ -323,7 +323,7 @@ async function run() {
   recorderEvents({ tempFilePath: "/tmp/c4.mp3" });
   await settle();
   assert.equal(call.data.recording, false, "自动停复位");
-  uploads.at(-1).success({ data: JSON.stringify({ text: "还在吗" }) });
+  uploads.at(-1).success({ statusCode: 200, data: JSON.stringify({ text: "还在吗" }) });
   await settle();
   assert.equal(call.data.lines.at(-1).text, "还在吗");
   streams.at(-1).onFinish("在呢");
@@ -334,7 +334,7 @@ async function run() {
   call.onTalkEnd();
   recorderEvents({ tempFilePath: "/tmp/c6.mp3" });
   await settle();
-  uploads.at(-1).success({ data: JSON.stringify({ text: "忙吗" }) });
+  uploads.at(-1).success({ statusCode: 200, data: JSON.stringify({ text: "忙吗" }) });
   await settle();
   assert.equal(call.data.thinking, true);
   const startsBefore = starts.length;
