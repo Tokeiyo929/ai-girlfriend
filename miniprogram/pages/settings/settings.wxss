@@ -47,6 +47,15 @@
   text-align: right;
 }
 
+/* 连接测试结果行（v1.675.0，修复工具网络诊断同构）：通=微信绿，断=红字警示（备份陈旧行同款红） */
+.conn-ok {
+  color: #07c160;
+}
+
+.conn-bad {
+  color: #fa5151;
+}
+
 .cell-desc {
   font-size: 24rpx;
   color: var(--weui-FG-2);

@@ -12,6 +12,7 @@ const chatFlow = require("../../utils/chatFlow");
 const { cleanDir } = require("../../utils/cleanup");
 const files = require("../../platform/files");
 const storage = require("../../platform/storage");
+const http = require("../../platform/http"); // 连接测试（v1.675.0）探测请求复用网络适配器
 
 const fsm = files.manager();
 
@@ -62,6 +63,8 @@ Page({
     injectReport: null,
     injectAt: "",
     myStatus: null,
+    connState: "idle", // 连接测试（v1.675.0）：idle/testing/ok/bad 四态管结果行着色
+    connLine: "点击测试",
     statusPresets: STATUS_PRESETS,
     stats: { historyCount: 0, memoryCount: 0, factsCount: 0, galleryCount: 0 }
   },
@@ -143,6 +146,37 @@ Page({
   onEffortChange(e) {
     const v = EFFORTS[e.detail.value];
     this.setData({ "form.effort": v, effortIndex: e.detail.value, effortLabel: EFFORT_LABELS[v] });
+  },
+
+  // ---- 连接测试（v1.675.0，微信 设置→帮助与反馈→🔧修复工具→网络诊断 同构）：出问题先 ----
+  // 自测通不通。一次 GET /profile?since=now（空集探测，不拉不写任何数据）同时验三件事：
+  // 地址可达（请求 fail）、PIN 正确（401）、服务活着（200+ok）。档案自动同步全程静默、
+  // 聊天发送失败只 toast「请重试」——这里是唯一看得见断在哪一环的口。地址/PIN 读 hisData
+  // 同源档（与聊天/同步共用一份配置，不另设一套），守卫 _connTesting 防连点并发探测
+  onConnTest() {
+    if (this._connTesting) return;
+    this._connTesting = true;
+    this.setData({ connState: "testing", connLine: "正在连接…" });
+    const t0 = Date.now();
+    const base = hisData.loadBridgeBase().replace(/\/+$/, "");
+    const pin = hisData.loadBridgePin();
+    http.request({
+      url: base + "/profile?since=" + Date.now(),
+      method: "GET",
+      header: pin ? { "X-Pin": pin } : {},
+      timeout: 6000,
+      success: (res) => {
+        if (res.statusCode === 200 && res.data && res.data.ok === true) {
+          this.setData({ connState: "ok", connLine: "正常 · " + (Date.now() - t0) + "ms" });
+        } else if (res.statusCode === 401 || res.statusCode === 403) {
+          this.setData({ connState: "bad", connLine: "地址可达 · PIN 不对" });
+        } else {
+          this.setData({ connState: "bad", connLine: "服务异常 · HTTP " + res.statusCode });
+        }
+      },
+      fail: () => this.setData({ connState: "bad", connLine: "连不上 · 查网络/合法域名" }),
+      complete: () => { this._connTesting = false; }
+    });
   },
 
   // 我的身份（v1.430.0 数字人架构）：预设选择即存（storage aigf_chat_role），下一轮

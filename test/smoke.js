@@ -4391,6 +4391,12 @@ asyncTests.push(async function testEarpiece() {
   ok("rt.wire", src.indexOf('this._ringAudio.src = "/assets/wechat-chat/" + store.loadRingTone() + ".wav";') >= 0 && src.indexOf("startCallinRing()") >= 0, "来电振铃读铃声档：横幅弹出即按设置页选的档响铃（资产同名 wav 一一对应），v1.532.0 振铃链零分叉只换 src 来源");
   ok("rt.set", setJs.indexOf('const RING_NAMES = { ring: "叮咚（默认）", ring2: "清脆双音", ring3: "柔和三音" };') >= 0 && setJs.indexOf("onRingTone()") >= 0 && setJs.indexOf("store.saveRingTone(k);") >= 0 && setJs.indexOf("wx.createInnerAudioContext();") >= 0 && setJs.indexOf("if (this._tonePrev)") >= 0 && setWxml.indexOf('bindtap="onRingTone"') >= 0 && setWxml.indexOf("来电铃声") >= 0, "设置页「来电铃声」行（振动行同款 weui-cell 家族）：action sheet 三档带当前档 ✓，选中即存即试听（即用即建即毁，onUnload 兜底同收不留尾音），文案随档刷新");
   ok("rt.assets", ringWav2.size > 8000 && ringWav3.size > 8000, "新增两档铃声资产 ring2.wav 清脆双音（E6+A6 两记）/ring3.wav 柔和三音（C5-E5-G5 琶音）：PCM 8kHz 16-bit 单声道同 ring.wav 家族格式，20ms 淡入淡出防爆音+循环呼吸尾");
+
+  // v1.675.0 设置页连接测试（微信 设置→帮助与反馈→🔧修复工具→网络诊断 同构）：档案自动同步
+  // 全程静默、聊天发送失败只 toast「请重试」——出问题没有看得见的自测口。点行发一次
+  // GET /profile?since=now 空集探测（不拉不写数据），一次请求验「地址可达+PIN 正确+服务活着」
+  ok("ct.set", setJs.indexOf("onConnTest()") >= 0 && setJs.indexOf('base + "/profile?since="') >= 0 && setJs.indexOf('"X-Pin": pin') >= 0 && setJs.indexOf("hisData.loadBridgeBase()") >= 0 && setJs.indexOf("hisData.loadBridgePin()") >= 0 && setJs.indexOf("this._connTesting") >= 0 && setWxml.indexOf('bindtap="onConnTest"') >= 0 && setWxml.indexOf("连接测试") >= 0, "设置页「连接测试」行（聊天接口区 API 地址/模型行同款 weui-cell 家族）：请求走 hisData 读 bridge 地址+PIN（与聊天/同步同源一份配置不另设），GET /profile?since=now 空集探测不拉不写任何数据，守卫 _connTesting 防连点并发探测");
+  ok("ct.ui", setJs.indexOf('connLine: "正在连接…"') >= 0 && setJs.indexOf('"正常 · "') >= 0 && setJs.indexOf("地址可达 · PIN 不对") >= 0 && setJs.indexOf("服务异常 · HTTP ") >= 0 && setJs.indexOf("连不上 · 查网络/合法域名") >= 0 && setWxml.indexOf("conn-ok") >= 0 && setWxml.indexOf("conn-bad") >= 0, "结果行四态措辞与着色：测试中/正常·耗时（绿 conn-ok）/PIN 不对与 HTTP 异常与连不上（红 conn-bad，备份陈旧行同款红字警示家族），响应 ok:true 判活（探针响应契约同款）");
 });
 
 asyncTests.push(async function testVoiceFast() {
