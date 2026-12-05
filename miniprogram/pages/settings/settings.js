@@ -149,10 +149,12 @@ Page({
   },
 
   // ---- 连接测试（v1.675.0，微信 设置→帮助与反馈→🔧修复工具→网络诊断 同构）：出问题先 ----
-  // 自测通不通。一次 GET /profile?since=now（空集探测，不拉不写任何数据）同时验三件事：
-  // 地址可达（请求 fail）、PIN 正确（401）、服务活着（200+ok）。档案自动同步全程静默、
-  // 聊天发送失败只 toast「请重试」——这里是唯一看得见断在哪一环的口。地址/PIN 读 hisData
-  // 同源档（与聊天/同步共用一份配置，不另设一套），守卫 _connTesting 防连点并发探测
+  // 自测通不通。一次 GET /profile?since=now（空集探测，不拉不写任何数据）同时验四件事
+  // （v1.676.0 补第四验）：地址可达（请求 fail）、PIN 正确（401）、服务活着（200+ok）、
+  // 模型 key 已配（响应 model 布尔，v1.675 只验三件时 key 没配也绿灯，聊天照发照败——
+  // 绿灯撒谎是诊断工具最坏的失败模式）。档案自动同步全程静默、聊天发送失败只 toast
+  // 「请重试」——这里是唯一看得见断在哪一环的口。地址/PIN 读 hisData 同源档（与聊天/
+  // 同步共用一份配置，不另设一套），守卫 _connTesting 防连点并发探测
   onConnTest() {
     if (this._connTesting) return;
     this._connTesting = true;
@@ -167,7 +169,14 @@ Page({
       timeout: 6000,
       success: (res) => {
         if (res.statusCode === 200 && res.data && res.data.ok === true) {
-          this.setData({ connState: "ok", connLine: "正常 · " + (Date.now() - t0) + "ms" });
+          // model === false 才报红（presence 验证）：老 bridge 没这字段是 undefined，
+          // 不误报——key 验证是探针增强非契约破坏；key 配了但无效（DeepSeek 侧 401）
+          // 只有真模型调用能验，presence 已抓住最常见事故（wrangler secret 忘配/配错项目）
+          if (res.data.model === false) {
+            this.setData({ connState: "bad", connLine: "服务正常 · 模型 key 未配置" });
+          } else {
+            this.setData({ connState: "ok", connLine: "正常 · " + (Date.now() - t0) + "ms" });
+          }
         } else if (res.statusCode === 401 || res.statusCode === 403) {
           this.setData({ connState: "bad", connLine: "地址可达 · PIN 不对" });
         } else {

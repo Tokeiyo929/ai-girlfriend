@@ -232,7 +232,9 @@ const server = http.createServer((req, res) => {
     const since = Number(url.searchParams.get("since")) || 0;
     const all = loadAll();
     const facts = since ? all.filter((f) => (f.ts || 0) >= since) : all;
-    send(res, 200, { ok: true, count: facts.length, facts });
+    // model 声明（v1.676.0 连接测试补模型 key 验证）：与 Worker /profile 同形，presence
+    // 布尔不回 key 本体，探针一次请求同验四件事；老客户端忽略该字段零影响
+    send(res, 200, { ok: true, count: facts.length, facts, model: !!process.env.DEEPSEEK_KEY });
     return;
   }
   if (req.method === "GET" && url.pathname === "/fetch") {

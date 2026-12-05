@@ -50,8 +50,9 @@
     </view>
     <!-- 连接测试（v1.675.0，微信 设置→帮助与反馈→🔧修复工具→网络诊断 同构）：点行发一次
          GET /profile?since=now 空集探测（不拉不写任何数据），同时验「地址可达 + PIN 正确 +
-         服务活着」三件事；档案自动同步全程静默、聊天发送失败只 toast——出问题先自测，看得见
-         断在哪一环。结果行随态着色：绿=通 红=断（备份陈旧行同款红字警示家族） -->
+         服务活着 + 模型 key 已配」四件事（v1.676.0 补第四验）；档案自动同步全程静默、聊天
+         发送失败只 toast——出问题先自测，看得见断在哪一环。结果行随态着色：绿=通 红=断
+         （备份陈旧行同款红字警示家族） -->
     <view class="weui-cell weui-cell_access" hover-class="weui-cell_active" bindtap="onConnTest">
       <view class="weui-cell__hd"><view class="weui-label">连接测试</view></view>
       <view class="weui-cell__bd tap-value {{connState === 'ok' ? 'conn-ok' : connState === 'bad' ? 'conn-bad' : ''}}">{{connLine}}</view>

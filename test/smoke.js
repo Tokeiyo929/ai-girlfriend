@@ -4394,9 +4394,10 @@ asyncTests.push(async function testEarpiece() {
 
   // v1.675.0 设置页连接测试（微信 设置→帮助与反馈→🔧修复工具→网络诊断 同构）：档案自动同步
   // 全程静默、聊天发送失败只 toast「请重试」——出问题没有看得见的自测口。点行发一次
-  // GET /profile?since=now 空集探测（不拉不写数据），一次请求验「地址可达+PIN 正确+服务活着」
-  ok("ct.set", setJs.indexOf("onConnTest()") >= 0 && setJs.indexOf('base + "/profile?since="') >= 0 && setJs.indexOf('"X-Pin": pin') >= 0 && setJs.indexOf("hisData.loadBridgeBase()") >= 0 && setJs.indexOf("hisData.loadBridgePin()") >= 0 && setJs.indexOf("this._connTesting") >= 0 && setWxml.indexOf('bindtap="onConnTest"') >= 0 && setWxml.indexOf("连接测试") >= 0, "设置页「连接测试」行（聊天接口区 API 地址/模型行同款 weui-cell 家族）：请求走 hisData 读 bridge 地址+PIN（与聊天/同步同源一份配置不另设），GET /profile?since=now 空集探测不拉不写任何数据，守卫 _connTesting 防连点并发探测");
-  ok("ct.ui", setJs.indexOf('connLine: "正在连接…"') >= 0 && setJs.indexOf('"正常 · "') >= 0 && setJs.indexOf("地址可达 · PIN 不对") >= 0 && setJs.indexOf("服务异常 · HTTP ") >= 0 && setJs.indexOf("连不上 · 查网络/合法域名") >= 0 && setWxml.indexOf("conn-ok") >= 0 && setWxml.indexOf("conn-bad") >= 0, "结果行四态措辞与着色：测试中/正常·耗时（绿 conn-ok）/PIN 不对与 HTTP 异常与连不上（红 conn-bad，备份陈旧行同款红字警示家族），响应 ok:true 判活（探针响应契约同款）");
+  // GET /profile?since=now 空集探测（不拉不写数据），v1.676.0 起一次请求验四件事「地址可达+
+  // PIN 正确+服务活着+模型 key 已配」（bridge /profile 响应带 model 布尔 presence 声明）
+  ok("ct.set", setJs.indexOf("onConnTest()") >= 0 && setJs.indexOf('base + "/profile?since="') >= 0 && setJs.indexOf('"X-Pin": pin') >= 0 && setJs.indexOf("hisData.loadBridgeBase()") >= 0 && setJs.indexOf("hisData.loadBridgePin()") >= 0 && setJs.indexOf("this._connTesting") >= 0 && setJs.indexOf("res.data.model === false") >= 0 && setWxml.indexOf('bindtap="onConnTest"') >= 0 && setWxml.indexOf("连接测试") >= 0, "设置页「连接测试」行（聊天接口区 API 地址/模型行同款 weui-cell 家族）：请求走 hisData 读 bridge 地址+PIN（与聊天/同步同源一份配置不另设），GET /profile?since=now 空集探测不拉不写任何数据，v1.676.0 响应 model===false 出「模型 key 未配置」红态（presence 验证老 bridge 无字段不误报），守卫 _connTesting 防连点并发探测");
+  ok("ct.ui", setJs.indexOf('connLine: "正在连接…"') >= 0 && setJs.indexOf('"正常 · "') >= 0 && setJs.indexOf("地址可达 · PIN 不对") >= 0 && setJs.indexOf("服务异常 · HTTP ") >= 0 && setJs.indexOf("连不上 · 查网络/合法域名") >= 0 && setJs.indexOf("服务正常 · 模型 key 未配置") >= 0 && setWxml.indexOf("conn-ok") >= 0 && setWxml.indexOf("conn-bad") >= 0, "结果行五态措辞与着色（v1.676.0 补模型 key 态）：测试中/正常·耗时（绿 conn-ok）/PIN 不对与 HTTP 异常与连不上与 key 未配置（红 conn-bad，备份陈旧行同款红字警示家族），响应 ok:true 判活+model 布尔验 key（undefined≠false 不误报）");
 });
 
 asyncTests.push(async function testVoiceFast() {

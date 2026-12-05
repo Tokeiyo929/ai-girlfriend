@@ -37,4 +37,11 @@ assert.doesNotMatch(worker, /function normFact\(/);
 assert.match(worker, /request\.method === "DELETE"/);
 assert.match(worker, /DELETE FROM facts WHERE source = \?/);
 
+// v1.676.0 连接测试补模型 key 验证：双侧 /profile 响应带 model 布尔（!!env.DEEPSEEK_KEY /
+// !!process.env.DEEPSEEK_KEY，presence 声明不回 key 本体），探针一次请求同验四件事；
+// 老 bridge 无字段 undefined≠false 不误报，纯增强非契约破坏
+const serverJs = fs.readFileSync(path.join(__dirname, "../bridge/server.js"), "utf8");
+assert.match(worker, /model: !!env\.DEEPSEEK_KEY/);
+assert.match(serverJs, /model: !!process\.env\.DEEPSEEK_KEY/);
+
 console.log("bridge-contract: pass");

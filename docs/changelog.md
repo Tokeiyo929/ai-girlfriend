@@ -4,6 +4,12 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.676.0
+
+- v1.675.0 连接测试只验「地址可达 + PIN 正确 + 服务活着」，但模型 key 住 bridge/Worker secret（`DEEPSEEK_KEY`）——key 没配时 `/profile` 照旧 200 绿灯，探针说「正常」、真聊天 `/chat` 却 500「DEEPSEEK_KEY missing」。绿灯撒谎是诊断工具最坏的失败模式。
+- 修法：①双侧 `/profile` 响应补 `model` 布尔（Worker `!!env.DEEPSEEK_KEY`、本地 `!!process.env.DEEPSEEK_KEY`，presence 声明不回 key 本体，老客户端忽略零影响）；②设置页 `onConnTest` 响应 `ok:true` 且 `res.data.model === false` → 第五态红「服务正常 · 模型 key 未配置」（老 bridge 无字段是 `undefined≠false`，不误报）；③wxml 行注释「三件事」→「四件事」。纯增强非契约破坏：无 key 时探针照旧 200，只把真实情况补进结果行。
+- 测试：smoke 2435（ct.set/ct.ui 换锚不换数，钉住 `model===false` 分支与五态措辞），bridge-contract 补双侧 `model: !!` 声明锚，集成门 4/4 PASS；模拟器驱动实测红绿两态截图验收（8791 无 key 红「服务正常 · 模型 key 未配置」/ 8792 有 key 绿「正常 · 23ms」）。README/changelog 同步 v1.676.0。
+
 ### v1.675.0
 
 - 档案自动同步全程静默，聊天发送失败也只 toast「请重试」——bridge 断了（网络/地址/PIN/服务挂）的时候，App 里没有任何看得见的自测口。微信 设置→帮助与反馈→🔧修复工具→网络诊断 同构：出问题先自测通不通，而不是黑等。

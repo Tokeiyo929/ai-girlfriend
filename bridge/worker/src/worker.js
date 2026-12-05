@@ -94,7 +94,11 @@ export default {
         ? env.DB.prepare("SELECT id, source, category, key, fact, ts, created_at FROM facts WHERE ts >= ? ORDER BY ts, id").bind(since)
         : env.DB.prepare("SELECT id, source, category, key, fact, ts, created_at FROM facts ORDER BY ts, id");
       const { results } = await stmt.all();
-      return json({ ok: true, count: results.length, facts: results });
+      // model 声明（v1.676.0 连接测试补模型 key 验证）：presence 布尔不回 key 本体——
+      // 探针 GET /profile?since=now 一次请求同验地址可达+PIN 正确+服务活着+模型 key
+      // 已配四件事。key 只在 /chat//chatv2 处拦（500），key 没配时探针照旧 200 绿灯，
+      // 绿灯撒谎是诊断工具最坏的失败模式；老客户端忽略该字段零影响
+      return json({ ok: true, count: results.length, facts: results, model: !!env.DEEPSEEK_KEY });
     }
 
     // ---------- 聊天纯转发（v1.422.0） ----------
