@@ -105,6 +105,22 @@ Page({
     });
   },
 
+  // 长按历史词单删（v1.674.0，微信搜索历史长按删除同构）：确认后只摘该词，
+  // 其余原序保留——整区清空仍是 onHistClear 那条路，两条删法各管各的口
+  onHistLongPress(e) {
+    const word = e.currentTarget.dataset.q;
+    if (!word) return;
+    wx.showModal({
+      title: "删除搜索记录",
+      content: `删除「${word}」这条搜索记录？`,
+      confirmText: "删除",
+      success: (r) => {
+        if (!r.confirm) return;
+        this.setData({ hist: searchSession.removeHistory(word) });
+      }
+    });
+  },
+
   // 微信搜索分类同构：tab 切换，点「图片」收照片墙、点「视频」收视频墙、点「日期」收日子列表、
   // 点「语音」收语音列表、点「链接/文件」收卡片列表（均无需关键词）。离开语音 tab 停掉播放
   onTabTap(e) {

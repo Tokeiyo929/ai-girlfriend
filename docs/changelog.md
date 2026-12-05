@@ -4,6 +4,12 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.674.0
+
+- 搜索历史只能整区清空，单词删不掉。微信搜索页的历史词支持长按弹出单删确认（删错词不必陪葬整区历史——词库会随使用攒下「周报」「约会地点」这类高频词，误搜一次就把全清单清了太重），本仓历史 chips 只有点击再搜与右上「清空」两个口，单删是家族行为缺口。
+- 修法：①searchSession 补 `removeHistory(word)`——loadHistory 后 filter 摘掉该词其余原序保留再 storage.set，返回新清单；空词/不存在的词过滤后原样回写，无副作用（整区清空仍走 clearHistory，两条删法各管各的口）；②search.js 补 `onHistLongPress`——取 data-q 词，空词守卫直接返回；`wx.showModal` 确认弹窗（标题「删除搜索记录」+正文「删除「×」这条搜索记录？」+confirmText「删除」），confirm 才 `setData({ hist: searchSession.removeHistory(word) })`，取消不动历史；③wxml 历史 chip 挂 `bindlongpress="onHistLongPress"`（bindtap onHistTap 原样保留，两事件互不串扰）。删除只动 searchHist 存储，不落库不涉账本。
+- 测试：smoke 2431→2433（+2：sr.hist-del removeHistory 单删语义与页端接线/wxml 长按锚、sr.hist-del-ui 确认弹窗文案与 confirm 摘词链），集成门 4/4 PASS，README/changelog 同步 v1.674.0。
+
 ### v1.673.0
 
 - 搜索页表情分类缺席，且是 v1.671.0 修复的暴露面：collectPhotos 补透传 sticker 后照片墙真把表情包排除了（微信里表情与图片分类分开），但本仓搜索页没有「表情」tab——表情消息从此在搜索页完全不可达，分类修复造成分类缺口。微信查找聊天内容分类本就含表情（表情包墙，与图片/视频并列），顶部无时间筛选条、纯墙同构。

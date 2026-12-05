@@ -4085,6 +4085,23 @@ asyncTests.push(async function testSearchWallFilter() {
     "切 tab 次级搜索词同批重置（同 imgFilter/videoFilter 家族清法，下钻态只属于各自 tab）"
   );
   ok(
+    "sr.hist-del",
+    require("fs").readFileSync(__dirname + "/../miniprogram/application/searchSession.js", "utf-8").indexOf("function removeHistory(word) {") >= 0 &&
+      require("fs").readFileSync(__dirname + "/../miniprogram/application/searchSession.js", "utf-8").indexOf('module.exports = { loadHistory, remember, clearHistory, removeHistory, putJump };') >= 0 &&
+      spage.indexOf("onHistLongPress(e) {") >= 0 &&
+      spage.indexOf('searchSession.removeHistory(word)') >= 0 &&
+      swxml.indexOf('bindlongpress="onHistLongPress"') >= 0,
+    "搜索历史长按单词单删（v1.674.0，微信搜索历史长按删除同构）：searchSession.removeHistory 只摘该词其余原序保留（整区清空仍走 clearHistory 两条删法各管各的口），页端长按出确认弹窗、确认后摘词刷新视图"
+  );
+  ok(
+    "sr.hist-del-ui",
+    spage.indexOf('title: "删除搜索记录"') >= 0 &&
+      spage.indexOf("删除「${word}」这条搜索记录？") >= 0 &&
+      spage.indexOf('confirmText: "删除"') >= 0 &&
+      spage.indexOf("this.setData({ hist: searchSession.removeHistory(word) });") >= 0,
+    "长按删除确认弹窗（v1.674.0 同构面）：标题+带词引用正文+删除确认钮（清空弹窗同款 modal 家族），confirm 才摘词 setData 刷新——取消不动历史"
+  );
+  ok(
     "sk.tab",
     spage.indexOf('"music", "location", "sticker"]') >= 0 &&
       spage.indexOf('if (tab === "sticker") this.collectStickers();') >= 0,

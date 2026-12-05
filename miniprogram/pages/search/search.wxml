@@ -13,7 +13,7 @@
   </view>
 
   <!-- 搜索历史（v1.222.0，微信搜索历史同构）：全部 tab 且没输入时回显最近词，
-       点词直接再搜；输入即让位，清空二次确认 -->
+       点词直接再搜；输入即让位，清空二次确认；长按单词单删（v1.674.0 微信长按删除同构） -->
   <view wx:if="{{tab === 'all' && !keyword && hist.length}}" class="hist">
     <view class="hist-head">
       <text class="hist-title">搜索历史</text>
@@ -26,6 +26,7 @@
         class="hist-cell"
         data-q="{{item}}"
         bindtap="onHistTap"
+        bindlongpress="onHistLongPress"
       >{{item}}</view>
     </view>
   </view>
