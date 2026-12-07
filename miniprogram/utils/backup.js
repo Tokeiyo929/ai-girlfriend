@@ -80,4 +80,18 @@ function planRestore(data, currentKeys) {
   return { write, remove };
 }
 
-module.exports = { APP, SCHEMA, STALE_DAYS, pickDataKeys, packPayload, parsePayload, planRestore, staleDays };
+// UTF-8 字节数（v1.683.0）：空间门按字节算需求，不能拿 .length（UTF-16 字符数）当字节数——
+// 中文一个字 3 字节 UTF-8，字符数把需求低估约 3 倍，CJK 重的备份（本应用的主要数据形态）
+// 门会系统性放行，执行段照样炸成混合态。代理对（4 字节）逐字符展开，孤立代理按 3 字节算。
+function utf8Bytes(s) {
+  let n = 0;
+  const text = typeof s === "string" ? s : JSON.stringify(s == null ? "" : s);
+  for (let i = 0; i < text.length; i++) {
+    const c = text.codePointAt(i);
+    n += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+    if (c > 0xffff) i++;
+  }
+  return n;
+}
+
+module.exports = { APP, SCHEMA, STALE_DAYS, pickDataKeys, packPayload, parsePayload, planRestore, staleDays, utf8Bytes };

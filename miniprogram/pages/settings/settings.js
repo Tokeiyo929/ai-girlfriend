@@ -598,6 +598,16 @@ Page({
       success: (res) => {
         const f = res.tempFiles && res.tempFiles[0];
         if (!f) return;
+        // 大小早退（v1.683.0）：备份是纯文本 JSON，内容全部来自 10MB 上限的 wx 存储，文件
+        // 超过 10MB 必然不是本应用的备份——误选大视频整串读进内存白卡死。f.size 现成，先看
+        // 再读。
+        if ((f.size || 0) > 10 * 1024 * 1024) {
+          wx.showToast({
+            title: "这份文件太大了，不是本应用的备份文件，没导入",
+            icon: "none"
+          });
+          return;
+        }
         fsm.readFile({
           filePath: f.path,
           encoding: "utf8",
@@ -620,15 +630,19 @@ Page({
                 if (!m.confirm) return;
                 // 空间门（v1.682.0）：恢复是整本覆盖，配额中途炸=前半新账后半旧账混合态。
                 // 落地前按键算增量需求（新值比现值大才占新空间，删键只腾不占），需求比剩余
-                // 空间大就整口早退——现有数据一个键都没动，失败可重试不损坏。算不出来
+                // 空间大就整口早退——现有数据一个键都没动，失败可重试不损坏。量纲按字节
+                // （v1.683.0）：getStorageInfoSync 的 limitSize/currentSize 是 KB（字节），
+                // 中文一个字 3 字节 UTF-8，拿 .length 字符数当字节数会把 CJK 重的备份需求
+                // 低估约 3 倍，门系统性放行后执行段照样炸成混合态。算不出来
                 // （getStorageInfoSync/getStorageSync 异常）就跳过门，交给下面执行段兜。
                 try {
                   const info = wx.getStorageInfoSync();
                   let need = 0;
                   Object.keys(plan.write).forEach((k) => {
-                    const cur = JSON.stringify(wx.getStorageSync(k) == null ? "" : wx.getStorageSync(k));
-                    const inc = JSON.stringify(plan.write[k]);
-                    if (inc.length > cur.length) need += inc.length - cur.length;
+                    const curVal = wx.getStorageSync(k);
+                    const cur = backup.utf8Bytes(JSON.stringify(curVal == null ? "" : curVal));
+                    const inc = backup.utf8Bytes(JSON.stringify(plan.write[k]));
+                    if (inc > cur) need += inc - cur;
                   });
                   if (need > Math.max(0, info.limitSize - info.currentSize) * 1024) {
                     wx.showToast({

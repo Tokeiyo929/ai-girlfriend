@@ -4,6 +4,12 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.683.0
+
+- v1.682.0 空间门自己量错了量纲：算增量需求用 `JSON.stringify(...).length`（UTF-16 **字符数**），比对的剩余空间却是 `(limitSize - currentSize) * 1024`（KB 换 **字节**）——两个量纲差 3 倍起。中文一个字 UTF-8 占 3 字节、代理对占 4，字符数把需求系统性低估约 3 倍，CJK 重的备份（本应用的主要数据形态：聊天记录/记忆/档案全是中文）门会照样放行，执行段撞上真配额炸成 v1.682 刚修完的混合态——门存在的意义就是拦这个，结果它自己放行。ASCII 数据两个量纲恰好对齐，所以测试绿、日常 ASCII 重数据也没事，断形只在 CJK 重的备份撞小剩余空间时显形（数据依赖断形）。
+- 修法三处：①`backup.js` 新增 `utf8Bytes(s)` 纯函数（逐 `codePointAt` 展开计字节：`<0x80` 1 字节、`<0x800` 2 字节、`<0x10000` 3 字节、代理对 4 字节并跳过低位代理；非字符串入参走 `JSON.stringify`，对齐页面侧 `JSON.stringify(plan.write[k]).length` 的旧形状）；②空间门循环改按字节算需求，顺手去掉每键两次 `wx.getStorageSync(k)` 的重复读（现值只读一次）；③**选文件大小早退**——`chooseMessageFromFile` 回包的 `f.size` 现成没人看，误选 500MB 视频会被 `fsm.readFile` 整串读进内存白卡死（备份是纯文本 JSON 且内容全部来自 10MB 上限的 wx 存储，文件超 10MB 必然不是备份）：`size > 10 * 1024 * 1024` 直接红 toast「这份文件太大了，不是本应用的备份文件，没导入」，一次都不进 readFile、不开确认窗。
+- 测试：smoke 2444→2446（+2：bk.bytes 钉 `utf8Bytes` 字节口径（require 直调纯函数，stats.js 同款先例：中英文/emoji 代理对/数字对象三组断言）、bk.import-size 钉大小守卫锚与 10MB 常量；bk.import-gate 换锚——门循环断言改 `backup.utf8Bytes(JSON.stringify(plan.write[k]))` 并加「量纲按字节」注释锚）；`test/backup-page.js` 4→6 用例：**restoreGateCjkRed**（剩 2000 字节、备份值「啊」×1000——按字节需求 3002 门拦下，utf8Bytes 退化成 `.length` 时需求只有 1002 门放行执行段照跑，用例当场翻车）+ **oversizeFileRed**（11MB 假件：readCalls 一次都不许涨、确认窗不开、红字说真相）；双变异精准咬验证——`utf8Bytes` 换回 `.length` 时 restoreGateCjkRed 与 smoke bk.bytes 双双挂、拆掉大小守卫时 oversizeFileRed 挂，反向复原后全绿。模拟器驱动实测红态截图验收——劫持 `wx.chooseMessageFromFile` 回 11MB 假件直调 `backupImport()`，设置页红 toast「这份文件太大了，不是本应用的备份文件，没导入」实锤，测后劫持已原样恢复回聊天页。README/changelog 同步 v1.683.0。
+
 ### v1.682.0
 
 - 备份恢复口配额断形修复：`backupImport` 恢复执行段丢弃 `storage.set/remove` 返回值（platform/storage 边界吞错降级返回 false），配额中途炸时照常跑完 removes、toast「已恢复」绿灯、`reLaunch` 跳聊天页——真实落点是**前半新账后半旧账的混合态**，再叠一层「已恢复」的绿灯谎报藏进新账本页。备份恢复是数据安全的最后一道网，这道网自己会撒谎：混合态用户不知道，以为换机成功，回新机一看一半数据是旧的。
