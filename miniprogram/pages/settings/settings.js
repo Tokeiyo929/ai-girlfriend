@@ -570,8 +570,10 @@ Page({
               filePath: dir + "/" + name,
               data: json,
               success: () => {
-                // 备份记账：运行状态区显示上次备份时间/数据量，超 14 天转红提醒（staleDays 同源）
-                const rec = { at: d.getTime(), count: Object.keys(data).length, sizeBytes: json.length };
+                // 备份记账：运行状态区显示上次备份时间/数据量，超 14 天转红提醒（staleDays 同源）。
+                // sizeBytes 按 UTF-8 字节记账（v1.684.0，v1.683.0 空间门同族量纲修正）：.length 是
+                // 字符数，中文 3 字节/字会低估约 3 倍——现在只写不读，也要留给未来一个真的数
+                const rec = { at: d.getTime(), count: Object.keys(data).length, sizeBytes: backup.utf8Bytes(json) };
                 storage.set("aigf_backup_meta", rec);
                 this.setData({
                   backupLine: "0 天前备份 · " + rec.count + " 类数据",

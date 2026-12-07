@@ -4,6 +4,12 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.684.0
+
+- 两处诚实性收尾：①**心动相册收藏全失败静默断形**——`onAdd` 旧分支有漏洞：`ok=0` 且 `tooBig=0`（copyFile 全 fail，典型：相册目录 200MB 配额满）时 loading 收起后一个字不说，用户不知道收藏死在哪，此后每次收藏都无声死掉；且 copyFile 失败没单独计数，fail 被吞时跟没事一样。修法：`importFiles` 单独计 `failed` 并返回 `{ ok, tooBig, failed }`，回调诚实三分支——全失败红字「一张都没存下来，相册目录可能满了（200MB），删几张再试」、全太大红字点名张数、混合成功「已收藏 N 张，X 张没存下来，Y 张太大没收藏」不让绿灯盖掉失败（旧码 `ok>0` 且 `tooBig>0` 时也只报太大、丢了收藏数，一并修）；纯成功仍绿勾 success。②**备份记账 `sizeBytes` 字节口径**（v1.683.0 空间门同族量纲修正收尾）——导出成功后 `aigf_backup_meta.sizeBytes` 改 `backup.utf8Bytes(json)`，`.length` 是 UTF-16 字符数、中文 3 字节/字会低估约 3 倍；这个数现在只写不读，也要留给未来一个真的数。
+- 测试：smoke 2446→2448（+2：gl.import-honest 钉 `failed` 计数/全失败红字/混合补报形状/纯成功 icon 分支，bk.meta-bytes 钉 `sizeBytes` 字节口径锚）；双变异精准咬验证——`importFiles` 退回不返回 `failed` 时 gl.import-honest 单挂、`sizeBytes` 退回 `.length` 时 bk.meta-bytes 单挂，反向复原 2448 全绿，测试链 7/7 PASS。
+- 视觉：模拟器驱动实测红/绿双态截图验收——劫持 fsm 单例 `copyFile` 全 fail + `chooseMedia` 回 3 张假图，相册页红 toast「一张都没存下来，相册目录可能满了（200MB），删几张再试」逐字命中（全失败零落盘零落账，「空收成不落账」锚同帧验证）；还原 `copyFile` 真身 + 用户目录真写 1×1 探针图重走收藏，绿勾「已收藏 1 张」+ 图落格显示，成功链（chooseMedia→stat→copy→落账→回显）没被改坏；测后 added=1 探针/拷贝件双 unlink、`aigf_gallery` 账本还原、chooseMedia/showToast/copyFile 劫持三件套原样恢复退回聊天页。README/changelog 同步 v1.684.0。
+
 ### v1.683.0
 
 - v1.682.0 空间门自己量错了量纲：算增量需求用 `JSON.stringify(...).length`（UTF-16 **字符数**），比对的剩余空间却是 `(limitSize - currentSize) * 1024`（KB 换 **字节**）——两个量纲差 3 倍起。中文一个字 UTF-8 占 3 字节、代理对占 4，字符数把需求系统性低估约 3 倍，CJK 重的备份（本应用的主要数据形态：聊天记录/记忆/档案全是中文）门会照样放行，执行段撞上真配额炸成 v1.682 刚修完的混合态——门存在的意义就是拦这个，结果它自己放行。ASCII 数据两个量纲恰好对齐，所以测试绿、日常 ASCII 重数据也没事，断形只在 CJK 重的备份撞小剩余空间时显形（数据依赖断形）。

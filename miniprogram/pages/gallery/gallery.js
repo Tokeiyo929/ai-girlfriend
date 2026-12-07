@@ -123,24 +123,36 @@ Page({
         const paths = (res.tempFiles || []).map((f) => f.tempFilePath);
         if (!paths.length) return;
         wx.showLoading({ title: "收藏中…" });
-        const { ok, tooBig } = await this.importFiles(paths);
+        const { ok, tooBig, failed } = await this.importFiles(paths);
         wx.hideLoading();
         this.setData({ photos: store.loadGallery() });
-        if (tooBig > 0) {
+        // 收藏结果诚实三分支（v1.684.0）：全失败不再静默——loading 收起后一个字不说，
+        // 用户不知道发生了什么，此后每次收藏都无声死掉（典型：相册目录 200MB 配额满了）。
+        // 红字说真相；混合成功也点名几张没存下来/几张太大，不让「已收藏 N 张」把失败盖掉
+        //（旧码 ok>0 且 tooBig>0 时也只报太大、丢了收藏数，一并修）。
+        if (ok === 0 && failed > 0) {
+          wx.showToast({ title: "一张都没存下来，相册目录可能满了（200MB），删几张再试", icon: "none" });
+        } else if (ok === 0 && tooBig > 0) {
           wx.showToast({ title: `${tooBig} 张太大（>10MB）没收藏`, icon: "none" });
         } else if (ok > 0) {
-          wx.showToast({ title: `已收藏 ${ok} 张`, icon: "success" });
+          const rest = [];
+          if (failed > 0) rest.push(`${failed} 张没存下来`);
+          if (tooBig > 0) rest.push(`${tooBig} 张太大没收藏`);
+          wx.showToast({ title: `已收藏 ${ok} 张` + (rest.length ? "，" + rest.join("，") : ""), icon: rest.length ? "none" : "success" });
         }
       }
     });
   },
 
-  // 原图直存（不压缩）；本地配额 200MB，>10MB 的单张拦下防配额提前爆掉
+  // 原图直存（不压缩）；本地配额 200MB，>10MB 的单张拦下防配额提前爆掉。
+  // failed 单独计数（v1.684.0）：copyFile 失败被吞时不能也跟着数没了——全失败要红字说真相，
+  // 混合成功要点名几张没存下来，三态在回调里各说各话。
   async importFiles(tempPaths) {
     await ensureDir();
     const saved = [];
     let ok = 0;
     let tooBig = 0;
+    let failed = 0;
     for (let i = 0; i < tempPaths.length; i += 1) {
       const size = await statSize(tempPaths[i]);
       if (size > 10 * 1024 * 1024) {
@@ -152,10 +164,12 @@ Page({
       if (path) {
         saved.push(path); // 新的在前
         ok += 1;
+      } else {
+        failed += 1;
       }
     }
     if (saved.length) store.saveGallery(saved.concat(store.loadGallery())); // 落账重读当下账本：拷贝窗里另一实例落的账原样保留（v1.642.0）；空收成不落账
-    return { ok, tooBig };
+    return { ok, tooBig, failed };
   },
 
   onPreview(e) {

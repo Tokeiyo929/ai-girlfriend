@@ -2770,6 +2770,9 @@ asyncTests.push(async function testRetrieval() {
   // ② 导入逐张 stat+copy 文件 IO 窗（9 张可达秒级）且 showLoading 不挡交互，窗前 list 整本覆写冲掉窗里删除/导入
   ok("gl.del-fresh", galjs.indexOf("const list = store.loadGallery().filter((p) => !gone.has(p));") >= 0 && galjs.indexOf("确认窗里另一实例落的账原样保留") >= 0, "批量删落账重读当下账本（v1.642.0，账本回同步同族第十七处漂移）：showModal 确认窗窗前 photos 是冻结快照，盲滤整本覆写冲掉窗里另一实例落的账——改按 gone 路径身份滤当下账本（path 入账时生成不改，身份稳定），窗里已被删的选中项=无害跳过不硬删（v1.635 同款放弃），单实例窗口恒空零行为差，页面动作语义不变（只换落账姿势）");
   ok("gl.import-fresh", galjs.indexOf("const saved = [];") >= 0 && galjs.indexOf("if (saved.length) store.saveGallery(saved.concat(store.loadGallery()));") >= 0 && galjs.indexOf("拷贝窗里另一实例落的账原样保留") >= 0, "导入落账重读当下账本（v1.642.0 同族）：importFiles 逐张 stat+copy IO 窗且 showLoading 无 mask 不挡交互，窗里长按删除/另一实例导入落的账被窗前 list 整本冲掉——收成改 saved 收集循环内不落账，落账时 saved.concat(loadGallery()) 新条接当下账本头（新的在前口径原样）；空收成（全太大/全失败）不落账，消掉空覆写位；onAdd 回显本就 setData({ photos: store.loadGallery() }) 重读换装原样");
+  // v1.684.0 收藏结果诚实三分支：importFiles 单独计 failed（copyFile fail 不再跟着数没了），
+  // onAdd 全失败红字说真相（典型：相册目录 200MB 配额满）/全太大红字点名/混合成功补报没存下来+太大的张数
+  ok("gl.import-honest", galjs.indexOf("let failed = 0;") >= 0 && galjs.indexOf("failed += 1;") >= 0 && galjs.indexOf("return { ok, tooBig, failed };") >= 0 && galjs.indexOf("if (ok === 0 && failed > 0) {") >= 0 && galjs.indexOf("一张都没存下来，相册目录可能满了（200MB），删几张再试") >= 0 && galjs.indexOf("张太大（>10MB）没收藏") >= 0 && galjs.indexOf("rest.push(") >= 0 && galjs.indexOf("icon: rest.length ? \"none\" : \"success\"") >= 0, "收藏结果诚实三分支（v1.684.0）：全失败不再静默——loading 收起后一个字不说，用户不知道收藏死在哪，此后每次收藏都无声死掉（典型：相册目录 200MB 配额满）；copyFile fail 单独计 failed 不跟着太大数走没，全失败红字说真相、全太大红字点名张数、混合成功「已收藏 N 张，X 张没存下来，Y 张太大没收藏」不让绿灯盖掉失败——旧码 ok>0 且 tooBig>0 时也只报太大、丢了收藏数，一并修");
   // v1.670.0 下拉刷新家族收口（微信收藏页/聊天图片页下拉刷新 同构，朋友圈 v1.303.0 同款三行体）：
   // favorites/gallery 两页开 enablePullDownRefresh + onPullDownRefresh 重读本地账（无网络）——
   // 此前全仓只有 moments 有下拉刷新，收藏/相册下拉无响应是微信标配缺席
@@ -7250,6 +7253,7 @@ asyncTests.push(async function testBackup() {
   const bk = require("../miniprogram/utils/backup");
   ok("bk.bytes", typeof bk.utf8Bytes === "function" && bk.utf8Bytes("") === 0 && bk.utf8Bytes("a") === 1 && bk.utf8Bytes("你好") === 6 && bk.utf8Bytes("𝄞") === 4 && bk.utf8Bytes("a你𝄞") === 8 && bk.utf8Bytes({ 你: "好" }) === bk.utf8Bytes(JSON.stringify({ 你: "好" })), "UTF-8 字节数纯函数（v1.683.0）：空串 0/ASCII 1/中文 3 字节/代理对 4 字节逐字符展开，非字符串走 JSON.stringify——空间门需求按字节算，utf8Bytes 换成 .length 这里当场翻车（中文 3 字节≠1 字符）");
   ok("bk.import-size", settingsSrc.indexOf("(f.size || 0) > 10 * 1024 * 1024") >= 0 && settingsSrc.indexOf("这份文件太大了，不是本应用的备份文件，没导入") >= 0, "选文件大小早退（v1.683.0）：备份是纯文本 JSON、内容全部来自 10MB 上限的 wx 存储，超 10MB 必然不是备份文件——误选大视频整串读进内存白卡死，f.size 现成先看再读");
+  ok("bk.meta-bytes", settingsSrc.indexOf("sizeBytes: backup.utf8Bytes(json)") >= 0, "备份记账 sizeBytes 按 UTF-8 字节（v1.684.0，v1.683.0 空间门同族量纲修正）：.length 是 UTF-16 字符数，中文 3 字节/字会低估约 3 倍——现在只写不读，也要留给未来一个真的数");
 
   // ---- 聊天数据统计（v1.436.0，QQ/微信年度报告同构）----
   const stSrc = read("utils/stats.js");
