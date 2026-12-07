@@ -560,6 +560,7 @@ Page({
           dirPath: dir,
           success: (lr) => {
             ((lr && lr.files) || []).forEach((f) => {
+              if (f === name) return; // 同一分钟连发两次：旧份与本次要写的同名，unlink 排在 writeFile 前但完成序不保证——错杀刚写好的份，转发口拿不到文件
               fsm.unlink({ filePath: dir + "/" + f, fail() {} });
             });
           },
@@ -617,8 +618,53 @@ Page({
               confirmColor: "#fa5151",
               success: (m) => {
                 if (!m.confirm) return;
-                Object.keys(plan.write).forEach((k) => storage.set(k, plan.write[k]));
-                plan.remove.forEach((k) => storage.remove(k));
+                // 空间门（v1.682.0）：恢复是整本覆盖，配额中途炸=前半新账后半旧账混合态。
+                // 落地前按键算增量需求（新值比现值大才占新空间，删键只腾不占），需求比剩余
+                // 空间大就整口早退——现有数据一个键都没动，失败可重试不损坏。算不出来
+                // （getStorageInfoSync/getStorageSync 异常）就跳过门，交给下面执行段兜。
+                try {
+                  const info = wx.getStorageInfoSync();
+                  let need = 0;
+                  Object.keys(plan.write).forEach((k) => {
+                    const cur = JSON.stringify(wx.getStorageSync(k) == null ? "" : wx.getStorageSync(k));
+                    const inc = JSON.stringify(plan.write[k]);
+                    if (inc.length > cur.length) need += inc.length - cur.length;
+                  });
+                  if (need > Math.max(0, info.limitSize - info.currentSize) * 1024) {
+                    wx.showToast({
+                      title: "手机剩余空间装不下这份备份，恢复不了，现有数据原样保留",
+                      icon: "none"
+                    });
+                    return;
+                  }
+                } catch (e) {}
+                // 执行段逐口查真（v1.682.0）：storage.set/remove 吞错返回 false（平台适配器
+                // 边界降级），逐键查返回值，第一个 false 即停——不硬跑完 removes、不「已恢复」
+                // 绿灯、不 reLaunch（混合态不能装成恢复成功藏进新账本页），红字说真相。
+                let broken = false;
+                Object.keys(plan.write).some((k) => {
+                  if (!storage.set(k, plan.write[k])) {
+                    broken = true;
+                    return true;
+                  }
+                  return false;
+                });
+                if (!broken) {
+                  plan.remove.some((k) => {
+                    if (!storage.remove(k)) {
+                      broken = true;
+                      return true;
+                    }
+                    return false;
+                  });
+                }
+                if (broken) {
+                  wx.showToast({
+                    title: "恢复没写完（存储空间不足），现有数据可能剩一半，清出空间后重新导入",
+                    icon: "none"
+                  });
+                  return;
+                }
                 wx.showToast({ title: "已恢复", icon: "success" });
                 setTimeout(() => wx.reLaunch({ url: "/pages/chat/chat" }), 600); // 全页重载，各页回开屏读新账
               }

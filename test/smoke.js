@@ -7244,6 +7244,9 @@ asyncTests.push(async function testBackup() {
   ok("bk.meta", settingsSrc.indexOf('storage.get("aigf_backup_meta", null)') >= 0 && settingsSrc.indexOf("backup.staleDays(meta, Date.now())") >= 0 && settingsSrc.indexOf("从未备份 · 建议现在导出一份") >= 0 && settingsSrc.indexOf("天前备份 · ") >= 0, "运行状态区常驻备份行：上次备份时间/数据量，从未备份与超期文案区分");
   ok("bk.remind", settingsWxml.indexOf("backupStale ? 'stale' : ''") >= 0 && settingsWxml.indexOf('bindtap="onBackup"') >= 0 && settingsSrc.indexOf("backupStale: false") >= 0, "备份行超期转红（.stat.stale）+ 点行直开备份菜单 + 导出成功即时刷新提示态");
   ok("bk.recycle", settingsSrc.indexOf("fsm.readdir({") >= 0 && settingsSrc.indexOf('fsm.unlink({ filePath: dir + "/" + f, fail() {} })') >= 0 && settingsSrc.indexOf("complete: () => {\n            fsm.writeFile") >= 0, "导出前回收 aigf_backup 旧备份文件（cleanDir 家族）：转发份在微信侧，本地不堆积占配额");
+  ok("bk.import-gate", settingsSrc.indexOf("空间门（v1.682.0）") >= 0 && settingsSrc.indexOf("need > Math.max(0, info.limitSize - info.currentSize) * 1024") >= 0 && settingsSrc.indexOf("手机剩余空间装不下这份备份，恢复不了，现有数据原样保留") >= 0, "恢复空间门前置（v1.682.0）：按键算增量需求（新值比现值大才占新空间，删键只腾不占），超剩余空间整口早退零键被动，算不出异常跳门交执行段兜");
+  ok("bk.import-verify", settingsSrc.indexOf("执行段逐口查真（v1.682.0）") >= 0 && settingsSrc.indexOf("if (!storage.set(k, plan.write[k]))") >= 0 && settingsSrc.indexOf("if (!storage.remove(k))") >= 0 && settingsSrc.indexOf("恢复没写完（存储空间不足），现有数据可能剩一半，清出空间后重新导入") >= 0, "恢复执行段逐键查 set/remove 返回值（v1.682.0）：第一个 false 即停，不硬跑 removes、不「已恢复」绿灯、不 reLaunch（混合态不能装成恢复成功藏进新账本页）");
+  ok("bk.export-name-guard", settingsSrc.indexOf("if (f === name) return;") >= 0, "导出 readdir 清旧备份跳过与本次同名的份（v1.682.0）：同一分钟连发两次 unlink 与 writeFile 完成序不保证，不错杀刚写好的份");
 
   // ---- 聊天数据统计（v1.436.0，QQ/微信年度报告同构）----
   const stSrc = read("utils/stats.js");

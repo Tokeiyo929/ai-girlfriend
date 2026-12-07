@@ -4,6 +4,12 @@ README 只保留当前使用方式。历史实现记录集中在这里，便于�
 
 ## 当前版本
 
+### v1.682.0
+
+- 备份恢复口配额断形修复：`backupImport` 恢复执行段丢弃 `storage.set/remove` 返回值（platform/storage 边界吞错降级返回 false），配额中途炸时照常跑完 removes、toast「已恢复」绿灯、`reLaunch` 跳聊天页——真实落点是**前半新账后半旧账的混合态**，再叠一层「已恢复」的绿灯谎报藏进新账本页。备份恢复是数据安全的最后一道网，这道网自己会撒谎：混合态用户不知道，以为换机成功，回新机一看一半数据是旧的。
+- 修法三处：①**空间门前置**——confirm 后按键算增量需求（新值比现值大才占新空间，删键只腾不占），需求比剩余空间（`limitSize - currentSize`）大就整口早退一个键不动，失败可重试不损坏；算不出（`getStorageInfoSync`/`getStorageSync` 异常）就跳过门交给执行段兜。②**执行段逐口查真**——`storage.set/remove` 返回值逐键查，第一个 false 即停：不硬跑完 removes、不「已恢复」绿灯、不 reLaunch，红字「恢复没写完（存储空间不足），现有数据可能剩一半，清出空间后重新导入」说真相。③**导出口同名守卫**——readdir 清旧备份时 `if (f === name) return;`，同一分钟连发两次导出时 unlink 与 writeFile 完成序不保证，防错杀刚写好的份（转发口拿不到文件）。
+- 测试：smoke 2441→2444（+3：bk.import-gate 空间门、bk.import-verify 逐口查真、bk.export-name-guard 同名守卫）；新增 `test/backup-page.js` 运行时窗口用例并接入测试链（集成门 6/6→7/7）——chat-page/ledger-page 的桩没走过恢复链，验不了「storage.set 中途炸=混合态不能装成功」，这里给可控桩（chooseMessageFromFile/readFile/showModal 全捕获、setStorageSync 指定键真抛异常模拟 wx 配额超限、reLaunch/setTimeout 可观测）跑四用例：绿灯正常覆盖+删残键+reLaunch、执行段炸红=前半新账如实存在但不绿灯不 reLaunch、空间门红=零键被动现有数据原样保留、确认窗取消整口不动；两处修复各做一次精准变异验证钉真咬（吞返回值→「后面的写不硬跑」挂、拆空间门→「一个键都没动」挂）。
+
 ### v1.681.0
 
 - v1.680.0 修 `commitVoice` 拷前 mkdir 时顺手扫了「写盘口目录前置缺口」一族：全仓以 `USER_DATA_PATH` 子目录为落点的写入/拷贝口里，还有两处**从来没人建过目录**——聊天页朗读（`maybeSpeak` 落 `VOICE_DIR=/aigf_voice` 的 mp3，chat.js:2155）和我的动态发图/发视频（`momentsMine.js copyImages/copyVideo` 拷进 `/aigf_moment`）。同页收藏语音再发口（v1.437.0）和 `commitVoice`（v1.680.0）都建了 `/aigf_voice`，独漏朗读口；`/aigf_moment` 则全仓无人 mkdir。全新安装第一次触发即炸：`writeFile/copyFile` 对不存在目录直走 `fail`，fail 全被 `resolve` 吞掉——朗读口静默丢语音（TTS 合成钱白花，连红字都没有），动态图文口每张图 fail 跳过发出无图动态、视频口 resolve 空串 `add()` 拒发，页面 toast「重试」但目录永远没人建，重试必炸死循环。老用户存量目录从别的口建过所以一直没事，这正是它藏到 v1.681 的原因：断形只在「全新安装 + 第一次用这个口」的世界成立。

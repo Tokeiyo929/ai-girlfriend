@@ -4,7 +4,7 @@
   "description": "",
   "main": "automator.run.js",
   "scripts": {
-    "test": "cd .. && node test/platform-contract.js && node test/bridge-contract.js && node test/smoke.js && node test/chat-page.js && node test/ledger-page.js && node test/voice-flow.js"
+    "test": "cd .. && node test/platform-contract.js && node test/bridge-contract.js && node test/smoke.js && node test/chat-page.js && node test/ledger-page.js && node test/voice-flow.js && node test/backup-page.js"
   },
   "keywords": [],
   "author": "",
