@@ -6,7 +6,7 @@
 
 ## 运行（双轨）
 
-**公网 Worker（主）**：`https://aigf.tuqingyu.xyz`——数据存 Cloudflare D1，X-Pin 鉴权，手机/电脑随处可同步。源码 `worker/`（`wrangler deploy` 部署，secret `AIGF_PIN` + `DEEPSEEK_KEY`，`schema.sql` 建 D1 表；D1 单语句 100 绑定参数上限，`INSERT_CHUNK=14` 别调大）。
+**公网 Worker（主）**：`https://aigf.tuqingyu.xyz`——事实账本存 Neon（`aigf_facts` 表，2026-12-20 从 Cloudflare D1 迁来，与本地 server.js 同库同表），X-Pin 鉴权，手机/电脑随处可同步。源码 `worker/`（`wrangler deploy` 部署，secret `AIGF_PIN` + `DEEPSEEK_KEY` + `DATABASE_URL`；账本 DDL 见 `schema.sql`；写腿 500 行分片 INSERT，单语句 3500 参数在 Postgres 65535 上限内）。
 
 部署（新机/重装）：
 
@@ -14,10 +14,11 @@
 cd bridge/worker
 wrangler secret put AIGF_PIN        # 访问密码，需要与小程序的客户端配置匹配
 wrangler secret put DEEPSEEK_KEY    # DeepSeek key（v1.422.0 起聊天转发用，包里没有）
-wrangler deploy                     # D1 binding DB 与路由已在 wrangler.toml
+wrangler secret put DATABASE_URL    # Neon 连接串（账本住 aigf_facts，与本地 server.js 同库）
+wrangler deploy                     # 路由已在 wrangler.jsonc（D1 binding 已摘除）
 ```
 
-**本地 server（备/调试）**：只绑本机，免鉴权：
+**本地 server（备/调试）**：只绑本机，免鉴权（facts 账本同样走 Neon：`DATABASE_URL` 取 env，缺省自动读 `D:/GitHub/MyFood/.env`，缺失则启动横幅明示 facts 路由将 500）：
 
 ```sh
 DEEPSEEK_KEY=sk-xxx node bridge/server.js          # 默认 http://127.0.0.1:8787；聊天转发需 key

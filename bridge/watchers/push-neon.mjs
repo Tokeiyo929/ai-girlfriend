@@ -304,7 +304,7 @@ async function main() {
   // --prune=源1,源2（v1.614.0）：先撤后推的全量镜像——必须在 plan 循环之前 DELETE。
   // 原实现「推完再撤」是错的：凑满 50 条的自动 flush 批是 fire-and-forget，DELETE
   // 执行时批早已 POST 进表，整源一撤连本次新键一起吃掉（首跑实测 contactapp/friendsapp
-  // 归零，D1 底账可查）——只有先撤干净，后续全部 POST 才是唯一写入方。守卫改为 plan
+  // 归零，账本时为 D1、2026-12-20 起住 Neon aigf_facts 同样可查）——只有先撤干净，后续全部 POST 才是唯一写入方。守卫改为 plan
   // 成员检查：对应表本次没被选中（want 为 false）就不撤；表 SQL 推炸只是临时空档，
   // 下次幂等补推，比「撤掉已推成功的数据」的永久丢失轻。
   const pruneArg = args.find((a) => a.startsWith("--prune="));

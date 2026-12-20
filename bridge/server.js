@@ -1,12 +1,14 @@
 "use strict";
 
-// bridge server（v1.422.0 起兼聊天转发轨）：本地事实账本 + /chat 纯转发 + /chatv2 拼装转发。
+// bridge server（v1.424.0 起事实账本住 Neon）+ /chat 纯转发 + /chatv2 拼装转发。
 // 其他个人项目（healthlog/blog/myfood…）通过 bridge/sdk/aigf-sdk.js 把「关于他的
 // 真实事实」推送过来，小程序设置页一键拉取进 storage，hisData 检索后作为软块原料发上来。
-// 架构参照：ActivityWatch 的 aw-server（本地 REST、watcher 推送、数据只在本机）+
+// 架构参照：ActivityWatch 的 aw-server（本地 REST、watcher 推送）+
 // mem0 新算法（facts 只增不改——同 key 的新事实追加并存，注入端每 key 取最新）。
+// 事实账本 2026-12-20 起住 Neon aigf_facts 表（与 Cloudflare Worker 同库同表，id 同算法
+// 两端互推幂等）；bridge/data/facts.jsonl 保留为迁移前快照，只读不再写。
 // 铁律：零虚构——bridge 只存 SDK 推来的事实，不做任何加工改写；
-// 隐私——只绑 127.0.0.1（--lan 才放开，供真机局域网调试），数据文件不进 git。
+// 隐私——只绑 127.0.0.1（--lan 才放开，供真机局域网调试），DATABASE_URL 不进 git。
 // /chat（v1.422.0）纯转发零理解；/chatv2（v1.423.0）拼装上云——小程序只发原料
 // （core 永不裁 + 有序 softs + 已成形 history），本端用 bridge/assemble.js 按 token
 // 预算拼出 system 再转发（与 Worker /chatv2 内联同款，smoke 钉同源断言）。
@@ -14,8 +16,8 @@
 const http = require("http");
 const https = require("https");
 const fs = require("fs");
-const path = require("path");
 const crypto = require("crypto");
+const { neon } = require("@neondatabase/serverless");
 const asm = require("./assemble");
 const facts = require("./shared/facts");
 const chatContract = require("./shared/chat");
@@ -23,49 +25,61 @@ const fetchText = require("./shared/fetchText");
 
 const PORT = Number(process.env.AIGF_BRIDGE_PORT) || 8787;
 const HOST = process.argv.includes("--lan") ? "0.0.0.0" : "127.0.0.1";
-const DATA_DIR = process.env.AIGF_BRIDGE_DATA || path.join(__dirname, "data");
-const DATA_FILE = path.join(DATA_DIR, "facts.jsonl");
 
 // category 枚举和事实清洗规则由 Node bridge 与 Worker 共用。
 const { CATEGORIES, normFact } = facts;
 const MAX_BODY = 50 * 1024 * 1024;
 
-function ensureDataFile() {
-  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-  if (!fs.existsSync(DATA_FILE)) fs.writeFileSync(DATA_FILE, "", "utf8");
+// ---- 事实账本（Neon aigf_facts，2026-12-20 从本地 facts.jsonl + Cloudflare D1 迁来）----
+// 本地 server 与 Worker 同库同表：id = sha1(source\0key\0fact).slice(0,20)（shared/facts
+// 同算法），两端互推幂等不重复。DATABASE_URL 取 env，缺省读 D:/GitHub/MyFood/.env
+// （唯一线上通路，migrate-d1-to-neon.mjs / push-neon 同款）。表结构与 Worker 侧建表一致。
+function loadDatabaseUrl() {
+  if (process.env.DATABASE_URL) return process.env.DATABASE_URL;
+  try {
+    const m = fs.readFileSync("D:/GitHub/MyFood/.env", "utf8").match(/^DATABASE_URL=(.+)$/m);
+    return m ? m[1].trim().replace(/^["']|["']$/g, "") : null;
+  } catch (e) {
+    return null;
+  }
+}
+const sql = loadDatabaseUrl() ? neon(loadDatabaseUrl()) : null;
+const INSERT_CHUNK = 500; // 500 行 × 7 参数 = 3500，Postgres 单语句 65535 上限内余量充足
+
+// bigint 列经 Neon HTTP JSON 回来是字符串——ts/created_at 转 Number（下游 ts >= 增量比较吃数字）
+function rowToJson(r) {
+  return { id: r.id, source: r.source, category: r.category, key: r.key, fact: r.fact, ts: Number(r.ts), created_at: Number(r.created_at) };
 }
 
-// 逐行读 jsonl；坏行跳过（账本是追加式，手改坏了不该让整个服务起不来）
-function loadAll() {
-  ensureDataFile();
-  const out = [];
-  const lines = fs.readFileSync(DATA_FILE, "utf8").split("\n");
-  for (const line of lines) {
-    if (!line.trim()) continue;
-    try {
-      const f = JSON.parse(line);
-      if (f && f.source && f.fact) out.push(f);
-    } catch (e) {
-      // 坏行跳过
-    }
-  }
-  return out;
+// 全量拉取（/profile 与 Worker 拉取端同形）；ts 升序≈追加序
+async function loadAll() {
+  const rows = await sql`SELECT id, source, category, "key", fact, ts, created_at FROM aigf_facts ORDER BY ts ASC, created_at ASC`;
+  return rows.map(rowToJson);
 }
 
-// 批量 upsert：id 已存在的跳过（幂等），新的追加落盘。返回统计。
-function appendFacts(list) {
-  ensureDataFile();
-  const existing = new Set(loadAll().map((f) => f.id));
-  const added = [];
-  for (const f of list) {
-    if (existing.has(f.id)) continue;
-    existing.add(f.id);
-    added.push(f);
+// 批量幂等 upsert（与 Worker /facts 同语义）：id 已存在的跳过，新的落库。返回统计。
+// 写腿走 sql.query 参数化——v1.2.0 的 unsafe() 假成功教训，query 通路已被迁移脚本实证真落库。
+async function appendFacts(list) {
+  let added = 0;
+  for (let i = 0; i < list.length; i += INSERT_CHUNK) {
+    const chunk = list.slice(i, i + INSERT_CHUNK);
+    let idx = 0;
+    const placeholders = chunk.map(() => "(" + Array.from({ length: 7 }, () => "$" + (++idx)).join(",") + ")").join(",");
+    const params = chunk.flatMap((f) => [f.id, f.source, f.category, f.key, f.fact, f.ts, f.created_at || Date.now()]);
+    const inserted = await sql.query(
+      `INSERT INTO aigf_facts (id, source, category, "key", fact, ts, created_at) VALUES ${placeholders} ON CONFLICT (id) DO NOTHING RETURNING id`,
+      params
+    );
+    added += inserted.length;
   }
-  if (added.length) {
-    fs.appendFileSync(DATA_FILE, added.map((f) => JSON.stringify(f)).join("\n") + "\n", "utf8");
-  }
-  return { added: added.length, total: existing.size };
+  const total = (await sql`SELECT count(*)::int AS c FROM aigf_facts`)[0].c;
+  return { added, total };
+}
+
+// 整源撤档（v1.614.0 删除通道语义不变，落点换 Neon）
+async function deleteFactsBySource(source) {
+  const gone = await sql`DELETE FROM aigf_facts WHERE source = ${source} RETURNING id`;
+  return gone.length;
 }
 
 function send(res, code, obj) {
@@ -104,7 +118,7 @@ function readBody(req) {
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, "http://" + HOST + ":" + PORT);
   if (req.method === "GET" && url.pathname === "/health") {
-    send(res, 200, { ok: true, version: "1.423.0" });
+    send(res, 200, { ok: true, version: "1.424.0" });
     return;
   }
   // 上游转发（/chat 与 /chatv2 共用）：请求体原样 POST 上游（默认 DeepSeek，
@@ -189,7 +203,7 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (req.method === "POST" && url.pathname === "/facts") {
-    readBody(req).then((body) => {
+    readBody(req).then(async (body) => {
       if (!body || !Array.isArray(body.facts)) {
         send(res, 400, { ok: false, error: "body 需为 {\"facts\":[{source,category,key,fact,ts}]}" });
         return;
@@ -205,8 +219,13 @@ const server = http.createServer((req, res) => {
           bad.push(i);
         }
       });
-      const stat = appendFacts(list);
-      send(res, 200, { ok: true, added: stat.added, total: stat.total, rejected: bad.length });
+      try {
+        const stat = await appendFacts(list);
+        send(res, 200, { ok: true, added: stat.added, total: stat.total, rejected: bad.length });
+      } catch (e) {
+        console.error("[facts] 写库失败:", e.message);
+        send(res, 500, { ok: false, error: "storage error" });
+      }
     });
     return;
   }
@@ -219,22 +238,28 @@ const server = http.createServer((req, res) => {
       send(res, 400, { ok: false, error: "需要 ?source=" });
       return;
     }
-    const all = loadAll();
-    const kept = all.filter((f) => f.source !== source);
-    const removed = all.length - kept.length;
-    ensureDataFile();
-    fs.writeFileSync(DATA_FILE, kept.map((f) => JSON.stringify(f)).join("\n") + (kept.length ? "\n" : ""), "utf8");
-    send(res, 200, { ok: true, removed });
+    deleteFactsBySource(source)
+      .then((removed) => send(res, 200, { ok: true, removed }))
+      .catch((e) => {
+        console.error("[facts] 撤源失败:", e.message);
+        send(res, 500, { ok: false, error: "storage error" });
+      });
     return;
   }
   if (req.method === "GET" && url.pathname === "/profile") {
     // ?since= 增量：只回 ts >= since 的事实（首次全量不传 since）
     const since = Number(url.searchParams.get("since")) || 0;
-    const all = loadAll();
-    const facts = since ? all.filter((f) => (f.ts || 0) >= since) : all;
     // model 声明（v1.676.0 连接测试补模型 key 验证）：与 Worker /profile 同形，presence
     // 布尔不回 key 本体，探针一次请求同验四件事；老客户端忽略该字段零影响
-    send(res, 200, { ok: true, count: facts.length, facts, model: !!process.env.DEEPSEEK_KEY });
+    loadAll()
+      .then((all) => {
+        const rows = since ? all.filter((f) => (f.ts || 0) >= since) : all;
+        send(res, 200, { ok: true, count: rows.length, facts: rows, model: !!process.env.DEEPSEEK_KEY });
+      })
+      .catch((e) => {
+        console.error("[facts] 读库失败:", e.message);
+        send(res, 500, { ok: false, error: "storage error" });
+      });
     return;
   }
   if (req.method === "GET" && url.pathname === "/fetch") {
@@ -298,7 +323,12 @@ const server = http.createServer((req, res) => {
 
 if (require.main === module) {
   server.listen(PORT, HOST, () => {
-    console.log("[aigf-bridge] listening on http://" + HOST + ":" + PORT + "  data: " + DATA_FILE);
+    console.log("[aigf-bridge] listening on http://" + HOST + ":" + PORT + "  storage: " + (sql ? "neon:aigf_facts" : "DATABASE_URL 缺失（facts 路由将 500）"));
+    if (sql) {
+      sql`SELECT count(*)::int AS c FROM aigf_facts`
+        .then((r) => console.log("[aigf-bridge] neon aigf_facts rows = " + r[0].c))
+        .catch((e) => console.error("[aigf-bridge] neon 连接失败: " + e.message));
+    }
   });
 }
 

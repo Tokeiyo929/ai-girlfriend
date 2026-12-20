@@ -6,12 +6,7 @@
   "workers_dev": true,
   "routes": [
     { "pattern": "aigf.tuqingyu.xyz", "custom_domain": true }
-  ],
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "aigf-facts",
-      "database_id": "fccffd6f-e59c-400f-a961-ddab14ee8d9b"
-    }
   ]
+  // 2026-12-20 起事实账本住 Neon aigf_facts（DATABASE_URL secret，与本地 bridge/server.js
+  // 同库同表）。D1 binding aigf-facts 已摘除；远端 D1 数据保留未删，可随时回退。
 }
