@@ -6,6 +6,13 @@ struct LibraryView: View {
     @State private var disconnecting = false
     @State private var results = [Fact]()
 
+    private struct Search: Equatable {
+        var query: String
+        var updated: Date?
+        var plans: [Plan]
+        var notes: [Fact]
+    }
+
     var body: some View {
         List {
             if query.isEmpty {
@@ -55,8 +62,9 @@ struct LibraryView: View {
             }
         }
         .searchable(text: $query, prompt: "搜索本机记录和已同步资料")
-        .task(id: query) {
-            guard !query.isEmpty else { results = []; return }
+        .task(id: Search(query: query, updated: model.state.updated, plans: model.state.plans, notes: model.state.notes)) {
+            results = []
+            guard !query.isEmpty else { return }
             do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
             let rows = model.state.notes + model.openPlans.map(\.reference) + model.facts
             let search = query

@@ -1,7 +1,7 @@
 name: Zhixu iOS
 on:
   push:
-    branches: [codex/ios-assistant, main]
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read

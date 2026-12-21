@@ -5,7 +5,17 @@ final class Assistant {
     enum Area: Hashable { case today, ask, library }
     enum Panel: Identifiable {
         case connect, plan(Plan), note(Fact), detail(Fact), source(String), history, agenda
-        var id: String { String(describing: self) }
+        var id: String {
+            switch self {
+            case .connect: "connect"
+            case .plan(let plan): "plan-\(plan.id)"
+            case .note(let note): "note-\(note.id)"
+            case .detail(let fact): "detail-\(fact.id)"
+            case .source(let source): "source-\(source)"
+            case .history: "history"
+            case .agenda: "agenda"
+            }
+        }
     }
 
     var area = Area.today
@@ -86,8 +96,8 @@ final class Assistant {
             try Task.checkCancellation()
             if !testing { try AccessCode.save(value) }
             try await vault.cache(rows)
-            let retry = review != nil && !working
-            stop()
+            let retry = !hasAccess && review != nil && !working
+            if retry { stop() }
             pin = value
             hasAccess = true
             facts = rows
@@ -111,6 +121,7 @@ final class Assistant {
             try await vault.cache([])
             if !testing { try AccessCode.save(nil) }
             pin = ""
+            draft = ""
             hasAccess = false
             facts = []
             answer = nil
@@ -197,12 +208,12 @@ final class Assistant {
     }
 
     func saveNote(_ text: String, id: String) {
-        stop()
+        if candidates.contains(where: { $0.id == id }) { stop() }
         state.notes.removeAll { $0.id == id }
         state.notes.insert(.note(text, id: id), at: 0)
         persist()
         panel = nil
-        draft = ""
+        if review == nil && !working { draft = "" }
         area = .library
     }
 
@@ -211,13 +222,13 @@ final class Assistant {
         var failed = false
         do { try await Reminders.schedule(item) }
         catch { item.notify = false; Reminders.cancel(item.id); failed = true }
-        stop()
+        if candidates.contains(where: { $0.id == item.id.uuidString }) { stop() }
         state.plans.removeAll { $0.id == item.id }
         state.plans.insert(item, at: 0)
         persist()
         if case .plan = panel {
             panel = nil
-            draft = ""
+            if review == nil && !working { draft = "" }
             area = .today
         }
         if failed { error = "待办已保存，提醒未开启。请检查通知权限和提醒时间。" }
@@ -225,7 +236,7 @@ final class Assistant {
 
     func deletePlan(_ plan: Plan) {
         Reminders.cancel(plan.id)
-        stop()
+        if candidates.contains(where: { $0.id == plan.id.uuidString }) { stop() }
         state.plans.removeAll { $0.id == plan.id }
         persist()
     }

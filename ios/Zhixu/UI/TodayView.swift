@@ -50,7 +50,7 @@ struct TodayView: View {
                             .font(.subheadline)
                     }
                     if plans.isEmpty {
-                        Button("添加第一件事", systemImage: "plus.circle") { model.panel = .plan(Plan(title: "")) }
+                        Button("添加待办", systemImage: "plus.circle") { model.panel = .plan(Plan(title: "")) }
                             .frame(maxWidth: .infinity, alignment: .leading).frame(minHeight: 44)
                     }
                     ForEach(plans.prefix(3)) { item in
@@ -61,7 +61,7 @@ struct TodayView: View {
                 if !model.hasAccess {
                     Button { model.connect() } label: {
                         HStack(spacing: 14) {
-                            Image(systemName: "link.circle.fill").font(.title)
+                            Image(systemName: "link.circle.fill").font(.title).foregroundStyle(Style.tint)
                             VStack(alignment: .leading, spacing: 5) {
                                 Text("连接我的数据").font(.headline)
                                 Text("用 MyFood、足迹和更多资料生成个人回顾。")
@@ -72,6 +72,22 @@ struct TodayView: View {
                         }.paper()
                     }.buttonStyle(.plain)
                 } else {
+                    if let record = model.facts.first(where: {
+                        !model.state.excluded.contains($0.source) && !["social", "contact", "body"].contains($0.category)
+                    }) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack {
+                                Text("最近记录").font(.headline)
+                                Spacer()
+                                Button("个人简报", systemImage: "sparkles") {
+                                    model.submit("从最近的记录里整理一份个人简报，列出值得跟进的事")
+                                }.font(.subheadline).disabled(model.working)
+                            }
+                            Button { model.panel = .detail(record) } label: {
+                                FactRow(row: record)
+                            }.buttonStyle(.plain)
+                        }.paper()
+                    }
                     Suggestions()
                 }
             }.padding(18)

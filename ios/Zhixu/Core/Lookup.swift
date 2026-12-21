@@ -10,13 +10,14 @@ enum Lookup {
         ("style", ["穿","衣","搭配","鞋","裤","外套"]),
         ("blog", ["博客","写过","文章"]),
         ("note", ["笔记","随手记","记过","想法"]),
-        ("task", ["今天","安排","日程","计划","待办","提醒","要做","优先"])
+        ("task", ["安排","日程","计划","待办","提醒","要做","优先"])
     ]
 
     // 资料不交给远程向量库。先按日期和主题过滤，再用连续词组给候选打分。
     static func references(for question: String, in rows: [Fact], now: Date = .now) -> [Fact] {
         let query = String(question.lowercased().prefix(300))
-        let categories = Set(topics.filter { topic in topic.1.contains { query.contains($0) } }.map(\.0))
+        var categories = Set(topics.filter { topic in topic.1.contains { query.contains($0) } }.map(\.0))
+        if categories.isEmpty && query.contains("今天") { categories.insert("task") }
         let music = ["歌","音乐","听过"].contains { query.contains($0) }
         let broad = ["总结","回顾","概览","近况","最近","关于我","了解我","简报"].contains { query.contains($0) }
         let tokens = query.components(separatedBy: .punctuationCharacters.union(.whitespacesAndNewlines))
@@ -29,6 +30,7 @@ enum Lookup {
         let days = query.contains("本周") ? calendar.dateInterval(of: .weekOfYear, for: now) :
             query.contains("本月") ? calendar.dateInterval(of: .month, for: now) :
             query.contains("上周") ? calendar.dateInterval(of: .weekOfYear, for: now.addingTimeInterval(-7 * 86400)) : nil
+        let names = Set(rows.map(\.source)).filter { query.contains(Fact.label($0).lowercased()) }
         var hits = [(Int, Fact)]()
         for row in rows {
             if let days, !(days.start..<days.end).contains(row.date) { continue }
@@ -36,7 +38,7 @@ enum Lookup {
             let match = pairs.reduce(0) { $0 + (value.contains($1) ? 6 : 0) }
             let byCategory = categories.contains(row.category)
             let byMusic = music && row.key.hasPrefix("music:")
-            let byName = query.contains(Fact.label(row.source).lowercased())
+            let byName = names.contains(row.source)
             let general = broad && categories.isEmpty && !music && !["contact","social"].contains(row.category)
             guard match > 0 || byCategory || byMusic || byName || general else { continue }
             var score = match + (byCategory ? 5 : 0) + (byMusic ? 12 : 0) + (byName ? 4 : 0)
@@ -47,7 +49,7 @@ enum Lookup {
         hits.sort { $0.0 == $1.0 ? $0.1.ts > $1.1.ts : $0.0 > $1.0 }
         var picked = [Fact]()
         var sources = Set<String>()
-        if broad {
+        if broad && categories.isEmpty && names.isEmpty && !music {
             for (_, row) in hits where sources.insert(row.source).inserted {
                 picked.append(row)
                 if picked.count == 8 { return picked }

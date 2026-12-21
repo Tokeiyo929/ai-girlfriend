@@ -14,4 +14,6 @@ SDK 与 watchers 向 bridge 推送事实。Node 和 Cloudflare Worker 共用校�
 
 ## 设计依据
 
+应用入口参考 [Apple Food Truck](https://github.com/apple/sample-food-truck/blob/3954a769e99f3cc53297d94f2b960ceb2665b3d6/App/App.swift)，在 App 持有状态并注入页面。引用交互参考 [Open WebUI](https://github.com/open-webui/open-webui/blob/8f8ff29b4c6e869049ccc915b2d73ab5ff3f03d4/src/lib/components/chat/Messages/Citations.svelte)，点击编号查看对应快照，仅允许打开当前回答中有效的编号。
+
 参考 [Muse](https://apps.apple.com/us/app/id6760173601) 的个人数据授权和 [小豆](https://apps.apple.com/cn/app/id6815582077) 的自然语言助理交互。构建参照本地 MyFood 项目，使用 SwiftUI、iOS 17 和 macOS 上的无签名设备包。工作流只保留 Actions 产物。

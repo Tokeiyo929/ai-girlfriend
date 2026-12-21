@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 @main @MainActor
 struct ZhixuApp: App {
@@ -11,6 +12,7 @@ struct ZhixuApp: App {
             return
         }
         #endif
+        UNUserNotificationCenter.current().delegate = ForegroundNotifications.shared
         _model = State(initialValue: Assistant())
     }
 

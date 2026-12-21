@@ -13,6 +13,10 @@ struct CoreTests {
         precondition(Plan.parse("今天有什么安排") == nil)
         precondition(Plan.parse("添加待办 取快递")?.due == nil)
         precondition(Plan.parse("明早 9 点提醒我开会")?.title == "开会")
+        let evening = Plan.parse("明晚八点二十分提醒我打电话")!
+        precondition(evening.title == "打电话" && calendar.component(.hour, from: evening.due!) == 20)
+        precondition(calendar.component(.minute, from: evening.due!) == 20)
+        precondition(Plan.parse("下午两点半提醒我取件")?.title == "取件")
         let row = Fact(id: "1", source: "myfood", category: "food", key: "food:a", fact: "酸汤鱼", ts: 3000)
         let old = Fact(id: "2", source: "myfood", category: "food", key: "food:a", fact: "旧口味", ts: 1000)
         let notes = (1...20).map { Fact.note("想法 \($0)") }
