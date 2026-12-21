@@ -28,9 +28,13 @@ async function call(env, action, params, request) {
   const res = await request("https://" + host + "/?" + query, {
     method: "POST", headers, redirect: "manual", signal: AbortSignal.timeout(8000)
   });
-  if (!res.ok) throw new Error("SMS service unavailable");
-  const result = await res.json();
-  if (result.Code !== "OK" || result.Success !== true) throw new Error("SMS request rejected");
+  const result = await res.json().catch(() => null);
+  if (!res.ok || result?.Code !== "OK" || result.Success !== true) {
+    // 只记录服务错误码。响应正文、请求地址和供应商提示可能包含凭据或手机号。
+    const code = /^[A-Za-z][A-Za-z_.:-]{1,64}$/.test(result?.Code || "") ? result.Code : "Unknown";
+    console.warn("SMS provider", action, res.status, code);
+    throw new Error("SMS request rejected");
+  }
   return result.Model;
 }
 
