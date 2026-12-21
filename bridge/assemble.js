@@ -1,12 +1,5 @@
 "use strict";
-// 系统提示词拼装（v1.423.0 拼装上云）：buildPayload 的块合成从小程序端上云——小程序只产
-// 原料（core 永不裁 + 有序 softs + 已成形 history），bridge /chatv2 在服务端按 token 预算
-// 拼出 system，再转发上游。Node bridge 与 Worker 都直接复用本文件，避免两条运行时出现口径漂移。
-// 沿袭 v1.182.0（SillyTavern World Info budget 对齐）：core 永不裁，softs 按传入顺序
-// （=buildPayload 既定优先级）累加，装不下整块放弃绝不截半块——宁可少注入一块，不炸一次请求。
-// token 估算不求精确：CJK（含日文假名/韩文）按 0.7 token/字、其余按 0.3 token/字符，
-// 与小程序 utils/budget.js 的 estimateTokens 同口径（memory.js 客户端注入上限也用它）。
-// Worker 通过相对 import 复用这份纯函数，修改这里会同时影响两条运行时。
+// Node 和 Worker 共用上下文预算。保留 core，按顺序尝试放入完整的资料片段。
 
 const DEFAULT_SYS_BUDGET = 16000;
 

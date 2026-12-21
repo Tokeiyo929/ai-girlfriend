@@ -1,10 +1,4 @@
-# 他的档案 · 项目接入手册
-
-给其他个人项目接入「他的档案」用。接完效果：那边的数据变化自动流进 AI 女友小雅，聊天时按话题注入，她能答上关于你的真实问题。
-
-**只推真实数据，一个字不许编。** 她宁可说「我不知道」，也不能说编的东西。
-
----
+# 知序数据接入手册
 
 ## 一、通用：SDK 用法（Node 脚本项目）
 
@@ -119,41 +113,6 @@ console.log("[aigf] travel pushed:", facts.length);
 ```
 
 挂钩点已挂：`create_trip.py` 的 `build_trip` 末尾调 `notify_aigf()`（subprocess 模板，失败不影响主流程）。
-
-## 五、health-log 接入（已接入）
-
-数据源：手机 `wx.storage` 的 `body_records`（`{id, date, time, region, symptom, createTime}`），零云端。PC 拿不到，只能手机局域网直推。
-
-已落地：health-log 查看页底部「同步他的档案」入口（`miniprogram/utils/aigf.js` + `pages/view/view.js`），点开弹窗填 bridge 地址（记住在 storage，默认 `http://127.0.0.1:8787`），全量聚合成事实直推；老版本分区代码由小程序自己迁移后再聚合。
-
-做法要点（health-log 内已实现，参考）：
-
-1. bridge 用局域网模式起：`node D:/GitHub/ai-girlfriend/bridge/server.js --lan`（只调试时开，注意隐私）。
-2. 手机填电脑局域网 IP（如 `http://192.168.1.5:8787`），开发者工具里可用默认 `http://127.0.0.1:8787`；开发者工具需开「不校验合法域名」。
-3. 点击同步时把全量记录转事实直推（`wx.request` POST `/facts`）：
-
-```js
-// region 中文标签从 utils/body.js 的分区表取（code → 中文名）
-const records = require("../../utils/store").load();
-const byRegion = {};
-records.forEach((r) => { (byRegion[r.region] = byRegion[r.region] || []).push(r); });
-const facts = Object.entries(byRegion).map(([code, list]) => {
-  const recent = list.slice().sort((a, b) => (b.createTime || 0) - (a.createTime || 0))[0];
-  return {
-    source: "healthlog", category: "body", key: "body:" + code,
-    fact: `他的${labelOf(code)}记过${list.length}次不舒服，最近一次${recent.date}，说的是「${recent.symptom}」`,
-    ts: recent.createTime,
-  };
-});
-wx.request({
-  url: bridgeBase + "/facts", method: "POST",
-  data: { facts }, fail: () => wx.showToast({ title: "bridge 未连上", icon: "none" }),
-});
-```
-
-`/facts` 幂等：同一 region 的同一句话重复推不重复存；记录变了 fact 变了才会追加新现状。
-
----
 
 ## 已接入（参考成品）
 

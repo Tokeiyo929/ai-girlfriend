@@ -49,7 +49,8 @@ function guardUrl(raw) {
     return "bad url";
   }
   if (u.protocol !== "http:" && u.protocol !== "https:") return "only http(s)";
-  const h = (u.hostname || "").toLowerCase();
+  const h = u.hostname.toLowerCase().replace(/\.$/, "");
+  if (u.username || u.password) return "bad url";
   if (!h || h === "localhost" || h.endsWith(".local") || h.endsWith(".internal")) return "private host";
   // IPv4 私段/环回/链路本地；IPv6 环回/私段粗筛
   const m = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
@@ -59,8 +60,59 @@ function guardUrl(raw) {
       return "private host";
     }
   }
-  if (h === "::1" || h === "[::1]" || h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80")) return "private host";
+  if (h.startsWith("[") && /^\[(?:::|f[cd]|fe[89ab])/i.test(h)) return "private host";
   return null;
 }
 
-module.exports = { htmlToText, guardUrl, MAX_TEXT };
+// 超时覆盖响应体，每一跳都校验目标。Node 和 Worker 使用相同的读取上限。
+async function fetchArticle(target, request = fetch) {
+  const error = (message, status = 502) => ({ status, data: { ok: false, error: message } });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    for (let hop = 0; hop <= 1; hop++) {
+      const deny = guardUrl(target);
+      if (deny) return error(deny, 400);
+      const res = await request(target, {
+        redirect: "manual",
+        signal: controller.signal,
+        headers: {
+          "user-agent": "Mozilla/5.0 (compatible; aigf-bridge/1.431.0; +https://tuqingyu.xyz)",
+          accept: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5"
+        }
+      });
+      if (!res.ok) {
+        if (res.body) await res.body.cancel();
+        const location = res.headers.get("location");
+        if (res.status < 300 || res.status >= 400 || !location) return error("http " + res.status);
+        target = new URL(location, target).href;
+        continue;
+      }
+      let html = "";
+      if (res.body) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let size = 0;
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          size += value.byteLength;
+          if (size > 512 * 1024) {
+            await reader.cancel();
+            return error("article too large", 413);
+          }
+          html += decoder.decode(value, { stream: true });
+        }
+        html += decoder.decode();
+      }
+      return { status: 200, data: { ok: true, text: htmlToText(html) } };
+    }
+    return error("too many redirects");
+  } catch {
+    return error("fetch error");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+module.exports = { htmlToText, guardUrl, MAX_TEXT, fetchArticle };

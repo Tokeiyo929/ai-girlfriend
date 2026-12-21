@@ -1,8 +1,6 @@
-# bridge：他的档案·真实数据接入 + 聊天纯转发/拼装
+# 知序数据服务
 
-把其他个人项目产生的「关于他的真实事实」推送进 AI 女友小程序。那边更新数据就自动流过来（SDK 推送式，不是一次性导入，也不是定时拉取）。v1.422.0 起兼**聊天转发轨**：小程序包里不再带 DeepSeek key，聊天请求经 bridge `/chat` 原样转发上游、响应（含 SSE 流）原样回传。v1.423.0 起兼**拼装口 `/chatv2`**：主聊天只发原料（core+softs+messages），bridge 按 token 预算拼出 system 再转发上游——Node 与 Worker 共用 `assemble.js`，修改拼装逻辑只需部署 bridge。
-
-铁律：**零虚构**——只存 SDK 推来的事实，一个字不编；**只增不改**——同 key 的新事实追加并存（mem0 新算法语义），小程序端注入时每 key 取最新；**本地私有**——数据文件 `data/`（已 gitignore）只在本机，server 只绑 `127.0.0.1`；**key 不落包**——模型 key 只住 Worker secret / 本地 env。
+SDK 和采集脚本写入事实。iPhone 在本机按来源与键选取最新内容。模型密钥只配置在服务端。
 
 ## 运行（双轨）
 
@@ -12,13 +10,13 @@
 
 ```sh
 cd bridge/worker
-wrangler secret put AIGF_PIN        # 访问密码，需要与小程序的客户端配置匹配
+wrangler secret put AIGF_PIN        # 访问密码，需要与用户在 iPhone 输入的访问码匹配
 wrangler secret put DEEPSEEK_KEY    # DeepSeek key（v1.422.0 起聊天转发用，包里没有）
 wrangler secret put DATABASE_URL    # Neon 连接串（账本住 aigf_facts，与本地 server.js 同库）
 wrangler deploy                     # 路由已在 wrangler.jsonc（D1 binding 已摘除）
 ```
 
-**本地 server（备/调试）**：只绑本机，免鉴权（facts 账本同样走 Neon：`DATABASE_URL` 取 env，缺省自动读 `D:/GitHub/MyFood/.env`，缺失则启动横幅明示 facts 路由将 500）：
+**本地服务**默认只监听本机，免鉴权。首次运行先执行 `npm ci --prefix bridge`。档案功能需要显式设置环境变量 `DATABASE_URL`，新库按 [schema.sql](worker/schema.sql) 初始化。缺少连接串时档案接口返回 500，聊天和健康检查仍可用。连接生产库时，本地推送与撤档也会直接修改生产数据。
 
 ```sh
 DEEPSEEK_KEY=sk-xxx node bridge/server.js          # 默认 http://127.0.0.1:8787；聊天转发需 key
@@ -31,15 +29,17 @@ node bridge/server.js --lan    # 绑 0.0.0.0，供真机局域网调试（注意
 
 API（两端同构）：
 
-- `POST /facts` body `{"facts":[{source,category,key,fact,ts}]}` → `{ok,added,total,rejected}`；同一 `(source,key,fact)` 重复推送幂等
-- `GET /profile?since=` → `{ok,count,facts}`（首次不传 since 全量）
-- `POST /chat`（v1.422.0）body 为 DeepSeek/OpenAI `chat/completions` 请求原样转发，响应原样回传（`stream:true` 走 SSE 增量）——翻译/照片描述/记忆提炼等小口用
+- `POST /facts` 接收 `{"facts":[{source,category,key,fact,ts}]}`，返回 `{ok,added,total,rejected}`。两端的 `total` 都是当前表中记录总数。同一 `(source,key,fact)` 重复推送幂等。
+- `GET /profile?since=` 返回 `{ok,count,facts,model}`。首次不传 since 取全量，增量包含时间等于 since 的记录。
+- `DELETE /facts?source=` 撤销指定来源，来源名为 1 到 40 个字符，返回 `{ok,removed}`。
+- `GET /fetch?url=` 提取文章正文，最多跟随一次重定向。总超时为 10 秒，响应体上限 512 KiB。
+- `POST /chat`（v1.422.0）body 为 DeepSeek/OpenAI `chat/completions` 请求原样转发，响应原样回传（`stream:true` 走 SSE 增量），供兼容客户端使用
 - `POST /chatv2`（v1.423.0）body `{model,stream,temperature,effort,sysBudget,ingredients:{core,softs,messages}}` → 服务端 `assemble.js` 按 token 预算拼 system（core 永不裁、softs 整块装不下就整块放弃）后转发上游，响应原样回传（含 SSE）——主聊天用；`ingredients/sysBudget` 拼装完即弃不透传上游
 - `GET /health` → `{ok,version}`
 
 公网 `/facts`、`/profile`、`/chat`、`/chatv2`、`/fetch` 需请求头 `X-Pin: <AIGF_PIN>`；`/health` 免鉴权；本地 server 全部免鉴权。
 
-`category` 枚举对齐小程序组卷：`body`身体 / `food`饮食 / `travel`足迹 / `work`工作 / `social`朋友 / `blog`作品 / `style`穿搭 / `contact`联络人 / `misc`近况兜底。
+`category` 枚举：`body`身体 / `food`饮食 / `travel`足迹 / `work`工作 / `social`朋友 / `blog`作品 / `style`穿搭 / `contact`联络人 / `misc`近况兜底。
 
 ## SDK（宿主项目接入）
 
@@ -58,14 +58,10 @@ await aigf.flush(); // 返回 false = 没送出去；失败退避重试，重试
 
 事实三铁律：零虚构（必须来自宿主项目真实数据）；自包含（一句第三人称能读懂的陈述，不写项目内行话/id）；幂等安心（同 fact 推一万遍只存一遍）。
 
-## 小程序端
-
-公网 bridge 地址和默认 PIN 已内置。开发者工具本地调试可在 storage 设置 `aigf_bridge_base` 为 `http://127.0.0.1:8787`，公网部署时通过 `AIGF_PIN` 控制鉴权。在档案页点「从服务端重建」会携带 X-Pin 请求完整档案。v1.180.0 起增量同步：本地有档案时带 `?since=<上次水位>` 只拉新数据（水位=上次返回的最大 ts，非客户端时钟），落库统一 `mergeProfile` 按 factId 幂等合并；清空档案连水位一起清，下次自动回全量。v1.181.0 起聊天页 onShow 自动同步：距上次自动拉取 ≥6h 且本地已有档案才发增量请求。事实落在 storage，聊天时 `hisData.js` 按最近消息对词表检索，命中卷才注入。
-
 ## 各项目接入
 
 - **已接入**：Neon 库十三表（MyFood foods/quotes/ingredients/categories/music、contacts 族记、friends 好友、outfits 穿搭全家、resume 履历、track_points 轨迹按天聚合）由 `bridge/watchers/push-neon.mjs` 全量幂等推送，默认推公网：`AIGF_PIN=xxx node bridge/watchers/push-neon.mjs`（`--local` 切推本地 server；`--foods|--quotes|--ingredients|--categories|--contacts|--friends|--outfits|--garments|--outfit-garments|--outfit-inspirations|--music|--resume|--tracks` 只推指定表）。blog（`create_post.py` 发布时挂钩）与 travel-articles（`create_trip.py` 建程时挂钩）是事件驱动自动推。
-- **未接入**（health-log）：接入手册见 `bridge/HANDBOOK.md`，含可照抄的推送模板与挂钩点。
+- 新来源接入手册见 `bridge/HANDBOOK.md`，含可照抄的推送模板与挂钩点。
 
 ## 自动新鲜度（Neon 十三表定时推）
 

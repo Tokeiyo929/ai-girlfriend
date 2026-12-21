@@ -1,34 +1,17 @@
-# AI 女友架构
+# 知序架构
 
-## 运行路径
+唯一客户端为 ios/Zhixu。SwiftUI 使用一个环境中的 Assistant 管理导航、数据与请求生命周期。
 
-```mermaid
-flowchart LR
-  Page[微信页面] --> Session[会话与消息用例]
-  Page --> Flow[聊天编排 chatFlow]
-  Session --> Flow
-  Flow --> Rules[档案、记忆、检索、天气等模块]
-  Page --> AI[流式请求 ai]
-  AI --> Bridge[Node bridge 或 Cloudflare Worker]
-  Bridge --> LLM[模型 API]
-```
+- Core 仅依赖 Foundation。Fact 用来源和业务键选最新版本，空键回退到记录 ID。Lookup 先按日期过滤，再用主题、词组和时间排序。Plan 解析中文待办。Workspace 保存本地状态。
+- App 在主线程发布界面变化，检索与快照去重在后台执行。取消和切换权限会使过期请求失效。
+- Services 负责钥匙串、本地通知、文件保护和 HTTPS。Vault 串行原子写入，通过版本号丢弃过期保存。资料快照与本地状态分开，普通编辑不重写全部档案。
+- UI 分今日、助理、资料库。提醒和笔记均先确认，模型回复不直接触发操作。应用只调用 GET /profile 和 POST /chatv2。全量刷新可识别服务端撤销的资料。
+- Debug/TestDriver 仅参与调试构建，使用 URLProtocol、临时目录和合成记录。tests/simulator.sh 驱动真实模拟器截屏。Release 使用独立的 iphoneos 构建。
 
-- `miniprogram/pages/` 管微信事件、页面状态和渲染。聊天页持有消息列表与流式请求状态，通过 `setData` 更新消息窗口。
-- `miniprogram/application/` 收拢可独立测试的操作。`chatSession` 负责发送、引用、重试和续写的状态转换，`messageComposer` 构造消息，`chatLifecycle` 处理用户消息后的结算，`handoffs` 与 `searchSession` 管页面交接和搜索历史。
-- `miniprogram/utils/` 存放聊天编排、规则和数据模块。新调用直接引用实现文件，例如 `chatFlow` 直接调用 `hisData`、`historySearch` 和 `memory`。
-- `miniprogram/platform/` 封装微信同步存储、HTTP 和文件系统。计时使用 JavaScript 自带 API。
+## 服务和数据来源
 
-## 聊天请求
+SDK 与 watchers 向 bridge 推送事实。Node 和 Cloudflare Worker 共用校验、SQL、提示词拼装及正文读取逻辑。数据库保留历史记录。SDK 和服务沿用现有名称以兼容接入项目。手机不持有数据库或模型密钥。
 
-`chatFlow.buildPayload` 生成 `ingredients`，包含身份和实时数据组成的 `core`、按优先级排序的 `softs`，以及最近的 `messages`。最近消息从历史尾部读取，跳过失败回复，达到上下文数量后结束。聊天记录检索仍可访问整个会话历史。每轮读取一次档案和当前天气，档案摘要与文章检索共用去重后的档案，天气描述与温度问答共用当前天气。
+## 设计依据
 
-`ai.chatStream` 把原料发给 `POST /chatv2`。Node bridge 与 Cloudflare Worker 共用 `bridge/shared/chat.js` 和 `bridge/assemble.js`，统一校验并按 token 预算装配上下文，再透传模型 SSE。翻译、识图、记忆提炼和摘要经同一请求模块的 `complete` 调用 `POST /chat`。模块统一解析 HTTP 状态与模型响应。主聊天保留已有的流式片段，空响应可以回退整段请求，图片被拒绝时可以改用文字上下文。模型密钥由 bridge 管理。
-
-## 数据与维护
-
-- 消息和草稿用本地存储。退出聊天页和清空聊天时，由页面与会话用例处理正在运行的请求和定时器。
-- 情绪、记忆、档案和天气由对应模块读写。设置只持久化用户偏好，bridge 地址、模型、密钥和人设提示词由运行配置提供。旧红包、转账记录按原消息文本显示，历史消息和本地存储键无需迁移。
-- 外部项目通过 `POST /facts` 推送事实，小程序用 `GET /profile?since=…` 增量同步。事实清洗和幂等 ID 规则集中在 `bridge/shared/facts.js`。
-- 修改聊天或事实协议时，运行共享契约和两条运行时的接线测试。删除旧入口前检查页面注册、模板绑定、模块引用和历史记录读取。
-
-在仓库根目录运行 `npm --prefix test test`，验证平台适配、bridge、聊天规则和页面会话流程。
+参考 [Muse](https://apps.apple.com/us/app/id6760173601) 的个人数据授权和 [小豆](https://apps.apple.com/cn/app/id6815582077) 的自然语言助理交互。构建参照本地 MyFood 项目，使用 SwiftUI、iOS 17 和 macOS 上的无签名设备包。工作流只保留 Actions 产物。

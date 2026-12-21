@@ -1,8 +1,0 @@
-{
-  "navigationBarTitleText": "心动相册",
-  "navigationBarBackgroundColor": "@navProfileBg",
-  "navigationBarTextStyle": "@navProfileTxt",
-  "backgroundColor": "@navProfileBg",
-  "enablePullDownRefresh": true,
-  "usingComponents": {}
-}
