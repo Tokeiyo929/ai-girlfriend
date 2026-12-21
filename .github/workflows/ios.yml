@@ -51,3 +51,4 @@ jobs:
           node-version: 24
       - run: npm ci --prefix bridge --ignore-scripts
       - run: node tests/bridge-contract.js
+      - run: node tests/sms-login.mjs

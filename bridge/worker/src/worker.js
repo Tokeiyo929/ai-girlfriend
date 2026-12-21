@@ -3,13 +3,15 @@ import { assemble } from "../../assemble.js";
 import { isFactRoute, handleFacts } from "../../shared/factStore.js";
 import { toUpstreamBody } from "../../shared/chat.js";
 import { fetchArticle } from "../../shared/fetchText.js";
+import { owner, smsReady } from "./ownerLogin.js";
+export { OwnerLogin } from "./ownerLogin.js";
 
-const VERSION = "1.432.0";
+const VERSION = "2.0.0";
 const DEEPSEEK_CHAT = "https://api.deepseek.com/chat/completions";
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json; charset=utf-8" },
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
   });
 
 function checkPin(request, env) {
@@ -20,6 +22,16 @@ function checkPin(request, env) {
     return { err: json({ error: "未授权" }, 401) };
   }
   return {};
+}
+
+async function checkLogin(request, env) {
+  // 迁移前只允许原有访问码。配置单一机主后，即使短信服务配置缺失，也不能降级到旧登录。
+  if (env.OWNER_PHONE === undefined) return checkPin(request, env);
+  if (!smsReady(env)) return { err: json({ ok: false }, 503) };
+  const auth = request.headers.get("Authorization");
+  if (!auth) return { err: json({ ok: false }, 401) };
+  const res = await owner(env).fetch("https://owner/session", { headers: { Authorization: auth } });
+  return res.ok ? {} : { err: res };
 }
 
 // 同一 isolate 按连接串复用 Neon 客户端。
@@ -44,8 +56,17 @@ export function createWorker(getSql = neonSql) {
       return json({ ok: true, version: VERSION });
     }
 
+    if (url.pathname === "/auth/status" && request.method === "GET") {
+      return json({ sms: env.OWNER_PHONE !== undefined });
+    }
+
+    if (["/auth/send", "/auth/verify", "/auth/logout"].includes(url.pathname) && request.method === "POST") {
+      if (!smsReady(env)) return json({ ok: false }, 503);
+      return owner(env).fetch(request);
+    }
+
     if (isFactRoute(request.method, url)) {
-      const { err } = checkPin(request, env);
+      const { err } = url.pathname === "/facts" ? checkPin(request, env) : await checkLogin(request, env);
       if (err) return err;
       const body = request.method === "POST" ? await request.json().catch(() => null) : null;
       const result = await handleFacts(getSql(env), request.method, url, body, !!env.DEEPSEEK_KEY);
@@ -53,7 +74,7 @@ export function createWorker(getSql = neonSql) {
     }
 
     if (request.method === "POST" && (url.pathname === "/chat" || url.pathname === "/chatv2")) {
-      const { err } = checkPin(request, env);
+      const { err } = await checkLogin(request, env);
       if (err) return err;
       if (typeof env.DEEPSEEK_KEY !== "string" || !env.DEEPSEEK_KEY) {
         return json({ error: "DEEPSEEK_KEY missing" }, 500);
@@ -86,7 +107,7 @@ export function createWorker(getSql = neonSql) {
     }
 
     if (url.pathname === "/fetch" && request.method === "GET") {
-      const { err } = checkPin(request, env);
+      const { err } = await checkLogin(request, env);
       if (err) return err;
       const result = await fetchArticle(url.searchParams.get("url"));
       return json(result.data, result.status);

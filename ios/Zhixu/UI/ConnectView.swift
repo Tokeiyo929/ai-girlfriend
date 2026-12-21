@@ -3,6 +3,14 @@ import SwiftUI
 struct ConnectView: View {
     @Environment(Assistant.self) private var model
     @State private var code = ""
+    @State private var phone = ""
+    @FocusState private var typingCode: Bool
+
+    private var number: String {
+        var digits = phone.filter { $0.isASCII && $0.isNumber }
+        if digits.count == 13 && digits.hasPrefix("86") { digits.removeFirst(2) }
+        return digits.count == 11 && digits.hasPrefix("1") ? "+86" + digits : ""
+    }
 
     var body: some View {
         Form {
@@ -15,17 +23,61 @@ struct ConnectView: View {
                 Text("只有确认发送时，问题和勾选的片段才会经服务交给 DeepSeek。联系人和朋友默认不参与检索。")
             }
             Section {
-                SecureField("个人访问码", text: $code)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                if model.canRetryProfile {
+                    Text("验证已通过，资料尚未同步完成。")
+                    Button("重试同步") { Task { await model.sync() } }
+                } else if let sms = model.smsLogin {
+                    if sms {
+                        HStack {
+                            Text("+86").foregroundStyle(.secondary)
+                            TextField("手机号", text: $phone)
+                                .textContentType(.telephoneNumber).keyboardType(.phonePad)
+                                .onChange(of: number) { code = ""; model.connectionError = nil }
+                        }
+                        HStack {
+                            TextField("6 位验证码", text: $code)
+                                .textContentType(.oneTimeCode).keyboardType(.numberPad)
+                                .focused($typingCode)
+                                .onChange(of: code) {
+                                    code = String(code.filter { $0.isASCII && $0.isNumber }.prefix(6))
+                                }
+                            TimelineView(.periodic(from: .now, by: 1)) { clock in
+                                let wait = max(0, Int(ceil(model.resendAt.timeIntervalSince(clock.date))))
+                                Button(wait > 60 ? "稍后再试" : wait > 0 ? "\(wait) 秒后重发" : "获取验证码") {
+                                    code = ""
+                                    Task {
+                                        await model.sendCode(to: number)
+                                        typingCode = model.sentTo == number
+                                    }
+                                }.buttonStyle(.borderless).disabled(number.isEmpty || wait > 0)
+                            }
+                        }
+                        if model.sentTo == number && !number.isEmpty {
+                            Text("验证码已发送，5 分钟内有效。").font(.footnote).foregroundStyle(.secondary)
+                        }
+                    } else {
+                        SecureField("个人访问码", text: $code)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    }
+                    Button("登录并同步") {
+                        typingCode = false
+                        Task { await model.sync(code: code, phone: sms ? number : nil) }
+                    }.disabled(sms ? number.isEmpty || code.count != 6 :
+                                  code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                } else if model.connectionError != nil {
+                    Button("重试") { Task { await model.checkLoginMethod() } }
+                } else {
+                    ProgressView("正在检查登录方式")
+                }
+                if model.syncing { ProgressView("请稍候") }
                 if let error = model.connectionError { Text(error).foregroundStyle(.red) }
-                Button {
-                    Task { await model.sync(code: code) }
-                } label: {
-                    if model.syncing { ProgressView("正在连接") } else { Text("连接并同步") }
-                }.disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             } header: { Text("aigf.tuqingyu.xyz") }
-              footer: { Text("使用数据服务的访问码。验证成功后存入本机钥匙串。") }
+              footer: {
+                  Text(model.smsLogin == true ? "仅限机主手机号登录。验证后，会话保存在本机钥匙串，下次自动登录。" :
+                       "验证成功后，登录凭据保存在本机钥匙串。")
+              }
         }
+        .task { await model.checkLoginMethod() }
         .navigationTitle("连接我的数据")
         .toolbar { Button("取消") { model.panel = nil } }
         .disabled(model.syncing).interactiveDismissDisabled(model.syncing)

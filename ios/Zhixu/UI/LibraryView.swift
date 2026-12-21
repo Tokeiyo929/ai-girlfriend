@@ -46,9 +46,9 @@ struct LibraryView: View {
                     } header: { Text("已同步来源") }
                       footer: { Text("点进来源可控制助理能否检索。已关闭的来源仍可在资料库查看。") }
                     Section {
-                        Button("重新输入访问码") { model.connect() }
+                        Button("重新登录") { model.connect() }
                         Button("断开连接", role: .destructive) { disconnecting = true }
-                            .confirmationDialog("断开后会移除访问码、本机同步副本和问答历史。随手记和待办会保留。", isPresented: $disconnecting, titleVisibility: .visible) {
+                            .confirmationDialog("断开后会移除登录凭据、本机同步副本和问答历史。随手记和待办会保留。", isPresented: $disconnecting, titleVisibility: .visible) {
                                 Button("断开并清除", role: .destructive) { Task { await model.disconnect() } }
                             }
                     }.disabled(model.syncing)

@@ -30,6 +30,9 @@ final class Assistant {
     var hasAccess = false
     var error: String?
     var connectionError: String?
+    var smsLogin: Bool?
+    var sentTo: String?
+    var resendAt = Date.distantPast
     var draft = ""
     var review: String?
     var candidates = [Fact]()
@@ -81,20 +84,53 @@ final class Assistant {
 
     func connect() {
         connectionError = nil
+        smsLogin = nil
         panel = .connect
     }
 
-    func sync(code: String? = nil) async {
+    func checkLoginMethod() async {
+        connectionError = nil
+        do { smsLogin = try await bridge.usesSMS() }
+        catch { if !Task.isCancelled { connectionError = "无法获取登录方式，请检查网络。" } }
+    }
+
+    func sendCode(to phone: String) async {
+        guard !syncing, resendAt <= .now else { return }
+        syncing = true
+        connectionError = nil
+        defer { syncing = false }
+        do {
+            try await bridge.sendCode(phone: phone)
+            sentTo = phone
+            resendAt = .now.addingTimeInterval(60)
+        } catch {
+            if case Bridge.Failure.throttled(let wait) = error {
+                resendAt = .now.addingTimeInterval(Double(wait))
+            }
+            connectionError = (error as? Bridge.Failure)?.errorDescription ?? "发送失败，请检查网络。"
+        }
+    }
+
+    func sync(code: String? = nil, phone: String? = nil) async {
         guard !syncing else { return }
         syncing = true
         connectionError = nil
         defer { syncing = false }
-        let value = (code ?? pin).trimmingCharacters(in: .whitespacesAndNewlines)
         do {
+            let value: String
+            if let phone, let code {
+                value = try await bridge.login(phone: phone, code: code)
+                // 一次性验证码已核销。先保存会话，即使下载失败也能直接重试同步。
+                if !testing { try AccessCode.save(value) }
+                pin = value
+                sentTo = nil
+            } else {
+                value = (code ?? pin).trimmingCharacters(in: .whitespacesAndNewlines)
+            }
             let profile = try await bridge.profile(pin: value)
             let rows = await Task.detached { Fact.current(profile.facts) }.value
             try Task.checkCancellation()
-            if !testing { try AccessCode.save(value) }
+            if !testing && phone == nil && code != nil { try AccessCode.save(value) }
             try await vault.cache(rows)
             let retry = !hasAccess && review != nil && !working
             if retry { stop() }
@@ -107,9 +143,25 @@ final class Assistant {
             if retry { submit(draft) }
             if profile.model == false { error = "资料已同步，服务端尚未启用模型。" }
         } catch {
-            let message = (error as? Bridge.Failure)?.errorDescription ?? "连接未完成。请检查网络和访问码，本机已有记录不受影响。"
+            if case Bridge.Failure.unauthorized = error, code == nil || phone != nil {
+                expireSession()
+                return
+            }
+            let message = (error as? Bridge.Failure)?.errorDescription ?? "连接未完成。请检查网络后重试，本机记录不受影响。"
             if case .connect = panel { connectionError = message } else { self.error = message }
         }
+    }
+
+    var canRetryProfile: Bool { !hasAccess && pin.hasPrefix("session:") }
+
+    private func expireSession() {
+        stop()
+        hasAccess = false
+        pin = ""
+        facts = []
+        answer = nil
+        if !testing { try? AccessCode.save(nil) }
+        connect()
     }
 
     func disconnect() async {
@@ -118,6 +170,7 @@ final class Assistant {
         defer { syncing = false }
         do {
             stop()
+            let old = pin
             try await vault.cache([])
             if !testing { try AccessCode.save(nil) }
             pin = ""
@@ -129,6 +182,9 @@ final class Assistant {
             state.history = []
             state.excluded = Workspace().excluded
             persist()
+            do { try await bridge.logout(old) }
+            catch Bridge.Failure.unauthorized { }
+            catch { self.error = "已清除本机资料。网络未连通，下次登录会使旧会话失效。" }
         } catch { self.error = "清理未完成，请重试。" }
     }
 
@@ -172,7 +228,7 @@ final class Assistant {
     func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard review != nil, !text.isEmpty, !working else { return }
-        guard hasAccess else { connectionError = nil; panel = .connect; return }
+        guard hasAccess else { connect(); return }
         working = true
         let current = generation
         let sources = selected
@@ -191,6 +247,7 @@ final class Assistant {
                 candidates = []
             } catch {
                 if current == generation {
+                    if case Bridge.Failure.unauthorized = error { expireSession(); return }
                     self.error = (error as? Bridge.Failure)?.errorDescription ?? "请求失败，请检查网络后重试。"
                 }
             }

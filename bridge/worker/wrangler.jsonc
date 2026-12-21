@@ -4,6 +4,10 @@
   "compatibility_date": "2026-09-28",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
+  "durable_objects": {
+    "bindings": [{ "name": "LOGIN", "class_name": "OwnerLogin" }]
+  },
+  "migrations": [{ "tag": "owner-login-v1", "new_sqlite_classes": ["OwnerLogin"] }],
   "routes": [
     { "pattern": "aigf.tuqingyu.xyz", "custom_domain": true }
   ]

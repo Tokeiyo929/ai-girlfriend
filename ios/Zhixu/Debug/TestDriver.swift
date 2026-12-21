@@ -8,10 +8,28 @@ private final class Fixture: URLProtocol {
 
     override func startLoading() {
         let url = request.url!
-        let profile = url.path == "/profile"
-        let status = request.value(forHTTPHeaderField: "X-Pin") == "test" ? 200 : 403
+        let token = String(repeating: "a", count: 64)
+        precondition(request.value(forHTTPHeaderField: "X-Pin") == nil)
+        var status = 200
+        if !url.path.hasPrefix("/auth/") {
+            precondition(request.value(forHTTPHeaderField: "Authorization") == "Bearer " + token)
+        }
         var data: Data
-        if profile {
+        if url.path == "/auth/status" {
+            data = Data(#"{"sms":true}"#.utf8)
+        } else if url.path == "/auth/send" || url.path == "/auth/logout" {
+            data = Data(#"{"ok":true}"#.utf8)
+        } else if url.path == "/auth/verify" {
+            let stream = request.httpBodyStream ?? InputStream(data: request.httpBody ?? Data())
+            stream.open()
+            var buf = [UInt8](repeating: 0, count: 512)
+            let count = stream.read(&buf, maxLength: buf.count)
+            stream.close()
+            precondition(count > 0)
+            let input = try! JSONDecoder().decode([String:String].self, from: Data(buf.prefix(count)))
+            if input["code"] != "012345" { status = 401 }
+            data = try! JSONEncoder().encode(["token": token])
+        } else if url.path == "/profile" {
             let ts = Int64(Date.now.timeIntervalSince1970 * 1000)
             let rows = [
                 Fact(id: "1", source: "myfood", category: "food", key: "food:a", fact: "喜欢清淡的家常菜，常做番茄炒蛋和清蒸鱼。", ts: ts),
@@ -66,9 +84,12 @@ enum TestDriver {
         await capture("welcome")
         app.connect()
         await capture("connect")
-        await app.sync(code: "wrong")
+        let phone = "+8613000000000"
+        await app.sendCode(to: phone)
+        precondition(app.sentTo == phone && app.resendAt > .now)
+        await app.sync(code: "111111", phone: phone)
         precondition(!app.hasAccess && app.connectionError != nil)
-        await app.sync(code: "test")
+        await app.sync(code: "012345", phone: phone)
         precondition(app.facts.count == 4 && app.hasAccess)
         try? await Task.sleep(for: .seconds(1))
         app.submit("明天下午3点提醒我整理出行清单")

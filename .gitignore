@@ -1,7 +1,8 @@
 node_modules/
 bridge/data/
 bridge/worker/.dev.vars
-bridge/worker/.wrangler/
+.wrangler/
+.dev.vars*
 .env
 *.key
 *.ipa
