@@ -1408,6 +1408,7 @@ Page({
         const files = res.tempFiles || [];
         if (!files.length) return;
         const pending = [];
+        let dropped = 0; // 拷贝失败没落盘的张数（v1.685.0）
         for (const f of files) {
           // 按 fileType 分流落盘：图片原图直存，视频走 chooseMedia 返回文件直拷
           const info = f.fileType === "video" ? null : await imageInfo(f.tempFilePath);
@@ -1415,6 +1416,7 @@ Page({
             ? await this.persistChatVideo(f.tempFilePath)
             : await this.persistChatPhoto(f.tempFilePath, info.mime);
           if (saved) pending.push({ kind: f.fileType === "video" ? "video" : "image", path: saved, mime: info && info.mime });
+          else dropped += 1;
           if (version !== this.historyVersion || this.data.streaming) {
             pending.forEach((p) => fsm.unlink({ filePath: p.path, fail() {} }));
             return;
@@ -1424,6 +1426,10 @@ Page({
           wx.showToast({ title: "没存下来", icon: "none" });
           return;
         }
+        // 部分失败诚实点名（v1.685.0，v1.684 相册收藏同族收口）：选 9 张 6 张拷贝失败时旧码
+        // 3 条照发 6 张无声蒸发——用户不知道少的 6 张死在哪（典型：存储配额满），此后每批
+        // 发照都少。全失败走上面的红字；混合成功补点名，不让照发把失败盖掉
+        if (dropped > 0) wx.showToast({ title: dropped + " 张没存下来，其余已发出", icon: "none" });
         let messages = this.messages;
         for (const p of pending) {
           messages = messages.concat(messageComposer.userMedia({ id: "m" + this.msgSeq++, kind: p.kind, path: p.path, imageMime: p.mime, content: p.kind === "video" ? "[视频]" : "", ts: Date.now() }));

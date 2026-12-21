@@ -2773,6 +2773,8 @@ asyncTests.push(async function testRetrieval() {
   // v1.684.0 收藏结果诚实三分支：importFiles 单独计 failed（copyFile fail 不再跟着数没了），
   // onAdd 全失败红字说真相（典型：相册目录 200MB 配额满）/全太大红字点名/混合成功补报没存下来+太大的张数
   ok("gl.import-honest", galjs.indexOf("let failed = 0;") >= 0 && galjs.indexOf("failed += 1;") >= 0 && galjs.indexOf("return { ok, tooBig, failed };") >= 0 && galjs.indexOf("if (ok === 0 && failed > 0) {") >= 0 && galjs.indexOf("一张都没存下来，相册目录可能满了（200MB），删几张再试") >= 0 && galjs.indexOf("张太大（>10MB）没收藏") >= 0 && galjs.indexOf("rest.push(") >= 0 && galjs.indexOf("icon: rest.length ? \"none\" : \"success\"") >= 0, "收藏结果诚实三分支（v1.684.0）：全失败不再静默——loading 收起后一个字不说，用户不知道收藏死在哪，此后每次收藏都无声死掉（典型：相册目录 200MB 配额满）；copyFile fail 单独计 failed 不跟着太大数走没，全失败红字说真相、全太大红字点名张数、混合成功「已收藏 N 张，X 张没存下来，Y 张太大没收藏」不让绿灯盖掉失败——旧码 ok>0 且 tooBig>0 时也只报太大、丢了收藏数，一并修");
+  // v1.685.0 相册批发部分失败诚实点名（v1.684 同族收口）：sendPhoto 逐张持久化失败不再静默蒸发
+  ok("cd.send-honest", require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8").indexOf("let dropped = 0;") >= 0 && require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8").indexOf("else dropped += 1;") >= 0 && require("fs").readFileSync(__dirname + "/../miniprogram/pages/chat/chat.js", "utf8").indexOf("张没存下来，其余已发出") >= 0, "相册批发部分失败诚实点名（v1.685.0，v1.684 相册收藏同族收口）：sendPhoto 逐张拷贝失败旧码只发落盘成功的、失败张数无声蒸发——用户不知道少的几张死在哪（典型：存储配额满），此后每批发照都少；dropped 单独计数，混合成功补红字「N 张没存下来，其余已发出」不让照发盖掉失败，全失败红字「没存下来」零落账口径原样（vd.send 锚不动）");
   // v1.670.0 下拉刷新家族收口（微信收藏页/聊天图片页下拉刷新 同构，朋友圈 v1.303.0 同款三行体）：
   // favorites/gallery 两页开 enablePullDownRefresh + onPullDownRefresh 重读本地账（无网络）——
   // 此前全仓只有 moments 有下拉刷新，收藏/相册下拉无响应是微信标配缺席

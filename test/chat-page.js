@@ -1941,6 +1941,54 @@ async function run() {
   lnkPage.onUnload();
   store.saveHistory(linkBase); // 还原前序账，不把用例种子留给后序用例
 
+  // v1.685.0 相册批发部分失败诚实点名（v1.684 相册收藏同族收口）：选 3 张 2 张拷贝失败时
+  // 旧码 1 条照发 2 张无声蒸发——用户不知道少的 2 张死在哪（典型：存储配额满），此后每批发
+  // 照都少。混合成功补点名「2 张没存下来，其余已发出」；全失败仍走「没存下来」红字零落账
+  const photoToast = global.wx.showToast;
+  const sendToasts = [];
+  global.wx.showToast = ({ title }) => { sendToasts.push(title); };
+  const realChoose = global.wx.chooseMedia;
+  const realCopy = files.copyFile;
+  const baseImg = store.loadHistory().filter((m) => m.role === "user" && m.imgPath && m.content === "").length;
+  store.saveExitPending(null); // 前序用例 requestAi 开局即挂的挂账清掉，防本页 onShow 补回轮占流（streaming true 挡 sendPhoto）
+
+  global.wx.chooseMedia = ({ success }) => success({ tempFiles: [
+    { tempFilePath: "/tmp/p1", fileType: "image" },
+    { tempFilePath: "/tmp/p2", fileType: "image" },
+    { tempFilePath: "/tmp/p3", fileType: "image" }
+  ] });
+  files.copyFile = ({ srcPath, destPath, success, fail }) => {
+    if (srcPath === "/tmp/p2" || srcPath === "/tmp/p3") return fail();
+    savedFiles.add(destPath);
+    success();
+  };
+  const sendPage = openPage();
+  sendPage.sendPhoto("album");
+  await settle(); await settle(); // 落库三个 await 窗（imageInfo/逐张持久化）全走完
+  assert.deepEqual(sendToasts, ["2 张没存下来，其余已发出"], "✕ 部分失败没补点名");
+  assert.equal(store.loadHistory().filter((m) => m.role === "user" && m.imgPath && m.content === "").length - baseImg, 1, "只有落盘成功的 1 张进账，失败 2 张不落账");
+  sendPage.onUnload();
+
+  // 全失败：零落账红字（旧口径原样，vd.send 锚同款「没存下来」）
+  sendToasts.length = 0;
+  files.copyFile = ({ fail }) => fail();
+  global.wx.chooseMedia = ({ success }) => success({ tempFiles: [
+    { tempFilePath: "/tmp/p4", fileType: "image" },
+    { tempFilePath: "/tmp/p5", fileType: "image" }
+  ] });
+  store.saveExitPending(null); // 上一轮 sendPhoto 的 requestAi 开局即挂账清掉，防本页 onShow 补回轮占流
+  const failPage = openPage();
+  failPage.sendPhoto("album");
+  await settle(); await settle();
+  assert.deepEqual(sendToasts, ["没存下来"], "✕ 全失败红字变了");
+  assert.equal(store.loadHistory().filter((m) => m.role === "user" && m.imgPath && m.content === "").length - baseImg, 1, "全失败不新增进账");
+  failPage.onUnload();
+  store.saveExitPending(null); // 本用例两轮 sendPhoto 的 requestAi 开局即挂账也清掉，不把挂账留给收场
+
+  global.wx.chooseMedia = realChoose;
+  files.copyFile = realCopy;
+  global.wx.showToast = photoToast; // 收场撤 mock
+
   console.log("chat-page: pass");
 }
 
