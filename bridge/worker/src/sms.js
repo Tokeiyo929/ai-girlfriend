@@ -26,7 +26,7 @@ async function call(env, action, params, request) {
   headers.authorization = algorithm + " Credential=" + env.ALIBABA_CLOUD_ACCESS_KEY_ID +
     ",SignedHeaders=" + signed + ",Signature=" + signature;
   const res = await request("https://" + host + "/?" + query, {
-    method: "POST", headers, redirect: "error", signal: AbortSignal.timeout(8000)
+    method: "POST", headers, redirect: "manual", signal: AbortSignal.timeout(8000)
   });
   if (!res.ok) throw new Error("SMS service unavailable");
   const result = await res.json();

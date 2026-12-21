@@ -4,13 +4,13 @@ SDK 和采集脚本写入事实。iPhone 在本机按来源与键选取最新内
 
 ## 运行（双轨）
 
-**公网 Worker（主）**：`https://aigf.tuqingyu.xyz`——事实账本存 Neon（`aigf_facts` 表，2026-12-20 从 Cloudflare D1 迁来，与本地 server.js 同库同表），X-Pin 鉴权，手机/电脑随处可同步。源码 `worker/`（`wrangler deploy` 部署，secret `AIGF_PIN` + `DEEPSEEK_KEY` + `DATABASE_URL`；账本 DDL 见 `schema.sql`；写腿 500 行分片 INSERT，单语句 3500 参数在 Postgres 65535 上限内）。
+**公网 Worker（主）**：`https://aigf.tuqingyu.xyz`——事实账本存 Neon（`aigf_facts` 表，2026-12-20 从 Cloudflare D1 迁来，与本地 server.js 同库同表），手机会话与采集凭据分离。源码 `worker/`（`wrangler deploy` 部署，secret `AIGF_PIN` + `DEEPSEEK_KEY` + `DATABASE_URL`；账本 DDL 见 `schema.sql`；写腿 500 行分片 INSERT，单语句 3500 参数在 Postgres 65535 上限内）。
 
 部署（新机/重装）：
 
 ```sh
 cd bridge/worker
-wrangler secret put AIGF_PIN        # 访问密码，需要与用户在 iPhone 输入的访问码匹配
+wrangler secret put AIGF_PIN        # 仅供数据采集脚本使用
 wrangler secret put DEEPSEEK_KEY    # DeepSeek key（v1.422.0 起聊天转发用，包里没有）
 wrangler secret put DATABASE_URL    # Neon 连接串（账本住 aigf_facts，与本地 server.js 同库）
 wrangler deploy                     # 路由已在 wrangler.jsonc（D1 binding 已摘除）
@@ -37,7 +37,18 @@ API（两端同构）：
 - `POST /chatv2`（v1.423.0）body `{model,stream,temperature,effort,sysBudget,ingredients:{core,softs,messages}}` → 服务端 `assemble.js` 按 token 预算拼 system（core 永不裁、softs 整块装不下就整块放弃）后转发上游，响应原样回传（含 SSE）——主聊天用；`ingredients/sysBudget` 拼装完即弃不透传上游
 - `GET /health` → `{ok,version}`
 
-公网 `/facts`、`/profile`、`/chat`、`/chatv2`、`/fetch` 需请求头 `X-Pin: <AIGF_PIN>`；`/health` 免鉴权；本地 server 全部免鉴权。
+公网 `/facts` 只接受采集脚本的 X-Pin。启用短信后，`/profile`、`/chat`、`/chatv2`、`/fetch` 需要 Bearer 会话。公网 `/health` 与 `/auth/status` 免鉴权。本地 server 仅用于受信任的开发环境，不提供短信认证。
+
+## 单机主短信登录
+
+在 [阿里云号码认证](https://dypns.console.aliyun.com/smsServiceOverview) 开通短信认证，使用赠送的登录模板 100001。专用 RAM 用户只授予 `dypns:SendSmsVerifyCode` 和 `dypns:CheckSmsVerifyCode` 两项 Action，Resource 为 `*`。不要使用主账户 AccessKey。
+
+使用 Wrangler 在 Worker 设置 `ALIBABA_CLOUD_ACCESS_KEY_ID`、`ALIBABA_CLOUD_ACCESS_KEY_SECRET` 和已通过审核的 `SMS_SIGN_NAME`。最后设置 `OWNER_PHONE`（+86 和 11 位号码）。这会停用访问码登录。切勿将以上值写入仓库、IPA 或构建日志。部署时保留 LOGIN Durable Object 绑定及其迁移。
+
+- POST /auth/send 和 /auth/verify 接收 JSON 的 phone 字段，核验还需要字符串 code。仅允许预设号码。海外及其他号码不会调用短信供应商。
+- 每次发送至少间隔 60 秒，每 24 小时最多 5 次，验证码 5 分钟失效，每次最多核验 5 次。阿里云仅在 VerifyResult 为 PASS 时通过。同一验证码只能换取一次会话。
+- 单一会话有效期 180 天，服务端只存令牌摘要。POST /auth/logout 立即撤销会话。断网退出时仍会清除本机凭据，下次登录使旧会话失效。
+- 真实发信会按回执计费。CI 使用模拟响应，不发送短信。参考 [发送接口](https://help.aliyun.com/zh/pnvs/api-dypnsapi-2017-05-25-sendsmsverifycode) 和 [核验接口](https://help.aliyun.com/zh/pnvs/api-dypnsapi-2017-05-25-checksmsverifycode)。
 
 `category` 枚举：`body`身体 / `food`饮食 / `travel`足迹 / `work`工作 / `social`朋友 / `blog`作品 / `style`穿搭 / `contact`联络人 / `misc`近况兜底。
 

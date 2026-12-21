@@ -5,7 +5,7 @@
 - Core 仅依赖 Foundation。Fact 用来源和业务键选最新版本，空键回退到记录 ID。Lookup 先按日期过滤，再用主题、词组和时间排序。Plan 解析中文待办。Workspace 保存本地状态。
 - App 在主线程发布界面变化，检索与快照去重在后台执行。取消和切换权限会使过期请求失效。
 - Services 负责钥匙串、本地通知、文件保护和 HTTPS。Vault 串行原子写入，通过版本号丢弃过期保存。资料快照与本地状态分开，普通编辑不重写全部档案。
-- UI 分今日、助理、资料库。提醒和笔记均先确认，模型回复不直接触发操作。应用只调用 GET /profile 和 POST /chatv2。全量刷新可识别服务端撤销的资料。
+- UI 分今日、助理、资料库。提醒和笔记均先确认，模型回复不直接触发操作。应用通过 /auth 系列接口登录，使用 GET /profile 读取资料和 POST /chatv2 提问。全量刷新可识别服务端撤销的资料。
 - Debug/TestDriver 仅参与调试构建，使用 URLProtocol、临时目录和合成记录。tests/simulator.sh 驱动真实模拟器截屏。Release 使用独立的 iphoneos 构建。
 
 ## 服务和数据来源

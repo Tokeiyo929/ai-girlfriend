@@ -27,6 +27,7 @@ env.LOGIN = {
 const worker = createWorker(() => ({ query: () => [] }));
 login.sms = aliyun(env, async (url, opts) => {
   const target = new URL(url);
+  assert.equal(opts.redirect, "manual");
   assert.equal(target.hostname, "dypnsapi.aliyuncs.com");
   const params = target.searchParams;
   assert.equal(params.get("PhoneNumber"), phone.slice(3));
