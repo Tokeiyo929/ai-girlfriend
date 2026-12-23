@@ -4,7 +4,7 @@
 
 ## 安装与使用
 
-1. 从私有仓库 Actions 的 Zhixu iOS 构建下载 zhixu-unsigned，解压外层 ZIP。用自己的 iOS 签名安装 IPA。升级时保持相同的签名团队和应用标识，保留本机资料。
+1. 从私有仓库 [Releases](../../releases) 下载最新版本的 `zhixu-<版本>-unsigned.ipa`（推送 `v*` 标签或手动运行 Zhixu iOS Release 工作流自动发布）。用自己的 iOS 签名安装 IPA。升级时保持相同的签名团队和应用标识，保留本机资料。
 2. 打开「资料库 → 连接我的数据」。短信认证已启用时，输入机主手机号，获取六位登录验证码后点「登录并同步」。验证码有效期 5 分钟。首次登录后使用本机钥匙串自动登录，新设备登录会让旧会话失效。仍显示访问码时，服务端尚未切换到短信模式。
 3. 选择资料来源，开关「允许助理检索」。本机可搜索已同步的资料。需要最新数据时点资料库刷新。
 4. 输入「明天下午3点提醒我开会」或「记下周末去看展」，检查内容后保存。提问时先核对资料，取消不需要的勾选，再确认发送。可以把回答转为待办或随手记。
@@ -15,6 +15,6 @@
 
 ## 开发
 
-用 Xcode 16 或更新版本打开 [Zhixu.xcodeproj](ios/Zhixu.xcodeproj)，选择 Zhixu。构建与模拟器检查见 [工作流](.github/workflows/ios.yml)。服务端使用 Node 24，执行 `npm ci --prefix bridge` 、`node tests/bridge-contract.js` 和 `node tests/sms-login.mjs`。测试只使用合成数据，无需生产凭据。
+用 Xcode 16 或更新版本打开 [Zhixu.xcodeproj](ios/Zhixu.xcodeproj)，选择 Zhixu。构建与模拟器检查见 [工作流](.github/workflows/ios.yml)，发布见 [Release 工作流](.github/workflows/release.yml)：推送 `v1.0.0` 这类标签（或手动运行工作流并填写标签）即可生成未签名 IPA 并发布到 GitHub Releases。服务端使用 Node 24，执行 `npm ci --prefix bridge` 、`node tests/bridge-contract.js` 和 `node tests/sms-login.mjs`。测试只使用合成数据，无需生产凭据。
 
 [架构说明](docs/architecture.md) · [数据服务](bridge/README.md) · [来源接入](bridge/HANDBOOK.md)

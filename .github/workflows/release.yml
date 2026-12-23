@@ -1,0 +1,115 @@
+name: Zhixu iOS Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '发布标签，例如 v1.0.1（必须与已有标签不冲突）'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Resolve release version
+        id: version
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="$REF_NAME"
+          fi
+          TAG="${TAG#refs/tags/}"
+          TAG="${TAG#v}"
+          if ! printf '%s' "$TAG" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?([-.][0-9A-Za-z.-]+)?$'; then
+            echo "标签格式无效：$TAG（示例：v1.0.0）" >&2
+            exit 1
+          fi
+          echo "tag=v$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$TAG" >> "$GITHUB_OUTPUT"
+          echo "ipa=zhixu-$TAG-unsigned.ipa" >> "$GITHUB_OUTPUT"
+
+      - name: Build iPhone app
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          set -eo pipefail
+          xcodebuild -version
+          xcodebuild \
+            -project ios/Zhixu.xcodeproj \
+            -scheme Zhixu \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            build | tee release.log | tail -20
+
+      - name: Package unsigned IPA
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          IPA: ${{ steps.version.outputs.ipa }}
+        run: |
+          set -euo pipefail
+          APP=build/Build/Products/Release-iphoneos/Zhixu.app
+          file "$APP/Zhixu" | grep arm64
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist" | grep -Fx "$VERSION"
+          rm -rf Payload
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry "$IPA" Payload
+          shasum -a 256 "$IPA" | awk '{print $1"  "$2}' > "$IPA.sha256"
+          cat "$IPA.sha256"
+
+      - name: Create GitHub Release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          IPA: ${{ steps.version.outputs.ipa }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          TARGET=""
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TARGET="--target $GITHUB_SHA"
+          fi
+          PRERELEASE=""
+          case "$VERSION" in
+            *-*) PRERELEASE="--prerelease" ;;
+          esac
+          printf '%s\n' \
+            "知序 iOS v$VERSION 未签名 IPA（arm64，需自行使用 iOS 签名工具签名后安装）。" \
+            "" \
+            "升级时请保持与已安装版本相同的签名团队和 Bundle ID（com.tokeiyo929.zhixu），以保留本机资料。" \
+            "校验文件：$IPA.sha256。" > notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$IPA" "$IPA.sha256" --clobber
+          else
+            gh release create "$TAG" "$IPA" "$IPA.sha256" \
+              $TARGET $PRERELEASE \
+              --title "知序 v$VERSION" \
+              --notes-file notes.md
+          fi
+          gh release view "$TAG" --json url --jq .url >> "$GITHUB_STEP_SUMMARY"
+          echo "IPA SHA-256: $(cat "$IPA.sha256")" >> "$GITHUB_STEP_SUMMARY"
