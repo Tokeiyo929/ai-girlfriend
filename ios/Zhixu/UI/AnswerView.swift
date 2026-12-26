@@ -32,7 +32,8 @@ struct AnswerView: View {
             }
             Text(item.question).font(.title2.bold()).textSelection(.enabled)
             VStack(alignment: .leading, spacing: 16) {
-                Label("知序 · DeepSeek", systemImage: "sparkles").font(.caption.bold()).foregroundStyle(Style.tint)
+                Label(item.trace?.first == "MyFood · 直接查询" ? "知序 · MyFood" : "知序 · DeepSeek",
+                      systemImage: "sparkles").font(.caption.bold()).foregroundStyle(Style.tint)
                 Text(linkedAnswer).lineSpacing(6).textSelection(.enabled)
                     .environment(\.openURL, OpenURLAction { url in
                         guard url.scheme == "zhixu", url.host == "citation",

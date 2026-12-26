@@ -36,6 +36,42 @@ function call(name, args) {
 const response = message => Response.json({ choices: [{ message }] });
 
 async function run() {
+  const clock = new Date("2026-12-31T16:15:00Z");
+  const meals = { ...body, messages: [{ role: "user", content: "我昨天吃了什么？" }] };
+  const queries = [];
+  const mealSql = { query: async (stmt, params) => {
+    queries.push(params);
+    assert.match(stmt, /FROM public\.foods/);
+    assert.match(stmt, /jsonb_exists/);
+    return [
+      { id: 1, name: "面", recorded: true, photo: "2026:12:31 12:00:00" },
+      { id: 2, name: "饭", recorded: false, photo: "2026:12:31 19:10:00" },
+      { id: 3, name: "蛋", recorded: true, photo: null }
+    ];
+  } };
+  const recalled = await askAgent({ body: meals, clock, sql: mealSql });
+  assert.deepEqual(queries, [["2026-12-31", "2026:12:31"]]);
+  assert.equal(recalled.data.sources.length, 3);
+  assert.match(recalled.data.content, /中午：面 \[1\]/);
+  assert.match(recalled.data.content, /晚上：饭 \[2\]/);
+  assert.match(recalled.data.content, /仅有当天的新增或更新记录：蛋 \[3\]/);
+  const blocked = await askAgent({ body: { ...meals, excluded: ["myfood"] }, clock, sql: mealSql });
+  assert.match(blocked.data.content, /已关闭/);
+  assert.equal(queries.length, 1);
+  const empty = await askAgent({ body: meals, clock, sql: { query: async () => [] } });
+  assert.match(empty.data.content, /没有找到/);
+  const missing = await askAgent({ body: meals, clock, sql: { query: async () => { throw Error("db"); } } });
+  assert.match(missing.data.content, /查询失败/);
+  const foodRequests = [];
+  const follow = await askAgent({ body: { ...meals, messages: [{ role: "user", content: "昨天吃的适合我吗？" }] },
+    clock, sql: mealSql, key: "mock", request: async (_, opts) => {
+      foodRequests.push(JSON.parse(opts.body));
+      return response(foodRequests.length === 1 ? { tool_calls: [call("food_day", { day: "昨天" })] } : answer);
+    } });
+  assert.equal(follow.status, 200);
+  assert.equal(JSON.parse(foodRequests[1].messages.at(-1).content).items.length, 3);
+  assert.equal(follow.data.sources.length, 4);
+
   const rows = localRecords(body.local, body.timeZone);
   const tools = createTools(rows);
   const query = (name, args) => tools.execute(name, JSON.stringify(args));
@@ -94,7 +130,7 @@ async function run() {
   const result = await (await post(body)).json();
   assert.equal(seen.length, 3);
   assert.deepEqual(seen[0].messages.slice(1), body.messages);
-  assert.equal(seen[0].tools.length, 8);
+  assert.equal(seen[0].tools.length, 9);
   assert.match(seen[0].messages[0].content, /偏好清淡/);
   assert.doesNotMatch(JSON.stringify(seen[0]), /小巷清蒸鱼|王同学/);
   assert.match(seen[1].messages.at(-2).content, /650/);
@@ -173,7 +209,7 @@ async function run() {
     server.close();
     db.close();
   }
-  console.log("agent: pass (direct SQL, 8 tools, Worker + Node, simulated model)");
+  console.log("agent: pass (direct SQL, 9 tools, Worker + Node, simulated model)");
 }
 
 run().catch(error => { console.error(error); process.exitCode = 1; });
