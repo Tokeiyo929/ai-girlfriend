@@ -22,7 +22,6 @@ final class Assistant {
     var panel: Panel?
     var state = Workspace()
     private(set) var tables = [Bridge.Table]()
-    private(set) var directoryUnavailable = false
     var ready = false
     var working = false
     var syncing = false
@@ -33,9 +32,7 @@ final class Assistant {
     var sentTo: String?
     var resendAt = Date.distantPast
     var draft = ""
-    private(set) var fullAccess = true
-    var candidates = [LibraryRecord]()
-    var omitted = Set<String>()
+    private(set) var reference: LibraryRecord?
     var answer: Exchange?
     private var generation = 0
     private var revision = 0
@@ -55,7 +52,6 @@ final class Assistant {
         state.plans.filter { !$0.done }.sorted { ($0.due ?? .distantFuture) < ($1.due ?? .distantFuture) }
     }
 
-    var selected: [LibraryRecord] { candidates.filter { !omitted.contains($0.id) } }
     var sources: [String] { Set(tables.map(\.source)).sorted() }
     var context: [Exchange] { state.context(endingAt: answer?.id) }
 
@@ -64,12 +60,6 @@ final class Assistant {
             if !testing { pin = AccessCode.read() ?? "" }
             hasAccess = !pin.isEmpty
             state = try await vault.load(Workspace.self, from: "workspace.json") ?? Workspace()
-            if state.sourcePolicyVersion == nil {
-                // 旧版创建时自动关闭了联系人和朋友。保留其他手动设置。
-                if state.excluded == ["contactapp", "friendsapp"] { state.excluded = [] }
-                state.sourcePolicyVersion = 2
-                persist()
-            }
             try await vault.removeLegacyCache()
             ready = true
             if hasAccess { await sync() }
@@ -133,15 +123,7 @@ final class Assistant {
             } else {
                 value = (code ?? pin).trimmingCharacters(in: .whitespacesAndNewlines)
             }
-            let directory: Bridge.Directory
-            do {
-                directory = try await bridge.directory(pin: value)
-                directoryUnavailable = false
-            } catch Bridge.Failure.unavailable(404) where value.hasPrefix("session:") && (phone != nil || code == nil) {
-                // 短信会话已经签发。旧版服务仍支持手选问答，不能因此反复要求验证码。
-                directory = Bridge.Directory(tables: [], model: true)
-                directoryUnavailable = true
-            }
+            let directory = try await bridge.directory(pin: value)
             try Task.checkCancellation()
             if !testing && phone == nil && code != nil { try AccessCode.save(value) }
             pin = value
@@ -167,7 +149,7 @@ final class Assistant {
     var canRetryConnection: Bool { !hasAccess && pin.hasPrefix("session:") }
 
     private func expireSession(resumeQuestion: Bool = false) {
-        stop(keepSelection: resumeQuestion)
+        stop(keepReference: resumeQuestion)
         hasAccess = false
         pin = ""
         tables = []
@@ -191,7 +173,6 @@ final class Assistant {
             answer = nil
             state.updated = nil
             state.history = []
-            state.excluded = Workspace().excluded
             persist()
             do { try await bridge.logout(old) }
             catch Bridge.Failure.unauthorized { }
@@ -199,10 +180,14 @@ final class Assistant {
         } catch { self.error = "清理未完成，请重试。" }
     }
 
-    func setAllowed(_ allowed: Bool, for source: String) {
+    func askAbout(_ row: LibraryRecord) {
+        guard !working else { return }
         stop()
-        if allowed { state.excluded.remove(source) } else { state.excluded.insert(source) }
-        persist()
+        panel = nil
+        area = .ask
+        answer = nil
+        reference = row
+        draft = "结合这条资料，有哪些值得注意的地方？"
     }
 
     func submit(_ input: String) {
@@ -218,21 +203,11 @@ final class Assistant {
             panel = .note(.note(text, remember: prefix == "记住"))
             return
         }
-        stop()
+        stop(keepReference: input == draft)
         if area != .ask { answer = nil }
         area = .ask
         draft = question
         send()
-    }
-
-    func selectFragments(record: LibraryRecord? = nil) {
-        guard !working else { return }
-        if area != .ask || record != nil { answer = nil }
-        area = .ask
-        fullAccess = false
-        let rows = record.map { [$0] } ?? (state.notes + state.plans.map(\.reference))
-        candidates = rows.filter { !state.excluded.contains($0.source) }
-        omitted = record == nil ? Set(candidates.map(\.id)) : []
     }
 
     func browse(table: String, query: String, offset: Int) async throws -> Bridge.Page {
@@ -244,69 +219,51 @@ final class Assistant {
         }
     }
 
-    func send() {
+    private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !working else { return }
         guard hasAccess else { connect(sendAfterLogin: true); return }
-        if fullAccess && directoryUnavailable { selectFragments(); return }
         working = true
         let current = generation
-        let sources = selected
+        let record = reference
         let workspace = state
         let turns = context
-        let useTools = fullAccess
         job = Task {
             guard current == generation else { return }
             defer { if current == generation { working = false } }
             do {
-                let item: Exchange
-                if useTools {
-                    item = try await bridge.ask(text, context: turns, workspace: workspace, pin: pin)
-                } else {
-                    let response = try await bridge.answer(text, sources: sources, pin: pin)
-                    item = Exchange(question: text, answer: response, sources: sources)
-                }
+                let item = try await bridge.ask(text, context: turns, workspace: workspace, reference: record, pin: pin)
                 guard current == generation else { return }
                 answer = item
                 state.history.insert(item, at: 0)
                 state.history = Array(state.history.prefix(80))
                 persist()
                 draft = ""
-                clearSelection()
+                reference = nil
             } catch {
                 if current == generation {
                     if case Bridge.Failure.unauthorized = error { expireSession(resumeQuestion: true); return }
-                    if case Bridge.Failure.unavailable(404) = error, useTools {
-                        self.error = "服务端尚未更新到支持工具查询的版本。可切换为手选片段。"
-                        return
-                    }
                     self.error = (error as? Bridge.Failure)?.errorDescription ?? "请求失败，请检查网络后重试。"
                 }
             }
         }
     }
 
-    func stop(keepSelection: Bool = false) {
+    func stop(keepReference: Bool = false) {
         generation += 1
         job?.cancel()
         job = nil
         working = false
-        if !keepSelection { clearSelection() }
-    }
-
-    private func clearSelection() {
-        fullAccess = true
-        omitted = []
-        candidates = []
+        if !keepReference { reference = nil }
     }
 
     func saveNote(_ text: String, id: String, remember: Bool = false) {
-        if fullAccess || candidates.contains(where: { $0.id == id }) { stop() }
+        if reference?.id == id { stop() }
         state.notes.removeAll { $0.id == id }
         state.notes.insert(.note(text, id: id, remember: remember), at: 0)
         persist()
         panel = nil
-        if fullAccess && !working { draft = "" }
+        if reference == nil && !working { draft = "" }
         area = .library
     }
 
@@ -315,13 +272,13 @@ final class Assistant {
         var failed = false
         do { try await Reminders.schedule(item) }
         catch { item.notify = false; Reminders.cancel(item.id); failed = true }
-        if candidates.contains(where: { $0.id == item.id.uuidString }) { stop() }
+        if reference?.id == item.id.uuidString { stop() }
         state.plans.removeAll { $0.id == item.id }
         state.plans.insert(item, at: 0)
         persist()
         if case .plan = panel {
             panel = nil
-            if fullAccess && !working { draft = "" }
+            if reference == nil && !working { draft = "" }
             if item.exchangeID == nil { area = .today }
         }
         if failed { error = "待办已保存，提醒未开启。请检查通知权限和提醒时间。" }
@@ -329,7 +286,7 @@ final class Assistant {
 
     func deletePlan(_ plan: Plan) {
         Reminders.cancel(plan.id)
-        if candidates.contains(where: { $0.id == plan.id.uuidString }) { stop() }
+        if reference?.id == plan.id.uuidString { stop() }
         state.plans.removeAll { $0.id == plan.id }
         persist()
     }

@@ -95,7 +95,10 @@ struct AnswerView: View {
         switch item.trace?.first {
         case "MyFood · 直接查询": "知序 · MyFood"
         case "足迹 · 直接查询": "知序 · 足迹"
-        case "行程 · 直接查询": "知序 · 行程"
+        case "行程 · 直接查询":
+            if item.sources.contains(where: { $0.source == "track" }) {
+                item.sources.contains(where: { $0.source == "travelarticles" }) ? "知序 · 足迹和行程" : "知序 · 足迹"
+            } else { "知序 · 行程" }
         default: "知序 · DeepSeek"
         }
     }

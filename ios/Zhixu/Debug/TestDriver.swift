@@ -34,7 +34,7 @@ private final class Fixture: URLProtocol {
         } else if url.path == "/records" {
             data = Data(#"{"records":[{"id":"foods:1","source":"myfood","category":"foods","text":"清蒸鱼","ts":0}]}"#.utf8)
         } else {
-            precondition(url.path == "/assistant" || url.path == "/chatv2")
+            precondition(url.path == "/assistant")
             let stream = request.httpBodyStream ?? InputStream(data: request.httpBody ?? Data())
             stream.open()
             var buffer = [UInt8](repeating: 0, count: 16000)
@@ -42,22 +42,19 @@ private final class Fixture: URLProtocol {
             stream.close()
             precondition(count > 0)
             let body = String(decoding: buffer.prefix(count), as: UTF8.self)
-            if url.path == "/assistant" {
-                let query = try! JSONSerialization.jsonObject(with: Data(buffer.prefix(count))) as! [String: Any]
-                let messages = query["messages"] as! [[String: String]]
-                precondition(query["allSources"] as? Bool == true && (query["excluded"] as! [String]).isEmpty)
-                precondition(body.contains("带相机") && body.contains("整理出行清单"))
-                if messages.count == 1 {
-                    precondition(!body.contains("清蒸鱼"))
-                } else {
-                    precondition(messages.count == 3 && messages[1]["role"] == "assistant")
-                    precondition(messages[1]["content"]!.contains("买鱼"))
-                }
-                data = Data(#"{"content":"{\"answer\":\"今晚可以做清蒸鱼 [1]。\",\"steps\":[\"买鱼\",\"准备配菜\"]}","sources":[{"id":"1","source":"myfood","category":"food","text":"喜欢清淡的家常菜，常做清蒸鱼。","ts":1750514400000}],"scope":["myfood","contactapp","tasks","local"],"trace":["可查 7 条","搜索 · 命中 2 条"]}"#.utf8)
+            let query = try! JSONSerialization.jsonObject(with: Data(buffer.prefix(count))) as! [String: Any]
+            let messages = query["messages"] as! [[String: String]]
+            precondition(query["allSources"] as? Bool == true && (query["excluded"] as! [String]).isEmpty)
+            precondition(body.contains("带相机") && body.contains("整理出行清单"))
+            if let reference = query["reference"] as? [String: Any] {
+                precondition(reference["id"] as? String == "note1" && messages.count == 1)
+            } else if messages.count == 1 {
+                precondition(!body.contains("清蒸鱼"))
             } else {
-                precondition(body.contains("带相机") && !body.contains("整理出行清单") && !body.contains("清蒸鱼"))
-                data = Data(#"{"choices":[{"message":{"content":"清蒸鱼 [1]。"}}]}"#.utf8)
+                precondition(messages.count == 3 && messages[1]["role"] == "assistant")
+                precondition(messages[1]["content"]!.contains("买鱼"))
             }
+            data = Data(#"{"content":"{\"answer\":\"今晚可以做清蒸鱼 [1]。\",\"steps\":[\"买鱼\",\"准备配菜\"]}","sources":[{"id":"1","source":"myfood","category":"food","text":"喜欢清淡的家常菜，常做清蒸鱼。","ts":1750514400000}],"scope":["myfood","contactapp","tasks","local"],"trace":["可查 7 条","搜索 · 命中 2 条"]}"#.utf8)
         }
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: data)
@@ -134,7 +131,7 @@ enum TestDriver {
         app.saveNote("周末去河边散步，记得带相机。", id: "note1")
         app.area = .today
         app.submit("晚餐吃什么？")
-        precondition(app.area == .ask && app.working && app.fullAccess && app.candidates.isEmpty)
+        precondition(app.area == .ask && app.working && app.reference == nil)
         app.submit("重复点击")
         precondition(app.draft == "晚餐吃什么？")
         while app.working { try? await Task.sleep(for: .milliseconds(50)) }
@@ -147,14 +144,12 @@ enum TestDriver {
         precondition(app.working)
         while app.working { try? await Task.sleep(for: .milliseconds(50)) }
         precondition(app.answer?.parentID == firstID && app.context.count == 2)
-        app.draft = "晚餐吃什么？"
-        app.selectFragments()
-        precondition(!app.working && !app.fullAccess && app.candidates.count == 3)
-        app.omitted.remove("note1")
-        await capture("manual")
-        app.send()
+        app.askAbout(app.state.notes[0])
+        precondition(!app.working && app.reference?.id == "note1")
+        await capture("reference")
+        app.submit(app.draft)
         while app.working { try? await Task.sleep(for: .milliseconds(50)) }
-        precondition(app.fullAccess && app.answer?.parentID == nil && app.state.history.count == 3)
+        precondition(app.reference == nil && app.answer?.parentID == nil && app.state.history.count == 3)
         app.panel = .history
         await capture("history")
         app.panel = nil
@@ -166,13 +161,13 @@ enum TestDriver {
         await app.disconnect()
         precondition(app.tables.isEmpty && app.state.history.isEmpty && app.draft.isEmpty && !app.hasAccess)
         precondition(app.openPlans.count == 2 && app.state.notes.count == 1)
-        app.selectFragments(record: app.state.notes[0])
+        app.askAbout(app.state.notes[0])
         app.draft = "带什么？"
-        app.send()
-        guard case .connect(true) = app.panel else { fatalError("missing login for selection") }
+        app.submit(app.draft)
+        guard case .connect(true) = app.panel else { fatalError("missing login for question") }
         await app.sync(code: "012345", phone: phone)
         while app.working { try? await Task.sleep(for: .milliseconds(50)) }
-        precondition(app.answer?.sources.map(\.id) == ["note1"] && app.state.history.count == 1)
+        precondition(app.answer?.question == "带什么？" && app.state.history.count == 1 && app.reference == nil)
         await app.disconnect()
         await capture("done")
     }

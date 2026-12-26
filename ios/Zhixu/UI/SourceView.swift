@@ -14,17 +14,13 @@ struct SourceView: View {
 
     var body: some View {
         List {
-            Section {
-                Toggle("允许助理检索", isOn: Binding(get: { !model.state.excluded.contains(source) },
-                                               set: { model.setAllowed($0, for: source) }))
-                if source == "local" {
-                    Button("新建随手记", systemImage: "plus") { model.panel = .note(.note("")) }
-                } else if source == "tasks" {
-                    Button("管理全部待办") { model.panel = .agenda }
-                } else if source == "history" {
-                    Button("管理问答历史") { model.panel = .history }
-                }
-            } footer: { Text("关闭后不再用于新问题。以前的回答及引用可在问答历史中删除。") }
+            if source == "local" {
+                Button("新建随手记", systemImage: "plus") { model.panel = .note(.note("")) }
+            } else if source == "tasks" {
+                Button("管理全部待办") { model.panel = .agenda }
+            } else if source == "history" {
+                Button("管理问答历史") { model.panel = .history }
+            }
             if !rows.isEmpty {
                 Section("全部记录") {
                     ForEach(rows) { row in

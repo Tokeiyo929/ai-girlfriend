@@ -32,8 +32,8 @@ struct TodayView: View {
                 .clipShape(.rect(cornerRadius: 26))
 
                 VStack(spacing: 12) {
-                    if model.working || !model.fullAccess {
-                        Button(model.working ? "查看回答进度" : "继续手选资料", systemImage: "arrow.right.circle") {
+                    if model.working || model.reference != nil {
+                        Button(model.working ? "查看回答进度" : "继续提问", systemImage: "arrow.right.circle") {
                             model.area = .ask
                         }.frame(minHeight: 44)
                     } else {
@@ -85,7 +85,7 @@ struct TodayView: View {
                             Image(systemName: "chevron.right").font(.caption.bold())
                         }.paper()
                     }.buttonStyle(.plain)
-                } else if model.fullAccess {
+                } else if model.reference == nil {
                     Suggestions()
                 }
             }.padding(18)

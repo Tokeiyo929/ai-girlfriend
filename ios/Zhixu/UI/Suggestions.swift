@@ -5,10 +5,10 @@ struct Suggestions: View {
 
     private var prompts: [(String, String)] {
         var rows = [("sun.horizon", "结合我的待办，今天先做什么？")]
-        let sources = Set(model.sources).subtracting(model.state.excluded)
+        let sources = Set(model.sources)
         if sources.contains("myfood") { rows.append(("fork.knife", "对比我的回购评价，晚餐吃什么？")) }
         if sources.contains("track") { rows.append(("map", "我昨天去哪了？")) }
-        if !model.state.history.isEmpty && !model.state.excluded.contains("history") {
+        if !model.state.history.isEmpty {
             rows.append(("clock", "之前聊过哪些计划？对照待办看看还有什么没做"))
         }
         if model.area == .ask && !sources.isEmpty { rows.append(("text.book.closed", "从最近的记录里整理一份个人简报")) }

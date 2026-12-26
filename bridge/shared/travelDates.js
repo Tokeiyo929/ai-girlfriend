@@ -1,21 +1,27 @@
 "use strict";
 
 const { resolveDay } = require("./day");
+const { regionFor, endpointMatcher, visitDates } = require("./regions");
 
 const definition = { type: "function", function: {
   name: "travel_dates",
-  description: "按国家或城市查行程中的交通日期和路线。国家通过到访城市目录关联，日期是行程记录日期，不能推算跨夜的到达时间。",
+  description: "按国家或城市查询旅行日期。按国家检索时还会核对已开启的历史足迹。区分定位日期和交通日期，不能仅凭返程推算到达日期。",
   parameters: { type: "object", properties: {
     destination: { type: "string", minLength: 1, maxLength: 60, description: "一个国家或城市的名称" }
   }, required: ["destination"], additionalProperties: false }
 } };
 
-function destinationQuestion(text) {
-  const q = text.replace(/[\s，。？?！!]/g, "").replace(/(?:呢|啊|来着)$/, "");
+function destinationQuestion(messages) {
+  const clean = text => text.replace(/[\s，。？?！!]/g, "");
+  const q = clean(messages.at(-1).content).replace(/(?:呢|啊|来着)$/, "");
   const when = "(?:什么时候|啥时候|哪一年|哪年|哪天|几月几号|几月份|几月)";
   const first = new RegExp("^(?:请)?(?:帮我查一下|帮我查查|查一下|还记得)?我?(?:是)?" + when +
     "(?:去|到)(?:过|了|的)?([^的]{1,60}?)(?:的|旅游的|旅行的)?$").exec(q);
   const last = new RegExp("^我?(?:去|到)(?:过|了)?(.{1,60}?)(?:的时间|那次|那趟)?(?:是|是在)?" + when + "(?:去的|的)?$").exec(q);
+  const follow = clean(messages.at(-1).content).match(/^那?(.{1,60}?)呢$/);
+  if (follow && regionFor(follow[1]) && messages.length >= 3 && destinationQuestion(messages.slice(0, -2))) {
+    return follow[1];
+  }
   return first?.[1] || last?.[1];
 }
 
@@ -25,24 +31,18 @@ function city(endpoint) {
 
 // Join the city directory to both endpoints. Outbound, domestic and return
 // legs can be attached to different journals or have no journal at all.
-async function travelDates(files, destination, sources) {
-  if (typeof destination !== "string" || !destination.trim() || destination.length > 60) return { error: "请提供国家或城市名" };
-  destination = destination.trim();
-  let journeys, cities;
-  try {
-    const [routes, directory] = await Promise.all([files.journeys(), files.cities?.()]);
-    journeys = routes.journeys;
-    cities = directory?.cities ?? [];
-    if (!Array.isArray(journeys) || !Array.isArray(cities)) throw Error();
-  } catch { return { error: "行程资料暂时无法读取，不能据此判断是否去过。" }; }
+function journeyDates(journeys, cities, destination, region, sources) {
   const names = new Set(cities.filter(c => c?.country === destination && typeof c.name === "string").map(c => c.name));
   names.add(destination);
+  const inside = endpointMatcher(region);
   const legs = [];
   for (const [index, row] of journeys.entries()) {
     const from = city(row?.from), to = city(row?.to);
-    if (typeof from !== "string" || typeof to !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(row.date) ||
-        !resolveDay(row.date) || (!names.has(from) && !names.has(to))) continue;
-    const kind = !names.has(from) ? "前往" : !names.has(to) ? "离开" : "境内";
+    if (typeof from !== "string" || typeof to !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(row.date) || !resolveDay(row.date)) continue;
+    const origin = names.has(from) || inside(row.from);
+    const target = names.has(to) || inside(row.to);
+    if (!origin && !target) continue;
+    const kind = !origin ? "前往" : !target ? "离开" : "境内";
     const mode = { flight: "航班", bus: "巴士", train: "火车", ferry: "渡轮" }[row.mode] || "行程";
     legs.push({ index, date: row.date, from, to, kind, mode });
   }
@@ -53,16 +53,62 @@ async function travelDates(files, destination, sources) {
     const ref = sources.push({ id: "journeys:" + index, source: "travelarticles", category: "journeys", text, ts: 0 });
     return { ...leg, ref };
   });
-  return { destination, items };
+  return items;
 }
 
-function describeDates({ destination, items }) {
+function dates({ start, end }) {
+  return start === end ? start : start + " 至 " + end;
+}
+
+async function travelDates({ files, sql, timeZone }, destination, sources) {
+  if (typeof destination !== "string" || !destination.trim() || destination.length > 60) return { error: "请提供国家或城市名" };
+  destination = destination.trim();
+  const region = regionFor(destination);
+  const [routes, directory, fixes] = await Promise.allSettled([
+    Promise.resolve().then(() => files?.journeys()),
+    Promise.resolve().then(() => files?.cities?.()),
+    sql && region ? visitDates(sql, region, timeZone) : null
+  ]);
+  const warnings = [], scope = [], trace = [], visits = [];
+  let items = [];
+  if (files) {
+    if (Array.isArray(routes.value?.journeys)) {
+      const cities = directory.value?.cities;
+      items = journeyDates(routes.value.journeys, Array.isArray(cities) ? cities : [], destination, region, sources);
+      scope.push("travelarticles");
+      trace.push("行程 · " + destination + " · " + items.length + " 条交通记录");
+      if (directory.status === "rejected") warnings.push("到访城市目录暂时不可用。");
+    } else warnings.push("行程文件暂时无法读取。");
+  }
+  if (fixes.value) {
+    const { zone } = fixes.value;
+    scope.push("track");
+    for (const visit of fixes.value.visits) {
+      const text = destination + " · " + dates(visit) + "\n" + visit.points + " 个定位点，按" +
+        (region.zone ? "当地" : "手机") + "时区 " + zone + " 统计。地理边界为近似范围。";
+      const ref = sources.push({ id: "track:" + destination + ":" + visit.start, source: "track",
+        category: "track_points", text, ts: 0 });
+      visits.push({ ...visit, ref });
+    }
+    trace.push("足迹 · " + zone + " · " + visits.reduce((n, v) => n + v.points, 0) + " 个定位点");
+  } else if (fixes.status === "rejected") warnings.push("足迹查询失败，未能核对定位日期。");
+  return { destination, items, visits, zone: fixes.value?.zone, localZone: !!region?.zone, scope, warnings, trace };
+}
+
+function describeDates({ destination, items, visits, localZone, warnings }) {
   const first = items[0], last = items.at(-1);
-  const paired = first.kind === "前往" && last.kind === "离开" &&
+  const paired = first?.kind === "前往" && last.kind === "离开" &&
     items.slice(1, -1).every(item => item.kind === "境内");
-  const heading = paired ? "行程记录显示，你去" + destination + "的时间是 " + first.date +
-    (last.date === first.date ? "" : " 至 " + last.date) + "。" : "和" + destination + "有关的行程记录如下。";
-  return [heading, ...items.map(i => i.date + " · " + i.from + " → " + i.to + "（" + i.mode + "）[" + i.ref + "]")].join("\n");
+  const lines = [];
+  if (visits.length) {
+    lines.push("按" + (localZone ? "当地" : "手机") + "时间，你在" + destination + "有定位记录的日期为 " +
+      visits.map(v => dates(v) + " [" + v.ref + "]").join("、") + "。");
+  } else if (paired) {
+    lines.push("行程记录显示，你去" + destination + "的时间是 " + dates({ start: first.date, end: last.date }) + "。");
+  } else if (items.length && items.every(i => i.kind === "离开")) {
+    lines.push("只查到离开" + destination + "的行程，无法确认到达日期。");
+  } else lines.push("和" + destination + "有关的行程记录如下。");
+  return [...lines, ...items.map(i => i.date + " · " + i.from + " → " + i.to + "（" + i.mode + "）[" + i.ref + "]"), ...warnings].join("\n");
 }
 
 module.exports = { definition, destinationQuestion, travelDates, describeDates };

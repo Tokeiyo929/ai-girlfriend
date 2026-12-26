@@ -30,7 +30,6 @@ struct CoreTests {
         let saved = try JSONDecoder().decode(LibraryRecord.self, from: JSONEncoder().encode(visit))
         precondition(saved == visit)
         var state = Workspace()
-        precondition(state.excluded.isEmpty)
         let reply = AssistantReply(#"{"answer":" 好的 ","steps":["去买菜","去买菜"," ","做饭"]}"#)
         precondition(reply.answer == "好的" && reply.steps == ["去买菜","做饭"])
         precondition(AssistantReply("普通回答").steps.isEmpty)
@@ -56,16 +55,19 @@ struct CoreTests {
         state.notes = [.note("不吃辣", remember: true)]
         state.plans = [Plan(title: "取菜", done: true)]
         precondition(state.localRecords.count == 5)
-        state.excluded.insert("myfood")
-        precondition(state.context(endingAt: next.id).isEmpty && state.localRecords.count == 3)
-        state.excluded.insert("history")
-        precondition(state.localRecords.count == 2)
+        var oldWorkspace = try JSONSerialization.jsonObject(with: JSONEncoder().encode(state)) as! [String: Any]
+        oldWorkspace["sourcePolicyVersion"] = 2
+        oldWorkspace["excluded"] = ["track", "travelarticles", "myfood", "history", "local", "tasks"]
+        let migrated = try JSONDecoder().decode(Workspace.self, from: JSONSerialization.data(withJSONObject: oldWorkspace))
+        precondition(migrated.context(endingAt: next.id).count == 2 && migrated.localRecords.count == 5)
+        let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(migrated)) as! [String: Any]
+        precondition(encoded["excluded"] == nil && encoded["sourcePolicyVersion"] == nil)
         var follow = Plan(title: "买鱼", due: now, notify: true, followUp: true)
         precondition(follow.followUpDate == now.addingTimeInterval(3600))
         follow.done = true
         precondition(follow.followUpDate == nil)
         let legacy = try JSONDecoder().decode(Workspace.self, from: Data(#"{"plans":[],"notes":[],"history":[],"excluded":["friendsapp","contactapp"]}"#.utf8))
-        precondition(legacy.sourcePolicyVersion == nil)
+        precondition(legacy.history.isEmpty)
         print("Core checks passed")
     }
 }

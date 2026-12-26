@@ -20,7 +20,7 @@ struct LibraryView: View {
                     if model.hasAccess {
                         HStack {
                             VStack(alignment: .leading, spacing: 5) {
-                                Text(model.directoryUnavailable ? "已连接 · 等待服务更新" : "已连接 · \(model.tables.count) 张数据表").font(.headline)
+                                Text("已连接 · \(model.tables.count) 张数据表").font(.headline)
                                 if let date = model.state.updated {
                                     Text("目录更新 \(date.formatted(date: .abbreviated, time: .shortened))")
                                         .font(.caption).foregroundStyle(.secondary)
@@ -45,7 +45,7 @@ struct LibraryView: View {
                             sourceRow(source, count: model.tables.filter { $0.source == source }.count)
                         }
                     } header: { Text("在线来源") }
-                      footer: { Text("点进来源可直接浏览、搜索原表，或控制助理能否检索。") }
+                      footer: { Text("全部已接入来源均可由助理检索。点进来源可浏览、搜索原始记录。") }
                     Section {
                         Button("重新登录") { model.connect() }
                         Button("断开连接", role: .destructive) { disconnecting = true }
@@ -82,10 +82,6 @@ struct LibraryView: View {
                 Image(systemName: LibraryRecord.icon(source)).frame(width: 25).foregroundStyle(Style.tint)
                 Text(LibraryRecord.label(source))
                 Spacer()
-                if model.state.excluded.contains(source) {
-                    Image(systemName: "lock.fill").font(.caption).accessibilityLabel("助理检索已关闭")
-                }
-                Text("\(count)").foregroundStyle(.secondary)
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
             }.frame(minHeight: 36).contentShape(Rectangle())
         }.buttonStyle(.plain)

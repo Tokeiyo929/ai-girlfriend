@@ -19,13 +19,9 @@ struct RecordDetail: View {
                 if let plan = model.state.plans.first(where: { $0.id.uuidString == row.id }) {
                     Button("编辑待办", systemImage: "pencil") { model.panel = .plan(plan) }
                 }
-                if !model.state.excluded.contains(row.source) {
-                    Button("结合这条资料提问", systemImage: "sparkle") {
-                        model.panel = nil
-                        model.draft = "根据这条记录，有哪些值得注意的地方？"
-                        model.selectFragments(record: row)
-                    }.buttonStyle(.borderedProminent).disabled(model.working)
-                }
+                Button("结合这条资料提问", systemImage: "sparkle") {
+                    model.askAbout(row)
+                }.buttonStyle(.borderedProminent).disabled(model.working)
             }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
         }
         .navigationTitle(LibraryRecord.label(row.source)).navigationBarTitleDisplayMode(.inline)

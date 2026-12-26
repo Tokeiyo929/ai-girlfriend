@@ -9,7 +9,7 @@ xcrun simctl install "$udid" build/Build/Products/Debug-iphonesimulator/Zhixu.ap
 bundle=com.tokeiyo929.zhixu
 tmp="$(xcrun simctl get_app_container "$udid" "$bundle" data)/tmp"
 xcrun simctl launch --stdout="$PWD/app.log" --stderr="$PWD/errors.log" "$udid" "$bundle" -autoSmoke -AppleLanguages '(zh-Hans)' -AppleLocale zh_CN
-for screen in welcome connect plan today library source note answer manual history dark done; do
+for screen in welcome connect plan today library source note answer reference history dark done; do
   for i in {1..120}; do
     if [[ -f "$tmp/now-$screen" ]]; then break; fi
     sleep 0.5

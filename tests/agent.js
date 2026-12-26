@@ -95,6 +95,60 @@ async function run() {
     } });
   assert.equal(other.status, 200);
   assert.equal(loadsTravel, 2);
+  const thai = { ...body, messages: [{ role: "user", content: "我什么时候去的泰国" }] };
+  const partialFiles = {
+    cities: async () => ({ cities: [{ name: "金边", country: "柬埔寨" }] }),
+    journeys: async () => ({ journeys: [
+      { from: { name: "曼谷", lat: 13.7563, lng: 100.5018 }, to: { name: "甲" }, mode: "flight", date: "2025-07-04" },
+      { from: { name: "金边", lat: 11.5564, lng: 104.9282 }, to: { name: "乙" }, date: "2025-07-01" }
+    ] })
+  };
+  const regionCalls = [];
+  const regionSQL = { query: async (stmt, params) => {
+    regionCalls.push(params[1]);
+    assert.match(stmt, /public\.track_points/);
+    assert.match(stmt, /<@ outline/);
+    assert.doesNotMatch(stmt, /LIMIT|泰国/);
+    assert.equal(params[1], "Asia/Bangkok");
+    return [{ day: "2025-07-03", points: 130 }, { day: "2025-07-04", points: 210 },
+      { day: "2026-02-01", points: 120 }];
+  } };
+  const tripParams = { body: thai, files: partialFiles, sql: regionSQL };
+  const thaiResult = await askAgent(tripParams);
+  assert.match(thaiResult.data.content, /2025-07-03 至 2025-07-04 \[2\]、2026-02-01 \[3\]/);
+  assert.match(thaiResult.data.content, /曼谷 → 甲/);
+  assert.doesNotMatch(thaiResult.data.content, /金边/);
+  assert.deepEqual(thaiResult.data.scope, ["travelarticles", "track"]);
+  assert.match(thaiResult.data.sources[1].text, /340 个定位点/);
+  const justFlight = await askAgent({ ...tripParams, body: { ...thai, excluded: ["track"] } });
+  assert.match(justFlight.data.content, /无法确认到达日期/);
+  assert.equal(regionCalls.length, 1);
+  const justTrack = await askAgent({ ...tripParams, body: { ...thai, excluded: ["travelarticles"] } });
+  assert.deepEqual(justTrack.data.scope, ["track"]);
+  assert.doesNotMatch(justTrack.data.content, /曼谷/);
+  const followCountry = await askAgent({ sql: regionSQL, body: { ...tripBody, messages: [
+    ...tripBody.messages, { role: "assistant", content: dates.data.content }, { role: "user", content: "那泰国呢？" }
+  ] } });
+  assert.match(followCountry.data.content, /2025-07-03 至 2025-07-04/);
+  const filesDown = await askAgent({ ...tripParams, files: { journeys: async () => { throw Error(); } } });
+  assert.match(filesDown.data.content, /2025-07-03/);
+  assert.match(filesDown.data.content, /行程文件暂时无法读取/);
+  const dbDown = await askAgent({ ...tripParams, sql: { query: async () => { throw Error(); } } });
+  assert.match(dbDown.data.content, /曼谷 → 甲/);
+  assert.match(dbDown.data.content, /足迹查询失败/);
+  const toolRequests = [];
+  const attached = await askAgent({ sql: regionSQL, files: partialFiles, body: { ...body, reference: body.local[2] },
+    key: "fake", request: async (_, opts) => {
+      const input = JSON.parse(opts.body);
+      toolRequests.push(input);
+      assert.match(input.messages[0].content, /已完成 · 取菜/);
+      assert.ok(input.tools.some(t => t.function.name === "query_source"));
+      return response(toolRequests.length === 1 ? { tool_calls: [call("travel_dates", { destination: "泰国" })] } :
+        { content: "查询成功" });
+    } });
+  assert.equal(attached.data.sources[1].id, body.local[2].id);
+  assert.equal(JSON.parse(toolRequests[1].messages.at(-1).content).visits[0].points, 340);
+  assert.ok(attached.data.scope.includes("track") && attached.data.scope.includes("travelarticles"));
   let travelCalls = 0;
   const tripsResult = await askAgent({ body, files: travelFiles, key: "fake", request: async (_, opts) => {
     const request = JSON.parse(opts.body);
@@ -257,7 +311,7 @@ async function run() {
   const result = await (await post(body)).json();
   assert.equal(seen.length, 3);
   assert.deepEqual(seen[0].messages.slice(1), body.messages);
-  assert.equal(seen[0].tools.length, 10);
+  assert.equal(seen[0].tools.length, 11);
   assert.ok(seen[0].tools.some(t => t.function.name === "track_day"));
   assert.match(seen[0].messages[0].content, /偏好清淡/);
   assert.doesNotMatch(JSON.stringify(seen[0]), /小巷清蒸鱼|王同学/);
@@ -337,7 +391,7 @@ async function run() {
     server.close();
     db.close();
   }
-  console.log("agent: pass (direct SQL, 10 tools, Worker + Node, simulated model)");
+  console.log("agent: pass (direct SQL, 11 tools, Worker + Node, simulated model)");
 }
 
 run().catch(error => { console.error(error); process.exitCode = 1; });

@@ -13,14 +13,18 @@ Node 和 Cloudflare Worker 共享只读查询与 Agent 工具。无需建中间�
 - [datasets.js](shared/datasets.js) 声明了 13 类可读业务表及列名。联系人和朋友通过 people 表关联。目录列出已配置的查询入口，实际可用性取决于数据库结构和读取权限。未配置数据库时仍可查询本机内容和已配置的文件。
 - 博客、行程、到访城市和游记可分别设置 POSTS_URL、JOURNEYS_URL、CITIES_URL 和 TRIPS_URL，指向受信任的 HTTPS 原始 JSON 文件。各文件的顶层数组键分别为 posts、journeys、cities、trips。模型不能指定文件地址。
 - 本地 Node 也支持 POSTS_FILE、JOURNEYS_FILE、CITIES_FILE 和 TRIPS_FILE，使用原始文件路径。文件只在查询时读取。路径与远程地址同时配置时优先读取本地文件。
-- 当前 Worker 的行程与到访城市来自山河手帖的公开文件。按国家查询时，travel_dates 先找该国的已收录城市，再匹配行程两端，日期以交通记录为准。关闭「游记」来源会同时禁用这两份文件。
+- 当前 Worker 的行程与到访城市来自山河手帖的公开文件。travel_dates 会交叉查询行程坐标、到访城市与历史足迹。新客户端始终启用全部已接入来源，服务端兼容旧版请求中的排除项。
+
+## 地理边界
+
+[regions.json](shared/regions.json) 由公共领域数据 [Natural Earth 1:50m v5.1.2](https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_50m_admin_0_countries.geojson) 和 [IANA 时区表](https://data.iana.org/time-zones/tzdb/zone.tab) 生成。执行 `node tools/build-regions.js <geojson 文件> <zone.tab 文件>` 可重新生成。边界为近似值，保留三位小数，仅用于旅行回顾。坐标匹配在服务端与数据库中完成，无需把个人轨迹发送到外部地理编码接口。
 
 ## 接口
 
 - `GET /sources` 返回表名、来源名及模型启用状态。
 - `POST /records` 按表浏览和搜索，例如 `{"table":"foods","contains":"番茄","offset":0}`。每页 5 条，next 为空表示没有下一页。
 - `POST /assistant` 使用 DeepSeek Flash 按需调用工具。请求示例为 `{"allSources":true,"excluded":[],"local":[],"timeZone":"Asia/Shanghai","messages":[{"role":"user","content":"我的收藏按歌手怎么分布？"}]}`。返回正文、引用、来源和查询记录。详见[查询流程](../docs/architecture.md)。
-- `POST /chatv2` 处理手选片段，`POST /chat` 兼容聊天接口，`GET /fetch` 提取网页正文。公网的 `GET /health` 和 `GET /auth/status` 免鉴权。
+- `POST /chatv2` 兼容旧版手选片段，`POST /chat` 兼容聊天接口，`GET /fetch` 提取网页正文。公网的 `GET /health` 和 `GET /auth/status` 免鉴权。
 
 ## 单机主短信登录
 

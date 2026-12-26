@@ -27,8 +27,6 @@ struct Workspace: Codable, Sendable {
     var plans = [Plan]()
     var notes = [LibraryRecord]()
     var history = [Exchange]()
-    var excluded: Set<String> = []
-    var sourcePolicyVersion: Int? = 2
     var updated: Date?
 
     // 只沿用户正在追问的分支回看。旧版本的独立问答没有父节点。
@@ -43,25 +41,20 @@ struct Workspace: Codable, Sendable {
         return result.reversed()
     }
 
-    func canRecall(_ item: Exchange) -> Bool {
-        !excluded.contains("history") && excluded.isDisjoint(with: item.scope ?? item.sources.map(\.source))
-    }
-
     func context(endingAt id: UUID?) -> [Exchange] {
         let branch = thread(endingAt: id)
-        guard branch.allSatisfy(canRecall) else { return [] }
         return Array(branch.suffix(4))
     }
 
     var localRecords: [LibraryRecord] {
         var rows = notes + plans.map(\.reference)
-        for turn in history where canRecall(turn) && !turn.invalidReply {
+        for turn in history where !turn.invalidReply {
             let id = turn.id.uuidString
             rows.append(LibraryRecord(id: id, source: "history", category: "conversation",
                              text: "问：\(turn.question)\n答：\(turn.replyText)",
                              ts: Int64(turn.date.timeIntervalSince1970 * 1000)))
         }
-        return rows.filter { !excluded.contains($0.source) }
+        return rows
     }
 }
 
