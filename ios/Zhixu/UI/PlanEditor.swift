@@ -19,10 +19,23 @@ struct PlanEditor: View {
                 if let date = plan.due {
                     DatePicker("时间", selection: Binding(get: { plan.due ?? date }, set: { plan.due = $0 }))
                     if !plan.done { Toggle("到时通知我", isOn: $plan.notify) }
+                    if !plan.done && plan.notify {
+                        Toggle("未完成时，一小时后再提醒", isOn: Binding(
+                            get: { plan.followUp == true }, set: { plan.followUp = $0 }))
+                    }
                     if invalid { Text("请将提醒设在未来。").foregroundStyle(.red) }
                 }
             } footer: { Text("待办保存在本机。开启提醒后，知序会申请通知权限。") }
             if existing {
+                if let turn = model.state.history.first(where: { $0.id == plan.exchangeID }) {
+                    Button("回到相关对话", systemImage: "bubble.left.and.bubble.right") {
+                        model.stop()
+                        model.answer = turn
+                        model.area = .ask
+                        model.panel = nil
+                        model.draft = ""
+                    }
+                }
                 Button("删除待办", role: .destructive) { deleting = true }
                     .confirmationDialog("确定删除这项待办？", isPresented: $deleting) {
                         Button("删除", role: .destructive) { model.deletePlan(plan); model.panel = nil }

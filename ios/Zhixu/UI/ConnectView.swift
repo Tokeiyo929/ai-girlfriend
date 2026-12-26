@@ -15,17 +15,17 @@ struct ConnectView: View {
     var body: some View {
         Form {
             Section {
-                Label("只读同步", systemImage: "arrow.down.circle")
+                Label("直接查询", systemImage: "arrow.down.circle")
                     .font(.headline)
-                Text("从个人数据服务下载资料，在本机检索。不会修改 MyFood 等来源。")
+                Text("登录只获取来源目录。浏览或提问时按需读取，不会修改原始数据。")
                 Label("每次发送前确认", systemImage: "hand.raised")
                     .font(.headline)
-                Text("只有确认发送时，问题和勾选的片段才会经服务交给 DeepSeek。联系人和朋友默认不参与检索。")
+                Text("默认查询全部已接入资料，包括联系人和朋友。本机随手记、待办和历史问答会发给个人数据服务，DeepSeek 可通过工具查询。也可手选片段。")
             }
             Section {
-                if model.canRetryProfile {
-                    Text("验证已通过，资料尚未同步完成。")
-                    Button("重试同步") { Task { await model.sync() } }
+                if model.canRetryConnection {
+                    Text("验证已通过，来源目录尚未加载。")
+                    Button("重试加载") { Task { await model.sync() } }
                 } else if let sms = model.smsLogin {
                     if sms {
                         HStack {
@@ -59,7 +59,7 @@ struct ConnectView: View {
                         SecureField("个人访问码", text: $code)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                     }
-                    Button("登录并同步") {
+                    Button("登录") {
                         typingCode = false
                         Task { await model.sync(code: code, phone: sms ? number : nil) }
                     }.disabled(sms ? number.isEmpty || code.count != 6 :

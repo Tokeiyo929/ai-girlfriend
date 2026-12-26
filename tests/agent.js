@@ -1,0 +1,179 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { DatabaseSync } = require("node:sqlite");
+const { once } = require("node:events");
+const http = require("node:http");
+const { localRecords, createTools } = require("../bridge/shared/tools");
+const { askAgent } = require("../bridge/shared/agent");
+const { datasets, library, documentReaders } = require("../bridge/shared/datasets");
+const { createServer } = require("../bridge/server");
+
+const db = new DatabaseSync(":memory:");
+db.exec("CREATE TABLE foods (id INTEGER, name TEXT, brand_name TEXT, categories TEXT, flavors TEXT, preference TEXT, worth_it TEXT, modify_at TEXT, comment TEXT)");
+const insert = db.prepare("INSERT INTO foods(id,name,worth_it) VALUES (?, ?, ?)");
+const day = Date.parse("2025-01-01T16:05:00Z");
+for (let i = 0; i < 650; i++) insert.run(i, i ? "面条" : "小巷清蒸鱼", "yes");
+let reads = 0;
+const sql = { query(query, params) {
+  reads++;
+  return db.prepare(query.replace(/\$\d+/g, "?")).all(...params);
+} };
+const body = {
+  allSources: true, excluded: [], timeZone: "Asia/Shanghai",
+  messages: [{ role: "user", content: "上次我吃了什么" }, { role: "assistant", content: "你吃了面条。" },
+    { role: "user", content: "再往前呢？一共记了多少种食物？" }],
+  local: [
+    { id: "a", source: "history", category: "conversation", text: "上次聊过清蒸鱼", ts: day },
+    { id: "b", source: "local", category: "note", text: "偏好清淡", isMemory: true, ts: day },
+    { id: "c", source: "tasks", category: "task", text: "已完成 · 取菜", ts: day }
+  ]
+};
+const answer = { content: '{"answer":"记录过 650 种，最早是小巷清蒸鱼 [2]。","steps":["周末买鱼"]}' };
+function call(name, args) {
+  return { id: name, type: "function", function: { name, arguments: JSON.stringify(args) } };
+}
+const response = message => Response.json({ choices: [{ message }] });
+
+async function run() {
+  const rows = localRecords(body.local, body.timeZone);
+  const tools = createTools(rows);
+  const query = (name, args) => tools.execute(name, JSON.stringify(args));
+  assert.equal(rows.length, 3);
+  assert.equal(query("group_counts", { by: "kind" }).total, 2);
+  assert.equal(query("search_records", { contains: "已完成" }).total, 1);
+  assert.equal(query("search_history", { contains: "清蒸鱼" }).total, 1);
+  assert.equal(query("search_records", { contains: "清蒸鱼" }).total, 0);
+  assert.equal(query("around_date", { date: "2025-01-02", days: 0 }).total, 2);
+  assert.equal(query("group_counts", { by: "month", from: "2025-01-02", until: "2025-01-03", kind: "task" }).total, 1);
+  assert.deepEqual(query("compare_terms", { terms: ["取菜", "清蒸鱼"] }).counts.map(c => c.count), [1, 0]);
+  assert.ok(query("search_records", { from: "2025-02-30" }).error);
+  assert.ok(query("read_record", { ref: 99999 }).error);
+  assert.ok(query("search_records", { offset: -1 }).error);
+  assert.ok(query("delete", {}).error);
+  assert.ok(query("search_records", { sql: "bogus" }).error);
+  assert.ok(tools.execute("search_records", "{").error);
+  let loads = 0;
+  const files = documentReaders({ POSTS_URL: "https://test.invalid/posts-config.json" }, async (url, options) => {
+    loads++;
+    assert.equal(options.redirect, "error");
+    return Response.json({ posts: [{ title: "第一篇", project: "甲" }, { title: "第二篇", project: "甲" }] });
+  });
+  const directory = await library(null, null, true, files);
+  assert.deepEqual(directory.data.tables, [{ table: "posts", source: "blog" }]);
+  assert.equal(loads, 0);
+  const docs = datasets(null, [], [], [], [], files);
+  const posts = await docs.execute("query_source", JSON.stringify({ table: "posts", contains: "第一" }));
+  assert.equal(posts.items[0].title, "第一篇");
+  assert.deepEqual((await docs.execute("group_source", '{"table":"posts","by":"project"}')).items, [{ label: "甲", n: 2 }]);
+  assert.equal(datasets(null, ["blog"], [], [], [], files).definitions.length, 0);
+  assert.equal(loads, 2);
+
+  const { createWorker } = await import("../bridge/worker/src/worker.js");
+  const seen = [];
+  const worker = createWorker(() => sql, async (_, request) => {
+    const input = JSON.parse(request.body);
+    if (!seen.length) assert.equal(reads, 0);
+    seen.push(input);
+    if (seen.length === 1) return response({ tool_calls: [
+      call("group_source", { by: "worth_it", table: "foods" }),
+      call("query_source", { table: "foods", contains: "清蒸鱼" })
+    ] });
+    if (seen.length === 2) return response({ tool_calls: [
+      call("read_record", { ref: JSON.parse(input.messages.at(-1).content).items[0].ref })
+    ] });
+    return response(answer);
+  });
+  const post = (payload, pin = "ok") => worker.fetch(new Request("https://test.invalid/assistant", {
+    method: "POST", headers: { "X-Pin": pin }, body: JSON.stringify(payload)
+  }), { AIGF_PIN: "ok", DEEPSEEK_KEY: "fake" });
+  assert.equal((await post(body, "wrong")).status, 401);
+  assert.equal((await post({ ...body, allSources: false })).status, 400);
+  assert.equal((await post({ ...body, excluded: ["local"] })).status, 400);
+  assert.equal(seen.length, 0);
+  const result = await (await post(body)).json();
+  assert.equal(seen.length, 3);
+  assert.deepEqual(seen[0].messages.slice(1), body.messages);
+  assert.equal(seen[0].tools.length, 8);
+  assert.match(seen[0].messages[0].content, /偏好清淡/);
+  assert.doesNotMatch(JSON.stringify(seen[0]), /小巷清蒸鱼|王同学/);
+  assert.match(seen[1].messages.at(-2).content, /650/);
+  assert.equal(JSON.parse(JSON.parse(seen[2].messages.at(-1).content).text).name, "小巷清蒸鱼");
+  assert.equal(reads, 2);
+  assert.equal(result.sources[1].id, "foods:0");
+  assert.equal(result.trace.length, 4);
+  assert.ok(result.scope.includes("myfood"));
+
+  db.exec("CREATE TABLE music_tracks(id INTEGER, title TEXT, artist TEXT, album TEXT, bilibili_url TEXT)");
+  const music = db.prepare("INSERT INTO music_tracks VALUES (?, ?, ?, ?, ?)");
+  for (let i = 0; i < 13; i++) music.run(i, "曲目" + i, i ? "甲" : "乙", i ? "一般" : "100%新", null);
+  const live = datasets(sql, ["friendsapp"], [], []);
+  const read = args => live.execute("query_source", JSON.stringify(args));
+  assert.ok(!live.catalog.some(t => t.table === "friends"));
+  assert.ok((await read({ table: "friends" })).error);
+  assert.ok((await read({ table: "music_tracks", field: "not_a_column", contains: "a" })).error);
+  assert.ok((await read({ table: "outfits" })).error);
+  assert.equal((await read({ table: "music_tracks" })).next, 5);
+  assert.equal((await read({ table: "music_tracks" })).total, 13);
+  assert.equal((await read({ table: "music_tracks", offset: 10 })).items.length, 3);
+  assert.equal((await read({ table: "music_tracks", field: "album", contains: "%" })).items.length, 1);
+  const grouped = await live.execute("group_source", JSON.stringify({ table: "music_tracks", by: "artist" }));
+  assert.deepEqual(grouped.items, [{ label: "甲", n: 12 }, { label: "乙", n: 1 }]);
+  const sourceCalls = [];
+  const raw = await askAgent({ sql, body, key: "fake", request: async (_, options) => {
+    const input = JSON.parse(options.body);
+    sourceCalls.push(input);
+    if (sourceCalls.length === 1) return response({ tool_calls: [
+      call("group_source", { table: "music_tracks", by: "artist" }),
+      call("query_source", { table: "music_tracks", field: "artist", contains: "乙" })
+    ] });
+    return response({ content: "原表中甲有 12 条，乙有 1 条。" });
+  } });
+  assert.equal(raw.status, 200);
+  assert.equal(raw.data.trace.length, 3);
+  assert.equal(JSON.parse(sourceCalls[1].messages.at(-2).content).items[0].n, 12);
+  assert.equal(JSON.parse(sourceCalls[1].messages.at(-1).content).items[0].title, "曲目0");
+  const closed = [];
+  await askAgent({ sql, body: { ...body, excluded: ["myfood"] }, key: "fake", request: async (_, options) => {
+    closed.push(JSON.parse(options.body));
+    return response(closed.length === 1 ?
+      { tool_calls: [call("query_source", { table: "music_tracks" })] } : { content: "无法查询" });
+  } });
+  assert.ok(JSON.parse(closed[1].messages.at(-1).content).error);
+  assert.doesNotMatch(JSON.stringify(closed[0]), /music_tracks|小巷清蒸鱼/);
+
+  let count = 0;
+  const loop = await askAgent({ sql, body, key: "fake", request: async (_, options) => {
+    count++;
+    return response(JSON.parse(options.body).tools ? { tool_calls: [call("invalid", {})] } : answer);
+  } });
+  assert.equal(loop.status, 200);
+  assert.equal(count, 7);
+  const aborted = await askAgent({ sql, body, key: "fake", signal: AbortSignal.abort(),
+    request: async () => { count++; return response(answer); } });
+  assert.equal(aborted.status, 504);
+  assert.equal(count, 7);
+
+  const mock = http.createServer((req, res) => {
+    req.resume();
+    res.end(JSON.stringify({ choices: [{ message: answer }] }));
+  });
+  const server = createServer(sql);
+  try {
+    for (const s of [mock, server]) { s.listen(0, "127.0.0.1"); await once(s, "listening"); }
+    process.env.AIGF_CHAT_UPSTREAM = "http://127.0.0.1:" + mock.address().port;
+    process.env.DEEPSEEK_KEY = "fake";
+    const res = await fetch("http://127.0.0.1:" + server.address().port + "/assistant", {
+      method: "POST", body: JSON.stringify(body)
+    });
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).content, answer.content);
+  } finally {
+    mock.close();
+    server.close();
+    db.close();
+  }
+  console.log("agent: pass (direct SQL, 8 tools, Worker + Node, simulated model)");
+}
+
+run().catch(error => { console.error(error); process.exitCode = 1; });

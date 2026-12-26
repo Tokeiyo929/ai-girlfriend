@@ -5,13 +5,94 @@ struct Exchange: Identifiable, Codable, Hashable, Sendable {
     var date = Date.now
     var question: String
     var answer: String
-    var sources: [Fact]
+    var sources: [LibraryRecord]
+    var parentID: UUID?
+    var steps: [String]?
+    var scope: [String]?
+    var trace: [String]?
+
+    var replyText: String {
+        let list = (steps ?? []).enumerated().map { "\($0.offset + 1). \($0.element)" }
+        return ([answer] + list).joined(separator: "\n")
+    }
 }
 
 struct Workspace: Codable, Sendable {
     var plans = [Plan]()
-    var notes = [Fact]()
+    var notes = [LibraryRecord]()
     var history = [Exchange]()
-    var excluded: Set<String> = ["contactapp","friendsapp"]
+    var excluded: Set<String> = []
+    var sourcePolicyVersion: Int? = 2
     var updated: Date?
+
+    // 只沿用户正在追问的分支回看。旧版本的独立问答没有父节点。
+    func thread(endingAt id: UUID?) -> [Exchange] {
+        var result = [Exchange]()
+        var cursor = id
+        for item in history where item.id == cursor {
+            result.append(item)
+            cursor = item.parentID
+            if cursor == nil { break }
+        }
+        return result.reversed()
+    }
+
+    func canRecall(_ item: Exchange) -> Bool {
+        !excluded.contains("history") && excluded.isDisjoint(with: item.scope ?? item.sources.map(\.source))
+    }
+
+    func context(endingAt id: UUID?) -> [Exchange] {
+        let branch = thread(endingAt: id)
+        guard branch.allSatisfy(canRecall) else { return [] }
+        return Array(branch.suffix(4))
+    }
+
+    var localRecords: [LibraryRecord] {
+        var rows = notes + plans.map(\.reference)
+        for turn in history where canRecall(turn) {
+            let id = turn.id.uuidString
+            rows.append(LibraryRecord(id: id, source: "history", category: "conversation",
+                             text: "问：\(turn.question)\n答：\(turn.replyText)",
+                             ts: Int64(turn.date.timeIntervalSince1970 * 1000)))
+        }
+        return rows.filter { !excluded.contains($0.source) }
+    }
+}
+
+struct AssistantReply: Sendable {
+    let answer: String
+    let steps: [String]
+
+    init(_ content: String) {
+        struct Payload: Decodable {
+            let answer: String
+            let steps: [String]?
+        }
+        let json = content.hasPrefix("```") && content.hasSuffix("```") ?
+            content.components(separatedBy: "\n").dropFirst().dropLast().joined(separator: "\n") : content
+        guard let payload = try? JSONDecoder().decode(Payload.self, from: Data(json.utf8)) else {
+            answer = content
+            steps = []
+            return
+        }
+        answer = payload.answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        var seen = Set<String>()
+        steps = Array((payload.steps ?? []).map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+        }.filter {
+            !$0.isEmpty && $0.count <= 80 && !$0.contains("\n") && seen.insert($0).inserted
+        }.prefix(4))
+    }
+}
+
+enum Conversation {
+    static func messages(_ turns: [Exchange], question: String) -> [[String: String]] {
+        var messages = [[String: String]]()
+        for turn in turns {
+            messages.append(["role": "user", "content": String(turn.question.prefix(1200))])
+            messages.append(["role": "assistant", "content": String(turn.replyText.prefix(1200))])
+        }
+        messages.append(["role": "user", "content": question])
+        return messages
+    }
 }

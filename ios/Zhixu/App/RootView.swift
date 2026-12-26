@@ -28,7 +28,7 @@ struct RootView: View {
                 case .plan(let plan): PlanEditor(plan: plan)
                 case .note(let note): NoteEditor(note: note)
                 case .connect: ConnectView()
-                case .detail(let fact): RecordDetail(row: fact)
+                case .detail(let record): RecordDetail(row: record)
                 case .source(let key): SourceView(source: key)
                 case .agenda: AgendaView()
                 case .history: HistoryView()

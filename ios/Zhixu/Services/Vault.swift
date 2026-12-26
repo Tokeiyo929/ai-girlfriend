@@ -30,7 +30,10 @@ actor Vault {
         savedRevision = revision
     }
 
-    func cache(_ facts: [Fact]) throws {
-        try write(facts, to: "profile.json")
+    func removeLegacyCache() throws {
+        let file = folder.appending(path: "profile.json")
+        if FileManager.default.fileExists(atPath: file.path) {
+            try FileManager.default.removeItem(at: file)
+        }
     }
 }

@@ -1,7 +1,7 @@
 {
   "name": "aigf-bridge",
   "private": true,
-  "description": "他的档案 bridge：本地 server.js 与 Cloudflare Worker 共用的依赖层",
+  "description": "知序只读数据查询和 Agent 服务",
   "dependencies": {
     "@neondatabase/serverless": "^1.2.0"
   }

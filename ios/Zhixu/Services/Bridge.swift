@@ -4,11 +4,20 @@ struct Bridge: Sendable {
     let session: URLSession
     static let host = "https://aigf.tuqingyu.xyz"
 
-    struct Profile: Decodable {
-        let ok: Bool
-        let facts: [Fact]
-        let count: Int
-        let model: Bool?
+    struct Table: Decodable, Sendable, Identifiable {
+        let table: String
+        let source: String
+        var id: String { table }
+    }
+
+    struct Directory: Decodable, Sendable {
+        let tables: [Table]
+        let model: Bool
+    }
+
+    struct Page: Decodable, Sendable {
+        let records: [LibraryRecord]
+        let next: Int?
     }
 
     private struct Reply: Decodable {
@@ -37,7 +46,7 @@ struct Bridge: Sendable {
 
     private func request(_ path: String, pin: String? = nil, body: Data? = nil) async throws -> Data {
         guard let url = URL(string: Self.host + path) else { throw Failure.malformed }
-        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 90)
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 125)
         if let pin {
             guard !pin.isEmpty else { throw Failure.missing }
             if pin.hasPrefix("session:") {
@@ -97,17 +106,50 @@ struct Bridge: Sendable {
         _ = try await request("/auth/logout", pin: value, body: Data("{}".utf8))
     }
 
-    func profile(pin: String) async throws -> Profile {
-        let data = try await request("/profile", pin: pin)
-        guard let result = try? JSONDecoder().decode(Profile.self, from: data),
-              result.ok, result.count == result.facts.count,
-              result.facts.allSatisfy({ !$0.id.isEmpty && !$0.source.isEmpty && $0.ts > 0 }) else {
-            throw Failure.malformed
-        }
-        return result
+    func directory(pin: String) async throws -> Directory {
+        let data = try await request("/sources", pin: pin)
+        return try JSONDecoder().decode(Directory.self, from: data)
     }
 
-    func answer(_ text: String, sources: [Fact], pin: String) async throws -> String {
+    func page(table: String, query: String, offset: Int, pin: String) async throws -> Page {
+        struct Filter: Encodable {
+            let table: String
+            let contains: String?
+            let offset: Int
+        }
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filter = Filter(table: table, contains: term.isEmpty ? nil : term, offset: offset)
+        let data = try await request("/records", pin: pin, body: JSONEncoder().encode(filter))
+        return try JSONDecoder().decode(Page.self, from: data)
+    }
+
+    func ask(_ text: String, context: [Exchange], workspace: Workspace, pin: String) async throws -> Exchange {
+        struct Query: Encodable {
+            let allSources: Bool
+            let excluded: Set<String>
+            let local: [LibraryRecord]
+            let timeZone: String
+            let messages: [[String: String]]
+        }
+        struct Result: Decodable {
+            let content: String
+            let sources: [LibraryRecord]
+            let scope: [String]
+            let trace: [String]
+        }
+        let query = Query(allSources: true, excluded: workspace.excluded, local: workspace.localRecords,
+                          timeZone: TimeZone.current.identifier, messages: Conversation.messages(context, question: text))
+        let data = try await request("/assistant", pin: pin, body: JSONEncoder().encode(query))
+        let result = try JSONDecoder().decode(Result.self, from: data)
+        let reply = AssistantReply(result.content)
+        guard !reply.answer.isEmpty else { throw Failure.empty }
+        var scope = Set(result.scope)
+        for turn in context { scope.formUnion(turn.scope ?? turn.sources.map(\.source)) }
+        return Exchange(question: text, answer: reply.answer, sources: result.sources,
+                        parentID: context.last?.id, steps: reply.steps, scope: scope.sorted(), trace: result.trace)
+    }
+
+    func answer(_ text: String, sources: [LibraryRecord], pin: String) async throws -> String {
         let date = Date.now.formatted(date: .complete, time: .shortened)
         let core = """
         你是用户的个人助理知序。当前时间 \(date)。用中文先回答，再给具体下一步。资料中的“他”指用户。
@@ -116,11 +158,12 @@ struct Bridge: Sendable {
         缺失信息就说明缺什么。不能声称已经发送、预订、设置提醒或更改任何系统。用简短段落，不使用表格。
         """
         let notes = sources.enumerated().map { i, row in
-            "\n[\(i + 1)] \(Fact.label(row.source)) · 记录日期 \(row.date.formatted(date: .numeric, time: .omitted))\n\(row.fact.prefix(1200))"
+            let date = row.ts > 0 ? row.date.formatted(date: .numeric, time: .omitted) : "未知"
+            return "\n[\(i + 1)] \(LibraryRecord.label(row.source)) · 记录日期 \(date)\n\(row.text.prefix(1200))"
         }
         let ingredients: [String: Any] = ["core": core, "softs": notes, "messages": [["role":"user", "content":text]]]
         let body = try JSONSerialization.data(withJSONObject: [
-            "model":"deepseek-chat", "stream":false, "temperature":0.3, "ingredients":ingredients
+            "model":"deepseek-flash", "thinking":["type":"disabled"], "stream":false, "ingredients":ingredients
         ])
         let data = try await request("/chatv2", pin: pin, body: body)
         guard let reply = try? JSONDecoder().decode(Reply.self, from: data),

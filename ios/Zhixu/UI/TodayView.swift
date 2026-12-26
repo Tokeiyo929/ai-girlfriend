@@ -15,7 +15,7 @@ struct TodayView: View {
     var body: some View {
         let plans = model.openPlans
         let today = plans.filter { $0.due.map { Calendar.current.isDateInToday($0) } ?? false }
-        let overdue = plans.filter { ($0.due ?? .distantFuture) < Calendar.current.startOfDay(for: .now) }
+        let overdue = plans.filter { ($0.due ?? .distantFuture) < .now }
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 8) {
@@ -44,7 +44,7 @@ struct TodayView: View {
                 }
                 VStack(spacing: 12) {
                     HStack {
-                        Text("待办").font(.title3.bold())
+                        Text(overdue.isEmpty ? "待办" : "有 \(overdue.count) 件事需要跟进").font(.title3.bold())
                         Spacer()
                         Button("全部 \(model.state.plans.count)  ›") { model.panel = .agenda }
                             .font(.subheadline)
@@ -56,6 +56,14 @@ struct TodayView: View {
                     ForEach(plans.prefix(3)) { item in
                         Divider()
                         PlanRow(plan: item)
+                        if overdue.first?.id == item.id {
+                            Button("一小时后提醒我", systemImage: "clock.arrow.circlepath") {
+                                var next = item
+                                next.notify = true
+                                next.due = Date.now.addingTimeInterval(3600)
+                                model.panel = .plan(next)
+                            }.font(.subheadline)
+                        }
                     }
                 }.paper()
                 if !model.hasAccess {
@@ -72,22 +80,6 @@ struct TodayView: View {
                         }.paper()
                     }.buttonStyle(.plain)
                 } else {
-                    if let record = model.facts.first(where: {
-                        !model.state.excluded.contains($0.source) && !["social", "contact", "body"].contains($0.category)
-                    }) {
-                        VStack(alignment: .leading, spacing: 12) {
-                            HStack {
-                                Text("最近记录").font(.headline)
-                                Spacer()
-                                Button("个人简报", systemImage: "sparkles") {
-                                    model.submit("从最近的记录里整理一份个人简报，列出值得跟进的事")
-                                }.font(.subheadline).disabled(model.working)
-                            }
-                            Button { model.panel = .detail(record) } label: {
-                                FactRow(row: record)
-                            }.buttonStyle(.plain)
-                        }.paper()
-                    }
                     Suggestions()
                 }
             }.padding(18)

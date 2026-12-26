@@ -1,7 +1,8 @@
 import { neon } from "@neondatabase/serverless";
 import { assemble } from "../../assemble.js";
-import { isFactRoute, handleFacts } from "../../shared/factStore.js";
+import { library, documentReaders } from "../../shared/datasets.js";
 import { toUpstreamBody } from "../../shared/chat.js";
+import { askAgent } from "../../shared/agent.js";
 import { fetchArticle } from "../../shared/fetchText.js";
 import { owner, smsReady } from "./ownerLogin.js";
 export { OwnerLogin } from "./ownerLogin.js";
@@ -47,7 +48,7 @@ function neonSql(env) {
   return sqlCache;
 }
 
-export function createWorker(getSql = neonSql) {
+export function createWorker(getSql = neonSql, modelFetch = fetch) {
   async function fetchRequest(request, env) {
     const url = new URL(request.url);
 
@@ -65,11 +66,20 @@ export function createWorker(getSql = neonSql) {
       return owner(env).fetch(request);
     }
 
-    if (isFactRoute(request.method, url)) {
-      const { err } = url.pathname === "/facts" ? checkPin(request, env) : await checkLogin(request, env);
+    if ((request.method === "GET" && url.pathname === "/sources") ||
+        (request.method === "POST" && url.pathname === "/records")) {
+      const { err } = await checkLogin(request, env);
       if (err) return err;
-      const body = request.method === "POST" ? await request.json().catch(() => null) : null;
-      const result = await handleFacts(getSql(env), request.method, url, body, !!env.DEEPSEEK_KEY);
+      const body = request.method === "GET" ? null : (await request.json().catch(() => null)) || {};
+      const result = await library(getSql(env), body, !!env.DEEPSEEK_KEY, documentReaders(env));
+      return json(result.data, result.status);
+    }
+
+    if (request.method === "POST" && url.pathname === "/assistant") {
+      const { err } = await checkLogin(request, env);
+      if (err) return err;
+      const result = await askAgent({ sql: getSql(env), body: await request.json().catch(() => null),
+        key: env.DEEPSEEK_KEY, signal: request.signal, request: modelFetch, files: documentReaders(env) });
       return json(result.data, result.status);
     }
 

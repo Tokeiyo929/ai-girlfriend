@@ -2,15 +2,19 @@
 
 唯一客户端为 ios/Zhixu。SwiftUI 使用一个环境中的 Assistant 管理导航、数据与请求生命周期。
 
-- Core 仅依赖 Foundation。Fact 用来源和业务键选最新版本，空键回退到记录 ID。Lookup 先按日期过滤，再用主题、词组和时间排序。Plan 解析中文待办。Workspace 保存本地状态。
-- App 在主线程发布界面变化，检索与快照去重在后台执行。取消和切换权限会使过期请求失效。
-- Services 负责钥匙串、本地通知、文件保护和 HTTPS。Vault 串行原子写入，通过版本号丢弃过期保存。资料快照与本地状态分开，普通编辑不重写全部档案。
-- UI 分今日、助理、资料库。提醒和笔记均先确认，模型回复不直接触发操作。应用通过 /auth 系列接口登录，使用 GET /profile 读取资料和 POST /chatv2 提问。全量刷新可识别服务端撤销的资料。
-- Debug/TestDriver 仅参与调试构建，使用 URLProtocol、临时目录和合成记录。tests/simulator.sh 驱动真实模拟器截屏。Release 使用独立的 iphoneos 构建。
+- Core 仅依赖 Foundation。Plan 解析中文待办。Workspace 保存笔记、待办、来源偏好和最近 80 条问答。LibraryRecord 表示本机内容和本轮引用，兼容读取旧版笔记和问答。
+- App 在主线程发布界面变化。取消和切换来源会使过期请求失效。
+- Services 管理钥匙串、本地通知、文件保护和 HTTPS。Vault 串行原子写入，通过版本号丢弃过期保存。升级时清除旧的全量缓存。
+- UI 分今日、助理、资料库。回答中的建议按问答 ID 和序号关联本机待办，确认保存后才安排系统通知。
+- Debug/TestDriver 只参与调试构建。模拟器测试使用 URLProtocol、临时目录和合成记录。
 
-## 服务和数据来源
+## 数据访问
 
-SDK 与 watchers 向 bridge 推送事实。Node 和 Cloudflare Worker 共用校验、SQL、提示词拼装及正文读取逻辑。数据库保留历史记录。SDK 和服务沿用现有名称以兼容接入项目。手机不持有数据库或模型密钥。
+1. 登录后 GET /sources 返回配置的来源目录。浏览时 POST /records 指定表、关键词和分页位置。手机不保存全库副本，也不持有数据库或模型密钥。
+2. 默认提问走 POST /assistant。手机发送问题、同一分支最近四轮上文、排除项和可检索的本机内容。手选模式走 POST /chatv2，只发送问题和所选片段。
+3. 模型先看来源目录和最近三条偏好摘要。query_source 和 group_source 按需读取业务表或配置的 JSON 文件。SQL 由服务端固定模板构造，只读声明过的列，搜索值使用参数绑定。读取失败时报告不可用。只有用户浏览或模型主动调用工具时才读取业务数据。
+4. search_records、group_counts、compare_terms 和 around_date 用于本机笔记与待办，search_history 单独查问答。read_record 可按编号继续阅读本轮原始引用。查询结果和引用仅限当前请求，手机随问答保存引用。
+5. 单次提问最多六轮工具查询、共十二次调用。达到上限后仅生成回答。服务端不持久化本次对话。
 
 ## 设计依据
 

@@ -1,11 +1,13 @@
 "use strict";
 
-// 本地调试服务默认只绑定 127.0.0.1。事实接口与 Worker 共用 Neon 账本。
+// 本地调试服务默认只绑定 127.0.0.1。与 Worker 共用只读业务表查询。
 const http = require("http");
 const https = require("https");
-const { isFactRoute, handleFacts } = require("./shared/factStore");
+const { library, documentReaders } = require("./shared/datasets");
+const { readFile } = require("node:fs/promises");
 const asm = require("./assemble");
 const chatContract = require("./shared/chat");
+const { askAgent } = require("./shared/agent");
 const { fetchArticle } = require("./shared/fetchText");
 
 const PORT = Number(process.env.AIGF_BRIDGE_PORT) || 8787;
@@ -22,11 +24,16 @@ function send(res, code, obj) {
   res.end(body);
 }
 
-function createServer(sql = null) {
-  return http.createServer((req, res) => handleRequest(sql, req, res));
+function createServer(sql = null, env = process.env) {
+  const files = documentReaders(env);
+  for (const table of ["posts", "journeys", "trips"]) {
+    const path = env[table.toUpperCase() + "_FILE"];
+    if (path) files[table] = async () => JSON.parse((await readFile(path, "utf8")).replace(/^\uFEFF/, ""));
+  }
+  return http.createServer((req, res) => handleRequest(sql, files, req, res));
 }
 
-function handleRequest(sql, req, res) {
+function handleRequest(sql, files, req, res) {
   const url = new URL(req.url, "http://" + HOST + ":" + PORT);
   if (req.method === "GET" && url.pathname === "/health") {
     send(res, 200, { ok: true, version: "1.424.0" });
@@ -34,7 +41,7 @@ function handleRequest(sql, req, res) {
   }
   // 上游转发（/chat 与 /chatv2 共用）：请求体原样 POST 上游（默认 DeepSeek，
   // AIGF_CHAT_UPSTREAM 可换任意 OpenAI 兼容端点——e2e 用它指到局域网 vLLM），响应（含 SSE
-  // 流）原样回传，本机不理解不改写；key 走 env DEEPSEEK_KEY 不落盘。本地轨免鉴权（同 /facts）。
+  // 流）原样回传，本机不理解不改写；key 走 env DEEPSEEK_KEY 不落盘。本地轨免鉴权。
   function forwardUpstream(res, payload) {
     const upstreamUrl = process.env.AIGF_CHAT_UPSTREAM || "https://api.deepseek.com/chat/completions";
     const upMod = upstreamUrl.indexOf("https://") === 0 ? https : http; // 局域网 vLLM 走 http
@@ -82,6 +89,18 @@ function handleRequest(sql, req, res) {
     });
   }
 
+  if (req.method === "POST" && url.pathname === "/assistant") {
+    const controller = new AbortController();
+    res.on("close", () => { if (!res.writableFinished) controller.abort(); });
+    collectBody(req, res, async payload => {
+      let body;
+      try { body = JSON.parse(payload.toString("utf8")); } catch { /* 统一校验 */ }
+      const result = await askAgent({ sql, files, body, key: process.env.DEEPSEEK_KEY,
+        endpoint: process.env.AIGF_CHAT_UPSTREAM || undefined, signal: controller.signal });
+      if (!res.destroyed) send(res, result.status, result.data);
+    });
+    return;
+  }
   if (req.method === "POST" && (url.pathname === "/chat" || url.pathname === "/chatv2")) {
     if (!process.env.DEEPSEEK_KEY) {
       send(res, 500, { ok: false, error: "DEEPSEEK_KEY missing" });
@@ -106,20 +125,17 @@ function handleRequest(sql, req, res) {
     });
     return;
   }
-  if (isFactRoute(req.method, url)) {
-    const respond = async (body) => {
-      const result = await handleFacts(sql, req.method, url, body, !!process.env.DEEPSEEK_KEY);
+  if (req.method === "GET" && url.pathname === "/sources") {
+    library(sql, null, !!process.env.DEEPSEEK_KEY, files).then(r => send(res, r.status, r.data));
+    return;
+  }
+  if (req.method === "POST" && url.pathname === "/records") {
+    collectBody(req, res, async payload => {
+      let query;
+      try { query = JSON.parse(payload.toString()); } catch { return send(res, 400, { error: "bad json" }); }
+      const result = await library(sql, query || {}, !!process.env.DEEPSEEK_KEY, files);
       send(res, result.status, result.data);
-    };
-    if (req.method === "POST") {
-      collectBody(req, res, (payload) => {
-        let body;
-        try { body = JSON.parse(payload.toString("utf8")); } catch { /* 统一返回 400 */ }
-        respond(body);
-      });
-    } else {
-      respond();
-    }
+    });
     return;
   }
   if (req.method === "GET" && url.pathname === "/fetch") {
@@ -133,7 +149,7 @@ if (require.main === module) {
   const sql = process.env.DATABASE_URL ? require("@neondatabase/serverless").neon(process.env.DATABASE_URL) : null;
   createServer(sql).listen(PORT, HOST, () => {
     console.log("[aigf-bridge] listening on http://" + HOST + ":" + PORT +
-      (sql ? "  storage: neon:aigf_facts" : "  DATABASE_URL 缺失（facts 路由将 500）"));
+      (sql ? "  storage: Neon" : "  DATABASE_URL 缺失（只能查询本机内容）"));
   });
 }
 

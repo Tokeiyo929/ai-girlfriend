@@ -6,11 +6,39 @@ struct Plan: Identifiable, Codable, Hashable, Sendable {
     var due: Date?
     var done = false
     var notify = false
+    var followUp: Bool?
+    var exchangeID: UUID?
+    var stepIndex: Int?
 
-    var reference: Fact {
+    var followUpDate: Date? {
+        guard notify, !done, followUp == true else { return nil }
+        return due?.addingTimeInterval(3600)
+    }
+
+    // 只对明确指向上轮某项建议的提醒补标题，保存仍需编辑器确认。
+    mutating func resolveStep(in turn: Exchange, plans: [Plan]) {
+        guard let steps = turn.steps else { return }
+        let references = ["一", "二", "三", "四"]
+        for index in steps.indices where references.indices.contains(index) {
+            let pattern = "^(?:做|办|处理)?第[\(references[index])\(index + 1)](?:件事|件|项|个|步)$"
+            guard title.range(of: pattern, options: .regularExpression) != nil else { continue }
+            let saved = plans.first { $0.exchangeID == turn.id && $0.stepIndex == index }
+            if let saved {
+                id = saved.id
+                if due == nil { due = saved.due; notify = saved.notify }
+            }
+            title = saved?.title ?? steps[index]
+            exchangeID = turn.id
+            stepIndex = index
+            followUp = saved?.followUp ?? true
+            return
+        }
+    }
+
+    var reference: LibraryRecord {
         let timing = due.map { $0.formatted(date: .numeric, time: .shortened) } ?? "未定日期"
-        return Fact(id: id.uuidString, source: "tasks", category: "task", key: id.uuidString,
-                    fact: (done ? "已完成" : "待办") + " · " + timing + " · " + title,
+        return LibraryRecord(id: id.uuidString, source: "tasks", category: "task",
+                    text: (done ? "已完成" : "待办") + " · " + timing + " · " + title,
                     ts: Int64((due ?? Date.now).timeIntervalSince1970 * 1000))
     }
 

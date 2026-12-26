@@ -19,6 +19,17 @@ struct AnswerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
+            let previous = model.state.thread(endingAt: item.id).dropLast()
+            if !previous.isEmpty {
+                DisclosureGroup("此前 \(previous.count) 轮对话") {
+                    ForEach(previous) { turn in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(turn.question).bold()
+                            Text(turn.replyText).textSelection(.enabled)
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
+                    }
+                }.font(.subheadline)
+            }
             Text(item.question).font(.title2.bold()).textSelection(.enabled)
             VStack(alignment: .leading, spacing: 16) {
                 Label("知序 · DeepSeek", systemImage: "sparkles").font(.caption.bold()).foregroundStyle(Style.tint)
@@ -31,20 +42,44 @@ struct AnswerView: View {
                     })
                 Divider()
                 HStack {
-                    Button("存为笔记", systemImage: "square.and.pencil") { model.panel = .note(.note(item.answer)) }
+                    Button("存为笔记", systemImage: "square.and.pencil") { model.panel = .note(.note(item.replyText)) }
                     Spacer()
-                    Button("转为待办", systemImage: "plus.circle") { model.panel = .plan(Plan(title: item.answer)) }
+                    Button("转为待办", systemImage: "plus.circle") { model.panel = .plan(Plan(title: item.answer, exchangeID: item.id)) }
                 }.font(.subheadline)
             }.paper()
+            if let steps = item.steps, !steps.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("下一步").font(.headline)
+                    ForEach(steps.indices, id: \.self) { index in
+                        if let plan = model.state.plans.first(where: { $0.exchangeID == item.id && $0.stepIndex == index }) {
+                            PlanRow(plan: plan)
+                        } else {
+                            Button {
+                                model.panel = .plan(Plan(title: steps[index], followUp: true,
+                                                         exchangeID: item.id, stepIndex: index))
+                            } label: {
+                                Label(steps[index], systemImage: "plus.circle").multilineTextAlignment(.leading)
+                                    .frame(minHeight: 44)
+                            }
+                        }
+                    }
+                }.paper()
+            }
+            if let trace = item.trace, !trace.isEmpty {
+                DisclosureGroup("查阅过程 · \(trace.count - 1) 次工具调用") {
+                    ForEach(trace.indices, id: \.self) { index in
+                        Text(trace[index]).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
+                    }
+                }.font(.subheadline).paper()
+            }
             if !item.sources.isEmpty {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("本次参考资料").font(.headline)
-                    ForEach(Array(item.sources.enumerated()), id: \.element.id) { index, row in
+                DisclosureGroup("本次参考资料 · \(item.sources.count) 条") {
+                    ForEach(Array(item.sources.enumerated()), id: \.offset) { index, row in
                         Divider()
                         Button { model.panel = .detail(row) } label: {
                             HStack(alignment: .top) {
                                 Text("[\(index + 1)]").font(.caption).foregroundStyle(Style.tint)
-                                FactRow(row: row)
+                                RecordRow(row: row)
                             }
                         }.buttonStyle(.plain)
                     }

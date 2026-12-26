@@ -4,13 +4,13 @@ import SwiftUI
 final class Assistant {
     enum Area: Hashable { case today, ask, library }
     enum Panel: Identifiable {
-        case connect, plan(Plan), note(Fact), detail(Fact), source(String), history, agenda
+        case connect, plan(Plan), note(LibraryRecord), detail(LibraryRecord), source(String), history, agenda
         var id: String {
             switch self {
             case .connect: "connect"
             case .plan(let plan): "plan-\(plan.id)"
             case .note(let note): "note-\(note.id)"
-            case .detail(let fact): "detail-\(fact.id)"
+            case .detail(let record): "detail-\(record.id)"
             case .source(let source): "source-\(source)"
             case .history: "history"
             case .agenda: "agenda"
@@ -21,9 +21,8 @@ final class Assistant {
     var area = Area.today
     var panel: Panel?
     var state = Workspace()
-    private(set) var facts = [Fact]() {
-        didSet { sourceCounts = facts.reduce(into: [:]) { $0[$1.source, default: 0] += 1 } }
-    }
+    private(set) var tables = [Bridge.Table]()
+    private(set) var directoryUnavailable = false
     var ready = false
     var working = false
     var syncing = false
@@ -35,10 +34,10 @@ final class Assistant {
     var resendAt = Date.distantPast
     var draft = ""
     var review: String?
-    var candidates = [Fact]()
+    var fullAccess = true
+    var candidates = [LibraryRecord]()
     var omitted = Set<String>()
     var answer: Exchange?
-    private(set) var sourceCounts = [String: Int]()
     private var generation = 0
     private var revision = 0
     private let vault: Vault
@@ -57,16 +56,24 @@ final class Assistant {
         state.plans.filter { !$0.done }.sorted { ($0.due ?? .distantFuture) < ($1.due ?? .distantFuture) }
     }
 
-    var selected: [Fact] { candidates.filter { !omitted.contains($0.id) } }
-    var sources: [String] { sourceCounts.keys.sorted() }
+    var selected: [LibraryRecord] { candidates.filter { !omitted.contains($0.id) } }
+    var sources: [String] { Set(tables.map(\.source)).sorted() }
+    var context: [Exchange] { state.context(endingAt: answer?.id) }
 
     func start() async {
         do {
             if !testing { pin = AccessCode.read() ?? "" }
             hasAccess = !pin.isEmpty
             state = try await vault.load(Workspace.self, from: "workspace.json") ?? Workspace()
-            if hasAccess { facts = try await vault.load([Fact].self, from: "profile.json") ?? [] }
+            if state.sourcePolicyVersion == nil {
+                // 旧版创建时自动关闭了联系人和朋友。保留其他手动设置。
+                if state.excluded == ["contactapp", "friendsapp"] { state.excluded = [] }
+                state.sourcePolicyVersion = 2
+                persist()
+            }
+            try await vault.removeLegacyCache()
             ready = true
+            if hasAccess { await sync() }
         } catch {
             self.error = "本机资料暂时无法读取。请解锁设备后重试，原文件已保留。"
         }
@@ -120,28 +127,34 @@ final class Assistant {
             let value: String
             if let phone, let code {
                 value = try await bridge.login(phone: phone, code: code)
-                // 一次性验证码已核销。先保存会话，即使下载失败也能直接重试同步。
+                // 一次性验证码已核销。先保存会话，即使目录加载失败也能直接重试。
                 if !testing { try AccessCode.save(value) }
                 pin = value
                 sentTo = nil
             } else {
                 value = (code ?? pin).trimmingCharacters(in: .whitespacesAndNewlines)
             }
-            let profile = try await bridge.profile(pin: value)
-            let rows = await Task.detached { Fact.current(profile.facts) }.value
+            let directory: Bridge.Directory
+            do {
+                directory = try await bridge.directory(pin: value)
+                directoryUnavailable = false
+            } catch Bridge.Failure.unavailable(404) where value.hasPrefix("session:") && (phone != nil || code == nil) {
+                // 短信会话已经签发。旧版服务仍支持手选问答，不能因此反复要求验证码。
+                directory = Bridge.Directory(tables: [], model: true)
+                directoryUnavailable = true
+            }
             try Task.checkCancellation()
             if !testing && phone == nil && code != nil { try AccessCode.save(value) }
-            try await vault.cache(rows)
             let retry = !hasAccess && review != nil && !working
             if retry { stop() }
             pin = value
             hasAccess = true
-            facts = rows
+            tables = directory.tables
             state.updated = .now
             persist()
             if case .connect = panel { panel = nil }
             if retry { submit(draft) }
-            if profile.model == false { error = "资料已同步，服务端尚未启用模型。" }
+            if directory.model == false { error = "目录已加载，服务端尚未启用模型。" }
         } catch {
             if case Bridge.Failure.unauthorized = error, code == nil || phone != nil {
                 expireSession()
@@ -152,13 +165,13 @@ final class Assistant {
         }
     }
 
-    var canRetryProfile: Bool { !hasAccess && pin.hasPrefix("session:") }
+    var canRetryConnection: Bool { !hasAccess && pin.hasPrefix("session:") }
 
     private func expireSession() {
         stop()
         hasAccess = false
         pin = ""
-        facts = []
+        tables = []
         answer = nil
         if !testing { try? AccessCode.save(nil) }
         connect()
@@ -171,12 +184,11 @@ final class Assistant {
         do {
             stop()
             let old = pin
-            try await vault.cache([])
             if !testing { try AccessCode.save(nil) }
             pin = ""
             draft = ""
             hasAccess = false
-            facts = []
+            tables = []
             answer = nil
             state.updated = nil
             state.history = []
@@ -197,31 +209,39 @@ final class Assistant {
     func submit(_ input: String) {
         let question = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, !working else { return }
-        if let plan = Plan.parse(question) {
+        if var plan = Plan.parse(question) {
+            if area == .ask, let turn = context.last { plan.resolveStep(in: turn, plans: state.plans) }
             panel = .plan(plan)
             return
         }
         for prefix in ["记住","记一下","记下","随手记","笔记："] where question.hasPrefix(prefix) {
             let text = question.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "：:，")))
-            panel = .note(.note(text))
+            panel = .note(.note(text, remember: prefix == "记住"))
             return
         }
         stop()
+        if area != .ask { answer = nil }
         area = .ask
         draft = question
-        answer = nil
-        let excluded = state.excluded
-        let rows = facts + state.notes + openPlans.map(\.reference)
-        working = true
-        let current = generation
-        job = Task {
-            let matches = await Task.detached(priority: .userInitiated) {
-                Lookup.references(for: question, in: rows.filter { !excluded.contains($0.source) })
-            }.value
-            guard current == generation else { return }
-            working = false
-            candidates = matches
-            review = question
+        fullAccess = !directoryUnavailable
+        review = question
+        if directoryUnavailable { selectFragments() }
+    }
+
+    func selectFragments() {
+        guard !working else { return }
+        fullAccess = false
+        candidates = (state.notes + state.plans.map(\.reference)).filter { !state.excluded.contains($0.source) }
+        omitted = Set(candidates.map(\.id))
+        review = draft
+    }
+
+    func browse(table: String, query: String, offset: Int) async throws -> Bridge.Page {
+        guard hasAccess else { throw Bridge.Failure.missing }
+        do { return try await bridge.page(table: table, query: query, offset: offset, pin: pin) }
+        catch Bridge.Failure.unauthorized {
+            expireSession()
+            throw Bridge.Failure.unauthorized
         }
     }
 
@@ -232,12 +252,20 @@ final class Assistant {
         working = true
         let current = generation
         let sources = selected
+        let workspace = state
+        let turns = context
+        let useTools = fullAccess
         job = Task {
             defer { if current == generation { working = false } }
             do {
-                let response = try await bridge.answer(text, sources: sources, pin: pin)
+                let item: Exchange
+                if useTools {
+                    item = try await bridge.ask(text, context: turns, workspace: workspace, pin: pin)
+                } else {
+                    let response = try await bridge.answer(text, sources: sources, pin: pin)
+                    item = Exchange(question: text, answer: response, sources: sources)
+                }
                 guard current == generation else { return }
-                let item = Exchange(question: text, answer: response, sources: sources)
                 answer = item
                 state.history.insert(item, at: 0)
                 state.history = Array(state.history.prefix(80))
@@ -248,6 +276,10 @@ final class Assistant {
             } catch {
                 if current == generation {
                     if case Bridge.Failure.unauthorized = error { expireSession(); return }
+                    if case Bridge.Failure.unavailable(404) = error, useTools {
+                        self.error = "服务端尚未更新到支持工具查询的版本。可切换为手选片段。"
+                        return
+                    }
                     self.error = (error as? Bridge.Failure)?.errorDescription ?? "请求失败，请检查网络后重试。"
                 }
             }
@@ -264,10 +296,10 @@ final class Assistant {
         candidates = []
     }
 
-    func saveNote(_ text: String, id: String) {
-        if candidates.contains(where: { $0.id == id }) { stop() }
+    func saveNote(_ text: String, id: String, remember: Bool = false) {
+        if fullAccess || candidates.contains(where: { $0.id == id }) { stop() }
         state.notes.removeAll { $0.id == id }
-        state.notes.insert(.note(text, id: id), at: 0)
+        state.notes.insert(.note(text, id: id, remember: remember), at: 0)
         persist()
         panel = nil
         if review == nil && !working { draft = "" }
@@ -286,7 +318,7 @@ final class Assistant {
         if case .plan = panel {
             panel = nil
             if review == nil && !working { draft = "" }
-            area = .today
+            if item.exchangeID == nil { area = .today }
         }
         if failed { error = "待办已保存，提醒未开启。请检查通知权限和提醒时间。" }
     }

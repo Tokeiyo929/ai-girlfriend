@@ -7,7 +7,7 @@ struct Composer: View {
     var body: some View {
         @Bindable var model = model
         HStack(alignment: .bottom) {
-            TextField("问问题，或说“明早 9 点提醒我…”", text: $model.draft, axis: .vertical)
+            TextField(model.area == .ask && !model.context.isEmpty ? "接着问知序…" : "问问题，或说“明早 9 点提醒我…”", text: $model.draft, axis: .vertical)
                 .focused($focused)
                 .lineLimit(1...5)
                 .padding(.vertical, 11)

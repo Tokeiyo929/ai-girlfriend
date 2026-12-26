@@ -9,6 +9,8 @@ struct HistoryView: View {
                 Button {
                     model.stop()
                     model.answer = item
+                    model.area = .ask
+                    model.draft = ""
                     model.panel = nil
                 } label: {
                     VStack(alignment: .leading, spacing: 6) {
