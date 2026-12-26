@@ -26,9 +26,15 @@
 
 ## 行程数据同步
 
-生产 Worker 构建时生成初始快照。之后每小时第 17 分钟，[定时任务](../bridge/worker/src/index.js) 检查公开行程仓库的提交号。若存储中已有相同版本则跳过下载。否则按同一提交号读取行程与城市文件，[校验](../bridge/worker/src/catalog.js) 两份数据的结构、日期、端点和坐标，再用 Durable Object 事务一起发布版本号与内容。并发更新会核对事务开始前读到的版本。下载中断、文件损坏或校验失败均保留上次版本。新部署的初始快照构建失败时不会发布。
+生产 Worker 构建时生成初始快照。之后每小时第 17 分钟，[定时任务](../bridge/worker/src/index.js) 检查公开行程仓库的提交号。若存储中已有包含游记的相同版本则跳过下载。否则按同一提交号读取行程、城市和根目录中的全部 tripN.md，按 Git blob 标识复用未修改的游记。[校验](../bridge/worker/src/catalog.js) 文件结构、日期、端点坐标与游记关联后，用 Durable Object 事务一起发布版本号与内容。并发更新会核对事务开始前读到的版本。下载中断、目录截断或校验失败均保留上次版本。新部署的初始快照构建失败时不会发布。
 
 资料库和助理读取同一目录。每个请求首次需要行程时，在同一来源的构建快照与已发布快照中选择同步时间较新的版本，之后固定使用它。查询过程无需访问 GitHub，查阅过程会列出行程版本和同步日期。上游故障期间新增行程可能延后出现。足迹、饮食等业务表仍实时只读查询，个人轨迹不写入行程目录。
+
+## 旅行活动
+
+[search_trips](../bridge/shared/travelJournal.js) 根据游记地点、景点和城市关联编号检索目的地。直接询问做过什么时，展示相关游记的日期、地点、手记摘录和独立的交通记录。交通路线和正文中顺带提到的城市不能单独证明发生过活动。日期问题也会独立列出游记标注的日期，避免边界粗略或没有航班时漏掉记录。
+
+细节问题可按关键词查正文和图注。原词优先，限定目的地时还会按中文单字、相邻字对及小标题匹配程度提供相关段落，标明需要核实。助理可用 read_record 继续读本轮引用的全文。每页最多五篇，响应提供下一页起点。资料库的 trips 表仍使用字面搜索。
 
 ## 行程日期
 
@@ -47,7 +53,7 @@
 服务端参考以下开源实现的职责划分，在现有 JavaScript 服务内实现。
 
 - [LangGraph ToolNode](https://github.com/langchain-ai/langgraph/blob/b792412387b682fae4e5468f39e197d6bafccd52/libs/prebuilt/langgraph/prebuilt/tool_node.py#L1124-L1200) 集中管理工具注册、校验与执行。[OpenAI Agents SDK](https://github.com/openai/openai-agents-python/blob/a5c9c90380becbdc8f5a882e08f911b6a845918f/src/agents/run.py#L1251-L1468) 将多轮模型运行与工具实现分开。
-- [LlamaIndex IngestionPipeline](https://github.com/run-llama/llama_index/blob/84453fa82764fb8053e4ab9e32d68be486f1230d/llama-index-core/llama_index/core/ingestion/pipeline.py#L469-L540) 独立处理资料变更。[Airbyte CheckpointReader](https://github.com/airbytehq/airbyte-python-cdk/blob/e47853c69dda434e0e0e398dd79705aed3b4cbd4/airbyte_cdk/sources/streams/checkpoint/checkpoint_reader.py#L21-L77) 提供同步进度管理的参考。知序将两份文件和对应的提交号写入同一事务。
+- [LlamaIndex IngestionPipeline](https://github.com/run-llama/llama_index/blob/84453fa82764fb8053e4ab9e32d68be486f1230d/llama-index-core/llama_index/core/ingestion/pipeline.py#L469-L540) 独立处理资料变更。[Airbyte CheckpointReader](https://github.com/airbytehq/airbyte-python-cdk/blob/e47853c69dda434e0e0e398dd79705aed3b4cbd4/airbyte_cdk/sources/streams/checkpoint/checkpoint_reader.py#L21-L77) 提供同步进度管理的参考。知序将目录内容和对应的提交号写入同一事务。
 
 应用入口参考 [Apple Food Truck](https://github.com/apple/sample-food-truck/blob/3954a769e99f3cc53297d94f2b960ceb2665b3d6/App/App.swift)，在 App 持有状态并注入页面。引用交互参考 [Open WebUI](https://github.com/open-webui/open-webui/blob/8f8ff29b4c6e869049ccc915b2d73ab5ff3f03d4/src/lib/components/chat/Messages/Citations.svelte)，点击编号查看对应快照，仅允许打开当前回答中有效的编号。
 

@@ -23,7 +23,7 @@ const documents = {
   posts: ["blog", "id title date category project excerpt"],
   journeys: ["travelarticles", "mode date from to no trip"],
   cities: ["travelarticles", "name country trip"],
-  trips: ["travelarticles", "id title location spots date"]
+  trips: ["travelarticles", "id title location spots date excerpt body"]
 };
 
 // 地址只从服务配置读取，不接受模型提供的 URL。

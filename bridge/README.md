@@ -11,7 +11,8 @@ Node 和 Cloudflare Worker 共享只读查询与 Agent 工具。业务表按需�
 ## 数据来源
 
 - [datasets.js](shared/datasets.js) 声明了 13 类可读业务表及列名。联系人和朋友通过 people 表关联。目录列出已配置的查询入口，实际可用性取决于数据库结构和读取权限。未配置数据库时仍可查询本机内容和已配置的文件。
-- 博客、行程、到访城市和游记可分别设置 POSTS_URL、JOURNEYS_URL、CITIES_URL 和 TRIPS_URL，指向受信任的 HTTPS 原始 JSON 文件。各文件的顶层数组键分别为 posts、journeys、cities、trips。模型不能指定文件地址。
+- 本地 Node 可分别设置 POSTS_URL、JOURNEYS_URL、CITIES_URL 和 TRIPS_URL，指向受信任的 HTTPS 原始 JSON 文件。各文件的顶层数组键分别为 posts、journeys、cities、trips。模型不能指定文件地址。
+- 生产 Worker 自动发现山河手帖根目录的 `tripN.md`，提取标题、日期、地点、景点、摘要、正文与图注，不下载媒体。模型可通过 `search_trips` 查活动、通过 `read_record` 分段读原文。资料库与通用工具可直接查询 `trips` 表。
 - 本地 Node 也支持 POSTS_FILE、JOURNEYS_FILE、CITIES_FILE 和 TRIPS_FILE，使用原始文件路径。文件只在查询时读取。路径与远程地址同时配置时优先读取本地文件。
 - 生产 Worker 的行程与到访城市来自山河手帖，两条 URL 须指向同一公开 GitHub 仓库 main 分支根目录。构建时生成 `.wrangler/travel.json`，每小时第 17 分钟检查更新。保留 CATALOG 绑定、迁移和 Cron Trigger。同步只在内部执行，外部无法直接写入目录。travel_dates 会交叉查询行程坐标、到访城市与历史足迹。新客户端始终启用全部已接入来源，服务端兼容旧版请求中的排除项。
 

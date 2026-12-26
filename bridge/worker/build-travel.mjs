@@ -6,4 +6,5 @@ const data = await synchronize(vars);
 const dir = new URL(".wrangler/", import.meta.url);
 await mkdir(dir, { recursive: true });
 await writeFile(new URL("travel.json", dir), JSON.stringify(data));
-console.log("Travel catalog", data.revision, data.journeys.length, "journeys,", data.cities.length, "cities");
+console.log("Travel catalog", data.revision, data.journeys.length, "journeys,", data.cities.length, "cities,",
+  data.trips.length, "journals");

@@ -46,6 +46,9 @@ async function askAgent({ sql, body, key, endpoint = "https://api.deepseek.com/c
       "你可以多次调用只读工具。涉及个人细节先查库，遇到空结果换词或放宽条件，发现线索再跨来源查证。",
       "只能通过 API 的 tool_calls 调用工具，禁止在回答正文中输出调用标记、参数或内部协议。",
       ...(functions.some(d => d.function.name === "travel_dates") ? ["按国家、城市查旅行日期时先用 travel_dates 核对足迹和交通记录。定位日期不能等同于出入境日期，保留多次到访之间的记录空档。"] : []),
+      ...(functions.some(d => d.function.name === "search_trips") ? [
+        "回忆某地具体做了什么、玩过什么、旅行细节时先用 search_trips 按目的地查游记。找具体事件时用 contains 定位原文，必要时 read_record 续读。区分不同年份和城市，游记日期并非到达日期，交通或途经定位不能证明做过具体活动。没有游记时继续核对 travel_dates、本机笔记等来源。"
+      ] : []),
       "以前聊过的内容用 search_history 查。其他统计和搜索不含历史问答，避免重复计算。历史回答可能过时，要重新核实。",
       "按日回顾饮食时优先用 food_day，区分照片、编辑记录和实际进食。其他个人数据用 query_source 查原表，分组用 group_source。不要用一页结果推算总数。",
       "按日回顾去向、停留、路线时先用 track_day 查全天足迹，明确指出记录空档。不要凭坐标猜测地名、店铺或活动。",

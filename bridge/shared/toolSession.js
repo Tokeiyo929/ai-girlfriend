@@ -5,6 +5,7 @@ const { datasets } = require("./datasets");
 const food = require("./foodDay");
 const track = require("./trackDay");
 const travel = require("./travelDates");
+const journal = require("./travelJournal");
 
 // A request owns its tools, evidence, permissions and memoized reads. A tool
 // has one implementation whether it was selected locally or by the model.
@@ -22,7 +23,7 @@ function createToolSession({ body, rows, sql, files, clock, signal }) {
   }
 
   const access = {
-    files: files?.journeys && allow("travelarticles") ? files : null,
+    files: (files?.journeys || files?.trips) && allow("travelarticles") ? files : null,
     sql: allow("track") ? sql : null, timeZone
   };
   if (access.files || access.sql) register({
@@ -37,7 +38,23 @@ function createToolSession({ body, rows, sql, files, clock, signal }) {
       }
       return result;
     },
-    answer: result => result.items.length || result.visits.length ? travel.describeDates(result) : null
+    answer: result => result.items.length || result.visits.length || result.journals.length ? travel.describeDates(result) : null
+  });
+  if (access.files?.trips) register({
+    definition: journal.definition, label: "游记",
+    match: () => journal.activityQuestion(messages), argument: "destination",
+    async run(args) {
+      const result = await journal.searchTrips(access.files, args, sources);
+      if (!result.error) {
+        include("travelarticles");
+        trace.push(["检索游记", args.destination, args.contains, result.total + " 篇"].filter(Boolean).join(" · "));
+        if (result.legs.length) trace.push("相关交通 · " + result.legs.length + " 条");
+        if (result.snapshotAt) trace.push("游记版本 " + result.revision.slice(0, 8) + " · 同步于 " + result.snapshotAt.slice(0, 10));
+        trace.push(...result.warnings);
+      }
+      return result;
+    },
+    answer: journal.describeTrips
   });
 
   function dayTool(source, label, service, match, lookup, summarize) {

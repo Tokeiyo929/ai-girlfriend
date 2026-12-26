@@ -1,7 +1,8 @@
 import { documentReaders } from "../../shared/datasets.js";
 import { resolveDay } from "../../shared/day.js";
+import { loadJournals } from "./journals.js";
 
-const tables = ["journeys", "cities"];
+const tables = ["journeys", "cities", "trips"];
 const nonEmpty = s => typeof s === "string" && !!s.trim();
 const endpoint = point => nonEmpty(point?.name) && Number.isFinite(point.lat) && Math.abs(point.lat) <= 90 &&
   Number.isFinite(point.lng) && Math.abs(point.lng) <= 180;
@@ -13,8 +14,7 @@ export function catalogSource(env) {
   return { repo: paths[0][1], key: paths.map(p => p[0]).join("\n") };
 }
 
-// Resolve the revision once. Publish both documents together after validation,
-// never an itinerary from one revision with a city directory from another.
+// Publish transport, cities and journals together, pinned to one revision.
 export async function synchronize(env, previous, request = fetch) {
   const { repo, key } = catalogSource(env);
   const response = await request("https://api.github.com/repos/" + repo + "/commits/main", {
@@ -24,15 +24,20 @@ export async function synchronize(env, previous, request = fetch) {
   if (!response.ok) throw Error("Catalog revision unavailable");
   const revision = (await response.text()).trim();
   if (!/^[a-f0-9]{40}$/.test(revision)) throw Error("Invalid catalog revision");
-  if (previous?.key === key && previous.revision === revision) return previous;
+  const current = previous?.key === key && previous.trips?.length ? previous : null;
+  if (current?.revision === revision) return current;
   const pin = url => url.replace("/main/", "/" + revision + "/");
   const read = documentReaders({ JOURNEYS_URL: pin(env.JOURNEYS_URL), CITIES_URL: pin(env.CITIES_URL) }, request);
-  const [{ journeys }, { cities }] = await Promise.all([read.journeys(), read.cities()]);
+  const [{ journeys }, { cities }, trips] = await Promise.all([
+    read.journeys(), read.cities(), loadJournals(repo, revision, current, request)
+  ]);
+  const ids = new Set(trips.map(t => t.id));
   if (!journeys.length || !cities.length ||
       !journeys.every(r => endpoint(r?.from) && endpoint(r.to) && nonEmpty(r.mode) &&
         /^\d{4}-\d\d-\d\d$/.test(r.date) && resolveDay(r.date)) ||
-      !cities.every(r => nonEmpty(r?.name) && nonEmpty(r.country))) throw Error("Invalid travel catalog");
-  return { key, revision, asOf: new Date().toISOString(), journeys, cities };
+      !cities.every(r => nonEmpty(r?.name) && nonEmpty(r.country)) ||
+      [...cities, ...journeys].some(r => r.trip != null && !ids.has(r.trip))) throw Error("Invalid travel catalog");
+  return { key, revision, asOf: new Date().toISOString(), journeys, cities, trips };
 }
 
 export function catalogObject(env) {
@@ -49,8 +54,8 @@ export function catalogReaders(env, seed) {
     const response = await catalogObject(env).fetch("https://catalog/current");
     if (!response.ok) throw Error("Catalog unavailable");
     const stored = await response.json();
-    if (seed?.key === key && (stored?.key !== key || seed.asOf > stored.asOf)) return seed;
-    if (stored?.key !== key) throw Error("No valid travel catalog");
+    if (seed?.key === key && (stored?.key !== key || !stored.trips?.length || seed.asOf > stored.asOf)) return seed;
+    if (stored?.key !== key || !stored.trips?.length) throw Error("No valid travel catalog");
     return stored;
   }
   for (const table of tables) readers[table] = async () => {

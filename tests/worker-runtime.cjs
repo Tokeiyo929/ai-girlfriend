@@ -15,7 +15,7 @@ async function test() {
   const b = { name: "雅加达", lat: -6.2, lng: 106.8 };
   const seed = {
     key: JOURNEYS_URL + "\n" + CITIES_URL, revision: "a".repeat(40), asOf: "2024-01-01T00:00:00Z",
-    cities: [{ ...a, country: a.name }],
+    cities: [{ ...a, country: a.name }], trips: [],
     journeys: [{ from: b, to: a, date: "2025-05-02", mode: "flight" }]
   };
   const journeys = [...seed.journeys, { from: a, to: b, date: "2025-05-04", mode: "flight" }];
@@ -38,6 +38,13 @@ async function test() {
       calls++;
       if (request.url.endsWith("/commits/main")) return new Response(revision);
       assert.ok(request.url.includes(revision));
+      if (request.url.includes("/git/trees/")) return Response.json({
+        tree: [{ type: "blob", path: "trip42.md", sha: "d".repeat(40) }]
+      });
+      if (request.url.endsWith("/trip42.md")) return new Response([
+        "---", "title: 城市回忆", "location: 马来西亚 · 新山", "date: 2025-04-12",
+        "spots: 公园,博物馆", "excerpt: 参观展览。", "---", "在博物馆看了摄影展。"
+      ].join("\n"));
       return Response.json(request.url.endsWith("journeys.json") ? { journeys } : { cities: seed.cities });
     }
   }));
@@ -51,14 +58,19 @@ async function test() {
     assert.equal((await post("records", { table: "journeys" })).total, 1);
     assert.equal(calls, 0);
     assert.equal((await sync()).outcome, "ok");
-    assert.equal(calls, 3);
+    assert.equal(calls, 5);
     assert.equal((await post("records", { table: "journeys" })).total, 2);
     const reply = await post("assistant", { allSources: true, excluded: [], timeZone: "Asia/Singapore",
       local: [], messages: [{ role: "user", content: "我什么时候去的新加坡" }] });
     assert.match(reply.content, /2025-05-02 至 2025-05-04/);
-    assert.equal(calls, 3);
+    const recall = await post("assistant", { allSources: true, excluded: [], timeZone: "Asia/Singapore",
+      local: [], messages: [{ role: "user", content: "我在马来西亚干了什么" }] });
+    assert.match(recall.content, /博物馆/);
+    assert.match(recall.sources[0].text, /摄影展/);
+    assert.equal((await post("records", { table: "trips", contains: "摄影展" })).total, 1);
+    assert.equal(calls, 5);
     assert.equal((await sync()).outcome, "ok");
-    assert.equal(calls, 4);
+    assert.equal(calls, 6);
   } finally { await mf.dispose(); }
   console.log("workerd: pass (scheduled ingestion, SQLite, library and assistant)");
 }
