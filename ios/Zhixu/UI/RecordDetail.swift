@@ -18,15 +18,9 @@ struct RecordDetail: View {
                 }
                 if !model.state.excluded.contains(row.source) {
                     Button("结合这条资料提问", systemImage: "sparkle") {
-                        model.stop()
                         model.panel = nil
-                        model.area = .ask
-                        model.answer = nil
-                        model.fullAccess = false
                         model.draft = "根据这条记录，有哪些值得注意的地方？"
-                        model.review = model.draft
-                        model.candidates = [row]
-                        model.omitted = []
+                        model.selectFragments(record: row)
                     }.buttonStyle(.borderedProminent).disabled(model.working)
                 }
             }.padding(22).frame(maxWidth: .infinity, alignment: .leading)

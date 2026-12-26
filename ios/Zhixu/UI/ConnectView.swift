@@ -18,9 +18,12 @@ struct ConnectView: View {
                 Label("直接查询", systemImage: "arrow.down.circle")
                     .font(.headline)
                 Text("登录只获取来源目录。浏览或提问时按需读取，不会修改原始数据。")
-                Label("每次发送前确认", systemImage: "hand.raised")
+                Label("提问时的资料范围", systemImage: "slider.horizontal.3")
                     .font(.headline)
-                Text("默认查询全部已接入资料，包括联系人和朋友。本机随手记、待办和历史问答会发给个人数据服务，DeepSeek 可通过工具查询。也可手选片段。")
+                Text("点发送或快捷问题会直接提问。默认可查询所有已开启的来源，包括联系人和朋友。已开启的本机随手记、待办和历史问答会发给个人数据服务，DeepSeek 可通过工具查询。也可在输入框左侧手选资料。")
+                if case .connect(true) = model.panel {
+                    Text("登录成功后将直接发送本次问题。").font(.footnote.bold())
+                }
             }
             Section {
                 if model.canRetryConnection {

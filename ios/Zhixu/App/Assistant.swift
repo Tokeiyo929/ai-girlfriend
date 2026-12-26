@@ -4,7 +4,7 @@ import SwiftUI
 final class Assistant {
     enum Area: Hashable { case today, ask, library }
     enum Panel: Identifiable {
-        case connect, plan(Plan), note(LibraryRecord), detail(LibraryRecord), source(String), history, agenda
+        case connect(sendAfterLogin: Bool), plan(Plan), note(LibraryRecord), detail(LibraryRecord), source(String), history, agenda
         var id: String {
             switch self {
             case .connect: "connect"
@@ -33,8 +33,7 @@ final class Assistant {
     var sentTo: String?
     var resendAt = Date.distantPast
     var draft = ""
-    var review: String?
-    var fullAccess = true
+    private(set) var fullAccess = true
     var candidates = [LibraryRecord]()
     var omitted = Set<String>()
     var answer: Exchange?
@@ -89,10 +88,10 @@ final class Assistant {
         }
     }
 
-    func connect() {
+    func connect(sendAfterLogin: Bool = false) {
         connectionError = nil
         smsLogin = nil
-        panel = .connect
+        panel = .connect(sendAfterLogin: sendAfterLogin)
     }
 
     func checkLoginMethod() async {
@@ -145,15 +144,15 @@ final class Assistant {
             }
             try Task.checkCancellation()
             if !testing && phone == nil && code != nil { try AccessCode.save(value) }
-            let retry = !hasAccess && review != nil && !working
-            if retry { stop() }
             pin = value
             hasAccess = true
             tables = directory.tables
             state.updated = .now
             persist()
-            if case .connect = panel { panel = nil }
-            if retry { submit(draft) }
+            if case .connect(let sendAfterLogin) = panel {
+                panel = nil
+                if sendAfterLogin { send() }
+            }
             if directory.model == false { error = "目录已加载，服务端尚未启用模型。" }
         } catch {
             if case Bridge.Failure.unauthorized = error, code == nil || phone != nil {
@@ -167,14 +166,14 @@ final class Assistant {
 
     var canRetryConnection: Bool { !hasAccess && pin.hasPrefix("session:") }
 
-    private func expireSession() {
-        stop()
+    private func expireSession(resumeQuestion: Bool = false) {
+        stop(keepSelection: resumeQuestion)
         hasAccess = false
         pin = ""
         tables = []
-        answer = nil
+        if !resumeQuestion { answer = nil }
         if !testing { try? AccessCode.save(nil) }
-        connect()
+        connect(sendAfterLogin: resumeQuestion)
     }
 
     func disconnect() async {
@@ -223,17 +222,17 @@ final class Assistant {
         if area != .ask { answer = nil }
         area = .ask
         draft = question
-        fullAccess = !directoryUnavailable
-        review = question
-        if directoryUnavailable { selectFragments() }
+        send()
     }
 
-    func selectFragments() {
+    func selectFragments(record: LibraryRecord? = nil) {
         guard !working else { return }
+        if area != .ask || record != nil { answer = nil }
+        area = .ask
         fullAccess = false
-        candidates = (state.notes + state.plans.map(\.reference)).filter { !state.excluded.contains($0.source) }
-        omitted = Set(candidates.map(\.id))
-        review = draft
+        let rows = record.map { [$0] } ?? (state.notes + state.plans.map(\.reference))
+        candidates = rows.filter { !state.excluded.contains($0.source) }
+        omitted = record == nil ? Set(candidates.map(\.id)) : []
     }
 
     func browse(table: String, query: String, offset: Int) async throws -> Bridge.Page {
@@ -247,8 +246,9 @@ final class Assistant {
 
     func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard review != nil, !text.isEmpty, !working else { return }
-        guard hasAccess else { connect(); return }
+        guard !text.isEmpty, !working else { return }
+        guard hasAccess else { connect(sendAfterLogin: true); return }
+        if fullAccess && directoryUnavailable { selectFragments(); return }
         working = true
         let current = generation
         let sources = selected
@@ -256,6 +256,7 @@ final class Assistant {
         let turns = context
         let useTools = fullAccess
         job = Task {
+            guard current == generation else { return }
             defer { if current == generation { working = false } }
             do {
                 let item: Exchange
@@ -271,11 +272,10 @@ final class Assistant {
                 state.history = Array(state.history.prefix(80))
                 persist()
                 draft = ""
-                review = nil
-                candidates = []
+                clearSelection()
             } catch {
                 if current == generation {
-                    if case Bridge.Failure.unauthorized = error { expireSession(); return }
+                    if case Bridge.Failure.unauthorized = error { expireSession(resumeQuestion: true); return }
                     if case Bridge.Failure.unavailable(404) = error, useTools {
                         self.error = "服务端尚未更新到支持工具查询的版本。可切换为手选片段。"
                         return
@@ -286,12 +286,16 @@ final class Assistant {
         }
     }
 
-    func stop() {
+    func stop(keepSelection: Bool = false) {
         generation += 1
         job?.cancel()
         job = nil
         working = false
-        review = nil
+        if !keepSelection { clearSelection() }
+    }
+
+    private func clearSelection() {
+        fullAccess = true
         omitted = []
         candidates = []
     }
@@ -302,7 +306,7 @@ final class Assistant {
         state.notes.insert(.note(text, id: id, remember: remember), at: 0)
         persist()
         panel = nil
-        if review == nil && !working { draft = "" }
+        if fullAccess && !working { draft = "" }
         area = .library
     }
 
@@ -317,7 +321,7 @@ final class Assistant {
         persist()
         if case .plan = panel {
             panel = nil
-            if review == nil && !working { draft = "" }
+            if fullAccess && !working { draft = "" }
             if item.exchangeID == nil { area = .today }
         }
         if failed { error = "待办已保存，提醒未开启。请检查通知权限和提醒时间。" }

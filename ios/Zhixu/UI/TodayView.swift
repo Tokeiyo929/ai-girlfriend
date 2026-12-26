@@ -32,7 +32,13 @@ struct TodayView: View {
                 .clipShape(.rect(cornerRadius: 26))
 
                 VStack(spacing: 12) {
-                    Composer()
+                    if model.working || !model.fullAccess {
+                        Button(model.working ? "查看回答进度" : "继续手选资料", systemImage: "arrow.right.circle") {
+                            model.area = .ask
+                        }.frame(minHeight: 44)
+                    } else {
+                        Composer()
+                    }
                     HStack(spacing: 12) {
                         Button("随手记", systemImage: "square.and.pencil") { model.panel = .note(.note("")) }
                             .frame(maxWidth: .infinity)
@@ -79,7 +85,7 @@ struct TodayView: View {
                             Image(systemName: "chevron.right").font(.caption.bold())
                         }.paper()
                     }.buttonStyle(.plain)
-                } else {
+                } else if model.fullAccess {
                     Suggestions()
                 }
             }.padding(18)

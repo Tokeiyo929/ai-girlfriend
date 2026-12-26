@@ -90,6 +90,10 @@ enum TestDriver {
     static func run(_ app: Assistant) async {
         precondition(app.ready && !app.hasAccess)
         await capture("welcome")
+        app.submit("取消这次提问")
+        guard case .connect(true) = app.panel else { fatalError("missing login") }
+        app.panel = nil
+        app.area = .today
         app.connect()
         await capture("connect")
         let phone = "+8613000000000"
@@ -100,6 +104,8 @@ enum TestDriver {
         await app.sync(code: "012345", phone: phone)
         precondition(app.tables.count == 3 && app.hasAccess)
         try? await Task.sleep(for: .seconds(1))
+        precondition(!app.working && app.state.history.isEmpty && app.draft == "取消这次提问")
+        app.draft = ""
         app.submit("明天下午3点提醒我整理出行清单")
         guard case .plan(var plan) = app.panel else { fatalError("missing plan") }
         await capture("plan")
@@ -116,28 +122,29 @@ enum TestDriver {
         app.panel = .note(.note("周末去河边散步，记得带相机。"))
         await capture("note")
         app.saveNote("周末去河边散步，记得带相机。", id: "note1")
+        app.area = .today
         app.submit("晚餐吃什么？")
+        precondition(app.area == .ask && app.working && app.fullAccess && app.candidates.isEmpty)
+        app.submit("重复点击")
+        precondition(app.draft == "晚餐吃什么？")
         while app.working { try? await Task.sleep(for: .milliseconds(50)) }
-        precondition(app.fullAccess && app.candidates.isEmpty)
-        await capture("review")
-        app.send()
-        while app.working { try? await Task.sleep(for: .milliseconds(50)) }
+        precondition(app.draft.isEmpty && app.answer?.question == "晚餐吃什么？")
         precondition(app.answer?.sources.count == 1 && app.state.history.count == 1)
         precondition(app.answer?.steps == ["买鱼", "准备配菜"])
         await capture("answer")
         let firstID = app.answer!.id
         app.submit("还要准备什么？")
-        app.send()
+        precondition(app.working)
         while app.working { try? await Task.sleep(for: .milliseconds(50)) }
         precondition(app.answer?.parentID == firstID && app.context.count == 2)
-        app.submit("晚餐吃什么？")
+        app.draft = "晚餐吃什么？"
         app.selectFragments()
-        while app.working { try? await Task.sleep(for: .milliseconds(50)) }
-        precondition(app.candidates.count == 3)
+        precondition(!app.working && !app.fullAccess && app.candidates.count == 3)
         app.omitted.remove("note1")
+        await capture("manual")
         app.send()
         while app.working { try? await Task.sleep(for: .milliseconds(50)) }
-        precondition(app.answer?.parentID == nil && app.state.history.count == 3)
+        precondition(app.fullAccess && app.answer?.parentID == nil && app.state.history.count == 3)
         app.panel = .history
         await capture("history")
         app.panel = nil
@@ -145,9 +152,18 @@ enum TestDriver {
         await capture("dark")
         app.submit("晚餐吃什么？")
         app.stop()
+        precondition(!app.working && app.draft == "晚餐吃什么？")
         await app.disconnect()
-        precondition(app.tables.isEmpty && app.state.history.isEmpty && app.review == nil && !app.hasAccess)
+        precondition(app.tables.isEmpty && app.state.history.isEmpty && app.draft.isEmpty && !app.hasAccess)
         precondition(app.openPlans.count == 2 && app.state.notes.count == 1)
+        app.selectFragments(record: app.state.notes[0])
+        app.draft = "带什么？"
+        app.send()
+        guard case .connect(true) = app.panel else { fatalError("missing login for selection") }
+        await app.sync(code: "012345", phone: phone)
+        while app.working { try? await Task.sleep(for: .milliseconds(50)) }
+        precondition(app.answer?.sources.map(\.id) == ["note1"] && app.state.history.count == 1)
+        await app.disconnect()
         await capture("done")
     }
 }
