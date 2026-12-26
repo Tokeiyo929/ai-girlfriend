@@ -21,6 +21,7 @@ struct ConnectView: View {
                 Label("提问时的资料范围", systemImage: "slider.horizontal.3")
                     .font(.headline)
                 Text("点发送或快捷问题会直接提问。默认可查询所有已开启的来源，包括联系人和朋友。已开启的本机随手记、待办和历史问答会发给个人数据服务，DeepSeek 可通过工具查询。也可在输入框左侧手选资料。")
+                Text("回顾足迹时，iPhone 会用 Apple 的地理编码服务把近似坐标转为附近地名。").font(.footnote)
                 if case .connect(true) = model.panel {
                     Text("登录成功后将直接发送本次问题。").font(.footnote.bold())
                 }

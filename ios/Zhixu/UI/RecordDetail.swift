@@ -9,6 +9,9 @@ struct RecordDetail: View {
             VStack(alignment: .leading, spacing: 20) {
                 if row.ts > 0 { Text(row.date, format: .dateTime.year().month().day().hour().minute()).foregroundStyle(.secondary) }
                 Text(row.text).lineSpacing(5).textSelection(.enabled)
+                if row.source == "track", let url = row.place?.mapURL {
+                    Link(destination: url) { Label("在地图中查看附近位置", systemImage: "map") }
+                }
                 Divider()
                 if let note = model.state.notes.first(where: { $0.id == row.id }) {
                     Button("编辑随手记", systemImage: "pencil") { model.panel = .note(note) }

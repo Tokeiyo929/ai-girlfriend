@@ -1,5 +1,17 @@
 import Foundation
 
+struct TrackPlace: Codable, Hashable, Sendable {
+    let label: String
+    let lat: Double
+    let lng: Double
+
+    var isValid: Bool { !label.isEmpty && (-90...90).contains(lat) && (-180...180).contains(lng) }
+    var mapURL: URL? {
+        guard isValid else { return nil }
+        return URL(string: "https://maps.apple.com/?ll=\(lat),\(lng)&q=\(lat),\(lng)")
+    }
+}
+
 struct LibraryRecord: Codable, Identifiable, Hashable, Sendable {
     let id: String
     let source: String
@@ -7,6 +19,7 @@ struct LibraryRecord: Codable, Identifiable, Hashable, Sendable {
     let text: String
     let ts: Int64
     var isMemory: Bool?
+    var place: TrackPlace?
     var date: Date { Date(timeIntervalSince1970: Double(ts) / 1000) }
 
     static func note(_ text: String, id: String = UUID().uuidString, remember: Bool = false) -> Self {
@@ -60,6 +73,7 @@ extension LibraryRecord {
         category = try data.decode(String.self, forKey: .category)
         ts = try data.decode(Int64.self, forKey: .ts)
         isMemory = try data.decodeIfPresent(Bool.self, forKey: .isMemory)
+        place = try data.decodeIfPresent(TrackPlace.self, forKey: .place)
         text = try data.decodeIfPresent(String.self, forKey: .text)
             ?? decoder.container(keyedBy: Legacy.self).decode(String.self, forKey: .fact)
     }

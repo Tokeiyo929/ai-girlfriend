@@ -32,7 +32,7 @@ struct AnswerView: View {
             }
             Text(item.question).font(.title2.bold()).textSelection(.enabled)
             VStack(alignment: .leading, spacing: 16) {
-                Label(item.trace?.first == "MyFood · 直接查询" ? "知序 · MyFood" : "知序 · DeepSeek",
+                Label(provider,
                       systemImage: "sparkles").font(.caption.bold()).foregroundStyle(Style.tint)
                 Text(linkedAnswer).lineSpacing(6).textSelection(.enabled)
                     .environment(\.openURL, OpenURLAction { url in
@@ -86,6 +86,14 @@ struct AnswerView: View {
                     }
                 }.paper()
             }
+        }
+    }
+
+    private var provider: String {
+        switch item.trace?.first {
+        case "MyFood · 直接查询": "知序 · MyFood"
+        case "足迹 · 直接查询": "知序 · 足迹"
+        default: "知序 · DeepSeek"
         }
     }
 }

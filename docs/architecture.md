@@ -16,6 +16,12 @@
 4. search_records、group_counts、compare_terms 和 around_date 用于本机笔记与待办，search_history 单独查问答。read_record 可按编号继续阅读本轮原始引用。查询结果和引用仅限当前请求，手机随问答保存引用。
 5. 单次提问最多六轮工具查询、共十二次调用。达到上限后仅生成回答。服务端不持久化本次对话。
 
+## 按日回顾足迹
+
+直接询问某天去向时，服务端按手机时区将当天和次日零点转换为时间戳，读取这段左闭右开区间的全部 track_points。其他涉及行程的提问可由模型调用 track_day。关闭足迹会同时禁用这两条路径及原表查询。
+
+过滤精度超过 150 米的记录。按时间顺序聚合距当前中心 180 米以内的点，超过 20 分钟的空档单独标出。至少 3 个点且跨度达到 8 分钟才标为可能停留。最多保留 12 段代表性位置，优先展示首尾定位和长停留。直接查询时 iPhone 对去重后的近似坐标调用系统地理编码服务，最多等待 7 秒，未解析的位置保留区域编号和地图入口。
+
 ## 设计依据
 
 应用入口参考 [Apple Food Truck](https://github.com/apple/sample-food-truck/blob/3954a769e99f3cc53297d94f2b960ceb2665b3d6/App/App.swift)，在 App 持有状态并注入页面。引用交互参考 [Open WebUI](https://github.com/open-webui/open-webui/blob/8f8ff29b4c6e869049ccc915b2d73ab5ff3f03d4/src/lib/components/chat/Messages/Citations.svelte)，点击编号查看对应快照，仅允许打开当前回答中有效的编号。

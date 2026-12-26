@@ -89,6 +89,16 @@ enum TestDriver {
 
     static func run(_ app: Assistant) async {
         precondition(app.ready && !app.hasAccess)
+        let visit = LibraryRecord(id: "track:1", source: "track", category: "track_points", text: "足迹", ts: 0,
+                                  place: TrackPlace(label: "区域 A", lat: 20, lng: 100))
+        var lookups = 0
+        let timeline = await PlaceNames.resolve("区域 A附近 [1]，又回到区域 A附近 [2]", sources: [visit, visit]) { _ in
+            lookups += 1
+            return "示例路"
+        }
+        precondition(lookups == 1 && timeline == "示例路附近 [1]，又回到示例路附近 [2]")
+        let offline = await PlaceNames.resolve("区域 A附近 [1]", sources: [visit]) { _ in nil }
+        precondition(offline == "区域 A附近 [1]")
         await capture("welcome")
         app.submit("取消这次提问")
         guard case .connect(true) = app.panel else { fatalError("missing login") }

@@ -145,7 +145,12 @@ struct Bridge: Sendable {
         guard !reply.answer.isEmpty else { throw Failure.empty }
         var scope = Set(result.scope)
         for turn in context { scope.formUnion(turn.scope ?? turn.sources.map(\.source)) }
-        return Exchange(question: text, answer: reply.answer, sources: result.sources,
+        var answer = reply.answer
+        if result.trace.first == "足迹 · 直接查询", !workspace.excluded.contains("track") {
+            answer = await PlaceNames.resolve(answer, sources: result.sources)
+            try Task.checkCancellation()
+        }
+        return Exchange(question: text, answer: answer, sources: result.sources,
                         parentID: context.last?.id, steps: reply.steps, scope: scope.sorted(), trace: result.trace)
     }
 

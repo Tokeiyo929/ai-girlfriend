@@ -72,6 +72,54 @@ async function run() {
   assert.equal(JSON.parse(foodRequests[1].messages.at(-1).content).items.length, 3);
   assert.equal(follow.data.sources.length, 4);
 
+  const travel = { ...body, messages: [{ role: "user", content: "我昨天去哪了？" }] };
+  const trackQueries = [];
+  const sample = (minute, lat, accuracy = 20) => ({
+    ts: String(Date.parse("2026-12-30T16:00:00Z") + minute * 60000), lat, lng: 100, accuracy
+  });
+  const trackSql = { query: async (stmt, params) => {
+    trackQueries.push(params);
+    assert.match(stmt, /FROM public\.track_points/);
+    assert.match(stmt, /recorded_at >= .*AT TIME ZONE .*recorded_at < .*AT TIME ZONE/);
+    assert.doesNotMatch(stmt, /LIMIT|LIKE/);
+    return [
+      sample(0, 20), sample(3, 20.0001), sample(7, 25, 500), sample(15, 20),
+      sample(20, 20.05), sample(25, 20.05), sample(30, 20.05),
+      sample(300, 20.05), sample(305, 20.05), sample(310, 20.05),
+      sample(320, 20), sample(325, 20), sample(330, 20)
+    ];
+  } };
+  const route = await askAgent({ body: travel, sql: trackSql, clock });
+  assert.deepEqual(trackQueries, [["2026-12-31", "Asia/Shanghai"]]);
+  assert.deepEqual(route.data.scope, ["track"]);
+  assert.deepEqual(route.data.sources.map(r => r.place.label), ["区域 A", "区域 B", "区域 B", "区域 A"]);
+  assert.match(route.data.content, /00:00–00:15.*区域 A.*\[1\]/);
+  assert.match(route.data.content, /00:30–05:00缺少连续定位/);
+  assert.match(route.data.content, /05:20–05:30.*\[4\]/);
+  const more = { ...travel, messages: [...travel.messages, { role: "assistant", content: route.data.content },
+    { role: "user", content: "那前天呢？" }] };
+  await askAgent({ body: more, sql: trackSql, clock });
+  assert.deepEqual(trackQueries.at(-1), ["2026-12-30", "Asia/Shanghai"]);
+  const off = await askAgent({ body: { ...travel, excluded: ["track"] }, sql: trackSql, clock });
+  assert.match(off.data.content, /足迹检索已关闭/);
+  assert.equal(trackQueries.length, 2);
+  const trip = async rows => (await askAgent({ body: travel, clock, sql: { query: async () => rows } })).data;
+  assert.match((await trip([])).content, /没有定位记录/);
+  assert.match((await trip([sample(1, 20, 300)])).content, /精度不足/);
+  assert.match((await trip([sample(1, 20)])).content, /没有足够证据/);
+  assert.match((await askAgent({ body: travel, clock })).data.content, /未连接/);
+  assert.match((await askAgent({ body: travel, clock, sql: { query: async () => { throw Error(); } } })).data.content, /查询失败/);
+  const agentTrip = [];
+  const tripResult = await askAgent({ body: { ...travel, messages: [{ role: "user", content: "昨天在哪停留得最久？" }] },
+    sql: trackSql, clock, key: "fake", request: async (_, opts) => {
+      agentTrip.push(JSON.parse(opts.body));
+      return response(agentTrip.length === 1 ? { tool_calls: [call("track_day", { day: "昨天" })] } :
+        { content: "区域 A [1]" });
+    } });
+  assert.ok(tripResult.data.scope.includes("track"));
+  assert.equal(JSON.parse(agentTrip[1].messages.at(-1).content).items.length, 4);
+  assert.equal(tripResult.data.sources[1].source, "track");
+
   const rows = localRecords(body.local, body.timeZone);
   const tools = createTools(rows);
   const query = (name, args) => tools.execute(name, JSON.stringify(args));
@@ -130,7 +178,8 @@ async function run() {
   const result = await (await post(body)).json();
   assert.equal(seen.length, 3);
   assert.deepEqual(seen[0].messages.slice(1), body.messages);
-  assert.equal(seen[0].tools.length, 9);
+  assert.equal(seen[0].tools.length, 10);
+  assert.ok(seen[0].tools.some(t => t.function.name === "track_day"));
   assert.match(seen[0].messages[0].content, /偏好清淡/);
   assert.doesNotMatch(JSON.stringify(seen[0]), /小巷清蒸鱼|王同学/);
   assert.match(seen[1].messages.at(-2).content, /650/);
@@ -209,7 +258,7 @@ async function run() {
     server.close();
     db.close();
   }
-  console.log("agent: pass (direct SQL, 9 tools, Worker + Node, simulated model)");
+  console.log("agent: pass (direct SQL, 10 tools, Worker + Node, simulated model)");
 }
 
 run().catch(error => { console.error(error); process.exitCode = 1; });
