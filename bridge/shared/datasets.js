@@ -22,6 +22,7 @@ const tables = {
 const documents = {
   posts: ["blog", "id title date category project excerpt"],
   journeys: ["travelarticles", "mode date from to no trip"],
+  cities: ["travelarticles", "name country trip"],
   trips: ["travelarticles", "id title location spots date"]
 };
 
@@ -32,10 +33,23 @@ function documentReaders(env, request = fetch) {
     const url = env[table.toUpperCase() + "_URL"];
     if (!url) continue;
     readers[table] = async () => {
-      if (new URL(url).protocol !== "https:") throw Error("需要 HTTPS");
-      const response = await request(url, { redirect: "error", signal: AbortSignal.timeout(8000) });
-      if (!response.ok) throw Error("读取失败");
-      return response.json();
+      const source = new URL(url);
+      if (source.protocol !== "https:") throw Error("需要 HTTPS");
+      async function read(address, headers) {
+        const response = await request(address, { headers, redirect: "error", signal: AbortSignal.timeout(8000) });
+        if (!response.ok) throw Error("读取失败");
+        const data = await response.json();
+        if (!Array.isArray(data?.[table])) throw Error("文件格式错误");
+        return data;
+      }
+      try { return await read(url); }
+      catch (error) {
+        // Same public file and branch, through GitHub's Contents API.
+        const path = source.pathname.match(/^\/([\w.-]+\/[\w.-]+)\/main\/([\w.-]+\.json)$/);
+        if (source.origin !== "https://raw.githubusercontent.com" || !path || source.search) throw error;
+        return read("https://api.github.com/repos/" + path[1] + "/contents/" + path[2] + "?ref=main",
+          { Accept: "application/vnd.github.raw+json", "User-Agent": "Zhixu" });
+      }
     };
   }
   return readers;

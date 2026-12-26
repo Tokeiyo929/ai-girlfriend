@@ -7,7 +7,7 @@ import { fetchArticle } from "../../shared/fetchText.js";
 import { owner, smsReady } from "./ownerLogin.js";
 export { OwnerLogin } from "./ownerLogin.js";
 
-const VERSION = "2.2.0";
+const VERSION = "2.3.0";
 const DEEPSEEK_CHAT = "https://api.deepseek.com/chat/completions";
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {

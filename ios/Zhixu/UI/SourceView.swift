@@ -49,7 +49,7 @@ private extension Bridge.Table {
                      "music_tracks": "收藏音乐", "contacts": "联系人", "friends": "朋友", "outfits": "穿搭",
                      "garments": "衣物", "outfit_garments": "穿搭明细", "outfit_inspirations": "穿搭灵感",
                      "resume": "履历", "track_points": "定位记录", "posts": "文章",
-                     "journeys": "行程", "trips": "游记"]
+                     "journeys": "行程", "cities": "到访城市", "trips": "游记"]
         return names[table] ?? table
     }
 }

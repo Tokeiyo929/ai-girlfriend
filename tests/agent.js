@@ -36,6 +36,85 @@ function call(name, args) {
 const response = message => Response.json({ choices: [{ message }] });
 
 async function run() {
+  const dsml = [
+    "<｜｜DSML｜｜ calls>", '<｜｜DSML｜｜ invoke name="search_history">',
+    '<｜｜DSML｜｜ parameter name="contains" string="true">去\\</｜｜DSML｜｜ parameter>',
+    "\\</｜｜DSML｜｜ invoke>", "\\</｜｜DSML｜｜ calls>"
+  ].join("\\\n");
+  const broken = { ...body, messages: [{ role: "user", content: "上次查了什么" },
+    { role: "assistant", content: dsml }, { role: "user", content: "帮我查以前聊过的菜" }],
+    local: [...body.local, { ...body.local[0], id: "bad", text: dsml }] };
+  const attempts = [];
+  const recovered = await askAgent({ body: broken, key: "fake", request: async (_, opts) => {
+    attempts.push(JSON.parse(opts.body));
+    assert.doesNotMatch(opts.body, /DSML/);
+    if (attempts.length === 1) return response({ content: dsml });
+    if (attempts.length === 2) return response({ content: dsml, tool_calls: [call("search_history", { contains: "清蒸鱼" })] });
+    return response({ content: "之前聊过清蒸鱼。" });
+  } });
+  assert.equal(recovered.status, 200);
+  assert.equal(attempts.length, 3);
+  assert.ok(!attempts[1].messages.some(m => m.role === "tool"));
+  assert.equal(recovered.data.trace.length, 2);
+  assert.equal(recovered.data.content, "之前聊过清蒸鱼。");
+  assert.doesNotMatch(JSON.stringify(recovered), /DSML/);
+  let failures = 0;
+  const failed = await askAgent({ body, key: "fake", request: async () => {
+    failures++;
+    return response({ content: '{"answer":"<||DSML|| calls>","steps":[]}' });
+  } });
+  assert.equal(failures, 2);
+  assert.equal(failed.status, 502);
+  assert.doesNotMatch(JSON.stringify(failed), /DSML/);
+
+  const tripBody = { ...body, messages: [{ role: "user", content: "我什么时候去的日本？" }] };
+  let loadsTravel = 0;
+  const travelFiles = {
+    cities: async () => ({ cities: [{ name: "大阪", country: "日本" }, { name: "东京", country: "日本" }] }),
+    journeys: async () => {
+      loadsTravel++;
+      return { journeys: [
+        { from: { name: "东京" }, to: { name: "甲" }, mode: "flight", date: "2025-04-08" },
+        { from: { name: "甲" }, to: { name: "乙" }, date: "2025-02-05" },
+        { from: { name: "大阪" }, to: { name: "东京" }, mode: "train", date: "2025-04-04" },
+        { from: { name: "乙" }, to: { name: "大阪" }, mode: "flight", date: "2025-04-04" }
+      ] };
+    }
+  };
+  const dates = await askAgent({ body: tripBody, files: travelFiles });
+  assert.match(dates.data.content, /2025-04-04 至 2025-04-08/);
+  assert.match(dates.data.content, /大阪 → 东京（火车）\[2\]/);
+  assert.equal(dates.data.sources.length, 3);
+  assert.deepEqual(dates.data.scope, ["travelarticles"]);
+  const city = await askAgent({ body: { ...body, messages: [{ role: "user", content: "我去大阪是什么时候？" }] }, files: travelFiles });
+  assert.equal(city.data.sources.length, 2);
+  const other = await askAgent({ body: { ...tripBody, excluded: ["travelarticles"] }, files: travelFiles,
+    key: "fake", request: async (_, opts) => {
+      assert.doesNotMatch(opts.body, /travel_dates|journeys|cities/);
+      return response({ content: "行程来源已关闭。" });
+    } });
+  assert.equal(other.status, 200);
+  assert.equal(loadsTravel, 2);
+  let travelCalls = 0;
+  const tripsResult = await askAgent({ body, files: travelFiles, key: "fake", request: async (_, opts) => {
+    const request = JSON.parse(opts.body);
+    if (++travelCalls === 1) {
+      assert.ok(request.tools.some(t => t.function.name === "travel_dates"));
+      return response({ tool_calls: [call("travel_dates", { destination: "日本" })] });
+    }
+    assert.equal(JSON.parse(request.messages.at(-1).content).items.length, 3);
+    return response({ content: "有 3 段行程。" });
+  } });
+  assert.ok(tripsResult.data.scope.includes("travelarticles"));
+  const fallback = documentReaders({ CITIES_URL: "https://raw.githubusercontent.com/example/data/main/cities.json" },
+    async (url, opts) => {
+      if (url.includes("raw.githubusercontent.com")) return new Response(null, { status: 503 });
+      assert.equal(url, "https://api.github.com/repos/example/data/contents/cities.json?ref=main");
+      assert.equal(opts.headers.Accept, "application/vnd.github.raw+json");
+      return Response.json({ cities: [] });
+    });
+  assert.deepEqual(await fallback.cities(), { cities: [] });
+
   const clock = new Date("2026-12-31T16:15:00Z");
   const meals = { ...body, messages: [{ role: "user", content: "我昨天吃了什么？" }] };
   const queries = [];

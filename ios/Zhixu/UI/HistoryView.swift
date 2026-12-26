@@ -15,7 +15,7 @@ struct HistoryView: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(item.question).font(.headline).lineLimit(2)
-                        Text(item.answer).font(.subheadline).lineLimit(2)
+                        Text(item.displayAnswer).font(.subheadline).lineLimit(2)
                         Text(item.date, style: .date).font(.caption).foregroundStyle(.secondary)
                     }
                 }.buttonStyle(.plain)

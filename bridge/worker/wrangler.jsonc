@@ -4,6 +4,10 @@
   "compatibility_date": "2026-09-28",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
+  "vars": {
+    "JOURNEYS_URL": "https://raw.githubusercontent.com/Tokeiyo929/travel-articles/main/journeys.json",
+    "CITIES_URL": "https://raw.githubusercontent.com/Tokeiyo929/travel-articles/main/visited-cities.json"
+  },
   "durable_objects": {
     "bindings": [{ "name": "LOGIN", "class_name": "OwnerLogin" }]
   },

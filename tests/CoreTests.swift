@@ -34,6 +34,13 @@ struct CoreTests {
         let reply = AssistantReply(#"{"answer":" 好的 ","steps":["去买菜","去买菜"," ","做饭"]}"#)
         precondition(reply.answer == "好的" && reply.steps == ["去买菜","做饭"])
         precondition(AssistantReply("普通回答").steps.isEmpty)
+        let bad = Exchange(question: "出行日期", answer: #"<｜｜DSML｜｜ calls><｜｜DSML｜｜ invoke name="search_history">"#, sources: [])
+        precondition(bad.invalidReply && !bad.displayAnswer.contains("DSML"))
+        precondition(AssistantReply.hasToolMarkup("<||DSML|| parameter"))
+        precondition(!AssistantReply.hasToolMarkup("日期 < 2026-01-01"))
+        precondition(!Conversation.messages([bad], question: "再查一下")[1]["content"]!.contains("DSML"))
+        state.history = [bad]
+        precondition(state.localRecords.isEmpty)
         let first = Exchange(question: "今天做什么", answer: reply.answer, sources: [row], steps: reply.steps)
         var action = Plan.parse("明早九点提醒我做第二项", now: now)!
         action.resolveStep(in: first, plans: [])

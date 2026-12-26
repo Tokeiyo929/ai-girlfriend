@@ -11,7 +11,13 @@ struct Exchange: Identifiable, Codable, Hashable, Sendable {
     var scope: [String]?
     var trace: [String]?
 
+    var invalidReply: Bool {
+        AssistantReply.hasToolMarkup(answer) || (steps ?? []).contains(where: AssistantReply.hasToolMarkup)
+    }
+    var displayAnswer: String { invalidReply ? "这次查询没有完成，请重新提问。" : answer }
+
     var replyText: String {
+        if invalidReply { return displayAnswer }
         let list = (steps ?? []).enumerated().map { "\($0.offset + 1). \($0.element)" }
         return ([answer] + list).joined(separator: "\n")
     }
@@ -49,7 +55,7 @@ struct Workspace: Codable, Sendable {
 
     var localRecords: [LibraryRecord] {
         var rows = notes + plans.map(\.reference)
-        for turn in history where canRecall(turn) {
+        for turn in history where canRecall(turn) && !turn.invalidReply {
             let id = turn.id.uuidString
             rows.append(LibraryRecord(id: id, source: "history", category: "conversation",
                              text: "问：\(turn.question)\n答：\(turn.replyText)",
@@ -62,6 +68,12 @@ struct Workspace: Codable, Sendable {
 struct AssistantReply: Sendable {
     let answer: String
     let steps: [String]
+
+    static func hasToolMarkup(_ text: String) -> Bool {
+        guard text.contains("<") || text.contains("＜") else { return false }
+        let pattern = #"(?i)<\s*/?\s*(?:\|+\s*DSML\b|(?:tool_calls?|function_calls?|invoke|parameter)(?:[\s>]|$))"#
+        return text.precomposedStringWithCompatibilityMapping.range(of: pattern, options: .regularExpression) != nil
+    }
 
     init(_ content: String) {
         struct Payload: Decodable {

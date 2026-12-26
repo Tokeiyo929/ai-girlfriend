@@ -4,6 +4,15 @@ const { localRecords, createTools, definitions } = require("./tools");
 const { datasets } = require("./datasets");
 const food = require("./foodDay");
 const track = require("./trackDay");
+const travel = require("./travelDates");
+
+// Model protocol text is never an executable tool request or a final answer.
+function hasToolMarkup(text) {
+  if (typeof text !== "string") return false;
+  const normalized = text.replace(/\\u(003c|ff1c|007c|ff5c)/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .normalize("NFKC");
+  return /<\s*\/?\s*(?:\|+\s*DSML\b|(?:tool_calls?|function_calls?|invoke|parameter)(?:[\s>]|$))/i.test(normalized);
+}
 
 function validInput(body) {
   if (body?.allSources !== true || !Array.isArray(body.excluded) || body.excluded.length > 100 ||
@@ -33,6 +42,16 @@ async function askAgent({ sql, body, key, endpoint = "https://api.deepseek.com/c
   const cancel = signal ? AbortSignal.any([signal, timeout]) : timeout;
   try {
     cancel.throwIfAborted();
+    const canReadTravel = !!files?.journeys && !body.excluded.includes("travelarticles");
+    const destination = travel.destinationQuestion(body.messages.at(-1).content);
+    if (canReadTravel && destination) {
+      const sources = [];
+      const result = await travel.travelDates(files, destination, sources);
+      if (result.items?.length) return { status: 200, data: {
+        content: travel.describeDates(result), scope: ["travelarticles"], sources,
+        trace: ["行程 · 直接查询", destination + " · " + sources.length + " 条交通记录"]
+      } };
+    }
     const canReadTrack = !body.excluded.includes("track");
     const travelDay = track.trackQuestion(body.messages);
     if (travelDay) {
@@ -58,17 +77,20 @@ async function askAgent({ sql, body, key, endpoint = "https://api.deepseek.com/c
           result.date + " · 记录和照片去重后 " + result.items.length + " 条"] } };
     }
     if (!key) return failure(503, "model unavailable");
-    const rows = localRecords(body.local, body.timeZone);
+    const rows = localRecords(body.local.filter(r => r.source !== "history" || !hasToolMarkup(r.text)), body.timeZone);
     const scope = [...new Set(rows.map(r => r.record.source))];
     const tools = createTools(rows);
     const live = datasets(sql, body.excluded, scope, tools.trace, tools.sources, files);
     const functions = definitions.concat(live.definitions);
     if (canReadFood && sql) functions.push(food.definition);
     if (canReadTrack && sql) functions.push(track.definition);
+    if (canReadTravel) functions.push(travel.definition);
     const now = clock.toLocaleString("zh-CN", { timeZone: body.timeZone });
     const prompt = [
       "你是个人助理知序，用中文简洁回答。用户当地时间 " + now + "。",
       "你可以多次调用只读工具。涉及个人细节先查库，遇到空结果换词或放宽条件，发现线索再跨来源查证。",
+      "只能通过 API 的 tool_calls 调用工具，禁止在回答正文中输出调用标记、参数或内部协议。",
+      ...(canReadTravel ? ["按国家、城市查旅行日期时先用 travel_dates 核对交通记录，不要仅凭聊天历史作答。"] : []),
       "以前聊过的内容用 search_history 查。其他统计和搜索不含历史问答，避免重复计算。历史回答可能过时，要重新核实。",
       "按日回顾饮食时优先用 food_day，区分照片、编辑记录和实际进食。其他个人数据用 query_source 查原表，分组用 group_source。不要用一页结果推算总数。",
       "按日回顾去向、停留、路线时先用 track_day 查全天足迹，明确指出记录空档。不要凭坐标猜测地名、店铺或活动。",
@@ -82,8 +104,10 @@ async function askAgent({ sql, body, key, endpoint = "https://api.deepseek.com/c
         JSON.stringify({ scope, total: rows.length, catalog: tools.catalog, memories: tools.memories })
     ].join("\n");
     const messages = [{ role: "system", content: prompt },
-      ...body.messages.map(({ role, content }) => ({ role, content }))];
+      ...body.messages.map(({ role, content }) => ({ role, content:
+        role === "assistant" && hasToolMarkup(content) ? "上一轮未取得有效回答。" : content }))];
     let used = 0;
+    let repaired = false;
     for (let round = 0; round <= MAX_ROUNDS; round++) {
       cancel.throwIfAborted();
       const final = round === MAX_ROUNDS || used >= MAX_CALLS;
@@ -99,7 +123,13 @@ async function askAgent({ sql, body, key, endpoint = "https://api.deepseek.com/c
       const message = (await response.json()).choices?.[0]?.message;
       const calls = message?.tool_calls;
       if (!calls?.length) {
-        const content = message?.content?.trim();
+        const content = typeof message?.content === "string" ? message.content.trim() : "";
+        if (hasToolMarkup(content)) {
+          if (repaired || final) return failure(502, "invalid tool response");
+          repaired = true;
+          messages[0].content += "\n上次响应格式错误。请重新处理原问题。需要查询时通过结构化 tool_calls 发起请求，已有充分证据时仅输出最终答案 JSON。";
+          continue;
+        }
         if (!content) return failure(502, "empty reply");
         const trace = ["本机记录 " + rows.length + " 条 · " +
           tools.catalog.map(g => g.name + " " + g.count).join("、"), ...tools.trace];
@@ -107,14 +137,22 @@ async function askAgent({ sql, body, key, endpoint = "https://api.deepseek.com/c
       }
       if (final || !Array.isArray(calls) || calls.length > MAX_CALLS ||
           calls.some(c => !c?.id || c.type !== "function" || !c.function)) return failure(502, "invalid calls");
-      messages.push({ role: "assistant", content: message.content || null, tool_calls: calls });
+      messages.push({ role: "assistant", content: hasToolMarkup(message.content) ? null : message.content || null, tool_calls: calls });
       for (const call of calls) {
         cancel.throwIfAborted();
         const { name, arguments: args } = call.function;
         const before = tools.trace.length;
         let result;
         if (used++ >= MAX_CALLS) result = { error: "已达到调用上限" };
-        else if (name === "track_day" && canReadTrack && sql) {
+        else if (name === "travel_dates" && canReadTravel) {
+          let input;
+          try { input = JSON.parse(args); } catch { /* 缺少目的地时由工具返回错误 */ }
+          result = await travel.travelDates(files, input?.destination, tools.sources);
+          if (!result.error) {
+            if (!scope.includes("travelarticles")) scope.push("travelarticles");
+            tools.trace.push("行程 · " + result.destination + " · " + result.items.length + " 条");
+          }
+        } else if (name === "track_day" && canReadTrack && sql) {
           let input;
           try { input = JSON.parse(args); } catch { /* 日历校验会返回错误 */ }
           result = await track.trackDay(sql, input?.day, body.timeZone, clock, tools.sources);

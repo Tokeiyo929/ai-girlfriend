@@ -29,7 +29,7 @@ struct Bridge: Sendable {
     }
 
     enum Failure: LocalizedError {
-        case unauthorized, malformed, unavailable(Int), empty, missing, rejected, throttled(Int), smsUnavailable
+        case unauthorized, malformed, unavailable(Int), empty, invalidReply, missing, rejected, throttled(Int), smsUnavailable
         var errorDescription: String? {
             switch self {
             case .unauthorized: "登录已失效，请重新登录。"
@@ -39,6 +39,7 @@ struct Bridge: Sendable {
             case .malformed: "服务返回的数据不完整，已保留本机内容。"
             case .unavailable(let code): "服务暂时不可用（\(code)），请稍后重试。"
             case .empty: "没有收到正文，请重试。"
+            case .invalidReply: "这次查询没有完成，问题已保留，请再试一次。"
             case .missing: "请先在资料库连接个人数据服务。"
             }
         }
@@ -70,10 +71,17 @@ struct Bridge: Sendable {
             struct Retry: Decodable { let retryAfter: Int }
             let retry = try? JSONDecoder().decode(Retry.self, from: data)
             throw Failure.throttled(retry?.retryAfter ?? 60)
+        case 502 where path == "/assistant":
+            if (try? JSONDecoder().decode(AgentError.self, from: data))?.error == "invalid tool response" {
+                throw Failure.invalidReply
+            }
+            throw Failure.unavailable(502)
         case 503 where pin == nil: throw Failure.smsUnavailable
         default: throw Failure.unavailable(http.statusCode)
         }
     }
+
+    private struct AgentError: Decodable { let error: String }
 
     func usesSMS() async throws -> Bool {
         struct Status: Decodable { let sms: Bool }
@@ -143,6 +151,8 @@ struct Bridge: Sendable {
         let result = try JSONDecoder().decode(Result.self, from: data)
         let reply = AssistantReply(result.content)
         guard !reply.answer.isEmpty else { throw Failure.empty }
+        guard !AssistantReply.hasToolMarkup(reply.answer),
+              !reply.steps.contains(where: AssistantReply.hasToolMarkup) else { throw Failure.invalidReply }
         var scope = Set(result.scope)
         for turn in context { scope.formUnion(turn.scope ?? turn.sources.map(\.source)) }
         var answer = reply.answer
@@ -174,6 +184,7 @@ struct Bridge: Sendable {
         guard let reply = try? JSONDecoder().decode(Reply.self, from: data),
               let value = reply.choices.first?.message.content.trimmingCharacters(in: .whitespacesAndNewlines),
               !value.isEmpty else { throw Failure.empty }
+        guard !AssistantReply.hasToolMarkup(value) else { throw Failure.invalidReply }
         return value
     }
 }

@@ -26,7 +26,7 @@ function send(res, code, obj) {
 
 function createServer(sql = null, env = process.env) {
   const files = documentReaders(env);
-  for (const table of ["posts", "journeys", "trips"]) {
+  for (const table of ["posts", "journeys", "cities", "trips"]) {
     const path = env[table.toUpperCase() + "_FILE"];
     if (path) files[table] = async () => JSON.parse((await readFile(path, "utf8")).replace(/^\uFEFF/, ""));
   }

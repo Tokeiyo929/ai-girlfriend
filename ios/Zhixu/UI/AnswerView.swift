@@ -5,7 +5,7 @@ struct AnswerView: View {
     let item: Exchange
 
     private var linkedAnswer: AttributedString {
-        var answer = AttributedString(item.answer)
+        var answer = AttributedString(item.displayAnswer)
         for i in item.sources.indices {
             let marker = "[\(i + 1)]"
             var start = answer.startIndex
@@ -41,14 +41,16 @@ struct AnswerView: View {
                         model.panel = .detail(item.sources[i])
                         return .handled
                     })
-                Divider()
-                HStack {
-                    Button("存为笔记", systemImage: "square.and.pencil") { model.panel = .note(.note(item.replyText)) }
-                    Spacer()
-                    Button("转为待办", systemImage: "plus.circle") { model.panel = .plan(Plan(title: item.answer, exchangeID: item.id)) }
-                }.font(.subheadline)
+                if !item.invalidReply {
+                    Divider()
+                    HStack {
+                        Button("存为笔记", systemImage: "square.and.pencil") { model.panel = .note(.note(item.replyText)) }
+                        Spacer()
+                        Button("转为待办", systemImage: "plus.circle") { model.panel = .plan(Plan(title: item.answer, exchangeID: item.id)) }
+                    }.font(.subheadline)
+                }
             }.paper()
-            if let steps = item.steps, !steps.isEmpty {
+            if !item.invalidReply, let steps = item.steps, !steps.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("下一步").font(.headline)
                     ForEach(steps.indices, id: \.self) { index in
@@ -93,6 +95,7 @@ struct AnswerView: View {
         switch item.trace?.first {
         case "MyFood · 直接查询": "知序 · MyFood"
         case "足迹 · 直接查询": "知序 · 足迹"
+        case "行程 · 直接查询": "知序 · 行程"
         default: "知序 · DeepSeek"
         }
     }

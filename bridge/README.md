@@ -11,8 +11,9 @@ Node 和 Cloudflare Worker 共享只读查询与 Agent 工具。无需建中间�
 ## 数据来源
 
 - [datasets.js](shared/datasets.js) 声明了 13 类可读业务表及列名。联系人和朋友通过 people 表关联。目录列出已配置的查询入口，实际可用性取决于数据库结构和读取权限。未配置数据库时仍可查询本机内容和已配置的文件。
-- 博客、行程和游记可分别设置 POSTS_URL、JOURNEYS_URL 和 TRIPS_URL，指向受信任的 HTTPS 原始 JSON 文件。各文件的顶层数组键分别为 posts、journeys、trips。模型不能指定文件地址。
-- 本地 Node 也支持 POSTS_FILE、JOURNEYS_FILE 和 TRIPS_FILE，使用原始文件路径。文件只在查询时读取。路径与远程地址同时配置时优先读取本地文件。
+- 博客、行程、到访城市和游记可分别设置 POSTS_URL、JOURNEYS_URL、CITIES_URL 和 TRIPS_URL，指向受信任的 HTTPS 原始 JSON 文件。各文件的顶层数组键分别为 posts、journeys、cities、trips。模型不能指定文件地址。
+- 本地 Node 也支持 POSTS_FILE、JOURNEYS_FILE、CITIES_FILE 和 TRIPS_FILE，使用原始文件路径。文件只在查询时读取。路径与远程地址同时配置时优先读取本地文件。
+- 当前 Worker 的行程与到访城市来自山河手帖的公开文件。按国家查询时，travel_dates 先找该国的已收录城市，再匹配行程两端，日期以交通记录为准。关闭「游记」来源会同时禁用这两份文件。
 
 ## 接口
 
