@@ -137,6 +137,8 @@ struct Bridge: Sendable {
             let sources: [LibraryRecord]
             let scope: [String]
             let trace: [String]
+            let provider: String?
+            let toolCount: Int?
         }
         let query = Query(allSources: true, excluded: [], local: workspace.localRecords, reference: reference,
                           timeZone: TimeZone.current.identifier, messages: Conversation.messages(context, question: text))
@@ -148,12 +150,13 @@ struct Bridge: Sendable {
               !reply.steps.contains(where: AssistantReply.hasToolMarkup) else { throw Failure.invalidReply }
         var scope = Set(result.scope)
         for turn in context { scope.formUnion(turn.scope ?? turn.sources.map(\.source)) }
-        var answer = reply.answer
-        if result.trace.first == "足迹 · 直接查询" {
-            answer = await PlaceNames.resolve(answer, sources: result.sources)
+        var item = Exchange(question: text, answer: reply.answer, sources: result.sources,
+                            parentID: context.last?.id, steps: reply.steps, scope: scope.sorted(), trace: result.trace,
+                            provider: result.provider, toolCount: result.toolCount)
+        if item.answerProvider == "track_day" {
+            item.answer = await PlaceNames.resolve(reply.answer, sources: result.sources)
             try Task.checkCancellation()
         }
-        return Exchange(question: text, answer: answer, sources: result.sources,
-                        parentID: context.last?.id, steps: reply.steps, scope: scope.sorted(), trace: result.trace)
+        return item
     }
 }

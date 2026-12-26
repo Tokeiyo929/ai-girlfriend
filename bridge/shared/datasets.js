@@ -35,8 +35,9 @@ function documentReaders(env, request = fetch) {
     readers[table] = async () => {
       const source = new URL(url);
       if (source.protocol !== "https:") throw Error("需要 HTTPS");
-      async function read(address, headers) {
-        const response = await request(address, { headers, redirect: "error", signal: AbortSignal.timeout(8000) });
+      async function read(address, headers = {}) {
+        const response = await request(address, { headers: { "User-Agent": "Zhixu", ...headers },
+          redirect: "manual", signal: AbortSignal.timeout(8000) });
         if (!response.ok) throw Error("读取失败");
         const data = await response.json();
         if (!Array.isArray(data?.[table])) throw Error("文件格式错误");
@@ -44,11 +45,10 @@ function documentReaders(env, request = fetch) {
       }
       try { return await read(url); }
       catch (error) {
-        // Same public file and branch, through GitHub's Contents API.
-        const path = source.pathname.match(/^\/([\w.-]+\/[\w.-]+)\/main\/([\w.-]+\.json)$/);
+        const path = source.pathname.match(/^\/([\w.-]+\/[\w.-]+)\/(main|[a-f0-9]{40})\/([\w.-]+\.json)$/);
         if (source.origin !== "https://raw.githubusercontent.com" || !path || source.search) throw error;
-        return read("https://api.github.com/repos/" + path[1] + "/contents/" + path[2] + "?ref=main",
-          { Accept: "application/vnd.github.raw+json", "User-Agent": "Zhixu" });
+        return read("https://api.github.com/repos/" + path[1] + "/contents/" + path[3] + "?ref=" + path[2],
+          { Accept: "application/vnd.github.raw+json" });
       }
     };
   }

@@ -7,7 +7,7 @@ import { fetchArticle } from "../../shared/fetchText.js";
 import { owner, smsReady } from "./ownerLogin.js";
 export { OwnerLogin } from "./ownerLogin.js";
 
-const VERSION = "2.4.0";
+const VERSION = "2.5.0";
 const DEEPSEEK_CHAT = "https://api.deepseek.com/chat/completions";
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -48,7 +48,7 @@ function neonSql(env) {
   return sqlCache;
 }
 
-export function createWorker(getSql = neonSql, modelFetch = fetch) {
+export function createWorker(getSql = neonSql, modelFetch = fetch, readers = documentReaders) {
   async function fetchRequest(request, env) {
     const url = new URL(request.url);
 
@@ -71,7 +71,7 @@ export function createWorker(getSql = neonSql, modelFetch = fetch) {
       const { err } = await checkLogin(request, env);
       if (err) return err;
       const body = request.method === "GET" ? null : (await request.json().catch(() => null)) || {};
-      const result = await library(getSql(env), body, !!env.DEEPSEEK_KEY, documentReaders(env));
+      const result = await library(getSql(env), body, !!env.DEEPSEEK_KEY, readers(env));
       return json(result.data, result.status);
     }
 
@@ -79,7 +79,7 @@ export function createWorker(getSql = neonSql, modelFetch = fetch) {
       const { err } = await checkLogin(request, env);
       if (err) return err;
       const result = await askAgent({ sql: getSql(env), body: await request.json().catch(() => null),
-        key: env.DEEPSEEK_KEY, signal: request.signal, request: modelFetch, files: documentReaders(env) });
+        key: env.DEEPSEEK_KEY, signal: request.signal, request: modelFetch, files: readers(env) });
       return json(result.data, result.status);
     }
 

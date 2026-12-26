@@ -11,7 +11,7 @@
 5. 用「记住我不吃辣」保存长期偏好。回答给出下一步时，点选一项或说「明早九点提醒我做第二项」，确认后保存。可开启未完成时一小时后再次通知，完成或删除会取消后续通知。
 6. 问「我昨天去哪了？」可按手机时区回顾全天足迹，也能接着问「那前天呢？」。点回答中的编号可查看附近位置。停留区域由定位点估算，无法据此确认进了哪家店。
 
-7. 问「我什么时候去的泰国？」或追问「那日本呢？」，知序会对照历史足迹与交通记录，分别说明有定位的日期和行程日期。
+7. 问「我什么时候去的新加坡？」或追问「那日本呢？」，知序会对照历史足迹与交通记录，分别说明有定位的日期和行程日期。机场附近的定位可能来自转机。行程目录每小时检查更新，可展开查阅过程查看版本。
 
 ## 隐私
 
@@ -26,5 +26,7 @@
 ## 开发
 
 先部署支持 `GET /sources`、`POST /records` 和 `POST /assistant` 的 [Worker](bridge/README.md)，再用 Xcode 16 或更新版本打开 [Zhixu.xcodeproj](ios/Zhixu.xcodeproj)，选择 Zhixu。构建与模拟器检查见 [工作流](.github/workflows/ios.yml)，发布见 [Release 工作流](.github/workflows/release.yml)。服务端使用 Node 24，执行 `npm ci --prefix bridge`、`node tests/agent.js`、`node tests/bridge-contract.js` 和 `node tests/sms-login.mjs`。测试只使用合成数据，无需生产凭据。
+
+运行 `node tests/catalog.mjs` 验证行程同步与工具共用查询的行为。[CI](.github/workflows/ios.yml) 还使用 Miniflare 运行 `tests/worker-runtime.cjs`，在 workerd 中检查定时同步、SQLite 存储、资料库和助理查询。
 
 [架构说明](docs/architecture.md) · [数据服务](bridge/README.md)

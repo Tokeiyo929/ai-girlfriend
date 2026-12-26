@@ -1,11 +1,11 @@
 "use strict";
 
 const { resolveDay } = require("./day");
-const { regionFor, endpointMatcher, visitDates } = require("./regions");
+const { regionFor, endpointMatcher, visitDates, groupVisits } = require("./regions");
 
 const definition = { type: "function", function: {
   name: "travel_dates",
-  description: "按国家或城市查询旅行日期。按国家检索时还会核对已开启的历史足迹。区分定位日期和交通日期，不能仅凭返程推算到达日期。",
+  description: "按国家或城市查询旅行日期，核对行程和历史足迹。区分定位日期、机场转机及交通日期，不能仅凭返程推算到达日期。",
   parameters: { type: "object", properties: {
     destination: { type: "string", minLength: 1, maxLength: 60, description: "一个国家或城市的名称" }
   }, required: ["destination"], additionalProperties: false }
@@ -69,7 +69,7 @@ async function travelDates({ files, sql, timeZone }, destination, sources) {
     Promise.resolve().then(() => files?.cities?.()),
     sql && region ? visitDates(sql, region, timeZone) : null
   ]);
-  const warnings = [], scope = [], trace = [], visits = [];
+  const warnings = [], scope = [], trace = [], visits = [], snapshots = [];
   let items = [];
   if (files) {
     if (Array.isArray(routes.value?.journeys)) {
@@ -77,38 +77,45 @@ async function travelDates({ files, sql, timeZone }, destination, sources) {
       items = journeyDates(routes.value.journeys, Array.isArray(cities) ? cities : [], destination, region, sources);
       scope.push("travelarticles");
       trace.push("行程 · " + destination + " · " + items.length + " 条交通记录");
+      const { snapshotAt, revision } = routes.value;
+      if (snapshotAt) snapshots.push("行程版本 " + revision.slice(0, 8) + " · 同步于 " + snapshotAt.slice(0, 10));
+      trace.push(...snapshots);
       if (directory.status === "rejected") warnings.push("到访城市目录暂时不可用。");
     } else warnings.push("行程文件暂时无法读取。");
   }
   if (fixes.value) {
     const { zone } = fixes.value;
     scope.push("track");
-    for (const visit of fixes.value.visits) {
+    const flightDays = new Set(items.filter(i => i.mode === "航班").map(i => i.date));
+    for (const visit of groupVisits(fixes.value.rows, flightDays)) {
+      const nearby = visit.airports.length ? "\n包含有航班记录当天的机场附近定位（" +
+        visit.airports.join("、") + "），不代表已入境。" : "";
       const text = destination + " · " + dates(visit) + "\n" + visit.points + " 个定位点，按" +
-        (region.zone ? "当地" : "手机") + "时区 " + zone + " 统计。地理边界为近似范围。";
+        (region.zone ? "当地" : "手机") + "时区 " + zone + " 统计。地理边界为近似范围。" + nearby;
       const ref = sources.push({ id: "track:" + destination + ":" + visit.start, source: "track",
         category: "track_points", text, ts: 0 });
       visits.push({ ...visit, ref });
     }
     trace.push("足迹 · " + zone + " · " + visits.reduce((n, v) => n + v.points, 0) + " 个定位点");
   } else if (fixes.status === "rejected") warnings.push("足迹查询失败，未能核对定位日期。");
-  return { destination, items, visits, zone: fixes.value?.zone, localZone: !!region?.zone, scope, warnings, trace };
+  return { destination, items, visits, zone: fixes.value?.zone, localZone: !!region?.zone, scope, warnings, snapshots, trace };
 }
 
-function describeDates({ destination, items, visits, localZone, warnings }) {
+function describeDates({ destination, items, visits, localZone }) {
   const first = items[0], last = items.at(-1);
   const paired = first?.kind === "前往" && last.kind === "离开" &&
     items.slice(1, -1).every(item => item.kind === "境内");
   const lines = [];
   if (visits.length) {
-    lines.push("按" + (localZone ? "当地" : "手机") + "时间，你在" + destination + "有定位记录的日期为 " +
+    lines.push("按" + (localZone ? "当地" : "手机") + "时间，" + destination + "的足迹记录为 " +
       visits.map(v => dates(v) + " [" + v.ref + "]").join("、") + "。");
+    if (visits.some(v => v.airports.length)) lines.push("包含机场附近的定位，可能是转机。");
   } else if (paired) {
     lines.push("行程记录显示，你去" + destination + "的时间是 " + dates({ start: first.date, end: last.date }) + "。");
   } else if (items.length && items.every(i => i.kind === "离开")) {
     lines.push("只查到离开" + destination + "的行程，无法确认到达日期。");
   } else lines.push("和" + destination + "有关的行程记录如下。");
-  return [...lines, ...items.map(i => i.date + " · " + i.from + " → " + i.to + "（" + i.mode + "）[" + i.ref + "]"), ...warnings].join("\n");
+  return [...lines, ...items.map(i => i.date + " · " + i.from + " → " + i.to + "（" + i.mode + "）[" + i.ref + "]")].join("\n");
 }
 
 module.exports = { definition, destinationQuestion, travelDates, describeDates };

@@ -10,6 +10,19 @@ struct Exchange: Identifiable, Codable, Hashable, Sendable {
     var steps: [String]?
     var scope: [String]?
     var trace: [String]?
+    var provider: String?
+    var toolCount: Int?
+
+    // Older saved exchanges predate the structured response metadata.
+    var answerProvider: String {
+        if let provider { return provider }
+        switch trace?.first {
+        case "MyFood · 直接查询": return "food_day"
+        case "足迹 · 直接查询": return "track_day"
+        case "行程 · 直接查询": return "travel_dates"
+        default: return "model"
+        }
+    }
 
     var invalidReply: Bool {
         AssistantReply.hasToolMarkup(answer) || (steps ?? []).contains(where: AssistantReply.hasToolMarkup)

@@ -12,15 +12,29 @@
 
 1. 登录后 GET /sources 返回配置的来源目录。浏览时 POST /records 指定表、关键词和分页位置。手机不保存全库副本，也不持有数据库或模型密钥。
 2. 所有提问都走 POST /assistant。手机发送问题、同一分支最近四轮上文和本机内容。所有已接入来源可查，旧版排除设置不再读取。资料详情页的引用通过 reference 单独传递，可结合其他来源查询。
-3. 模型先看来源目录和最近三条偏好摘要。query_source 和 group_source 按需读取业务表或配置的 JSON 文件。SQL 由服务端固定模板构造，只读声明过的列，搜索值使用参数绑定。读取失败时报告不可用。浏览、直接查询或模型调用工具时才读取业务数据。
+3. 需要模型时，先提供来源目录和最近三条偏好摘要。query_source 和 group_source 按需读取业务表或文档。SQL 由服务端固定模板构造，只读声明过的列，搜索值使用参数绑定。读取失败时报告不可用。偏好摘要不限制后续检索范围。
 4. search_records、group_counts、compare_terms 和 around_date 用于本机笔记与待办，search_history 单独查问答。read_record 可按编号继续阅读本轮原始引用。查询结果和引用仅限当前请求，手机随问答保存引用。
-5. 单次提问最多六轮工具查询、共十二次调用。达到上限后仅生成回答。服务端不持久化本次对话。
+5. 模型最多发起六轮工具查询、共十二次调用。达到上限后仅生成回答。服务端不持久化本次对话。
+
+## 工具执行
+
+[agent.js](../bridge/shared/agent.js) 负责验证输入、组织上下文和选择执行路径。[toolSession.js](../bridge/shared/toolSession.js) 为每个请求建立工具目录，按已配置的来源和权限注册工具。明确的饮食、足迹和目的地日期问题可以直接调用相应工具。其余问题由 [modelRunner.js](../bridge/shared/modelRunner.js) 负责多轮模型交互，调用同一组工具。两条路径共用参数检查、取消信号、证据编号和查询记录。一次提问内相同参数的成功查询复用结果，失败不记作零条。不同问题之间不共享这些查询结果。
+
+响应中的 provider 标记回答路径，toolCount 统计实际执行次数。一条工具调用可以产生多条说明。iPhone 只对旧记录从首条说明识别回答路径。
 
 只有结构化 tool_calls 才能触发工具。正文出现 DSML 等调用标记时，服务端丢弃这次输出，在剩余轮次内最多重试一次。重试仍失败时客户端保留草稿。旧问答里的异常回复会在展示和组装上下文时被替换，且不参与历史检索。
 
+## 行程数据同步
+
+生产 Worker 构建时生成初始快照。之后每小时第 17 分钟，[定时任务](../bridge/worker/src/index.js) 检查公开行程仓库的提交号。若存储中已有相同版本则跳过下载。否则按同一提交号读取行程与城市文件，[校验](../bridge/worker/src/catalog.js) 两份数据的结构、日期、端点和坐标，再用 Durable Object 事务一起发布版本号与内容。并发更新会核对事务开始前读到的版本。下载中断、文件损坏或校验失败均保留上次版本。新部署的初始快照构建失败时不会发布。
+
+资料库和助理读取同一目录。每个请求首次需要行程时，在同一来源的构建快照与已发布快照中选择同步时间较新的版本，之后固定使用它。查询过程无需访问 GitHub，查阅过程会列出行程版本和同步日期。上游故障期间新增行程可能延后出现。足迹、饮食等业务表仍实时只读查询，个人轨迹不写入行程目录。
+
 ## 行程日期
 
-按国家或地区询问旅行日期时，travel_dates 使用离线边界匹配行程起终点坐标，并通过 PostgreSQL 内置多边形运算核对历史定位点。按目的地时区汇总连续有定位的日期，多时区地区回退到手机时区并注明。记录中断时分段列出。定位不等于出入境证明，只有返程票时不推定到达日期。按城市可查行程起终点。行程文件从固定公开地址读取，原始文件服务失败时尝试 GitHub Contents API 的同一文件。
+按国家或地区询问旅行日期时，travel_dates 使用离线边界匹配行程起终点坐标，并通过 PostgreSQL 内置多边形运算核对历史定位点。按目的地时区汇总连续有定位的日期，多时区地区使用手机时区并注明。记录中断时分段列出。按城市可查行程起终点。
+
+近似海岸线可能漏掉机场。边界以外的点仅在当天有该地区航班记录、且同一大型民航机场中心附近 2.5 公里内至少有三个定位点时计入，同时标明可能转机。定位无法证明入境，只有返程票时不推定到达日期。
 
 ## 按日回顾足迹
 
@@ -30,6 +44,11 @@
 
 ## 设计依据
 
+服务端参考以下开源实现的职责划分，在现有 JavaScript 服务内实现。
+
+- [LangGraph ToolNode](https://github.com/langchain-ai/langgraph/blob/b792412387b682fae4e5468f39e197d6bafccd52/libs/prebuilt/langgraph/prebuilt/tool_node.py#L1124-L1200) 集中管理工具注册、校验与执行。[OpenAI Agents SDK](https://github.com/openai/openai-agents-python/blob/a5c9c90380becbdc8f5a882e08f911b6a845918f/src/agents/run.py#L1251-L1468) 将多轮模型运行与工具实现分开。
+- [LlamaIndex IngestionPipeline](https://github.com/run-llama/llama_index/blob/84453fa82764fb8053e4ab9e32d68be486f1230d/llama-index-core/llama_index/core/ingestion/pipeline.py#L469-L540) 独立处理资料变更。[Airbyte CheckpointReader](https://github.com/airbytehq/airbyte-python-cdk/blob/e47853c69dda434e0e0e398dd79705aed3b4cbd4/airbyte_cdk/sources/streams/checkpoint/checkpoint_reader.py#L21-L77) 提供同步进度管理的参考。知序将两份文件和对应的提交号写入同一事务。
+
 应用入口参考 [Apple Food Truck](https://github.com/apple/sample-food-truck/blob/3954a769e99f3cc53297d94f2b960ceb2665b3d6/App/App.swift)，在 App 持有状态并注入页面。引用交互参考 [Open WebUI](https://github.com/open-webui/open-webui/blob/8f8ff29b4c6e869049ccc915b2d73ab5ff3f03d4/src/lib/components/chat/Messages/Citations.svelte)，点击编号查看对应快照，仅允许打开当前回答中有效的编号。
 
-参考 [Muse](https://apps.apple.com/us/app/id6760173601) 的个人数据授权和 [小豆](https://apps.apple.com/cn/app/id6815582077) 的自然语言助理交互。构建参照本地 MyFood 项目，使用 SwiftUI、iOS 17 和 macOS 上的无签名设备包。工作流只保留 Actions 产物。
+参考 [Muse](https://apps.apple.com/us/app/id6760173601) 的个人数据授权和 [小豆](https://apps.apple.com/cn/app/id6815582077) 的自然语言助理交互。构建参照本地 MyFood 项目，使用 SwiftUI、iOS 17 和 macOS 上的无签名设备包。推送版本标签后发布 IPA 和校验文件。

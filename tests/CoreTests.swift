@@ -30,6 +30,12 @@ struct CoreTests {
         let saved = try JSONDecoder().decode(LibraryRecord.self, from: JSONEncoder().encode(visit))
         precondition(saved == visit)
         var state = Workspace()
+        let prior = Exchange(question: "行程", answer: "旧回答", sources: [], trace: ["行程 · 直接查询"])
+        precondition(prior.answerProvider == "travel_dates" && prior.toolCount == nil)
+        let route = Exchange(question: "行程", answer: "新回答", sources: [], trace: ["说明", "行程", "足迹"],
+                             provider: "travel_dates", toolCount: 1)
+        let decodedRoute = try JSONDecoder().decode(Exchange.self, from: JSONEncoder().encode(route))
+        precondition(decodedRoute.answerProvider == "travel_dates" && decodedRoute.toolCount == 1)
         let reply = AssistantReply(#"{"answer":" 好的 ","steps":["去买菜","去买菜"," ","做饭"]}"#)
         precondition(reply.answer == "好的" && reply.steps == ["去买菜","做饭"])
         precondition(AssistantReply("普通回答").steps.isEmpty)

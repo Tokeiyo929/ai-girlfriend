@@ -74,8 +74,7 @@ function groups(rows, key) {
   return Array.from(counts, ([name, count]) => ({ name, count }));
 }
 
-function createTools(records) {
-  const sources = [], trace = [];
+function createTools(records, sources = [], trace = []) {
   const catalog = groups(records, r => r.record.source + "/" + r.kind);
   function cite(row) {
     const index = sources.indexOf(row.record);

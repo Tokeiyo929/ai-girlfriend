@@ -1,6 +1,7 @@
 {
   "name": "aigf-bridge",
-  "main": "src/worker.js",
+  "main": "src/index.js",
+  "build": { "command": "node build-travel.mjs" },
   "compatibility_date": "2026-09-28",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
@@ -9,9 +10,16 @@
     "CITIES_URL": "https://raw.githubusercontent.com/Tokeiyo929/travel-articles/main/visited-cities.json"
   },
   "durable_objects": {
-    "bindings": [{ "name": "LOGIN", "class_name": "OwnerLogin" }]
+    "bindings": [
+      { "name": "LOGIN", "class_name": "OwnerLogin" },
+      { "name": "CATALOG", "class_name": "TravelCatalog" }
+    ]
   },
-  "migrations": [{ "tag": "owner-login-v1", "new_sqlite_classes": ["OwnerLogin"] }],
+  "migrations": [
+    { "tag": "owner-login-v1", "new_sqlite_classes": ["OwnerLogin"] },
+    { "tag": "travel-catalog-v1", "new_sqlite_classes": ["TravelCatalog"] }
+  ],
+  "triggers": { "crons": ["17 * * * *"] },
   "routes": [
     { "pattern": "aigf.tuqingyu.xyz", "custom_domain": true }
   ]

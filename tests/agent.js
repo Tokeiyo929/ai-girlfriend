@@ -108,7 +108,7 @@ async function run() {
     regionCalls.push(params[1]);
     assert.match(stmt, /public\.track_points/);
     assert.match(stmt, /<@ outline/);
-    assert.doesNotMatch(stmt, /LIMIT|泰国/);
+    assert.doesNotMatch(stmt, /ORDER BY day, airport LIMIT|泰国/);
     assert.equal(params[1], "Asia/Bangkok");
     return [{ day: "2025-07-03", points: 130 }, { day: "2025-07-04", points: 210 },
       { day: "2026-02-01", points: 120 }];
@@ -132,10 +132,11 @@ async function run() {
   assert.match(followCountry.data.content, /2025-07-03 至 2025-07-04/);
   const filesDown = await askAgent({ ...tripParams, files: { journeys: async () => { throw Error(); } } });
   assert.match(filesDown.data.content, /2025-07-03/);
-  assert.match(filesDown.data.content, /行程文件暂时无法读取/);
+  assert.doesNotMatch(filesDown.data.content, /行程文件暂时无法读取/);
+  assert.ok(filesDown.data.trace.includes("行程文件暂时无法读取。"));
   const dbDown = await askAgent({ ...tripParams, sql: { query: async () => { throw Error(); } } });
   assert.match(dbDown.data.content, /曼谷 → 甲/);
-  assert.match(dbDown.data.content, /足迹查询失败/);
+  assert.ok(dbDown.data.trace.some(t => t.includes("足迹查询失败")));
   const toolRequests = [];
   const attached = await askAgent({ sql: regionSQL, files: partialFiles, body: { ...body, reference: body.local[2] },
     key: "fake", request: async (_, opts) => {
@@ -273,7 +274,7 @@ async function run() {
   let loads = 0;
   const files = documentReaders({ POSTS_URL: "https://test.invalid/posts-config.json" }, async (url, options) => {
     loads++;
-    assert.equal(options.redirect, "error");
+    assert.equal(options.redirect, "manual");
     return Response.json({ posts: [{ title: "第一篇", project: "甲" }, { title: "第二篇", project: "甲" }] });
   });
   const directory = await library(null, null, true, files);
@@ -285,6 +286,9 @@ async function run() {
   assert.deepEqual((await docs.execute("group_source", '{"table":"posts","by":"project"}')).items, [{ label: "甲", n: 2 }]);
   assert.equal(datasets(null, ["blog"], [], [], [], files).definitions.length, 0);
   assert.equal(loads, 2);
+  const moved = documentReaders({ POSTS_URL: "https://test.invalid/posts.json" },
+    async () => Response.redirect("https://other.invalid/posts.json"));
+  await assert.rejects(moved.posts(), /读取失败/);
 
   const { createWorker } = await import("../bridge/worker/src/worker.js");
   const seen = [];

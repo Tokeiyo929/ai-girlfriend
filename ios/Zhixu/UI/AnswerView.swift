@@ -69,7 +69,7 @@ struct AnswerView: View {
                 }.paper()
             }
             if let trace = item.trace, !trace.isEmpty {
-                DisclosureGroup("查阅过程 · \(trace.count - 1) 次工具调用") {
+                DisclosureGroup(item.toolCount.map { "查阅过程 · \($0) 次工具调用" } ?? "查阅过程") {
                     ForEach(trace.indices, id: \.self) { index in
                         Text(trace[index]).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
                     }
@@ -92,10 +92,10 @@ struct AnswerView: View {
     }
 
     private var provider: String {
-        switch item.trace?.first {
-        case "MyFood · 直接查询": "知序 · MyFood"
-        case "足迹 · 直接查询": "知序 · 足迹"
-        case "行程 · 直接查询":
+        switch item.answerProvider {
+        case "food_day": "知序 · MyFood"
+        case "track_day": "知序 · 足迹"
+        case "travel_dates":
             if item.sources.contains(where: { $0.source == "track" }) {
                 item.sources.contains(where: { $0.source == "travelarticles" }) ? "知序 · 足迹和行程" : "知序 · 足迹"
             } else { "知序 · 行程" }

@@ -52,4 +52,9 @@ jobs:
       - run: npm ci --prefix bridge --ignore-scripts
       - run: node tests/bridge-contract.js
       - run: node tests/agent.js
+      - run: node tests/catalog.mjs
       - run: node tests/sms-login.mjs
+      - name: Exercise scheduled ingestion in workerd
+        run: |
+          npm install --prefix build/runtime --no-save miniflare@5.20261217.1 esbuild@0.28.2
+          NODE_PATH="$PWD/build/runtime/node_modules" node tests/worker-runtime.cjs
