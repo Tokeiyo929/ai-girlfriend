@@ -315,7 +315,7 @@ async function run() {
   const result = await (await post(body)).json();
   assert.equal(seen.length, 3);
   assert.deepEqual(seen[0].messages.slice(1), body.messages);
-  assert.equal(seen[0].tools.length, 11);
+  assert.equal(seen[0].tools.length, 12);
   assert.ok(seen[0].tools.some(t => t.function.name === "track_day"));
   assert.match(seen[0].messages[0].content, /偏好清淡/);
   assert.doesNotMatch(JSON.stringify(seen[0]), /小巷清蒸鱼|王同学/);
@@ -395,7 +395,7 @@ async function run() {
     server.close();
     db.close();
   }
-  console.log("agent: pass (direct SQL, 11 tools, Worker + Node, simulated model)");
+  console.log("agent: pass (direct SQL, tool registry, Worker + Node, simulated model)");
 }
 
 run().catch(error => { console.error(error); process.exitCode = 1; });

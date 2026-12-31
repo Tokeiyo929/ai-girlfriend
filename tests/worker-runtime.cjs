@@ -55,6 +55,13 @@ async function test() {
       method: "POST", headers: { "X-Pin": "fixture", "Content-Type": "application/json" },
       body: JSON.stringify(body)
     })).json();
+    const today = new Date().toISOString().slice(5, 10);
+    const birthdays = await post("assistant", { allSources: true, excluded: [], timeZone: "UTC",
+      local: [{ source: "local", id: "n", category: "note", ts: 0, text: "小雨生日是" + today }],
+      messages: [{ role: "user", content: "最近有谁过生日吗" }] });
+    assert.equal(birthdays.provider, "birthdays");
+    assert.equal(birthdays.birthdays.items[0].name, "小雨");
+    assert.equal(birthdays.sources[0].source, "local");
     assert.equal((await post("records", { table: "journeys" })).total, 1);
     assert.equal(calls, 0);
     assert.equal((await sync()).outcome, "ok");

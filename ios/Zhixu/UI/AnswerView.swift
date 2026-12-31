@@ -94,6 +94,7 @@ struct AnswerView: View {
     private var provider: String {
         switch item.answerProvider {
         case "food_day": "知序 · MyFood"
+        case "birthdays": "知序 · 生日"
         case "track_day": "知序 · 足迹"
         case "search_trips": "知序 · 游记"
         case "travel_dates":

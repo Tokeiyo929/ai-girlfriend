@@ -29,6 +29,10 @@ struct Exchange: Identifiable, Codable, Hashable, Sendable {
     }
     var displayAnswer: String { invalidReply ? "这次查询没有完成，请重新提问。" : answer }
 
+    // A saved answer may contain names matched on the phone. Do not replay
+    // those contacts in automatic history searches or model context.
+    var includesDeviceContacts: Bool { sources.contains { $0.source == "deviceBirthdays" } }
+
     var replyText: String {
         if invalidReply { return displayAnswer }
         let list = (steps ?? []).enumerated().map { "\($0.offset + 1). \($0.element)" }
@@ -61,7 +65,7 @@ struct Workspace: Codable, Sendable {
 
     var localRecords: [LibraryRecord] {
         var rows = notes + plans.map(\.reference)
-        for turn in history where !turn.invalidReply {
+        for turn in history where !turn.invalidReply && !turn.includesDeviceContacts {
             let id = turn.id.uuidString
             rows.append(LibraryRecord(id: id, source: "history", category: "conversation",
                              text: "问：\(turn.question)\n答：\(turn.replyText)",
@@ -108,7 +112,8 @@ enum Conversation {
         var messages = [[String: String]]()
         for turn in turns {
             messages.append(["role": "user", "content": String(turn.question.prefix(1200))])
-            messages.append(["role": "assistant", "content": String(turn.replyText.prefix(1200))])
+            let reply = turn.includesDeviceContacts ? "已在手机上核对生日，名单仅保留在本机。" : turn.replyText
+            messages.append(["role": "assistant", "content": String(reply.prefix(1200))])
         }
         messages.append(["role": "user", "content": question])
         return messages

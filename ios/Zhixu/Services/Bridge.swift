@@ -139,6 +139,7 @@ struct Bridge: Sendable {
             let trace: [String]
             let provider: String?
             let toolCount: Int?
+            let birthdays: BirthdayReport?
         }
         let query = Query(allSources: true, excluded: [], local: workspace.localRecords, reference: reference,
                           timeZone: TimeZone.current.identifier, messages: Conversation.messages(context, question: text))
@@ -153,7 +154,12 @@ struct Bridge: Sendable {
         var item = Exchange(question: text, answer: reply.answer, sources: result.sources,
                             parentID: context.last?.id, steps: reply.steps, scope: scope.sorted(), trace: result.trace,
                             provider: result.provider, toolCount: result.toolCount)
-        if item.answerProvider == "track_day" {
+        if item.answerProvider == "birthdays", let report = result.birthdays {
+            try Task.checkCancellation()
+            let device = await DeviceBirthdays.read()
+            try Task.checkCancellation()
+            report.merge(device, into: &item)
+        } else if item.answerProvider == "track_day" {
             item.answer = await PlaceNames.resolve(reply.answer, sources: result.sources)
             try Task.checkCancellation()
         }

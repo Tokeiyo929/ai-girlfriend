@@ -3,6 +3,7 @@ import Foundation
 @main
 struct CoreTests {
     static func main() throws {
+        try checkBirthdays()
         let calendar = Calendar.current
         let now = Date(timeIntervalSince1970: 1750514400)
         let plan = Plan.parse("明天下午3点半提醒我开会", now: now)!
@@ -75,5 +76,37 @@ struct CoreTests {
         let legacy = try JSONDecoder().decode(Workspace.self, from: Data(#"{"plans":[],"notes":[],"history":[],"excluded":["friendsapp","contactapp"]}"#.utf8))
         precondition(legacy.history.isEmpty)
         print("Core checks passed")
+    }
+
+    static func checkBirthdays() throws {
+        let json = #"{"today":"2026-12-31","from":"2026-12-31","through":"2027-01-29","items":[{"name":"小张","date":"2027-01-03","ref":1}],"dated":1,"warnings":[]}"#
+        let report = try JSONDecoder().decode(BirthdayReport.self, from: Data(json.utf8))
+        let source = LibraryRecord(id: "1", source: "local", category: "birthday", text: "小张生日1月3日", ts: 0)
+        var turn = Exchange(question: "最近有谁过生日吗", answer: "", sources: [source],
+                            scope: ["local"], trace: ["生日"], provider: "birthdays", toolCount: 1)
+        let device = BirthdayReport.Device(people: [
+            .init(name: "小张", month: 1, day: 3),
+            .init(name: "阿林", month: 12, day: 31),
+            .init(name: "阿乔", month: 1, day: 29),
+            .init(name: "阿秋", month: 1, day: 30)
+        ], notice: "只核对了部分联系人。")
+        report.merge(device, into: &turn)
+        precondition(turn.answer.contains("今天 · 阿林 [2]\n2027-01-03 · 小张 [1]\n2027-01-29 · 阿乔 [3]"))
+        precondition(turn.answer.contains("部分联系人") && !turn.answer.contains("阿秋"))
+        precondition(turn.sources.count == 3 && turn.includesDeviceContacts)
+        var workspace = Workspace()
+        workspace.history = [turn]
+        precondition(workspace.localRecords.isEmpty)
+        let followUp = Conversation.messages([turn], question: "那下个月呢")
+        precondition(followUp[0]["content"] == turn.question && !followUp[1]["content"]!.contains("阿林"))
+        let festival = BirthdayReport(from: "2026-02-17", through: "2026-02-17", today: "2026-02-17",
+                                      items: [], dated: 0, warnings: [])
+        var lunar = Exchange(question: "今天谁生日", answer: "", sources: [])
+        festival.merge(.init(people: [.init(name: "阿杰", month: 1, day: 1, lunar: true),
+                                      .init(name: "闰月", month: 1, day: 1, lunar: true, leapMonth: true)]), into: &lunar)
+        precondition(lunar.sources.count == 1 && lunar.answer.contains("阿杰"))
+        var denied = Exchange(question: "今天谁生日", answer: "", sources: [])
+        festival.merge(.init(notice: "未获通讯录权限"), into: &denied)
+        precondition(denied.answer.contains("缺少生日月日") && denied.answer.contains("未获通讯录权限"))
     }
 }

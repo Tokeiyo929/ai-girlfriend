@@ -6,6 +6,7 @@ const food = require("./foodDay");
 const track = require("./trackDay");
 const travel = require("./travelDates");
 const journal = require("./travelJournal");
+const birthday = require("./birthdays");
 
 // A request owns its tools, evidence, permissions and memoized reads. A tool
 // has one implementation whether it was selected locally or by the model.
@@ -21,6 +22,24 @@ function createToolSession({ body, rows, sql, files, clock, signal }) {
     if (registry.has(name)) throw Error("Duplicate tool " + name);
     registry.set(name, tool);
   }
+
+  if (["contactapp", "friendsapp", "local"].some(allow)) register({
+    definition: birthday.definition, label: "生日",
+    match: () => birthday.birthdayQuestion(messages), argument: "period",
+    async run(args) {
+      const result = await birthday.birthdays({ sql, rows, allow, timeZone, clock }, args, sources);
+      if (!result.error) {
+        result.scope.forEach(include);
+        trace.push(...result.trace, ...result.warnings);
+      }
+      return result;
+    },
+    answer: birthday.describe,
+    // Send the same local date window to the on-device Contacts reader.
+    metadata: ({ from, through, today, items, dated, warnings }) => ({
+      birthdays: { from, through, today, items, dated, warnings }
+    })
+  });
 
   const access = {
     files: (files?.journeys || files?.trips) && allow("travelarticles") ? files : null,
@@ -141,7 +160,8 @@ function createToolSession({ body, rows, sql, files, clock, signal }) {
       if (!value) continue;
       const result = await execute(tool, { [tool.argument]: value });
       const content = result.error || tool.answer(result);
-      if (content) return finish(content, tool.definition.function.name, tool.label + " · 直接查询");
+      if (content) return { ...finish(content, tool.definition.function.name, tool.label + " · 直接查询"),
+        ...(!result.error && tool.metadata?.(result)) };
     }
     return null;
   }

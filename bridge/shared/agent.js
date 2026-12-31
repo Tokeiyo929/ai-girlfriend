@@ -50,6 +50,9 @@ async function askAgent({ sql, body, key, endpoint = "https://api.deepseek.com/c
         "回忆某地具体做了什么、玩过什么、旅行细节时先用 search_trips 按目的地查游记。找具体事件时用 contains 定位原文，必要时 read_record 续读。区分不同年份和城市，游记日期并非到达日期，交通或途经定位不能证明做过具体活动。没有游记时继续核对 travel_dates、本机笔记等来源。"
       ] : []),
       "以前聊过的内容用 search_history 查。其他统计和搜索不含历史问答，避免重复计算。历史回答可能过时，要重新核实。",
+      ...(functions.some(d => d.function.name === "birthdays") ? [
+        "查近期生日先用 birthdays，按返回日期和引用回答。出生年份、聊天记录或待办日期不能推断生日。资料不全或查询失败时说明范围，不要说没人过生日。"
+      ] : []),
       "按日回顾饮食时优先用 food_day，区分照片、编辑记录和实际进食。其他个人数据用 query_source 查原表，分组用 group_source。不要用一页结果推算总数。",
       "按日回顾去向、停留、路线时先用 track_day 查全天足迹，明确指出记录空档。不要凭坐标猜测地名、店铺或活动。",
       "原表与字段目录（不可用时说明，不能当作零条）：" + JSON.stringify(catalog),

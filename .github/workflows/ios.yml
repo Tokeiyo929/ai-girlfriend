@@ -52,6 +52,7 @@ jobs:
       - run: npm ci --prefix bridge --ignore-scripts
       - run: node tests/bridge-contract.js
       - run: node tests/agent.js
+      - run: node tests/birthdays.js
       - run: node tests/catalog.mjs
       - run: node tests/sms-login.mjs
       - name: Exercise scheduled ingestion in workerd
