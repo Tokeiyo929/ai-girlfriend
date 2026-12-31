@@ -15,12 +15,15 @@ permissions:
 
 jobs:
   release:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+
+      - name: Check tracked credentials
+        run: node tools/check-secrets.cjs
 
       - name: Resolve release version
         id: version

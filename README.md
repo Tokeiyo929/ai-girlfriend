@@ -4,7 +4,7 @@
 
 ## 安装与使用
 
-1. 从私有仓库 [Releases](../../releases) 下载最新版本的 `zhixu-<版本>-unsigned.ipa`（推送 `v*` 标签或手动运行 Zhixu iOS Release 工作流自动发布）。用自己的 iOS 签名安装 IPA。升级时保持相同的签名团队和应用标识，保留本机资料。
+1. 从 [Releases](https://github.com/Tokeiyo929/ai-girlfriend/releases) 下载最新版本的 `zhixu-<版本>-unsigned.ipa`。用自己的 iOS 签名安装 IPA。升级时保持相同的签名团队和应用标识，保留本机资料。
 2. 打开「资料库 → 连接我的数据」。短信认证已启用时，输入机主手机号，获取六位登录验证码后点「登录」。验证码有效期 5 分钟。首次登录后使用本机钥匙串自动登录，新设备登录会让旧会话失效。仍显示访问码时，服务端尚未切换到短信模式。
 3. 登录后，全部已接入来源均可检索，包含联系人、朋友、足迹和行程。资料库可按页浏览和搜索原始数据。从详情页提问时，该条资料作为引用，助理仍可查其他来源。
 4. 点发送箭头或快捷问题即可直接提问。试试「我昨天吃了什么？」。知序会按手机当地日期查 MyFood，合并当天拍照、添加或更新的食品，同一条只显示一次。拍照和编辑时间不代表实际进食时间。也可以追问「结合家里的食材，今晚做什么？」。
@@ -28,6 +28,8 @@
 问答历史保留最近 80 条及对应引用，可左滑删除。新问题不会自动拼接上一段对话，仍可按需查历史。断开连接移除登录凭据和问答历史，保留待办和随手记。资料文件排除在系统备份之外，卸载前请自行保留需要的内容。
 
 ## 开发
+
+公开安装包连接单机主服务。自行部署时请配置自己的 Worker 域名、数据源与机主认证，并更新 iOS 的 `Bridge.host`。历史版本中的旧访问码已撤销，请勿复用。提交前可执行 `node tools/check-secrets.cjs` 检查 Git 暂存区中的项目凭据。发现泄露时应先在服务端撤销或轮换凭据。
 
 先部署支持 `GET /sources`、`POST /records` 和 `POST /assistant` 的 [Worker](bridge/README.md)，再用 Xcode 16 或更新版本打开 [Zhixu.xcodeproj](ios/Zhixu.xcodeproj)，选择 Zhixu。构建与模拟器检查见 [工作流](.github/workflows/ios.yml)，发布见 [Release 工作流](.github/workflows/release.yml)。服务端使用 Node 24，执行 `npm ci --prefix bridge`、`node tests/agent.js`、`node tests/bridge-contract.js` 和 `node tests/sms-login.mjs`。测试只使用合成数据，无需生产凭据。
 

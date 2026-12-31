@@ -4,6 +4,13 @@ bridge/worker/.dev.vars
 .wrangler/
 .dev.vars*
 .env
+.env.*
+!.env.example
+*.pem
+*.pfx
+*.p8
+*.keychain-db
+.wrangler.toml.local
 *.key
 *.ipa
 *.mobileprovision
